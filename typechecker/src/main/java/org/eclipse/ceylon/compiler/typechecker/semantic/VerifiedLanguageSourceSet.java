@@ -72,6 +72,8 @@ public final class VerifiedLanguageSourceSet {
             SOURCE_ROOT + "ceylon/language/List.ceylon",
             SOURCE_ROOT + "ceylon/language/Category.ceylon",
             SOURCE_ROOT + "ceylon/language/String.ceylon",
+            SOURCE_ROOT + "ceylon/language/operatingSystem.ceylon",
+            SOURCE_ROOT + "ceylon/language/process.ceylon",
             SOURCE_ROOT + "ceylon/language/Contextual.ceylon",
             SOURCE_ROOT + "ceylon/language/Usable.ceylon",
             SOURCE_ROOT + "ceylon/language/Obtainable.ceylon");

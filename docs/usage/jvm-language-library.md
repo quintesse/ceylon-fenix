@@ -360,6 +360,27 @@ endpoints cross or wrap. The `[sequence_view_span_bindings]` table records
 the checked defaults, refinements and JVM dispatch.
 [M232 contract](../../specs/r4-selected-sequence-view-spans.md)
 
+### Read the selected JVM operating system
+
+Use the selected JAR on the JVM classpath. The Java entry
+`ceylon.language.operatingSystem_.get_()` retrieves the canonical object.
+The six getters return raw Java strings. They read the current JVM
+properties on demand, and `getNewline()` calls `System.lineSeparator()`.
+
+~~~java
+var platform = ceylon.language.operatingSystem_.get_();
+System.out.println(platform.getString());
+~~~
+
+`getName()` applies the Ceylon name classification to `os.name`.
+`getVersion()` returns `Unknown` when `os.version` is absent. The file and
+path separator getters require their respective property to exist and
+accept an empty string. The selected process property body is usable as
+`ceylon.language.process_.$propertyValue$(key)`. It returns Java null for
+an empty key or missing property. The `[operating_system_bindings]` table
+records the checked getters, process body and JDK targets.
+[M233 contract](../../specs/r4-selected-operating-system.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the

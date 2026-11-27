@@ -564,6 +564,31 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + SelectedSpanRuntimeProduct.BINDINGS;
     private static final Map<String, Pin> SELECTED_SEQUENCE_SPANS_PINS = selectedSequenceSpansPins();
 
+    private static final String SELECTED_OPERATING_SYSTEM_RECORD =
+            "META-INF/ceylon-fenix/" + OperatingSystemRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_OPERATING_SYSTEM_PINS = selectedOperatingSystemPins();
+
+    private static Map<String, Pin> selectedOperatingSystemPins() {
+        var pins = new HashMap<>(SELECTED_SEQUENCE_SPANS_PINS);
+        pins.put(classEntry("ceylon.language.operatingSystem_$$holder"),
+                new Pin(457, "f273996fa1d5f143fbe7f8cd9e3812940464facbbd0cfa78220ea15315e3796d"));
+        pins.put(classEntry("ceylon.language.operatingSystem_"),
+                new Pin(2502, "8168c8f5318333fbbbda477bce2e0678e992fee35a09a03d586685f0ba2dfa40"));
+        pins.put(classEntry("ceylon.language.process_"),
+                new Pin(489, "0f5aa4fd7db388ce7fc86771328cfd531c1ebcb8e857ddf18e8b0f74d5623028"));
+        pins.put(classEntry("ceylon.language.String"),
+                new Pin(6870, "6a8dd4a2383fe259869db4d77b9b8ca29c9b13c0a9bccbb5f6b213de58ff236c"));
+        pins.put(ENTRY_INDEX,
+                new Pin(14737, "de1ee32e56a80cf71b36cf1ab324e0ca40c530ee5fb4c6fc7b2b539b9fbc3d6d"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(10572, "766c311b0fb9513c34186487061ff5884efd55f702438848fe8a579ac7a797ca"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(9917, "193bd603035d9f42929939e5d56a93b1cd2ec1d6275d09b0df67c8a84d0700f1"));
+        pins.put(SELECTED_OPERATING_SYSTEM_RECORD,
+                new Pin(2169, "706c4d924de8bd86c5a323d51e90cb0f073aa879d3cb858a6c7611152d8d976c"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedSequenceSpansPins() {
         var pins = new HashMap<>(SELECTED_ARRAY_SEQUENCE_SLICES_PINS);
         pins.put(classEntry("ceylon.language.Array"),
@@ -1289,8 +1314,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedSequenceSpansPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_SEQUENCE_SPANS_PINS, Set.of());
+    static void verifySelectedOperatingSystemPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_OPERATING_SYSTEM_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1359,6 +1384,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_OPERATING_SYSTEM_RECORD) != null ? SELECTED_OPERATING_SYSTEM_PINS
                         : jar.getJarEntry(SELECTED_SEQUENCE_SPANS_RECORD) != null ? SELECTED_SEQUENCE_SPANS_PINS
                         : jar.getJarEntry(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD) != null ? SELECTED_ARRAY_SEQUENCE_SLICES_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_COLLECT_RECORD) != null ? SELECTED_ITERABLE_COLLECT_PINS

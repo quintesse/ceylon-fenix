@@ -20,6 +20,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNullRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedOperatingSystem;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedCharacterRuntime;
@@ -632,6 +633,9 @@ public final class LanguageLibraryBuilder {
         var selectedSequence = selectedString
                 ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
                 : null;
+        var operatingSystem = selectedString
+                ? OperatingSystemRuntimeProduct.emit(selection, STRING_PIN.upstream(), generated)
+                : null;
         if (string) {
             StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser, formatHelpers);
             generated.put(StringRuntimeProduct.SOURCE,
@@ -689,6 +693,9 @@ public final class LanguageLibraryBuilder {
             }
             if (selectedSequence != null)
                 for (var source : SelectedSequenceRuntimeProduct.SOURCES)
+                    provenance.put(source, selection.sourceDigests().get(source));
+            if (operatingSystem != null)
+                for (var source : List.of(VerifiedOperatingSystem.SOURCE, VerifiedOperatingSystem.PROCESS))
                     provenance.put(source, selection.sourceDigests().get(source));
             if (floatParser) provenance.put("language/src/ceylon/language/parseFloat.ceylon", VerifiedFloatParser.SHA256);
             if (stringBuilder) VerifiedStringBuilder.PINS.forEach((source, digest) -> provenance.put(
@@ -792,6 +799,8 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + SelectedSpanRuntimeProduct.BINDINGS),
                         selectedSequence.spanBindings().getBytes(StandardCharsets.UTF_8));
             }
+            if (operatingSystem != null) write(classes.resolve(RECORDS + OperatingSystemRuntimeProduct.BINDINGS),
+                    operatingSystem.bindings().getBytes(StandardCharsets.UTF_8));
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
                     + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
             for (var entry : runtimeRecords.entrySet())
@@ -864,7 +873,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedSequenceSpansPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedOperatingSystemPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -913,7 +922,7 @@ public final class LanguageLibraryBuilder {
             packageClasses(classes, jar);
             if (selection != null)
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
-                        selectedArray, selectedSequence, jar);
+                        selectedArray, selectedSequence, operatingSystem, jar);
             new OutputPublication().publish(selection == null ? jar : publication, output);
         } finally {
             try (var paths = Files.walk(stage)) {
@@ -1040,6 +1049,7 @@ public final class LanguageLibraryBuilder {
                 SelectedArrayRuntimeProduct.verify(loader);
                 SelectedSequenceRuntimeProduct.verify(loader);
                 SelectedSpanRuntimeProduct.verify(loader);
+                OperatingSystemRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);
@@ -1203,7 +1213,9 @@ public final class LanguageLibraryBuilder {
                 "equality, other membership operations, other text operations")
                 .replace("The bounded projection uses the checked Empty refinements; nonempty List execution is outside this product",
                         "The projection supplies checked Empty refinements and the live List rest and Sublist paths. Other List defaults are open.")
-                + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS;
+                                .replace("process, language and operatingSystem remain outside this slice", "language remains outside this slice")
+                + CategoryRuntimeProduct.OMISSIONS + SelectedArrayRuntimeProduct.OMISSIONS + SelectedSequenceRuntimeProduct.OMISSIONS
+                + OperatingSystemRuntimeProduct.OMISSIONS;
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

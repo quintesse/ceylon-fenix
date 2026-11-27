@@ -62,7 +62,9 @@ final class StringRuntimeProduct {
                 + (listPrefix ? prefixMembers(lines) : "")
                 + (category ? categoryMembers(lines, listPrefix) : "")
                 + (floatParser ? "\n" + select(lines, 1526, 1555) : "")
-                + (formatHelpers ? "\n" + select(lines, 1742, 1757) + "\n" + select(lines, 1764, 1776) : "") + "}\n";
+                + (formatHelpers ? "\n" + select(lines, 1742, 1757) + "\n" + select(lines, 1764, 1776) : "")
+                + (category ? "\n" + select(lines, 162, 167).replace("Locale.ROOT", "java.util.Locale.ROOT")
+                        + "\n" + select(lines, 294, 298) : "") + "}\n";
     }
 
     private static String prefixMembers(List<String> source) {

@@ -4485,7 +4485,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(72, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(82, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4495,13 +4495,14 @@ class CompileCommandTest {
         var collectObserver = dir.resolve("IterableCollectObserver.java");
         var sliceObserver = dir.resolve("ArraySequenceSliceObserver.java");
         var spanObserver = dir.resolve("SequenceSpanObserver.java");
+        var operatingSystemObserver = dir.resolve("OperatingSystemObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
         var sliceSource = producerRoot.resolve("producer/SliceReader.ceylon");
         var spanSource = producerRoot.resolve("producer/SpanReader.ceylon");
         Files.createDirectories(producerSource.getParent());
         for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
-                producerSource, sliceSource, spanSource)) {
+                operatingSystemObserver, producerSource, sliceSource, spanSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4518,7 +4519,7 @@ class CompileCommandTest {
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
-                collectObserver.toString(), sliceObserver.toString(), spanObserver.toString())));
+                collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
@@ -4534,6 +4535,7 @@ class CompileCommandTest {
         assertIterableCollectBytecode(jar, producer, report);
         assertArraySequenceSliceBytecode(jar, producer, report);
         assertSequenceSpanBytecode(jar, producer, report);
+        assertOperatingSystemBytecode(jar, observerClasses, report, pins);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -4633,9 +4635,22 @@ class CompileCommandTest {
             var changedSpan = command("--out", "changed-span", "--entry", "run", "--language-runtime",
                     changedSpanJar.toString(), source.toString());
             assertEquals(2, changedSpan.exit, changedSpan.err);
-            assertTrue(changedSpan.err.contains(remove ? "Invalid language runtime:" : "entry fingerprint mismatch: " + spanRecord),
+            assertTrue(changedSpan.err.contains(remove ? "missing entries [" + spanRecord + "]"
+                    : "entry fingerprint mismatch: " + spanRecord),
                     changedSpan.err);
             assertFalse(Files.exists(dir.resolve("changed-span")));
+        }
+
+        var operatingSystemRecord = "META-INF/ceylon-fenix/operating-system-bindings.tsv";
+        for (boolean remove : List.of(false, true)) {
+            var changedSystemJar = dir.resolve(remove ? "missing-system.jar" : "tampered-system.jar");
+            rewriteRuntime(jar, changedSystemJar, operatingSystemRecord, remove ? null : new byte[] {0});
+            var changedSystem = command("--out", "changed-system", "--entry", "run", "--language-runtime",
+                    changedSystemJar.toString(), source.toString());
+            assertEquals(2, changedSystem.exit, changedSystem.err);
+            assertTrue(changedSystem.err.contains(remove ? "Invalid language runtime:"
+                    : "entry fingerprint mismatch: " + operatingSystemRecord), changedSystem.err);
+            assertFalse(Files.exists(dir.resolve("changed-system")));
         }
 
         var tampered = dir.resolve("tampered-category.jar");
@@ -5004,6 +5019,100 @@ class CompileCommandTest {
             assertTrue(methodCalls(caller, "reverseSpan", signature).stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
                     && memberKey(call).equals(protocol + ".getReversed()" + nominal)));
         }
+    }
+
+    private static void assertOperatingSystemBytecode(Path runtime, Path observers, Map<String, List<String>> report,
+            Map<String, List<String>> pins) throws IOException {
+        var owner = "ceylon/language/operatingSystem_";
+        var holder = owner + "$$holder";
+        var process = "ceylon/language/process_";
+        var string = "ceylon/language/String";
+        var source = "language/src/ceylon/language/operatingSystem.ceylon";
+        var processSource = "language/src/ceylon/language/process.ceylon";
+        var binding = "META-INF/ceylon-fenix/operating-system-bindings.tsv";
+        var text = "Ljava/lang/String;";
+        var boxed = "Lceylon/language/String;";
+        var getter = "()" + text;
+        var lookup = "(" + text + ")" + text;
+        var read = process + ".$propertyValue$" + lookup;
+        var lower = string + ".getLowercased" + lookup;
+        var instance = string + ".instance(" + text + ")" + boxed;
+        var get = "java/lang/System.getProperty" + lookup;
+        var newline = "java/lang/System.lineSeparator" + getter;
+        var value = "()L" + owner + ";";
+        assertTrue(report.get("[build]").contains("operating_system_bindings\t" + binding));
+        var emitted = report.get("[branches]").stream().map(line -> line.split("\t", -1))
+                .filter(fields -> fields[9].equals("emitted")).toList();
+        for (var expected : List.of("operatingSystem:73:15:get_", "name:20:0:getName", "version:79:48:getVersion",
+                "newline:83:51:getNewline", "fileSeparator:55:0:getFileSeparator", "pathSeparator:63:0:getPathSeparator",
+                "string:69:0:getString")) {
+            assertTrue(emitted.stream().anyMatch(fields -> fields[0].equals(source)
+                    && expected.equals(fields[1] + ":" + fields[2] + ":" + fields[8] + ":" + fields[12])
+                    && fields[11].equals(owner.replace('/', '.')) && fields[13].equals(fields[12].equals("get_") ? value : getter)),
+                    expected);
+        }
+        assertEquals(List.of("process.propertyValue"), emitted.stream().filter(fields -> fields[0].equals(processSource))
+                .filter(fields -> fields[2].equals("180") && fields[8].equals("34") && fields[11].equals(process.replace('/', '.'))
+                        && fields[12].equals("$propertyValue$") && fields[13].equals(lookup))
+                .map(fields -> "process." + fields[1]).toList());
+        for (var expected : List.of("version:48:CONTRACT", "newline:51:CONTRACT", "operatingSystem:88:EXCLUDED", "newline:90:EXCLUDED"))
+            assertTrue(report.get("[branches]").stream().map(line -> line.split("\t", -1)).anyMatch(fields ->
+                    fields[0].equals(source) && fields[9].equals("omitted")
+                            && expected.equals(fields[1] + ":" + fields[2] + ":" + fields[7])), expected);
+
+        for (var expected : List.of(source + "\t84\tjava.lang.System\tlineSeparator\t" + getter,
+                processSource + "\t182\tjava.lang.System\tgetProperty\t" + lookup))
+            assertTrue(report.get("[platform_uses]").contains(expected + "\tjava.lang.System\tjrt:/java.base/java/lang/System.class"
+                    + "\ttrue\tfalse\tfalse\ttrue"));
+        assertEquals(1, report.get("[platform_uses]").stream().filter(line -> line.startsWith(processSource + "\t")
+                && line.endsWith("\ttrue")).count());
+
+        try (var archive = new JarFile(runtime.toFile())) {
+            var records = jarText(archive, binding);
+            assertEquals(records.lines().toList(), report.get("[operating_system_bindings]"));
+            assertTrue(records.contains("\t162-167\tceylon.language.String\tgetLowercased\t" + lookup));
+            assertTrue(records.contains("\t1195-1212\tceylon.language.String\tcontains\t(Ljava/lang/Object;)Z"));
+            var provenance = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            for (var path : List.of(source, processSource))
+                assertTrue(provenance.contains(pins.get(path).getFirst() + "\t" + path));
+            assertMemberCalls(archive, owner, "<init>", "()V", List.of("java/lang/Object.<init>()V"));
+            assertMemberCalls(archive, holder, "<clinit>", "()V", List.of(owner + ".<init>()V"));
+            var body = archive.getInputStream(archive.getJarEntry(owner + ".class")).readAllBytes();
+            var slot = assertInstanceOf(FieldInstruction.class, methodInstructions(body, "get_").getFirst());
+            assertEquals(Opcode.GETSTATIC, slot.opcode());
+            assertEquals(holder, slot.owner().asInternalName());
+            assertEquals("$value", slot.name().stringValue());
+
+            var calls = new ArrayList<>(List.of(read, lower, instance));
+            for (int i = 0; i < 8; i++) {
+                calls.add(instance);
+                calls.add(string + ".contains(Ljava/lang/Object;)Z");
+            }
+            assertMemberCalls(archive, owner, "getName", getter, calls);
+            var name = methodInstructions(body, "getName");
+            var nameInvocations = name.stream().filter(InvokeInstruction.class::isInstance).toList();
+            int property = name.indexOf(nameInvocations.get(0));
+            int lowerCase = name.indexOf(nameInvocations.get(1));
+            assertTrue(name.subList(property + 1, lowerCase).stream().anyMatch(insn -> insn.opcode() == Opcode.IFNULL));
+            assertMemberCalls(archive, owner, "getVersion", getter, List.of(read));
+            assertMemberCalls(archive, owner, "getNewline", getter, List.of(newline));
+            assertMemberCalls(archive, owner, "getString", getter,
+                    List.of(owner + ".getName" + getter, owner + ".getVersion" + getter));
+            assertMemberCalls(archive, process, "$propertyValue$", lookup, List.of(string + ".getEmpty(" + text + ")Z", get));
+            var bridge = archive.getInputStream(archive.getJarEntry(process + ".class")).readAllBytes();
+            assertTrue(methodCalls(bridge, "$propertyValue$", lookup).stream().allMatch(call -> call.opcode() == Opcode.INVOKESTATIC));
+            assertMemberCalls(archive, string, "getLowercased", lookup, List.of(
+                    "java/lang/String.replace(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;",
+                    "java/lang/String.toLowerCase(Ljava/util/Locale;)Ljava/lang/String;"));
+        }
+
+        var caller = Files.readAllBytes(observers.resolve("OperatingSystemObserver.class"));
+        var calls = methodCalls(caller, "verify", "(Ljava/nio/file/Path;Ljava/nio/file/Path;)V");
+        assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && memberKey(call).equals(owner + ".get_" + value)));
+        for (var method : List.of("getName", "getVersion", "getNewline", "getFileSeparator", "getPathSeparator", "getString"))
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEVIRTUAL
+                    && memberKey(call).equals(owner + "." + method + getter)), method);
+        assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && memberKey(call).equals(read)));
     }
 
     private static void assertMemberCalls(JarFile archive, String owner, String method, String descriptor,

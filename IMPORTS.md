@@ -2677,3 +2677,19 @@ default materializes partial spans through the published native Array
 constructor and checked ArraySequence wrapper. ArraySequence's own refinement
 preserves the checked native copy path. The public Ceylon API is unchanged.
 [M232 evidence](docs/history/milestone-232-selected-sequence-view-spans.md)
+
+## M233 selected JVM operatingSystem
+
+The selected build verifies the original operatingSystem.ceylon and
+process.ceylon from revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+All six getters are selected through the checked JVM object and its
+linked header. Only the linked JVM process.propertyValue body is emitted
+from process.ceylon. The binding record retains the original
+System.getProperty and System.lineSeparator symbol identities and
+potential null from getProperty. The selected String inputs extract
+the raw native lowercase and emptiness helpers. They retain the
+original dotted-I normalization and root locale, with the Locale owner
+fully qualified in the generated Java. Native String membership reuses
+the selected boxed String path. The pinned source bytes and public
+Ceylon API are unchanged.
+[M233 evidence](docs/history/milestone-233-selected-operating-system.md)
