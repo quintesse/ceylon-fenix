@@ -103,7 +103,7 @@ final class NominalDescriptorProduct {
                         .replace("Metamodel.getProducedType(typeArg)", "moduleManager.resolve(typeArg)")
                 + "    }\n}\n";
         var result = base + types;
-        if (typeMetamodel) result = TypeMetamodelProduct.extendDescriptor(result, source, lines);
+        if (typeMetamodel) result = EntryTupleMetamodelProduct.descriptor(TypeMetamodelProduct.extendDescriptor(result, source, lines));
         return result.getBytes(StandardCharsets.UTF_8);
     }
 

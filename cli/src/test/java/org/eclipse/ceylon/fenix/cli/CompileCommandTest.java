@@ -7515,7 +7515,10 @@ class CompileCommandTest {
         var source = root + "/type-metamodel.ceylon";
         var observer = root + "/TypeMetamodelObserver.java";
         var actuals = root + "/TypeMetamodelActuals.java";
-        for (var name : List.of(source, observer, actuals)) {
+        var entryActuals = root + "/EntryTupleActuals.java";
+        var entryProducer = root + "/producer/MetaInputs.ceylon";
+        Files.createDirectories(dir.resolve(root + "/producer"));
+        for (var name : List.of(source, observer, actuals, entryActuals, entryProducer)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7537,14 +7540,29 @@ class CompileCommandTest {
         for (var name : List.of("union", "intersection", "typeOf", "exactly", "supertypeOf", "subtypeOf"))
             assertTrue(virtual.stream().anyMatch(call -> call.startsWith("ceylon/language/meta/model/Type." + name + "(")), virtual::toString);
 
+        var library = dir.resolve("linked Entry inputs.jar");
+        assertBatchExit("Compiled library to " + library + System.lineSeparator(),
+                command("--library", "--source-root", dir.resolve(root).toString(), "--out", library.toString(),
+                        "--language-runtime", runtime.toString(), entryProducer));
+        try (var artifact = new JarFile(library.toFile())) {
+            var callsToInputs = invocations(jarBytes(artifact, "producer/MetaInputs.class")).stream()
+                    .map(CompileCommandTest::memberKey).toList();
+            assertEquals(2, callsToInputs.stream().filter(slot -> slot.startsWith("ceylon/language/Entry.<init>")).count());
+            assertTrue(callsToInputs.stream().anyMatch(slot -> slot.startsWith("ceylon/language/Tuple.pair")), callsToInputs::toString);
+            assertTrue(callsToInputs.contains("ceylon/language/Entry.getPair()Lceylon/language/Tuple;"), callsToInputs::toString);
+        }
         var javaClasses = Files.createDirectory(dir.resolve("type metamodel Java"));
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
-                "-cp", runtime + File.pathSeparator + application, "-d", javaClasses.toString(), observer, actuals)));
+                "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString()),
+                "-d", javaClasses.toString(), observer, actuals, entryActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
-        var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n";
+        var compiledInputs = Files.createDirectory(dir.resolve("entry input classes"));
+        assertBatchExit("", process(compiledInputs, "jar", List.of("--extract", "--file", library.toString(), "producer")));
+        assertBatchExit("", process("jar", List.of("--update", "--file", jar.toString(), "-C", compiledInputs.toString(), "producer")));
+        var expected = "Nothing\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\nn->17\n17\n17\n17-><null>\n17\n-1\nabsent\n";
         assertBatchExit(expected, registeredLaunch(jar, runtime.toString()));
         assertBatchExit(expected, registeredLaunch(jar, expanded.toString()));
         assertBatchExit("registered original Nothing metamodel and checked virtual slots\n",

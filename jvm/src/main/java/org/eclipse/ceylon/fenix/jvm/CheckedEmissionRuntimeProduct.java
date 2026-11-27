@@ -163,6 +163,21 @@ final class CheckedEmissionRuntimeProduct {
                 product.streamLedger.toString(), product.annotationLedger.toString());
     }
 
+    static Map<String, String> emitRegisteredVariance(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged)
+            throws IOException {
+        var product = new CheckedEmissionRuntimeProduct(stagedOwners(staged));
+        var unit = SelectedArrayRuntimeProduct.unit(selection, SOURCES.getLast());
+        var allocated = unit.selectedDeclarations().stream().filter(site -> site.branch().topLevel())
+                .map(site -> product.allocate(unit, site)).toList();
+        for (var owner : allocated) if (owner.syntax() instanceof Tree.InterfaceDefinition face) product.emitInterface(owner, face);
+        for (var owner : allocated) if (owner.syntax() instanceof Tree.ObjectDefinition object) product.emitObject(owner, object);
+        for (var owner : allocated) if (owner.syntax() instanceof Tree.ObjectDefinition) {
+            var source = product.generated.get(owner.path());
+            product.generated.put(owner.path(), EntryTupleMetamodelProduct.reify(source, owner.name(), " {"));
+        }
+        return product.generated;
+    }
+
     record TypeEmission(Map<Branch, Binding> branches, Map<String, String> sources, String bindings) {}
 
     static TypeEmission emitTypeMetamodel(VerifiedLanguageSourceSet.Result selection, Collection<Path> staged) throws IOException {
@@ -871,7 +886,8 @@ final class CheckedEmissionRuntimeProduct {
                 require(refinements.stream().anyMatch(site -> site.syntax() == statement), statement, "checked bottom object member");
             }
         }
-        generated.put(owner.path(), text.append("}\n").toString());
+        generated.put(owner.path(), EntryTupleMetamodelProduct.reify(text.append("}\n").toString(),
+                owner.name(), "<java.lang.Void> {"));
     }
 
     private boolean hasAnnotationMethodBound(Tree.MethodDeclaration syntax, TypeParameter variable, Declaration checked,

@@ -422,14 +422,17 @@ public final class LanguageLibraryBuilder {
         buildWithModuleDescriptors(outputJar, LanguageLibraryBuilder::resource);
     }
 
+    private record RegisteredSources(byte[] typeLiteral, byte[] tuple) {}
+
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
         var selection = VerifiedLanguageSourceSet.check(sourceExport);
         if (!selection.successful()) throw new IOException("Cannot check pinned language source for descriptor runtime");
         NativeSourceInventory.parse(readPinned(NATIVE_SOURCE_CATALOG, LanguageLibraryBuilder::resource)).verifyTypeMetamodelPins();
         var pin = new Pin("", TypeMetamodelProduct.NATIVE, TypeMetamodelProduct.NATIVE_SHA);
+        var tuple = new Pin("", EntryTupleMetamodelProduct.TUPLE, EntryTupleMetamodelProduct.TUPLE_SHA);
         build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, null,
-                readSelectedNative(sourceExport, selection, pin));
+                new RegisteredSources(readSelectedNative(sourceExport, selection, pin), readSelectedNative(sourceExport, selection, tuple)));
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -531,11 +534,11 @@ public final class LanguageLibraryBuilder {
     }
 
     private static void build(Path destination, Function<String, InputStream> resources, Product product,
-                              VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative, byte[] typeLiteralNative) throws IOException {
+                              VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative, RegisteredSources registeredSources) throws IOException {
         var output = destination.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
-        boolean typeMetamodel = typeLiteralNative != null;
+        boolean typeMetamodel = registeredSources != null;
         boolean selectedString = selectedNative != null;
         var mixedFloat = selectedString ? Objects.requireNonNull(selection.mixedFloat()) : null;
         boolean selectedContextual = selection != null && (product == Product.FIXED_UNARY_CALLABLE || selectedString);
@@ -859,6 +862,8 @@ public final class LanguageLibraryBuilder {
                     bytes = MixedFloatRuntimeProduct.withBottomDescriptor(bytes, readPinned(FLOAT_EXTREMA_DESCRIPTOR_PIN, resources));
                     provenance.put(FLOAT_EXTREMA_DESCRIPTOR_PIN.upstream(), FLOAT_EXTREMA_DESCRIPTOR_PIN.digest());
                 }
+                if (typeMetamodel && pin == TUPLE_PIN)
+                    bytes = EntryTupleMetamodelProduct.tuple(bytes, registeredSources.tuple());
                 if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
                     bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources, typeMetamodel);
                     provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
@@ -959,7 +964,7 @@ public final class LanguageLibraryBuilder {
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
-                    selection, typeLiteralNative, resources, provenance) : null;
+                    selection, registeredSources.typeLiteral(), resources, provenance) : null;
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -1127,10 +1132,10 @@ public final class LanguageLibraryBuilder {
                 NominalModelBindings.record(classes, checked, provenance);
                 NominalDescriptorProduct.record(classes);
                 binaryDescriptors.record(classes);
-                if (metamodel != null) metamodel.record(classes);
+                if (metamodel != null) metamodel.record(classes, registeredSources.tuple());
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
-                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
+                    character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString, typeMetamodel);
             if (selectedString) LanguageRuntime.verifyCompleteIntegerPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
@@ -1157,7 +1162,10 @@ public final class LanguageLibraryBuilder {
             else if (additive) LanguageRuntime.verifyAdditivePayload(classes);
             else if (floatSingleton) LanguageRuntime.verifyFloatSingletonPayload(classes);
             else if (boxedFloat) LanguageRuntime.verifyBoxedFloatPayload(classes);
-            else if (runtimeModel != null) LanguageRuntime.verifyRuntimeModelPayload(classes, typeMetamodel);
+            else if (runtimeModel != null) {
+                if (typeMetamodel) LanguageRuntime.verifyEntryTuplePayload(classes);
+                else LanguageRuntime.verifyRuntimeModelPayload(classes, false);
+            }
             else if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
             else if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
             else if (string) LanguageRuntime.verifyStringPayload(classes);
@@ -1391,7 +1399,7 @@ public final class LanguageLibraryBuilder {
             boolean singletonMap, boolean iterableMap, boolean string, boolean everyPair, boolean listPrefix, boolean boxedFloat, boolean floatSingleton,
             boolean additive, boolean binary, boolean boxedByte, boolean byteSingleton, boolean numberProtocols, boolean floatProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatExtrema, boolean floatParser,
             boolean floatIndexed, boolean floatArray, boolean floatArrayOperations, boolean nativeFloatAggregates,
-            boolean nativeFloatExtrema, boolean completeFloat, boolean contextual, boolean selectedString) throws IOException {
+            boolean nativeFloatExtrema, boolean completeFloat, boolean contextual, boolean selectedString, boolean typeMetamodel) throws IOException {
         var omissions = """
                 omitted\treason
                 ceylon.language.Basic\tImplicit superclass uses the Java Object carrier
@@ -1513,6 +1521,14 @@ public final class LanguageLibraryBuilder {
                 + OperatingSystemRuntimeProduct.OMISSIONS + PrimitiveArrayRuntimeProduct.OMISSIONS
                         .replace("require BaseIterable, boxing", "require further BaseIterable behavior, boxing")
                 + SerializationHelpersRuntimeProduct.OMISSIONS + CheckedEmissionRuntimeProduct.OMISSIONS + NativeSourceInventory.OMISSIONS;
+        if (typeMetamodel) omissions = omissions
+                .replace("Tuple other constructors, shapes, flattening and collection methods",
+                        "Tuple other constructors, shapes and collection methods")
+                .replace("The native selection accepts one payload and the canonical Empty tail",
+                        "The registered JVM selection adds the two-element initializer, native factory and reified suffix")
+                .replace("Integer and Empty have closed nominal mappings; Character provides ReifiedType and Empty contributes bottom",
+                        "Registered two-element shapes add precise boxed and singleton descriptors; general metamodel lookup remains open")
+                + "Named application\tThe original private argument collector is linked. Native callable application and declaration models remain open.\n";
         write(classes.resolve(OMISSION_RECORD), omissions.getBytes(StandardCharsets.UTF_8));
         var entries = new StringBuilder("path\tbytes\tsha256\n");
         try (var paths = Files.walk(classes)) {

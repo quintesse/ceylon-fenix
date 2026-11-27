@@ -78,6 +78,18 @@ final class TypeMetamodelProduct {
         var all = new TreeMap<>(checked.sources());
         all.put(NATIVE_OWNER + ".java", new String(nativeSource, StandardCharsets.UTF_8));
         all.put(OWNER + ".java", metamodelSource(stage, resources));
+        for (var entry : EntryTupleMetamodelProduct.checked(selection, javaFiles, provenance).entrySet())
+            if (all.putIfAbsent(entry.getKey(), entry.getValue()) != null)
+                throw new IOException("Duplicate checked metamodel source " + entry.getKey());
+        for (var metadata : Map.of(
+                "Sequenced", "1ced03e7552f3bc765269ed08e41b261f0ec35761948e45d661b6f0304bcc5e7",
+                "NamedArgument", "cd2de60ef2275ff9c59eb10bc78acd9c1f9b4162ed3d725592050b49ee0e58f6",
+                "Annotations", "858b8a280fc2f967790fe2eaaaef9ae7ace969aa25ce7d8e41b6ed7ce353b780",
+                "Annotation", "30229cc78011f668df52d55f6de334d8f5261bf77fc45aa0eb374540e58354ba").entrySet()) {
+            var path = "org/eclipse/ceylon/compiler/java/metadata/" + metadata.getKey() + ".java";
+            all.put(path, metadataSource(resources, path, metadata.getValue()));
+            provenance.put("model/src/" + path, metadata.getValue());
+        }
         for (var entry : all.entrySet()) {
             var path = sources.resolve(entry.getKey());
             Files.createDirectories(path.getParent());
@@ -91,6 +103,16 @@ final class TypeMetamodelProduct {
         provenance.put(METAMODEL, METAMODEL_SHA);
         provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
         return new TypeMetamodelProduct(checked, selection, all);
+    }
+
+    private static String metadataSource(Function<String, InputStream> resources, String path, String expected) throws IOException {
+        try (var input = resources.apply(path)) {
+            if (input == null) throw new IOException("Missing pinned metadata " + path);
+            var bytes = input.readAllBytes();
+            if (!NativeNumbers.digest(bytes).equals(expected))
+                throw new IOException("Unexpected pinned metadata " + path);
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
     }
 
     private static String metamodelSource(Path stage, Function<String, InputStream> resources) throws IOException {
@@ -124,6 +146,10 @@ final class TypeMetamodelProduct {
                     import org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel;
                     import org.eclipse.ceylon.model.typechecker.model.Type;
                     import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
+                    import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
+                    import org.eclipse.ceylon.model.typechecker.model.SiteVariance;
+                    import ceylon.language.finished_;
+                    import java.util.Map;
 
                     public final class Metamodel {
                         private Metamodel() {}
@@ -135,6 +161,7 @@ final class TypeMetamodelProduct {
                             + NOTHING_BRANCH.read(lines) + UNSUPPORTED.read(lines) + """
                         }
 
+                    """ + EntryTupleMetamodelProduct.metamodel(unit, positions, owner, lines) + """
                         private static Type getProducedType(TypeDescriptor descriptor) {
                             return RegisteredLanguageModel.resolveAppliedType(descriptor);
                         }
@@ -243,7 +270,7 @@ final class TypeMetamodelProduct {
             throw new IllegalStateException("Unexpected pinned declaration at " + span.range());
     }
 
-    void record(Path classes) throws IOException {
+    void record(Path classes, byte[] rawTuple) throws IOException {
         requireCall(classes, NATIVE_OWNER, "typeLiteral", OWNER, "getAppliedMetamodel");
         requireCall(classes, OWNER, "getAppliedMetamodel", NOTHING, "get_");
         requireCall(classes, OWNER, "getProducedType", BRIDGE, "resolveAppliedType");
@@ -320,6 +347,7 @@ final class TypeMetamodelProduct {
         spanRow(spans, NominalDescriptorProduct.SOURCE, "Nothing.containsNull", NOTHING_NULL, DESCRIPTOR + "$Nothing",
                 "original body");
         Files.writeString(classes.resolve("META-INF/ceylon-fenix/runtime-type-metamodel-spans.tsv"), spans);
+        EntryTupleMetamodelProduct.record(classes, selection, rawTuple);
     }
 
     private static void spanRow(StringBuilder rows, String source, String member, Span span, String owner, String adaptation) {

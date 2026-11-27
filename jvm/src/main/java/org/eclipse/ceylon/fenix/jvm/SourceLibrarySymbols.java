@@ -105,6 +105,7 @@ final class SourceLibrarySymbols {
     private final Map<String, String> packagePaths = new HashMap<>();
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
+    private boolean entryTuple;
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
@@ -148,9 +149,10 @@ final class SourceLibrarySymbols {
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
-            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
+            boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
+        symbols.entryTuple = entryTuple;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -198,6 +200,13 @@ final class SourceLibrarySymbols {
         var name = imported.getImportPath().getModel().getNameAsString();
         if (checked.units().stream().anyMatch(candidate -> candidate.packageName().equals(name))) return;
         var members = imported.getImportMemberOrTypeList();
+        if (entryTuple && members.getImportWildcard() == null
+                && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
+                    && (name.equals("ceylon.language.meta.model")
+                        && List.of("Type", "TypeArgument").stream().anyMatch(symbol -> member.getDeclarationModel()
+                            == EntryTupleMetamodelProduct.model(member.getUnit(), name, symbol))
+                        || name.equals("ceylon.language.meta.declaration") && member.getDeclarationModel()
+                            == EntryTupleMetamodelProduct.model(member.getUnit(), name, "Variance")))) return;
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member ->
                     completeFloat && floatOwnerImport(member) || member.getImportMemberOrTypeList() == null
@@ -490,6 +499,23 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (entryTuple) {
+            var kind = EntryTupleMetamodelProduct.component(type, unit);
+            if (kind instanceof ScalarIr.OptionalReference optional) kind = optional.element();
+            if (kind instanceof ScalarIr.Reference reference) {
+                var binary = reference.binding();
+                return new TypeUse(binary + (reference.equals(EntryTupleMetamodelProduct.CLOSED_TYPE) ? "<?>" : ""),
+                        binary, type.asString(), Set.of(binary));
+            }
+            if (EntryTupleMetamodelProduct.entry(type, unit)) {
+                var binary = EntryTupleMetamodelProduct.ENTRY_TYPE.binding();
+                return new TypeUse(binary, binary, type.asString(), Set.of(binary));
+            }
+            if (EntryTupleMetamodelProduct.pair(type, unit)) {
+                var binary = EntryTupleMetamodelProduct.PAIR_TYPE.binding();
+                return new TypeUse(binary + "<?,?,?>", binary, input.asString(), Set.of(binary));
+            }
+        }
         if (completeFloat && declaration == unit.getObjectDeclaration())
             return new TypeUse("java.lang.Object", "java.lang.Object", "Object", Set.of("java.lang.Object"));
         if (floatParseResult && LinkedFloatParseResult.failure(type, unit)) {
@@ -916,6 +942,22 @@ final class SourceLibrarySymbols {
             case Tree.SequenceEnumeration stream when floatArray
                     && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null ->
                 LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()).forEach(this::expression);
+            case Tree.EqualityOp equality when entryTuple
+                    && EntryTupleMetamodelProduct.entry(equality.getLeftTerm().getTypeModel(), term.getUnit())
+                    && EntryTupleMetamodelProduct.entry(equality.getRightTerm().getTypeModel(), term.getUnit()) -> {
+                expression(equality.getLeftTerm());
+                expression(equality.getRightTerm());
+            }
+            case Tree.EntryOp entry when entryTuple && EntryTupleMetamodelProduct.entry(entry.getTypeModel(), entry.getUnit()) -> {
+                expression(entry.getLeftTerm());
+                expression(entry.getRightTerm());
+            }
+            case Tree.Tuple tuple when entryTuple && EntryTupleMetamodelProduct.pair(tuple.getTypeModel(), tuple.getUnit()) -> {
+                for (var argument : tuple.getSequencedArgument().getPositionalArguments()) {
+                    if (!(argument instanceof Tree.ListedArgument)) reject(argument, "Registered Tuple needs listed values");
+                    expression(((Tree.ListedArgument) argument).getExpression());
+                }
+            }
             case Tree.Tuple tuple when sharedTuple && LinkedTuple.TUPLE.equals(LinkedTuple.carrier(tuple.getTypeModel())) -> {
                 var args = tuple.getSequencedArgument().getPositionalArguments();
                 if (args.size() != 1 || !(args.getFirst() instanceof Tree.ListedArgument))
@@ -948,6 +990,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (entryTuple && EntryTupleMetamodelProduct.entry(member.getPrimary().getTypeModel(), member.getUnit())) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (slices.reversal(member)) {
                     expression(member.getPrimary());
                     break;
@@ -992,6 +1038,13 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (entryTuple && primary instanceof Tree.BaseTypeExpression constructor
+                        && constructor.getDeclaration() == term.getUnit().getEntryDeclaration()
+                        && EntryTupleMetamodelProduct.entry(invocation.getTypeModel(), term.getUnit())) {
+                    for (var argument : listedArguments(invocation, 2, "Registered Entry requires two listed arguments"))
+                        expression(argument.getExpression());
+                    break;
+                }
                 if (numericProtocols.integer() && primary instanceof Tree.StaticMemberOrTypeExpression member
                         && IntegerFormatRuntimeProduct.target(member, term.getUnit()) != null) {
                     var positional = invocation.getPositionalArgumentList();

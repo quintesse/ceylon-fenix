@@ -1666,6 +1666,7 @@ final class LanguageRuntime {
             new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
     private static final Pin RUNTIME_NOMINAL_INDEX =
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
+    private static final Pin RUNTIME_ENTRY_TUPLE_INDEX = new Pin(32192, "053c6173197fb38e82395e0ef0891f88414838747f000c57609f56e2fc5e0450");
     private static final Pin RUNTIME_TYPE_METAMODEL_INDEX = new Pin(29865, "25971823a7e65f11401dce5745ac18c723dbb43f5bd8551d3ab54150279dc0b6");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
@@ -1708,6 +1709,11 @@ final class LanguageRuntime {
         try (var input = archive.getInputStream(index)) {
             return indexedPins(input.readNBytes(pin.size() + 1), pin, product);
         }
+    }
+
+    static void verifyEntryTuplePayload(Path classes) throws IOException {
+        var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
+        verifyPayload(classes, indexedPins(index, RUNTIME_ENTRY_TUPLE_INDEX, "Entry and Tuple metamodel runtime"), Set.of());
     }
 
     static void verifyRuntimeModelPayload(Path classes, boolean typeMetamodel) throws IOException {
@@ -1784,6 +1790,8 @@ final class LanguageRuntime {
                         ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
                         : jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
                         ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")
+                        : jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null
+                        ? indexedPins(jar, RUNTIME_ENTRY_TUPLE_INDEX, "Entry and Tuple metamodel runtime")
                         : jar.getJarEntry(TypeMetamodelProduct.RECORD) != null
                         ? indexedPins(jar, RUNTIME_TYPE_METAMODEL_INDEX, "Type metamodel runtime")
                         : jar.getJarEntry(BinaryDescriptorProduct.RECORD) != null
@@ -1935,6 +1943,7 @@ final class LanguageRuntime {
     boolean hasCompleteInteger() { return entries.containsKey(COMPLETE_INTEGER); }
     boolean hasIntegerParser() { return entries.containsKey(INTEGER_PARSER); }
 
+    boolean hasEntryTupleMetamodel() { return entries.containsKey(EntryTupleMetamodelProduct.RECORD); }
     boolean hasTypeMetamodel() { return entries.containsKey(TypeMetamodelProduct.RECORD); }
 
     boolean hasMixedFloat() { return entries.containsKey(MIXED_FLOAT); }
@@ -2020,6 +2029,9 @@ final class LanguageRuntime {
                 || SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE.equals(binding) || SelectedSequenceRuntimeProduct.SLICE_INTERFACE.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || BOOLEAN.equals(binding) || NULL.equals(binding)
+                || EntryTupleMetamodelProduct.CLOSED_TYPE.binding().equals(binding)
+                || EntryTupleMetamodelProduct.VARIANCE_TYPE.binding().equals(binding)
+                || EntryTupleMetamodelProduct.ENTRY_TYPE.binding().equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)
                 || "ceylon.language.Multiplicable".equals(binding) || "ceylon.language.Numeric".equals(binding)

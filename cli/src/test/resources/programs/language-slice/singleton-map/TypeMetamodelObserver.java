@@ -89,6 +89,7 @@ public final class TypeMetamodelObserver {
             var typed = Class.forName("TypeMetamodelActuals", true, application);
             check(typed.getClassLoader() == application, "typed Java actual lives in the application");
             typed.getMethod("verify").invoke(null);
+            Class.forName("EntryTupleActuals", true, application).getMethod("verify").invoke(null);
         }
         return new Object[]{object, actual, declaration, unit};
     }

@@ -779,6 +779,8 @@ final class ScalarLowering {
     private void exactStreams(Tree.Term expression,Type expected,Node n,boolean nonemptyOnly) {
         var sourceType = expression.getTypeModel();
         if (sourceType == null || expected == null) return;
+        if (linkedEntryTuple && (EntryTupleMetamodelProduct.entry(expected, unit)
+                || EntryTupleMetamodelProduct.pair(expected, unit)) && sourceType.isSubtypeOf(expected)) return;
         if (hasEntryOwner(sourceType) || hasEntryOwner(expected)) {
             if (!sameEntryType(sourceType, expected))
                 reject(n, "Entry transport requires exactly matching checked types");
@@ -1155,6 +1157,11 @@ final class ScalarLowering {
                         && (sourceLibrary && publicIntegerSequence(linkedTupleType(tupleType))
                             || n instanceof Tree.InvocationExpression call && (LinkedTuple.constructor(call)
                                 || linkedEmptyOrSingleton && LinkedEmptyOrSingleton.call(call)))) {
+                    super.visitAny(n);
+                    return;
+                }
+                if (linkedEntryTuple && tupleType != null && !libraryUnits.contains(u)
+                        && EntryTupleMetamodelProduct.pair(tupleType, n.getUnit())) {
                     super.visitAny(n);
                     return;
                 }
@@ -2080,12 +2087,13 @@ final class ScalarLowering {
     private boolean linkedFormatHelpers;
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
+    private boolean linkedEntryTuple;
     private boolean linkedIntegerParser;
     private boolean linkedCompleteInteger;
     private boolean integerFormatter;
     private IntegerParserRuntimeProduct.Checked integerParser;
     private final Set<Declaration> deferredCheckedLocals = Collections.newSetFromMap(new IdentityHashMap<>());
-    private static final Reference CLOSED_TYPE = new Reference("ceylon.language.meta.model.Type");
+    private static final Reference CLOSED_TYPE = EntryTupleMetamodelProduct.CLOSED_TYPE;
     private boolean linkedFloatIndexed;
     private boolean linkedFloatArray;
     private final Set<Tree.Term> linkedFloatInputs = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2477,6 +2485,13 @@ final class ScalarLowering {
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
         }
         if (integerFormatter && t.getDeclaration() == unit.getIterableDeclaration() && formatterStream(t)) return IntegerFormatRuntimeProduct.STREAM;
+        if (linkedEntryTuple) {
+            if (EntryTupleMetamodelProduct.entry(t, unit)) return EntryTupleMetamodelProduct.ENTRY_TYPE;
+            if (EntryTupleMetamodelProduct.optionalEntry(t, unit)) return new OptionalReference(EntryTupleMetamodelProduct.ENTRY_TYPE);
+            if (EntryTupleMetamodelProduct.pair(t, unit)) return EntryTupleMetamodelProduct.PAIR_TYPE;
+            var component = EntryTupleMetamodelProduct.component(t, unit);
+            if (component instanceof Reference || component instanceof OptionalReference) return component;
+        }
         if (linkedTypeMetamodel && !sourceLibrary && closedMetamodelType(t)) return CLOSED_TYPE;
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
@@ -3403,6 +3418,9 @@ final class ScalarLowering {
     }
 
     private boolean allowedImport(Declaration d) {
+        if (linkedEntryTuple && (d == metamodelDeclaration("ceylon.language.meta.model", "Type")
+                || d == metamodelDeclaration("ceylon.language.meta.model", "TypeArgument")
+                || d == metamodelDeclaration("ceylon.language.meta.declaration", "Variance"))) return true;
         if (linkedIntegerParser && IntegerParserRuntimeProduct.admittedDeclaration(d, unit)) return true;
         if (linkedCompleteInteger && (IntegerFormatRuntimeProduct.admittedDeclaration(d, unit)
                 || IntegerCompleteRuntimeProduct.aggregate(d, unit))) return true;
@@ -3707,6 +3725,7 @@ final class ScalarLowering {
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
             linkedFloatFormat = runtime.hasFloatFormat();
             linkedTypeMetamodel = runtime.hasTypeMetamodel();
+            linkedEntryTuple = runtime.hasEntryTupleMetamodel();
             linkedFloatIndexed = runtime.hasFloatIndexed();
             linkedFloatArray = runtime.hasFloatArrayOperations();
             if (linkedBuilder) {
@@ -5733,7 +5752,8 @@ final class ScalarLowering {
                 loc(spec),BodyKind.IMPLEMENTED,bind(method));
     }
     private boolean privateTupleSignature(Type type) {
-        return fixedTupleTransportType(type, unit) && (!usesLinkedEmptySlots() || !sourceLibrary || linkedTupleType(type) == null);
+        return !(linkedEntryTuple && EntryTupleMetamodelProduct.pair(type, unit))
+                && fixedTupleTransportType(type, unit) && (!usesLinkedEmptySlots() || !sourceLibrary || linkedTupleType(type) == null);
     }
 
     private Function function(Tree.AnyMethod m) {
@@ -8201,9 +8221,20 @@ final class ScalarLowering {
             return sliceField(reverseOuter, outer);
         if (t instanceof Tree.Outer outer && insideSubsequenceBody())
             return sliceField(subsequenceOuter, outer);
+        if (linkedEntryTuple && t instanceof Tree.Tuple tuple && EntryTupleMetamodelProduct.pair(tuple.getTypeModel(), unit)) {
+            var listed = tuple.getSequencedArgument().getPositionalArguments();
+            if (listed.size() != 2 || !listed.stream().allMatch(Tree.ListedArgument.class::isInstance))
+                reject(tuple, "Registered Tuple requires two listed arguments");
+            var first = ((Tree.ListedArgument) listed.getFirst()).getExpression();
+            var last = ((Tree.ListedArgument) listed.getLast()).getExpression();
+            return new RuntimeCall(EntryTupleMetamodelProduct.PAIR_TYPE, LanguageRuntime.TUPLE, "pair",
+                    List.of(entryTupleDescriptor(first.getTypeModel(), first), entryTupleDescriptor(last.getTypeModel(), last),
+                            entryTupleBox(expr(first), first), entryTupleBox(expr(last), last)), loc(tuple));
+        }
         if (t instanceof Tree.EntryOp entry)
             return constructEntry(entry, List.of(entry.getLeftTerm(), entry.getRightTerm()));
-        if (t instanceof Tree.QualifiedMemberExpression member && hasEntryOwner(member.getPrimary().getTypeModel()))
+        if (t instanceof Tree.QualifiedMemberExpression member && (hasEntryOwner(member.getPrimary().getTypeModel())
+                || linkedEntryTuple && EntryTupleMetamodelProduct.entry(member.getPrimary().getTypeModel(), unit)))
             return entryRead(member);
         if (t instanceof Tree.LetExpression let) return let(let);
         if (t instanceof Tree.QualifiedMemberExpression member && indexedMember(member.getDeclaration()))
@@ -8470,6 +8501,13 @@ final class ScalarLowering {
             nonNull(operand, u);
             if (op==UnaryOperator.NOT ? operand.type()!=Kind.BOOLEAN : !numeric(operand.type())) reject(t, "Unsupported unary operand");
             return k==Kind.BYTE?(op==UnaryOperator.POSITIVE?operand:nativeOperation("getNegated",operand,List.of(),k,t)):new UnaryExpr(k, op, operand, loc(t));
+        }
+        if (linkedEntryTuple && t instanceof Tree.EqualityOp equality
+                && EntryTupleMetamodelProduct.entry(equality.getLeftTerm().getTypeModel(), unit)
+                && EntryTupleMetamodelProduct.entry(equality.getRightTerm().getTypeModel(), unit)) {
+            var equal = new RuntimeMemberCall(Kind.BOOLEAN, expr(equality.getLeftTerm()), "equals",
+                    List.of(expr(equality.getRightTerm())), loc(equality));
+            return equality instanceof Tree.EqualOp ? equal : new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, equal, loc(equality));
         }
         if (linkedTypeMetamodel && !sourceLibrary && t instanceof Tree.EqualOp equality
                 && closedMetamodelType(equality.getLeftTerm().getTypeModel())
@@ -9287,7 +9325,7 @@ final class ScalarLowering {
             var parsed = integerParserCall(c);
             if (parsed != null) return parsed;
         }
-        if (linkedTypeMetamodel && !sourceLibrary) {
+        if (linkedTypeMetamodel && (!sourceLibrary || linkedEntryTuple)) {
             var metamodel = typeMetamodelCall(c);
             if (metamodel != null) return metamodel;
         }
@@ -9506,8 +9544,8 @@ final class ScalarLowering {
         }
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && singletonOwner(constructor.getDeclaration()))
             return constructIndexedSingleton(c);
-        if (originalEntry != null && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
-                && constructor.getDeclaration() == originalEntry.declaration()) {
+        if ((linkedEntryTuple || originalEntry != null) && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                && constructor.getDeclaration() == unit.getEntryDeclaration()) {
             var positional = c.getPositionalArgumentList();
             if (c.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 2
                     || !positional.getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance))
@@ -10878,7 +10916,8 @@ final class ScalarLowering {
         }
     }
     private boolean hasEntryOwner(Type type) {
-        return originalEntry != null && type != null && type.resolveAliases().getDeclaration() == originalEntry.declaration();
+        return originalEntry != null && type != null && type.resolveAliases().getDeclaration() == originalEntry.declaration()
+                && !(linkedEntryTuple && EntryTupleMetamodelProduct.entry(type, type.getDeclaration().getUnit()));
     }
 
     private boolean admittedEntry(Type type) {
@@ -11111,8 +11150,59 @@ final class ScalarLowering {
         return new MemberCall(scalar(expected, call), owner, memberBinding(method), List.of(adapted), loc(call));
     }
 
+    private Expr entryTupleDescriptor(Type actual, Node site) {
+        var type = actual.resolveAliases();
+        var at = loc(site);
+        if (type.isUnion()) {
+            var parts = type.getCaseTypes();
+            return new RuntimeCall(NominalDescriptor.TYPE, LanguageRuntime.TYPE_DESCRIPTOR, "tupleUnion",
+                    List.of(entryTupleDescriptor(parts.getFirst(), site), entryTupleDescriptor(parts.getLast(), site)), at);
+        }
+        var kind = EntryTupleMetamodelProduct.component(type, unit);
+        if (kind == null) reject(site, "Unlinked registered Entry or Tuple descriptor");
+        if (kind.equals(CLOSED_TYPE)) return new RuntimeCall(NominalDescriptor.TYPE, LanguageRuntime.TUPLE,
+                "closedTypeDescriptor", List.of(new BooleanLiteral(type.getTypeArgumentList().getFirst().isNothing(), at)), at);
+        var box = switch (kind) {
+            case Scalar.STRING -> LanguageRuntime.STRING;
+            case Scalar.INTEGER -> LanguageRuntime.INTEGER;
+            case Scalar.CHARACTER -> LanguageRuntime.CHARACTER;
+            case Scalar.NULL -> LanguageRuntime.NULL_CLASS;
+            case Reference reference -> reference.binding();
+            default -> throw new IllegalStateException("Unlinked registered Entry or Tuple descriptor for " + type);
+        };
+        return new NominalDescriptor(box, at);
+    }
+
+    private Expr entryTupleBox(Expr value, Node site) {
+        var owner = switch (value.type()) {
+            case Scalar.STRING -> LanguageRuntime.STRING;
+            case Scalar.INTEGER -> LanguageRuntime.INTEGER;
+            case Scalar.CHARACTER -> LanguageRuntime.CHARACTER;
+            default -> null;
+        };
+        if (owner != null) return new RuntimeCall(new Reference(owner), owner, "instance", List.of(value), loc(site));
+        if (value.type() == Kind.NULLABLE_STRING || value.type() instanceof OptionalValue optional
+                && optional.present() == Kind.INTEGER && !optional.runtimeBox()) {
+            var prelude = new ArrayList<Statement>();
+            var saved = snapshotArgument(value, prelude);
+            var text = value.type() == Kind.NULLABLE_STRING;
+            var box = new Reference(text ? LanguageRuntime.STRING : LanguageRuntime.INTEGER);
+            var present = text ? saved : boundary(saved, Kind.INTEGER, site);
+            return region(prelude, new SelectExpr(new OptionalReference(box), new PresentExpr(saved, loc(site)),
+                    new RuntimeCall(box, box.binding(), "instance", List.of(present), loc(site)),
+                    new NullLiteral(loc(site)), loc(site)), site);
+        }
+        return value;
+    }
+
     private Expr constructEntry(Tree.Term site, List<? extends Tree.Term> operands) {
         var type = specializedType(site.getTypeModel()).resolveAliases();
+        if (linkedEntryTuple && EntryTupleMetamodelProduct.entry(type, unit)) {
+            var args = type.getTypeArgumentList();
+            return new ConstructExpr(EntryTupleMetamodelProduct.ENTRY_TYPE, EntryTupleMetamodelProduct.ENTRY_TYPE.binding(),
+                    List.of(entryTupleDescriptor(args.getFirst(), site), entryTupleDescriptor(args.getLast(), site),
+                            entryTupleBox(expr(operands.getFirst()), site), entryTupleBox(expr(operands.getLast()), site)), loc(site));
+        }
         if (!hasEntryOwner(type)) reject(site, "Entry construction requires the original checked Entry owner");
         var carrier = entryKind(type, site);
         var parameters = type.getTypeArgumentList();
@@ -11133,6 +11223,43 @@ final class ScalarLowering {
 
     private Expr entryRead(Tree.QualifiedMemberExpression member) {
         var receiverType = member.getPrimary().getTypeModel().resolveAliases();
+        if (linkedEntryTuple && EntryTupleMetamodelProduct.entry(receiverType, unit)) {
+            var model = unit.getEntryDeclaration();
+            var declaration = member.getDeclaration();
+            var name = declaration.getName();
+            if (declaration != model.getDirectMember(name, null, false)
+                    || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
+                reject(member, "Expected checked public Entry getter");
+            var receiver = expr(member.getPrimary());
+            var at = loc(member);
+            return switch (name) {
+                case "pair" -> new RuntimeMemberCall(EntryTupleMetamodelProduct.PAIR_TYPE, receiver, "getPair", List.of(), at);
+                case "coalesced" -> new RuntimeMemberCall(new OptionalReference(EntryTupleMetamodelProduct.ENTRY_TYPE), receiver, "getCoalesced", List.of(), at);
+                case "hash" -> new RuntimeMemberCall(Kind.INTEGER, receiver, "getHash", List.of(), at);
+                case "string" -> new RuntimeMemberCall(Kind.STRING, receiver, "getString", List.of(), at);
+                case "key", "item" -> {
+                    var result = scalar(member.getTypeModel(), member);
+                    var raw = new RuntimeMemberCall(Kind.ERASED, receiver, SourceLibrarySymbols.getter(name), List.of(), at);
+                    if (result == Kind.STRING)
+                        yield new RuntimeMemberCall(Kind.STRING, new CastExpr(LinkedString.BOX, raw, at), "toString", List.of(), at);
+                    if (result == Kind.NULLABLE_STRING) {
+                        var prelude = new ArrayList<Statement>();
+                        var value = snapshotArgument(raw, prelude);
+                        var string = new RuntimeMemberCall(Kind.STRING, new CastExpr(LinkedString.BOX, value, at), "toString", List.of(), at);
+                        yield region(prelude, new SelectExpr(result, new PresentExpr(value, at), string, new NullLiteral(at), at), member);
+                    }
+                    if (result == Kind.INTEGER)
+                        yield new RuntimeMemberCall(Kind.INTEGER, new CastExpr(new Reference(LanguageRuntime.INTEGER), raw, at), "longValue", List.of(), at);
+                    if (result == Kind.CHARACTER) yield new CharacterCast(result, raw, at);
+                    if (result instanceof OptionalValue optional && optional.present() == Kind.INTEGER) {
+                        var boxed = new CastExpr(new OptionalValue(Kind.INTEGER, true), raw, at);
+                        yield linkedOptionalNumeric(boxed, Kind.INTEGER, member);
+                    }
+                    yield new CastExpr(result, raw, at);
+                }
+                default -> throw new IllegalStateException("Unlinked checked Entry property " + name);
+            };
+        }
         var carrier = entryKind(receiverType, member);
         if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
             reject(member, "Entry requires direct member reads");

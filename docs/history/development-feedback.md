@@ -12778,3 +12778,29 @@ The wrapper grew 0.1402251 seconds over M237.7. The selected case grew by 0.331 
 All 1,084 code, build and fixture inputs match SHA-256 `33d5983c8a0e0395c9ff27930721dcb7d70505d658d0a5b5dba585ccd99c0137` on `4cb316ddec9c601d4a5c066a96b98e6f05911ffc`. The wrapper, timeline, XML, inventory and timing comparisons are in `build/m237-8/completion/`. [M237.8 evidence](milestone-237-8-mixed-complete-integer.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved M237.8. The clean and strict replay results, the 0.171159-second increase in matched phases and the cumulative linkage disposition were accepted. [M237.8 closure](milestone-237-8-mixed-complete-integer.md#2026-11-27-closure)
+
+## 2026-11-27 M236.7 fresh clean validation
+
+The corrected wrapper command below exited 0 in 595.4764876 seconds on Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1. The first successful run was superseded after the source audit found that the declared closed Type runtime helper needed the Ceylon Anything owner.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 694 existing test IDs executed freshly and passed. That includes 99 CLI, 421 JVM and 174 typechecker tests with zero failures, errors or skips. CLI finished last. The combined registration case now exercises checked Entry, Applicable and Variance, a separately compiled TypeArgument producer, native Tuple and original variance and named-argument collection in both authenticated loader forms.
+
+The wrapper grew 0.0188143 seconds from M237.8. Combined registration grew 1.350 seconds, selected linkage moved 0.084 and the 72 other command cases decreased 1.788. Against M229 the two expanded cases account for 29.577 of the 26.2847057 seconds of wrapper growth. Paired phases measured an additional 3.755089 seconds, including 2.819803 seconds for the separate producer and 0.326488 for its package staging.
+
+All 1,087 frozen inputs match SHA-256 `b9608a33f3ee1ea328a1f9e9484c4c5011689aacd73b21330604530ff0d3fd04` on `46f778672dc3bbed23aad2be78ee5faf75274590`. The wrapper, timeline, XML, input manifest and timing comparisons are in `build/m236-7/completion/`. [M236.7 evidence](milestone-236-7-checked-entry-tuple-metamodel-inputs.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M236.7 round 2 fresh clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen round 2 check below exited 0 in 596.1313244 seconds. The CLI finished last. All 694 earlier test IDs executed freshly and passed, including 99 CLI, 421 JVM and 174 typechecker cases. There were zero failures, errors or skips.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The combined registration case now checks nullable Integer reads and original Integer rendering for Entry keys and items, with real Ceylon values, defaulting and narrowing. The wrapper moved +0.6736511 seconds from M237.8. Combined registration moved +1.477 and the selected linkage control moved +0.419. The matched phases added 3.726525 seconds, largely from the independent producer compile and staging.
+
+All 1,087 frozen inputs match SHA-256 `fd441f849114bf5623f995f5f511bc1f0e850113b25361602ccba4a60d9e6836` on `46f778672dc3bbed23aad2be78ee5faf75274590`. The wrapper, timeline, XML, input manifest and growth comparisons are under `build/m236-7/completion/`. [M236.7 round 2 evidence](milestone-236-7-checked-entry-tuple-metamodel-inputs.md#2026-11-27-round-2-verification)
