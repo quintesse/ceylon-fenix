@@ -5,6 +5,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -36,6 +38,9 @@ import java.util.jar.JarFile;
 public final class RegisteredProgram {
     private static final String ENTRY_INDEX = "META-INF/ceylon-fenix/library-entries.tsv";
     private static final String DESCRIPTORS = "META-INF/ceylon-fenix/language-descriptors.properties";
+    private static final String PROVENANCE = "META-INF/ceylon-fenix/library-sources.tsv";
+    private static final String MODEL_BINDING = "META-INF/ceylon-fenix/runtime-model-binding.tsv";
+    private static final String MODEL_ADAPTER = "org.eclipse.ceylon.fenix.runtime.model.RegisteredLanguageModel";
     private static final String EXPECTED_INDEX = "@ENTRY_INDEX_SHA256@";
     private static final int EXPECTED_INDEX_SIZE = @ENTRY_INDEX_SIZE@;
     private static final Map<String, Boolean> EXPECTED_PACKAGES = Map.of(
@@ -94,10 +99,11 @@ public final class RegisteredProgram {
             this.artifact = artifact;
             this.entries = Map.copyOf(entries);
             var facts = moduleFacts(entries.get(DESCRIPTORS));
-            moduleName = facts.name();
-            moduleVersion = facts.version();
+            moduleName = facts.coordinates().get("name");
+            moduleVersion = facts.coordinates().get("version");
             packages = facts.packages();
             loader = new ArtifactLoader(artifact.toUri().toURL(), this.entries);
+            if (entries.containsKey(MODEL_BINDING)) bootstrapModel(facts, this.entries, loader);
         }
 
         /** Recheck this loader's existing registration without replacing its verified snapshot. */
@@ -126,7 +132,7 @@ public final class RegisteredProgram {
         }
     }
 
-    private record ModuleFacts(String name, String version, Map<String, Boolean> packages) {}
+    private record ModuleFacts(Map<String, String> coordinates, Map<String, Boolean> packages) {}
 
     private static ModuleFacts moduleFacts(byte[] bytes) throws IOException {
         if (bytes == null) throw new IOException("Missing language runtime descriptor: " + DESCRIPTORS);
@@ -138,10 +144,17 @@ public final class RegisteredProgram {
         }
         var name = descriptors.getProperty("module.name");
         var version = descriptors.getProperty("module.version");
+        var group = descriptors.getProperty("module.group");
+        var namespace = descriptors.getProperty("module.namespace");
+        var importName = descriptors.getProperty("import.name");
+        var importVersion = descriptors.getProperty("import.declaredVersion");
+        var importLocation = descriptors.getProperty("import.systemModule");
+        var importBackend = descriptors.getProperty("import.annotation.native.0");
         if (!"1".equals(descriptors.getProperty("format")) || !"ceylon.language".equals(name)
-                || !"1.3.4-SNAPSHOT".equals(version) || !"java.base".equals(descriptors.getProperty("import.name"))
-                || !"7".equals(descriptors.getProperty("import.declaredVersion"))
-                || !"jrt:/java.base".equals(descriptors.getProperty("import.systemModule"))
+                || !"1.3.4-SNAPSHOT".equals(version) || !"org.ceylon-lang".equals(group) || !"maven".equals(namespace)
+                || !"java.base".equals(importName) || !"7".equals(importVersion) || !"jrt:/java.base".equals(importLocation)
+                || !"1".equals(descriptors.getProperty("import.annotation.native.count"))
+                || !"jvm".equals(importBackend)
                 || !Integer.toString(EXPECTED_PACKAGES.size()).equals(descriptors.getProperty("package.count")))
             throw new IOException("Unexpected language runtime module facts: " + DESCRIPTORS);
         var declared = new HashMap<String, Boolean>();
@@ -153,7 +166,61 @@ public final class RegisteredProgram {
             if (expected == null || !expected.toString().equals(shared) || declared.putIfAbsent(pkg, expected) != null)
                 throw new IOException("Unexpected language runtime package facts: " + key);
         }
-        return new ModuleFacts(name, version, Map.copyOf(declared));
+        return new ModuleFacts(Map.of("name", name, "version", version, "group", group, "namespace", namespace,
+                "importName", importName, "importVersion", importVersion, "importLocation", importLocation,
+                "importBackend", importBackend),
+                Map.copyOf(declared));
+    }
+
+    private static void bootstrapModel(ModuleFacts facts, Map<String, byte[]> entries, ArtifactLoader loader)
+            throws IOException {
+        var rows = text(entries, MODEL_BINDING).lines().toList();
+        if (rows.size() != 2) throw new IOException("Unexpected runtime model binding: " + MODEL_BINDING);
+        var binding = rows.getLast().split("\\t", -1);
+        if (binding.length != 5 || !facts.packages().containsKey(binding[1])
+                || !binding[2].startsWith(binding[1] + "::")
+                || !binding[0].equals(binding[2].replace("::", ".")) || !entries.containsKey(classEntry(binding[0])))
+            throw new IOException("Unexpected runtime model owner: " + MODEL_BINDING);
+        var provenance = new HashSet<String>();
+        for (var line : text(entries, PROVENANCE).lines().skip(1).toList())
+            provenance.add(line.split("\\t", -1)[1]);
+        requireSource(provenance, binding[3]);
+        requireSource(provenance, binding[4]);
+        var sources = new HashMap<String, String>();
+        for (var pkg : facts.packages().keySet())
+            sources.put(pkg, requireSource(provenance, descriptorPath(pkg, "package.ceylon")));
+        sources.put("module", requireSource(provenance, descriptorPath(facts.coordinates().get("name"), "module.ceylon")));
+        var coordinates = new HashMap<>(facts.coordinates());
+        coordinates.put("ownerPackage", binding[1]);
+        try {
+            var bridge = Class.forName(MODEL_ADAPTER, false, loader);
+            var owner = Class.forName(binding[0], false, loader);
+            if (bridge.getClassLoader() != loader || owner.getClassLoader() != loader)
+                throw new IOException("Unexpected defining loader for the runtime model");
+            var lookup = MethodHandles.privateLookupIn(bridge, MethodHandles.lookup());
+            var bootstrap = lookup.findStatic(bridge, "bootstrap",
+                    MethodType.methodType(void.class, Map.class, Map.class, Map.class, Class.class));
+            bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources), owner);
+        } catch (VirtualMachineError | ThreadDeath fatal) {
+            throw fatal;
+        } catch (Throwable failure) {
+            throw new IOException("Cannot install the registered language model", failure);
+        }
+    }
+
+    private static String text(Map<String, byte[]> entries, String name) throws IOException {
+        var bytes = entries.get(name);
+        if (bytes == null) throw new IOException("Missing language runtime record: " + name);
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private static String requireSource(Set<String> sources, String path) throws IOException {
+        if (!sources.contains(path)) throw new IOException("Missing runtime source attribution: " + path);
+        return path;
+    }
+
+    private static String descriptorPath(String pkg, String name) {
+        return "language/src/" + pkg.replace('.', '/') + "/" + name;
     }
 
     @FunctionalInterface

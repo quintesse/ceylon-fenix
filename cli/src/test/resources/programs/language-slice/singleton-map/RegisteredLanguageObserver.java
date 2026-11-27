@@ -1,6 +1,8 @@
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.InputStreamReader;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -18,9 +20,9 @@ final class RegisteredLanguageObserver {
     private static final String DECOY = "META-INF/ceylon-fenix/absent-resource.txt";
 
     public static void main(String[] args) throws Exception {
-        TextListObserver.main(args);
         var artifact = Path.of(args[0]).toRealPath();
         var application = Path.of(args[3]).toRealPath();
+        var observer = origin(RegisteredLanguageObserver.class).toUri().toURL();
         var expanded = Path.of(args[4]).toRealPath();
         var snapshots = Files.createDirectory(Path.of(args[5]));
         java.util.Map<String, byte[]> oracle = new java.util.HashMap<>();
@@ -33,13 +35,22 @@ final class RegisteredLanguageObserver {
         }
         for (var entry : oracle.entrySet())
             check(Arrays.equals(Files.readAllBytes(expanded.resolve(entry.getKey())), entry.getValue()), "exact expanded path " + entry.getKey());
-        verify(artifact, expanded, application, oracle);
-        verify(expanded, artifact, application, oracle);
-        snapshots(artifact, expanded, snapshots, oracle);
+        var path = new URL[]{artifact.toUri().toURL(), Path.of(args[1]).toUri().toURL(),
+                Path.of(args[2]).toUri().toURL(), application.toUri().toURL(), observer};
+        try (var plain = new URLClassLoader(path, ClassLoader.getPlatformClassLoader())) {
+            var main = plain.loadClass("TextListObserver").getDeclaredMethod("main", String[].class);
+            main.setAccessible(true);
+            main.invoke(null, (Object) args);
+            var foreign = plain.loadClass("ceylon.language.String");
+            verify(artifact, expanded, application, oracle, foreign);
+            verify(expanded, artifact, application, oracle, foreign);
+            snapshots(artifact, expanded, snapshots, oracle, foreign);
+        }
         refusedDirectories(expanded, snapshots, oracle);
     }
 
-    private static void verify(Path artifact, Path otherForm, Path application, Map<String, byte[]> oracle) throws Exception {
+    private static void verify(Path artifact, Path otherForm, Path application, Map<String, byte[]> oracle, Class<?> foreign)
+            throws Exception {
         var expectedLicense = oracle.get(LICENSE);
         var first = RegisteredProgram.register(artifact);
         var second = RegisteredProgram.register(artifact);
@@ -92,7 +103,7 @@ final class RegisteredLanguageObserver {
             var string = Class.forName("ceylon.language.String", true, app);
             var boxed = string.getMethod("instance", String.class).invoke(null, "boxed");
             check(first.owns(boxed.getClass()) && origin(boxed.getClass()).equals(artifact), "boxed String owner");
-            check(string != ceylon.language.String.class && !first.owns(ceylon.language.String.class),
+            check(string != foreign && !first.owns(foreign),
                     "same binary name in ambient loader has different ownership");
         }
         var firstFinished = finished(first);
@@ -102,13 +113,27 @@ final class RegisteredLanguageObserver {
                 && !first.owns(secondFinished.getClass()) && origin(firstFinished.getClass()).equals(artifact),
                 "canonical Finished per defining loader");
 
+        var firstGraph = graph(first, artifact, secondFinished.getClass().getClassLoader().loadClass("ceylon.language.String"));
+        var secondGraph = graph(second, artifact, foreign);
+        check(firstGraph != secondGraph && firstGraph.getClass() != secondGraph.getClass(), "distinct graph per registration");
         first.register(artifact);
         refused(() -> first.register(otherForm), "already registered");
-        check(firstFinished == finished(first) && Arrays.equals(read(first, LICENSE), expectedLicense),
+        check(firstGraph == graph(first, artifact, foreign) && firstFinished == finished(first)
+                && Arrays.equals(read(first, LICENSE), expectedLicense),
                 "conflict preserves pre-existing owner and resource");
     }
 
-    private static void snapshots(Path artifact, Path expanded, Path snapshots, Map<String, byte[]> oracle) throws Exception {
+    private static Object graph(RegisteredProgram.Registration registration, Path artifact, Class<?> foreign) throws Exception {
+        try (var application = registration.applicationLoader()) {
+            var observer = Class.forName("RegisteredModelObserver", true, application);
+            check(observer.getClassLoader() == application, "typed observer uses the application child");
+            var owner = Class.forName("ceylon.language.String", false, registration.definingLoader());
+            return observer.getMethod("verify", Class.class, Class.class, Path.class).invoke(null, owner, foreign, artifact);
+        }
+    }
+
+    private static void snapshots(Path artifact, Path expanded, Path snapshots, Map<String, byte[]> oracle, Class<?> foreign)
+            throws Exception {
         var jarCopy = Files.copy(artifact, snapshots.resolve("runtime-copy.jar"));
         var dirCopy = copyDirectory(oracle, snapshots.resolve("runtime-copy"));
         var originalJar = RegisteredProgram.register(artifact);
@@ -118,6 +143,7 @@ final class RegisteredLanguageObserver {
         for (var copy : java.util.List.of(jarCopy, dirCopy)) {
             var snapshot = RegisteredProgram.register(copy);
             var canonical = finished(snapshot);
+            var graph = graph(snapshot, copy.toRealPath(), foreign);
             if (Files.isDirectory(copy)) {
                 Files.writeString(copy.resolve(LICENSE), "replacement license");
                 Files.writeString(copy.resolve(BOX), "replacement class");
@@ -129,6 +155,7 @@ final class RegisteredLanguageObserver {
             }
             var boxed = Class.forName("ceylon.language.String", false, snapshot.definingLoader());
             check(snapshot.owns(boxed) && origin(boxed).equals(copy.toRealPath()) && canonical == finished(snapshot)
+                    && graph == graph(snapshot, copy.toRealPath(), foreign)
                     && Arrays.equals(read(snapshot, BOX), oracle.get(BOX))
                     && Arrays.equals(read(snapshot, LICENSE), oracle.get(LICENSE)), "original snapshot survives disk replacement");
         }

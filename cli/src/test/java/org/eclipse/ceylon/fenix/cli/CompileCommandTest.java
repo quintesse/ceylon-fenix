@@ -7008,8 +7008,9 @@ class CompileCommandTest {
         var source = root + "/combined.ceylon";
         var observer = root + "/TextListObserver.java";
         var registeredObserver = root + "/RegisteredLanguageObserver.java";
+        var modelObserver = root + "/RegisteredModelObserver.java";
         var oracle = root + "/combined.out";
-        for (var name : List.of(source, observer, registeredObserver, oracle)) {
+        for (var name : List.of(source, observer, registeredObserver, modelObserver, oracle)) {
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7038,6 +7039,7 @@ class CompileCommandTest {
         assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(JI)Ljava/lang/String;"));
         try (var jar = new JarFile(runtime.toFile())) {
             verifyLanguageDescriptors(jar);
+            verifyRuntimeModelInventory(jar);
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -7073,15 +7075,20 @@ class CompileCommandTest {
         var cp = String.join(File.pathSeparator, runtime.toString(), producer.toString(), consumer.toString());
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-cp",
-                String.join(File.pathSeparator, cp, packaged.toString(), "observer"), "-d", "observer", observer, registeredObserver)));
+                String.join(File.pathSeparator, cp, packaged.toString(), "observer"), "-d", "observer", observer,
+                registeredObserver, modelObserver)));
+        var modelApplication = dir.resolve("relocated/combined-model-observer.jar");
+        Files.copy(packaged, modelApplication);
+        assertBatchExit("", process("jar", List.of("--update", "--file", modelApplication.toString(),
+                "-C", "observer", "RegisteredModelObserver.class")));
         var snapshots = dir.resolve("snapshot inputs");
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n"
                         + "native text and original List prefix retain boxed owners, size guard and pair order\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
-                        String.join(File.pathSeparator, cp, packaged.toString(), "observer"),
-                        "RegisteredLanguageObserver", runtime.toString(), producer.toString(), consumer.toString(), packaged.toString(),
+                        String.join(File.pathSeparator, modelApplication.toString(), "observer"),
+                        "RegisteredLanguageObserver", runtime.toString(), producer.toString(), consumer.toString(), modelApplication.toString(),
                         expanded.toString(), snapshots.toString())));
         assertRegistrationRefused(registeredLaunch(packaged, snapshots.resolve("extra").toString()),
                 "Unexpected language runtime entry: META-INF/unrelated");
@@ -7126,6 +7133,24 @@ class CompileCommandTest {
                 application.toString(), "org.eclipse.ceylon.fenix.generated.RegisteredProgram"));
         command.addAll(List.of(args));
         return process("java", command);
+    }
+
+    private static void verifyRuntimeModelInventory(JarFile runtime) throws IOException, java.security.NoSuchAlgorithmException {
+        var records = "META-INF/ceylon-fenix/";
+        var sources = new String(jarBytes(runtime, records + "runtime-model-sources.tsv"), UTF_8).lines().skip(1).toList();
+        assertEquals(62, sources.stream().filter(row -> row.endsWith("\tunchanged")).count());
+        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tadapted")).count());
+        assertEquals(1, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
+        var owners = new String(jarBytes(runtime, records + "runtime-model-classes.tsv"), UTF_8).lines().skip(1).toList();
+        assertEquals(97, owners.size());
+        for (var line : owners) {
+            var row = line.split("\\t", -1);
+            assertEquals(row[1], sha256(jarBytes(runtime, row[0])));
+            assertTrue(sources.stream().anyMatch(source -> source.startsWith(row[2] + "\t")), row[2]);
+        }
+        for (var role : List.of("language", "model", "common"))
+            assertEquals("cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+                    sha256(jarBytes(runtime, "META-INF/licenses/" + role + "-LICENSE")));
     }
 
     private static Path expandRuntime(Path runtime, Path directory) throws IOException {

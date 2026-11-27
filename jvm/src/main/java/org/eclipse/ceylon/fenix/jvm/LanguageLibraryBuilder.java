@@ -835,6 +835,8 @@ public final class LanguageLibraryBuilder {
                     javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
             }
             if (selectedString) selectedNative.inventory().verifyProvenance(provenance);
+            var runtimeModel = product == Product.MODULE_DESCRIPTORS
+                    ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources) : null;
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
@@ -962,6 +964,7 @@ public final class LanguageLibraryBuilder {
             if (floatArrayOperations) write(classes.resolve(RECORDS + FloatArrayRuntimeProduct.OPERATIONS),
                     FloatArrayRuntimeProduct.OPERATIONS_RECORD.getBytes(StandardCharsets.UTF_8));
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
+            if (runtimeModel != null) runtimeModel.record(classes, checked, provenance, STRING_PIN.upstream(), STRING_PIN.digest());
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
             if (selectedString) LanguageRuntime.verifySelectedPrimitiveViewsPayload(classes);
@@ -990,7 +993,7 @@ public final class LanguageLibraryBuilder {
             else if (additive) LanguageRuntime.verifyAdditivePayload(classes);
             else if (floatSingleton) LanguageRuntime.verifyFloatSingletonPayload(classes);
             else if (boxedFloat) LanguageRuntime.verifyBoxedFloatPayload(classes);
-            else if (descriptors != null) LanguageRuntime.verifyModuleDescriptorsPayload(classes);
+            else if (runtimeModel != null) LanguageRuntime.verifyRuntimeModelPayload(classes);
             else if (listPrefix) LanguageRuntime.verifyListPrefixPayload(classes);
             else if (everyPair) LanguageRuntime.verifyEveryPairPayload(classes);
             else if (string) LanguageRuntime.verifyStringPayload(classes);

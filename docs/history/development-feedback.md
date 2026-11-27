@@ -12480,3 +12480,62 @@ SHA-256 `7c1ee9836706fb84c28740a66cfc298f7db6f87c91eda957406a83ac9470d901`
 on `da7fa30cc6dddad9340c6462862ecbffb074ae9d`. The wrapper, timeline,
 XML and case comparisons are in `build/m237-3/completion/`.
 [M237.3 growth disposition](milestone-237-3-native-primitive-array-views.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M238.2 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **586.1121028 seconds**. All 694 cases passed with zero
+failures, errors or skips. The 99 CLI, 421 JVM and 174 checker
+identities match M237.3. CLI finished last.
+
+The combined registration witness adds a source-built runtime
+model, typed loader-local graph and retained identity checks.
+Its 42.058 JUnit seconds compare with 37.191 at M237.3 and 33.093
+at M229. The cumulative +8.965 seconds (+27.09%) flags the case.
+The matched focused increase was 3.534 seconds, which the builder,
+isolated launch, javac, test application copy and shared observer
+phases explain to within 0.060 seconds. The descriptor-free selected
+case took 20.044 seconds, up 0.155 from M237.3 and 6.223 from M229.
+It retains the earlier cumulative signal and reproduces its previous
+artifact and report. The wrapper increased 8.075 seconds from
+M237.3 and 16.920 (+2.973%) from M229. It stayed below the growth
+screen and the batch 630-second reference.
+
+The 1,043 inputs have matching before and after manifests at
+SHA-256 `ddf9155736e56e322b9fb3ae89441efca53d110469a005d18bbf1262739b9858`
+on `5c16547dcf2f4a7bb849ad07573465c4758a4d98`. The wrapper,
+timeline, XML and comparisons are under `build/m238-2/completion/`.
+[M238.2 growth evidence](milestone-238-2-explicit-runtime-model-graph.md#2026-11-27-runtime-growth-review)
+
+## 2026-11-27 M238.2 round 2 clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0 in
+**579.976346 seconds**. The 99 CLI, 421 JVM and 174 checker
+identities match round 1. All 694 passed with zero failures,
+errors or skips. CLI finished last.
+
+Round 2 makes the authenticated ledger independent of host path
+ordering. The JVM descriptor case exercises this on a ZIP filesystem
+and took 0.023 JUnit seconds versus 0.011 in round 1. The combined
+registration and selected linkage cases took 41.606 and 19.632
+seconds. They retain the cumulative M229 signals at +8.513
+and +5.811 seconds. The phase measurements and behavior
+comparisons in the milestone record explain their retained costs.
+The wrapper took 6.136 seconds less than round 1 and 10.785 more
+than M229, under the growth screens and the batch timing reference.
+
+The 1,043 inputs have matching before and after manifests at
+SHA-256 `97bf137fd066763f4dd5975d9200ebbee55299f403e3829b787e0b6c00c27a14`
+on `5c16547dcf2f4a7bb849ad07573465c4758a4d98`. The wrapper, timeline,
+XML and timing comparisons are in `build/m238-2/round-2/completion/`.
+[M238.2 round 2 evidence](milestone-238-2-explicit-runtime-model-graph.md#2026-11-27-round-2-clean-validation-and-growth)

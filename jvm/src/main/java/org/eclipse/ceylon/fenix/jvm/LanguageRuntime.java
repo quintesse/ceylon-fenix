@@ -1660,8 +1660,35 @@ final class LanguageRuntime {
         verifyPayload(classes, BYTE_SINGLETON_PINS, Set.of());
     }
 
-    static void verifyModuleDescriptorsPayload(Path classes) throws IOException {
-        verifyPayload(classes, MODULE_DESCRIPTORS_PINS, Set.of());
+    // One reviewed index identifies the complete model-enabled descriptor product.
+    // The legacy descriptor pins also serve as the unchanged base of the Float profiles.
+    private static final Pin RUNTIME_MODEL_INDEX =
+            new Pin(25372, "6853f8f513acb3a556017308e80eef3408ea9139452006b2387bd0bc70fe2c33");
+
+    private static Map<String, Pin> runtimeModelPins(byte[] bytes) throws IOException {
+        var pin = RUNTIME_MODEL_INDEX;
+        if (bytes.length != pin.size() || !digest(bytes).equals(pin.sha256()))
+            throw new IOException("Runtime model entry index fingerprint mismatch");
+        var pins = new TreeMap<String, Pin>();
+        for (var line : new String(bytes, java.nio.charset.StandardCharsets.UTF_8).lines().skip(1).toList()) {
+            var row = line.split("\\t", -1);
+            pins.put(row[0], new Pin(Integer.parseInt(row[1]), row[2]));
+        }
+        pins.put(ENTRY_INDEX, pin);
+        return pins;
+    }
+
+    private static Map<String, Pin> runtimeModelPins(JarFile archive) throws IOException {
+        var index = archive.getJarEntry(ENTRY_INDEX);
+        if (index == null || index.isDirectory() || index.getSize() != RUNTIME_MODEL_INDEX.size())
+            throw new IOException("Runtime model entry index fingerprint mismatch");
+        try (var input = archive.getInputStream(index)) {
+            return runtimeModelPins(input.readNBytes(RUNTIME_MODEL_INDEX.size() + 1));
+        }
+    }
+
+    static void verifyRuntimeModelPayload(Path classes) throws IOException {
+        verifyPayload(classes, runtimeModelPins(Files.readAllBytes(classes.resolve(ENTRY_INDEX))), Set.of());
     }
 
     static void verifyEveryPairPayload(Path classes) throws IOException {
@@ -1715,7 +1742,8 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(COMPLETE_FLOAT_OWNER) != null ? completeFloatArchivePins(jar)
+                var pins = jar.getJarEntry(RuntimeModelProduct.BINDING) != null ? runtimeModelPins(jar)
+                        : jar.getJarEntry(COMPLETE_FLOAT_OWNER) != null ? completeFloatArchivePins(jar)
                         : jar.getJarEntry(FLOAT_NATIVE_EXTREMA) != null ? FLOAT_NATIVE_EXTREMA_PINS
                         : jar.getJarEntry(FLOAT_NATIVE_AGGREGATES) != null ? FLOAT_NATIVE_AGGREGATES_PINS
                         : jar.getJarEntry(FLOAT_ARRAY_OPERATIONS) != null ? FLOAT_ARRAY_OPERATIONS_PINS

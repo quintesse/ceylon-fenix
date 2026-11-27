@@ -307,3 +307,16 @@ companions remain open. The 2,198 declaration rows, 257 source rows
 and prior platform and checked ledgers carry forward. The selected
 product has 197 classes and 40 resources.
 [M237.3 evidence](milestone-237-3-native-primitive-array-views.md)
+
+## 2026-11-27 M238.2 registered semantic graph
+
+The descriptor runtime includes 95 compiler-model owners built from
+64 pinned sources and two separately attributed Fenix adapter classfiles.
+Its authenticated index covers 208 payloads. The registered loader builds
+one language module, a semantic JVM import, six declared packages and
+seven descriptor units. Its binding ledger maps the registered String
+owner to the real package graph. Earlier descriptor, derived Float and
+descriptor-free selected artifacts retain their profiles. Declaration
+model materialization, reified type conversion and dependency linking
+remain open.
+[M238.2 evidence](milestone-238-2-explicit-runtime-model-graph.md)

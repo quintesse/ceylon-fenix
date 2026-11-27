@@ -3,6 +3,7 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
@@ -300,7 +301,7 @@ class LanguageLibraryBuilderTest {
         assertFalse(Files.exists(output.getParent()));
     }
 
-    @Test void rejectsMissingModifiedAndMisplacedLanguageDescriptorsBeforeStaging(@TempDir Path directory) {
+    @Test void rejectsMissingModifiedAndMisplacedLanguageDescriptorsBeforeStaging(@TempDir Path directory) throws IOException {
         var output = directory.resolve("unpublished/descriptors.jar");
         var root = "org/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
         var module = root + "module.ceylon";
@@ -315,6 +316,22 @@ class LanguageLibraryBuilderTest {
                 name -> LanguageLibraryBuilder.resource(name.equals(serialization) ? root + "package.ceylon" : name)));
         assertEquals("Pinned language descriptor mismatch: " + serialization, misplaced.getMessage());
         assertFalse(Files.exists(output.getParent()));
+        verifyModelClassOrdering(directory);
+    }
+
+    private static void verifyModelClassOrdering(Path directory) throws IOException {
+        // ZIP paths compare by exact spelling even on case-insensitive hosts.
+        try (var filesystem = FileSystems.newFileSystem(directory.resolve("model-classes.zip"), Map.of("create", "true"))) {
+            var root = filesystem.getPath("/");
+            var prefix = "org/eclipse/ceylon/model/typechecker/model/";
+            Files.createDirectories(root.resolve(prefix));
+            var member = Files.createFile(root.resolve(prefix + "ImportList.class"));
+            var scope = Files.createFile(root.resolve(prefix + "ImportableScope.class"));
+            Files.createFile(root.resolve(prefix + "importList.class"));
+            assertTrue(member.compareTo(scope) < 0, "fixture paths use exact-name ordering");
+            assertEquals(List.of(prefix + "ImportableScope.class", prefix + "ImportList.class", prefix + "importList.class"),
+                    List.copyOf(RuntimeModelProduct.modelClassFiles(root).keySet()));
+        }
     }
 
     @Test void rejectsMissingOrModifiedBoxedFloatInputsBeforeStaging(@TempDir Path directory) {

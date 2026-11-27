@@ -2880,3 +2880,23 @@ retains nullable-first classification. The iterable constructor keeps
 its existing descriptor guard. No new upstream file copies enter the
 tree.
 [M237.3 evidence](docs/history/milestone-237-3-native-primitive-array-views.md)
+
+## M238.2 registered compiler-model sources
+
+The standalone descriptor builder stages the 64 existing compiler-model
+sources listed in the [pinned manifest](jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/model-support/sources.tsv)
+from `model/src/main/java`. The list records local and upstream paths,
+the pinned upstream revision and both SHA-256 values. There are 61
+original `model/src` paths and three `common/src` paths. Sixty-two
+files retain their upstream bytes. `AnnotationTarget.java` and
+`ModelUtil.java` retain their [earlier compiler-model adaptations](#original-source-inventory).
+Both license roles are present in the descriptor runtime alongside the
+language license.
+
+Isolated javac compiles those sources with the existing descriptor
+product and the Fenix graph adapter. The authenticated model source
+and class ledgers distinguish 95 imported model classes from the two
+adapter outputs and include anonymous and member class ownership.
+The authenticated String binding identifies the checked declaration,
+native input and emitted binary owner.
+[M238.2 evidence](docs/history/milestone-238-2-explicit-runtime-model-graph.md)

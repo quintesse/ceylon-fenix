@@ -1060,6 +1060,17 @@ disk input fails verification. Compile-time `--language-runtime` uses
 the verified JAR.
 [M238.1 contract](../../specs/r4-explicit-runtime-registration.md)
 
+The current `--module-descriptors` build also carries the original
+compiler-model classes needed for registration. Each successful
+registered launch builds its own semantic language module, six
+packages, seven original descriptor units and the JVM import.
+The declared `java.base "7"` import connects to the installed
+`java.base` module. The verified runtime's boxed String class maps
+to its declared package through the internal graph. Another loader's
+String is a different class. Earlier descriptor and Float products
+retain their respective registration profiles.
+[M238.2 contract](../../specs/r4-explicit-runtime-model-graph.md)
+
 ## Build the runtime-owned Float slice
 
 Build the boxed Float variant after staging the compiler. Pass it as the

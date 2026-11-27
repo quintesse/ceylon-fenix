@@ -48,6 +48,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedLanguageFunction everyPair;
     private final List<AnnotationProjection> annotations;
     private final String nativeName;
+    private final String stringDeclaration;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
     private final VerifiedStreamUnit iterator;
     private final VerifiedStreamUnit iterable;
@@ -78,7 +79,8 @@ public final class VerifiedLanguageSlice {
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
-            VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span, VerifiedArray array) {
+            VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span, VerifiedArray array,
+            String stringDeclaration) {
         this.finished = finished;
         this.comparison = comparison;
         this.comparable = comparable;
@@ -86,6 +88,7 @@ public final class VerifiedLanguageSlice {
         this.everyPair = everyPair;
         this.annotations = List.copyOf(annotations);
         this.nativeName = nativeName;
+        this.stringDeclaration = stringDeclaration;
         this.jvmLeaves = List.copyOf(jvmLeaves);
         this.iterator = streams.getFirst();
         this.iterable = streams.getLast();
@@ -354,9 +357,20 @@ public final class VerifiedLanguageSlice {
                 emptySequence ? language.sequences() : null,
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
                 optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
-                language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span(), language.array());
+                language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span(), language.array(),
+                selected.contains(STRING_SOURCE) ? verifyStringDeclaration(language.units()) : null);
     }
 
+    private static String verifyStringDeclaration(List<CheckedUnit> units) {
+        var syntax = declarations(units, STRING_SOURCE).stream()
+                .filter(Tree.ClassDefinition.class::isInstance).map(Tree.ClassDefinition.class::cast)
+                .filter(tree -> "String".equals(tree.getDeclarationModel().getName())).findFirst().orElseThrow();
+        var model = syntax.getDeclarationModel();
+        require(model == syntax.getUnit().getStringDeclaration() && model.isShared() && model.isNative()
+                && model.isToplevel() && model.getQualifiedNameString().equals("ceylon.language::String"),
+                "String native declaration");
+        return model.getQualifiedNameString();
+    }
     private static void verifyCallable(List<CheckedUnit> units) {
         var declarations = declarations(units, CALLABLE);
         require(declarations.size() == 1 && declarations.getFirst() instanceof Tree.InterfaceDefinition,
@@ -452,6 +466,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedLanguageFunction everyPair() { return everyPair; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }
+    public String stringDeclaration() { return stringDeclaration; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
     public List<VerifiedRuntimeObjects> runtimeObjects() { return runtimeObjects; }
     public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }

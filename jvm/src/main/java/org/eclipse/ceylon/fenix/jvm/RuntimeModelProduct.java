@@ -1,0 +1,140 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.ClassFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
+
+/** Source and class attribution for the model carried by the descriptor product. */
+final class RuntimeModelProduct {
+    private static final String INPUTS = "model-support/";
+    private static final String RECORDS = "META-INF/ceylon-fenix/";
+    private static final String LOCAL_ROOT = "model/src/main/java/";
+    private static final String SOURCES = "sources.tsv";
+    private static final String SOURCE_RECORD = RECORDS + "runtime-model-sources.tsv";
+    private static final String CLASS_RECORD = RECORDS + "runtime-model-classes.tsv";
+    static final String BINDING = RECORDS + "runtime-model-binding.tsv";
+    private static final String ADAPTER = "org/eclipse/ceylon/fenix/runtime/model/RegisteredLanguageModel";
+    private static final String ADAPTER_INPUT = "RegisteredLanguageModel.java";
+    private static final String STRING_OWNER = "ceylon.language.String";
+    private static final String STRING_DECLARATION = "language/src/ceylon/language/String.ceylon";
+    private static final String LICENSE = "META-INF/licenses/common-LICENSE";
+
+    private final Map<String, String> owners = new TreeMap<>();
+    private final byte[] manifest;
+    private final byte[] adapter;
+    private final byte[] license;
+    private final TreeSet<String> outputs;
+
+    private RuntimeModelProduct(Function<String, InputStream> resources) throws IOException {
+        manifest = pinned(resources, SOURCES, "96bc43fdc50d522b71a07e1c686787eb270d776e83938c0742e2a9fb6b6910f4");
+        outputs = new TreeSet<>(lines(pinned(resources, "classes.txt",
+                "5d0b438735f84cf18255adb61b596bd54b131b28426b3c8f436ee77da6987eae")));
+        outputs.add(ADAPTER + ".class");
+        outputs.add(ADAPTER + "$Graph.class");
+        adapter = read(resources, ADAPTER_INPUT);
+        license = pinned(resources, "common-LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30");
+    }
+
+    static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources)
+            throws IOException {
+        var product = new RuntimeModelProduct(resources);
+        for (var line : lines(product.manifest).stream().skip(1).toList()) {
+            var row = line.split("\\t", -1);
+            var relative = row[0].substring(LOCAL_ROOT.length());
+            javaFiles.add(write(sources.resolve(relative), pinned(resources, "java/" + relative, row[1])));
+            product.owners.put(relative, row[0]);
+        }
+        javaFiles.add(write(sources.resolve(ADAPTER + ".java"), product.adapter));
+        product.owners.put(ADAPTER + ".java", "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/"
+                + INPUTS + ADAPTER_INPUT);
+        return product;
+    }
+
+    void record(Path classes, VerifiedLanguageSlice checked, Map<String, String> provenance,
+            String nativeStringSource, String nativeStringDigest) throws IOException {
+        var graphBinding = new StringBuilder("owner\tpackage\tdeclaration\tsource\tnative_source\n");
+        var nativeOwner = ClassFile.of().parse(classes.resolve(StringRuntimeProduct.SOURCE.replace(".java", ".class")));
+        var checkedName = checked.stringDeclaration();
+        var separator = checkedName.lastIndexOf("::");
+        var pkg = checkedName.substring(0, separator);
+        if (!nativeOwner.thisClass().asInternalName().replace('/', '.').equals(STRING_OWNER)
+                || !(pkg + "." + checkedName.substring(separator + 2)).equals(STRING_OWNER)
+                || !nativeStringDigest.equals(provenance.get(nativeStringSource))
+                || !VerifiedLanguageSlice.STRING_SHA256.equals(provenance.get(STRING_DECLARATION))
+                || StringRuntimeProduct.RECORD.lines().skip(1).noneMatch(line -> {
+                    var row = line.split("\\t", -1);
+                    return row[0].equals(nativeStringSource) && row[2].equals(STRING_OWNER);
+                }))
+            throw new IOException("Unexpected native String model binding");
+        graphBinding.append(STRING_OWNER).append('\t').append(pkg).append('\t').append(checkedName)
+                .append('\t').append(STRING_DECLARATION).append('\t').append(nativeStringSource).append('\n');
+        var classRecord = new StringBuilder("entry\tclass_sha256\tlocal_source\n");
+        var actual = modelClassFiles(classes);
+        if (!actual.keySet().equals(outputs)) throw new IOException("Unexpected runtime model class inventory: " + actual.keySet());
+        for (var output : actual.entrySet()) {
+            var entry = output.getKey();
+            var bytes = Files.readAllBytes(output.getValue());
+            var model = ClassFile.of().parse(bytes);
+            var source = model.findAttribute(Attributes.sourceFile()).orElseThrow().sourceFile().stringValue();
+            var owner = owners.get(entry.substring(0, entry.lastIndexOf('/') + 1) + source);
+            if (owner == null || !entry.equals(model.thisClass().asInternalName() + ".class"))
+                throw new IOException("Unattributed runtime model class: " + entry);
+            classRecord.append(entry).append('\t').append(NativeNumbers.digest(bytes)).append('\t').append(owner).append('\n');
+        }
+        var sources = new String(manifest, StandardCharsets.UTF_8)
+                + owners.get(ADAPTER + ".java") + "\t" + NativeNumbers.digest(adapter) + "\t\t\t\tfenix\n";
+        write(classes.resolve(SOURCE_RECORD), sources.getBytes(StandardCharsets.UTF_8));
+        write(classes.resolve(CLASS_RECORD), classRecord.toString().getBytes(StandardCharsets.UTF_8));
+        write(classes.resolve(BINDING), graphBinding.toString().getBytes(StandardCharsets.UTF_8));
+        write(classes.resolve(LICENSE), license);
+    }
+
+    static Map<String, Path> modelClassFiles(Path classes) throws IOException {
+        // The authenticated ledger must have the same order on every filesystem.
+        var outputs = new TreeMap<String, Path>(String.CASE_INSENSITIVE_ORDER.thenComparing(String::compareTo));
+        try (var files = Files.walk(classes)) {
+            for (var file : files.filter(Files::isRegularFile).toList()) {
+                var entry = classes.relativize(file).toString().replace(java.io.File.separatorChar, '/');
+                if (isModelOutput(entry)) outputs.put(entry, file);
+            }
+        }
+        return outputs;
+    }
+
+    private static boolean isModelOutput(String entry) {
+        return entry.endsWith(".class") && (entry.startsWith("org/eclipse/ceylon/model/")
+                || entry.startsWith("org/eclipse/ceylon/common/") || entry.startsWith("org/eclipse/ceylon/fenix/runtime/model/"));
+    }
+
+    private static List<String> lines(byte[] bytes) {
+        return new String(bytes, StandardCharsets.UTF_8).lines().toList();
+    }
+
+    private static byte[] pinned(Function<String, InputStream> resources, String entry, String sha256) throws IOException {
+        var bytes = read(resources, entry);
+        if (!NativeNumbers.digest(bytes).equals(sha256)) throw new IOException("Pinned runtime model input mismatch: " + entry);
+        return bytes;
+    }
+
+    private static byte[] read(Function<String, InputStream> resources, String entry) throws IOException {
+        try (var bytes = resources.apply(INPUTS + entry)) {
+            if (bytes == null) throw new IOException("Missing runtime model input: " + entry);
+            return bytes.readAllBytes();
+        }
+    }
+
+    private static Path write(Path path, byte[] bytes) throws IOException {
+        Files.createDirectories(path.getParent());
+        return Files.write(path, bytes);
+    }
+}
