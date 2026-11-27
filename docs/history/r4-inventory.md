@@ -244,3 +244,19 @@ remaining ordinary interface bodies, additional annotation shapes,
 class and nested-body emission, and the real Gettable metamodel
 implementors remain open.
 [M236.2 evidence](milestone-236-2-checked-generic-interfaces.md)
+
+## 2026-11-27 M237.2 complete native metadata definitions
+
+All 64 model metadata definitions in the native catalog now have
+linked whole owners. The original 15 selected metadata classes retain
+their bytes. Admission adds 49 class entries from 48 new exact source
+copies and one previously imported source. A separate ledger joins
+metadata source and class hashes. The runtime candidate and helper
+groups preserve their previous dispositions and 14 helper bindings.
+
+The selected product accounts for 193 classes and 38 resources. Its
+2,198 branch rows with 125 emitted, 116 platform uses with 29
+emitted, three shorthand refinements and the native Array.set edge
+match M236.2. General generated metadata emission, runtime class-file
+reading and interpretation remain separate work.
+[M237.2 evidence](milestone-237-2-native-metadata-foundation.md)

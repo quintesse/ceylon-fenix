@@ -1738,3 +1738,18 @@ parameters, cases, bounds and defaults. Three native-compatible
 Gettable methods can be implemented in Java. Reflective value lookup
 and mutation through the Ceylon metamodel remain open.
 [M236.2 contract](../../specs/r4-checked-generic-interfaces.md)
+
+## Use the original JVM metadata definitions
+
+The selected runtime exports all 64 original definitions in
+`org.eclipse.ceylon.compiler.java.metadata`. Java consumers can use
+these annotations and enums directly. Java retention rules apply.
+For example, reflection can inspect nested `Import` values on the
+`Module` annotation. A classfile reader can inspect
+`AnnotationInstantiation`. The compiler discards `NeedsVoidBridge`
+at source retention.
+
+The archive includes a separate ledger of the 64 verified source
+paths and compiled class digests. Generated annotation application
+and reflective Ceylon declaration mapping remain open.
+[M237.2 contract](../../specs/r4-native-metadata-foundation.md)

@@ -278,6 +278,13 @@ class LanguageLibraryBuilderTest {
             assertEquals((remove ? "Missing pinned library input: " : "Pinned library input mismatch: ")
                     + "language/runtime/" + helper, problem.getMessage());
         }
+        for (var metadata : List.of("Module.java", "ConstructorName.java", "Ceylon.java")) {
+            var path = NativeSourceInventory.METADATA_PACKAGE_PATH + metadata;
+            var problem = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildSelectedStringContainsEvery(
+                    directory.resolve("unused-export"), output, name -> name.equals(path)
+                            ? new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+            assertEquals("Pinned library input mismatch: model/src/" + path, problem.getMessage());
+        }
         assertFalse(Files.exists(output.getParent()));
     }
 

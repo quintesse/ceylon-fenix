@@ -2732,6 +2732,9 @@ class CompileCommandTest {
             assertEquals(17, bindings.lines().skip(1).count());
             assertTrue(bindings.contains("instanceForFloats\t([D)Lceylon/language/Array;")
                     && bindings.contains("ConstructorName\tvalue\t()Ljava/lang/String;"));
+            var marker = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Array$ofSize_.class"));
+            var constructorName = annotation(marker, "Lorg/eclipse/ceylon/compiler/java/metadata/ConstructorName;");
+            assertEquals("ofSize", ((AnnotationValue.OfString) annotationElement(constructorName, "value")).stringValue());
         }
     }
 
@@ -4542,11 +4545,15 @@ class CompileCommandTest {
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/GenericInterfacesObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), genericInterfacesSource);
         }
+        var nativeMetadataSource = dir.resolve("NativeMetadataObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/NativeMetadataObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), nativeMetadataSource);
+        }
         var serializationClasses = Files.createDirectory(dir.resolve("serialization-classes"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
                 "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString(),
-                nativeHelpersSource.toString(), genericInterfacesSource.toString())));
+                nativeHelpersSource.toString(), genericInterfacesSource.toString(), nativeMetadataSource.toString())));
         var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
         var serializationJar = dir.resolve("serialization-observer.jar");
         try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar)); var paths = Files.walk(serializationClasses)) {
@@ -4579,6 +4586,7 @@ class CompileCommandTest {
         assertCheckedEmissionBytecode(jar, report);
         assertNativeHelperBytecode(jar, serialization, report, pins);
         assertGenericInterfaceBytecode(jar, serialization, report);
+        assertNativeMetadataBytecode(jar, serialization, report);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
@@ -5426,7 +5434,7 @@ class CompileCommandTest {
             var rows = catalog.lines().skip(1).map(row -> row.split("\t")).toList();
             assertEquals(163, rows.stream().filter(row -> row[0].startsWith("language/runtime/")).count());
             assertEquals(64, rows.stream().filter(row -> row[2].equals("METADATA")).count());
-            assertEquals(49, rows.stream().filter(row -> row[2].equals("METADATA") && row[3].equals("PENDING")).count());
+            assertEquals(64, rows.stream().filter(row -> row[2].equals("METADATA") && row[3].equals("WHOLE_OWNER")).count());
             assertEquals(27, rows.stream().filter(row -> row[2].equals("COUNTERPART")).count());
             assertEquals(14, rows.stream().filter(row -> row[3].equals("ADMITTED_WHOLE")).count());
             for (var row : rows) {
@@ -5478,6 +5486,75 @@ class CompileCommandTest {
                         sha256(archive.getInputStream(archive.getJarEntry(path)).readAllBytes()));
             }
         }
+    }
+
+    private static void assertNativeMetadataBytecode(Path runtime, Path observerJar, Map<String, List<String>> report) throws Exception {
+        var prefix = "org/eclipse/ceylon/compiler/java/metadata/";
+        var binding = "META-INF/ceylon-fenix/native-metadata-bindings.tsv";
+        assertTrue(report.get("[build]").contains("native_metadata_bindings\t" + binding));
+        try (var archive = new JarFile(runtime.toFile()); var observer = new JarFile(observerJar.toFile())) {
+            var ledger = new String(jarBytes(archive, binding), UTF_8).lines().toList();
+            assertEquals(ledger, report.get("[native_metadata_bindings]"));
+            assertEquals(65, ledger.size());
+            var catalog = new String(jarBytes(archive, "META-INF/ceylon-fenix/native-source-inventory.tsv"), UTF_8)
+                    .lines().filter(row -> row.endsWith("\tMETADATA\tWHOLE_OWNER")).map(row -> row.split("\t")).toList();
+            var classes = archive.stream().map(JarEntry::getName).filter(name -> name.startsWith(prefix) && name.endsWith(".class"))
+                    .collect(java.util.stream.Collectors.toSet());
+            assertEquals(64, classes.size());
+            var enumNames = Set.of(prefix + "Variance", prefix + "TupleElementType");
+            for (var row : catalog) {
+                var owner = row[0].substring("model/src/".length(), row[0].length() - ".java".length());
+                var entry = owner + ".class";
+                assertTrue(classes.remove(entry), entry);
+                var bytes = jarBytes(archive, entry);
+                assertTrue(ledger.contains(row[0] + "\t" + row[1] + "\t" + entry + "\t" + sha256(bytes)
+                        + "\tunchanged whole model metadata source"), entry);
+                var model = ClassFile.of().parse(bytes);
+                assertEquals(owner, model.thisClass().asInternalName());
+                assertEquals(enumNames.contains(owner), model.flags().has(java.lang.reflect.AccessFlag.ENUM), owner);
+                assertEquals(!enumNames.contains(owner), model.flags().has(java.lang.reflect.AccessFlag.ANNOTATION), owner);
+            }
+            assertTrue(classes.isEmpty(), classes::toString);
+            var program = ClassFile.of().parse(jarBytes(observer, "ceylon/language/serialization/NativeMetadataObserver.class"));
+            var module = annotation(program, "L" + prefix + "Module;");
+            assertEquals("ceylon.fenix.observer", ((AnnotationValue.OfString) annotationElement(module, "name")).stringValue());
+            var imports = (AnnotationValue.OfArray) annotationElement(module, "dependencies");
+            assertEquals(2, imports.values().size());
+            var first = ((AnnotationValue.OfAnnotation) imports.values().getFirst()).annotation();
+            var second = ((AnnotationValue.OfAnnotation) imports.values().getLast()).annotation();
+            assertEquals("L" + prefix + "Import;", first.className().stringValue());
+            assertEquals(first.className().stringValue(), second.className().stringValue());
+            assertEquals(List.of("name"), first.elements().stream().map(element -> element.name().stringValue()).toList());
+            assertTrue(((AnnotationValue.OfBoolean) annotationElement(second, "export")).booleanValue());
+            assertTrue(((AnnotationValue.OfBoolean) annotationElement(second, "optional")).booleanValue());
+            var method = program.methods().stream().filter(item -> item.methodName().equalsString("example")).findFirst().orElseThrow();
+            var visible = method.findAttribute(Attributes.runtimeVisibleAnnotations()).orElseThrow().annotations();
+            var invisible = method.findAttribute(Attributes.runtimeInvisibleAnnotations()).orElseThrow().annotations();
+            assertEquals(List.of("L" + prefix + "Final;"), visible.stream().map(a -> a.className().stringValue()).toList());
+            assertEquals(Set.of("L" + prefix + "AnnotationInstantiation;", "L" + prefix + "NamedArgument;"),
+                    invisible.stream().map(a -> a.className().stringValue()).collect(java.util.stream.Collectors.toSet()));
+            var instantiation = invisible.stream().filter(a -> a.className().equalsString("L" + prefix + "AnnotationInstantiation;"))
+                    .findFirst().orElseThrow();
+            assertEquals("Ljava/lang/String;", ((AnnotationValue.OfClass) annotationElement(instantiation, "primary")).className().stringValue());
+            var arguments = ((AnnotationValue.OfArray) annotationElement(instantiation, "arguments")).values();
+            assertEquals(List.of((short) 4, (short) -1), arguments.stream().map(value -> ((AnnotationValue.OfShort) value).shortValue()).toList());
+            var importModel = ClassFile.of().parse(jarBytes(archive, prefix + "Import.class"));
+            for (var name : List.of("export", "optional")) {
+                var flag = importModel.methods().stream().filter(item -> item.methodName().equalsString(name)).findFirst().orElseThrow();
+                assertEquals("()Z", flag.methodType().stringValue());
+                var value = flag.findAttribute(Attributes.annotationDefault()).orElseThrow().defaultValue();
+                assertFalse(((AnnotationValue.OfBoolean) value).booleanValue());
+            }
+        }
+    }
+
+    private static Annotation annotation(AttributedElement owner, String descriptor) {
+        return owner.findAttribute(Attributes.runtimeVisibleAnnotations()).orElseThrow().annotations().stream()
+                .filter(value -> value.className().equalsString(descriptor)).findFirst().orElseThrow();
+    }
+
+    private static AnnotationValue annotationElement(Annotation annotation, String name) {
+        return annotation.elements().stream().filter(element -> element.name().equalsString(name)).findFirst().orElseThrow().value();
     }
 
     private static void assertNativeHelperEntry(JarFile archive, List<String[]> rows, List<String> ledger, String entry) throws Exception {

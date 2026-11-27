@@ -40,6 +40,7 @@ public final class SerializationHelpersObserver {
         CheckedEmissionObserver.verify(runtime, observer);
         NativeHelpersObserver.verify(runtime, observer);
         GenericInterfacesObserver.verify(runtime, observer);
+        NativeMetadataObserver.verify(runtime, observer);
     }
 
     private static void map() {

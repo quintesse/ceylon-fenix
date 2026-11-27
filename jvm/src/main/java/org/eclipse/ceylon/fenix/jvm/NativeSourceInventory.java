@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,36 +16,40 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "c616e18addcdbfce375cd35a7ae0c62506a107659b94cd1bb7f47bbf613bca72";
+    static final String SHA256 = "ee846b20fa004c182441c977db7f1be14932f2233a4c8bdd1c17fc516dc6606b";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
+    static final String METADATA_BINDINGS = "native-metadata-bindings.tsv";
     static final String OMISSIONS = """
             Remaining native Java candidates\tOnly the catalog's 14 newly admitted JDK-only getters and boxes are compiled here. Existing native projections retain their earlier provenance.
-            Metadata support closure\tThe catalog accounts for 64 model metadata definitions and 15 existing owners. The other 49 candidates remain pending.
+            Metadata emission and reading\tAll 64 original Java metadata definitions are compiled. General generated metadata application and reflective interpretation remain open.
             Checked capture lowering\tThe relocated Java consumer uses the original getters and boxes. Ceylon capture lowering remains open.
             """;
 
     private static final String RUNTIME = "language/runtime/";
     private static final String MODEL = "model/src/";
-    private static final String METADATA = MODEL + "org/eclipse/ceylon/compiler/java/metadata/";
+    static final String METADATA_PACKAGE_PATH = "org/eclipse/ceylon/compiler/java/metadata/";
+    private static final String METADATA = MODEL + METADATA_PACKAGE_PATH;
     private static final String HEADER = "upstream_path\tsha256\trole\tdisposition";
     private enum Role { COUNTERPART, RUNTIME_HELPER, METAMODEL, REIFICATION, SERIALIZATION, COLLECTION_WRAPPER, IDE_LAUNCHER, METADATA }
     private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, GENERATED_PARTIAL, ADMITTED_WHOLE, PENDING, EXCLUDED }
 
     record Entry(String source, String sha256, Role role, Disposition disposition) {
-        String resource() { return DIRECTORY + javaPath(); }
+        String resource() { return role == Role.METADATA ? javaPath() : DIRECTORY + javaPath(); }
         String classPath() { return javaPath().substring(0, javaPath().length() - ".java".length()) + ".class"; }
         private String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
     }
 
     private final List<Entry> entries;
     private final List<Entry> admitted;
+    private final List<Entry> metadata;
     private final Map<String, Entry> bySource;
     private final String record;
 
     private NativeSourceInventory(List<Entry> entries, String record) {
         this.entries = List.copyOf(entries);
         admitted = entries.stream().filter(entry -> entry.disposition() == Disposition.ADMITTED_WHOLE).toList();
+        metadata = entries.stream().filter(entry -> entry.role() == Role.METADATA).toList();
         bySource = entries.stream().collect(Collectors.toUnmodifiableMap(Entry::source, entry -> entry));
         this.record = record;
     }
@@ -64,7 +69,12 @@ final class NativeSourceInventory {
             if (!fields[0].startsWith(role == Role.METADATA ? METADATA : RUNTIME))
                 throw new IOException("Invalid native inventory source root: " + row);
             previous = fields[0];
-            entries.add(new Entry(fields[0], fields[1], role, Disposition.valueOf(fields[3])));
+            var disposition = Disposition.valueOf(fields[3]);
+            if (role == Role.METADATA && disposition != Disposition.WHOLE_OWNER)
+                throw new IOException("Native metadata must have a whole owner: " + row);
+            if (disposition == Disposition.ADMITTED_WHOLE && role != Role.RUNTIME_HELPER)
+                throw new IOException("Invalid admitted runtime helper: " + row);
+            entries.add(new Entry(fields[0], fields[1], role, disposition));
         }
         compare(entries, entry -> entry.role() != Role.METADATA, 163,
                 "a751bd2f3150f1fa6b008bbc7dca2aab4bb8bf5c2151e00812e6ce77718e3177", "runtime candidates");
@@ -85,6 +95,7 @@ final class NativeSourceInventory {
     }
 
     List<Entry> admitted() { return admitted; }
+    List<Entry> metadata() { return metadata; }
     String record() { return record; }
 
     void verifyReuse(VerifiedLanguageSourceSet.Result frontend, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers)
@@ -112,17 +123,31 @@ final class NativeSourceInventory {
             throw new IOException("Native source inventory digest differs: " + path);
     }
 
-    String reconcile(Path classes) throws IOException {
+    record Bindings(String helpers, String metadata) {}
+
+    Bindings reconcile(Path classes) throws IOException {
         for (var entry : entries) {
             var present = Files.isRegularFile(classes.resolve(entry.classPath()));
             var expected = entry.disposition() != Disposition.PENDING && entry.disposition() != Disposition.EXCLUDED;
             if (present != expected) throw new IOException("Native source inventory owner disagrees with build: " + entry.source());
         }
+        var expectedMetadata = metadata.stream().map(Entry::classPath).collect(Collectors.toSet());
+        try (var paths = Files.walk(classes.resolve(METADATA_PACKAGE_PATH))) {
+            var actualMetadata = paths.filter(Files::isRegularFile).map(classes::relativize)
+                    .map(path -> path.toString().replace(File.separatorChar, '/')).collect(Collectors.toSet());
+            if (!actualMetadata.equals(expectedMetadata))
+                throw new IOException("Native metadata class paths differ from the pinned definitions: " + actualMetadata);
+        }
+        return new Bindings(ledger(classes, admitted, "unchanged whole Java source"),
+                ledger(classes, metadata, "unchanged whole model metadata source"));
+    }
+
+    private static String ledger(Path classes, List<Entry> selected, String attribution) throws IOException {
         var ledger = new StringBuilder("upstream_path\tsource_sha256\tclass_entry\tclass_sha256\tselection\n");
-        for (var entry : admitted) {
+        for (var entry : selected) {
             var path = entry.classPath();
             ledger.append(entry.source()).append('\t').append(entry.sha256()).append('\t').append(path).append('\t')
-                    .append(NativeNumbers.digest(Files.readAllBytes(classes.resolve(path)))).append("\tunchanged whole Java source\n");
+                    .append(NativeNumbers.digest(Files.readAllBytes(classes.resolve(path)))).append('\t').append(attribution).append('\n');
         }
         return ledger.toString();
     }

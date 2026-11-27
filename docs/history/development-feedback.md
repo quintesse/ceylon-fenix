@@ -12371,3 +12371,30 @@ on base `b6fb1b875b26360b563b160e0d8176f058ffb31f`. The wrapper and
 timeline logs, XML, environment, counts and comparisons are under
 `build/m236-2/completion/`.
 [M236.2 validation and growth review](milestone-236-2-checked-generic-interfaces.md#2026-11-27-fresh-clean-validation)
+
+## 2026-11-27 M237.2 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 ran all 28 actionable tasks. The wrapper exited 0
+in **575.0720229 seconds**. All 694 cases passed with no failures,
+errors or skips. The 99 CLI, 421 JVM and 174 checker identities
+match the earlier comparisons. CLI finished last.
+
+The selected linkage case now inspects all 64 metadata definitions,
+classfile retention and relocated Java consumers. It took 19.206
+JUnit seconds versus 18.484 at M236.2 and 13.821 at M229. The batch
+comparison flagged the case at +5.385 seconds (+38.96%). Paired
+phase measurements and unchanged controls support retaining the
+shared build and expanded observer. The whole run was 3.431 seconds
+faster than M236.2 and 5.880 seconds slower than M229. No wrapper
+timing threshold was met.
+
+The 1,036 input paths have identical before and after manifests at
+SHA-256 `edec5607f2d1e4b70126ae7d43275652ea6a53d87d3f88e3f6969b9300ff15fe`
+on `cc64b8797aaaaeb6de5698931fb00b1a13341899`. The wrapper, timeline,
+XML, environment and comparisons are in `build/m237-2/completion/`.
+[M237.2 growth disposition](milestone-237-2-native-metadata-foundation.md#2026-11-27-runtime-growth-review)

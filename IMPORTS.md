@@ -2828,3 +2828,17 @@ previously packaged annotation types. No new upstream Java or Ceylon
 copies are needed. The existing language and model license streams carry
 forward.
 [M236.2 evidence](docs/history/milestone-236-2-checked-generic-interfaces.md)
+
+## M237.2 original model metadata definitions
+
+The selected runtime compiles all 64 original Java files in
+`model/src/org/eclipse/ceylon/compiler/java/metadata/` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The
+[native catalog](jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/native-inputs/inventory.tsv)
+lists every original path and SHA-256. The 15 previously selected
+sources and the existing `ConstructorName.java` from the native Float
+Array profile are reused. The other 48 sources are exact Git blobs
+with their original Apache-2.0 headers, formatting and line endings.
+The archive retains the original model license, SHA-256
+`cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`.
+[M237.2 evidence](docs/history/milestone-237-2-native-metadata-foundation.md)

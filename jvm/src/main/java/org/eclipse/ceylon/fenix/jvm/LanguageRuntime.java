@@ -588,6 +588,124 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS;
     private static final Map<String, Pin> SELECTED_GENERIC_INTERFACES_PINS = selectedGenericInterfacesPins();
 
+    private static final String SELECTED_NATIVE_METADATA_RECORD =
+            "META-INF/ceylon-fenix/" + NativeSourceInventory.METADATA_BINDINGS;
+    private static final Map<String, Pin> SELECTED_NATIVE_METADATA_PINS = selectedNativeMetadataPins();
+
+    private static Map<String, Pin> selectedNativeMetadataPins() {
+        var pins = new HashMap<>(SELECTED_GENERIC_INTERFACES_PINS);
+        var prefix = NativeSourceInventory.METADATA_PACKAGE_PATH;
+        pins.put(ENTRY_INDEX,
+                new Pin(27228, "5645dd279218a166484ee0cf88d7c730733d0f0624d6b1bc8b82603ddf4bebbd"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(12819, "ade9abcbe07faa95f8425920856e2974cbecb06eefd121537b96a105ca9742ac"));
+        pins.put("META-INF/ceylon-fenix/library-sources.tsv",
+                new Pin(21297, "8708ca4acf2dd8e5634374fa5d8d578bd7afd570c4df493e398598a17887a0a7"));
+        pins.put(SELECTED_NATIVE_METADATA_RECORD,
+                new Pin(19095, "83ee57d3b56d437d1272d628341bbfc08d4a4d22989ccf1e370e1f47bef20a0f"));
+        pins.put(SELECTED_NATIVE_HELPERS_RECORD,
+                new Pin(37347, "ee846b20fa004c182441c977db7f1be14932f2233a4c8bdd1c17fc516dc6606b"));
+        pins.put(prefix + "Alias.class",
+                new Pin(488, "c77683bbb1e31fd283deb6ffde316ed8e07b9332955697df7c072d0df9c5d7a7"));
+        pins.put(prefix + "Annotation.class",
+                new Pin(565, "7c6451b2ed9ddad878c3800f7d158b4758747ebdfef202d3004485822cadeacb"));
+        pins.put(prefix + "AnnotationInstantiation.class",
+                new Pin(592, "a2677241bf060523db4a45ec83c98f49be0fe0de33aa209870d4b502f466f4ca"));
+        pins.put(prefix + "AnnotationInstantiationTree.class",
+                new Pin(540, "cd06b6a50381d99f52dbe360360e29423dc36f487c2ad926a188e503048cb644"));
+        pins.put(prefix + "Annotations.class",
+                new Pin(466, "20e6c647b2789dd66304020a668e6fbfdf05556479e251cc82b315698f0882ef"));
+        pins.put(prefix + "Attribute.class",
+                new Pin(533, "9bda2fc329c5b0b038376acacfebd8ea0aefb6a9296ede6c9c92b31ea9ea2468"));
+        pins.put(prefix + "BooleanExprs.class",
+                new Pin(499, "d2a1f034b672355d0b9de3881ca3a5b2b5df22f1a054affe92d87b786e3bd6ea"));
+        pins.put(prefix + "BooleanValue.class",
+                new Pin(502, "f4195dc61fb6f843fafa21df76dc63281ca814b1700e2070c2366d1260490896"));
+        pins.put(prefix + "CharacterExprs.class",
+                new Pin(505, "81d1c56b1206a85b4fc77b4eb799868db0d6b9c0a9c93ad792000653343f9d89"));
+        pins.put(prefix + "CharacterValue.class",
+                new Pin(506, "ab5aadf5d8bcc05d828c6e635e8290b754086d50c756c361aad0ca5826288633"));
+        pins.put(prefix + "CompileTimeError.class",
+                new Pin(425, "df665af93152ceb01d9e22763aa0673de9a99c643931101aaa02c894757c3249"));
+        pins.put(prefix + "ConstructorName.class",
+                new Pin(515, "57a653b9b4b24adafcfbf39c229c6c6e644260d4ac231df69284b0079a9bd623"));
+        pins.put(prefix + "Container.class",
+                new Pin(463, "d982d71919a811b3f2aa5ca898951a4558815e39986e76f0cba73babfd461a12"));
+        pins.put(prefix + "DeclarationExprs.class",
+                new Pin(511, "9961a70d36cee6d932932fec7c0b2385e4102f931bd30020ffcea01b9ecfa6fa"));
+        pins.put(prefix + "DeclarationReference.class",
+                new Pin(433, "c5b14a6e94f00a5b32e358d978f2248c9a61784ea5704ebc265aa13f2b8bb83c"));
+        pins.put(prefix + "DeclarationValue.class",
+                new Pin(529, "d6baa35c41a4d58ede1158e4b2cbceedb385ee751829b8196d85d51fc413265d"));
+        pins.put(prefix + "Dynamic.class",
+                new Pin(407, "56d6b6c785e41a1b1b34560d3b2ed6107b4642eb31b91a9f365ee2bddb3090ba"));
+        pins.put(prefix + "Enumerated.class",
+                new Pin(434, "6dcc4b19ad161d1e79851c6f4e0d8458997b5c4552530dc4a7fb65fc75fa582e"));
+        pins.put(prefix + "EnumerationReference.class",
+                new Pin(433, "8c972c84d2d43f0b1b25d13f9d938ab83f237b1c8d978646f2f89f7c44fe2650"));
+        pins.put(prefix + "Final.class",
+                new Pin(405, "ccf1d7026ca616cee84fce8514b34f379b8e077706360bac600b8cfecd853f26"));
+        pins.put(prefix + "FloatExprs.class",
+                new Pin(493, "41a389c31a02dff0163cd2ff35d972179e7f200cecefdc1a7abc67b1c35ffc31"));
+        pins.put(prefix + "FloatValue.class",
+                new Pin(498, "bcf133d9f43987dec154182f5826254f517369267d76bcd6f6d0a7394794f0b4"));
+        pins.put(prefix + "FunctionalParameter.class",
+                new Pin(513, "61aeb7c32c5b0050c26cf813c82e072e2deec902c19f8fcd4839f3fcb5a6caf5"));
+        pins.put(prefix + "Import.class",
+                new Pin(564, "08020bbe24751d237c9a4ad2d7a84f26cc08b82b6826e2b6e30c00f29519c8db"));
+        pins.put(prefix + "IntegerExprs.class",
+                new Pin(499, "6e3725098848441d832b70f7be7935f758807fed5f0e1d0d81a88d46331dbd3f"));
+        pins.put(prefix + "IntegerValue.class",
+                new Pin(502, "14113519572a6015e0117254242045b3ab35d1f8969b00cfe64680d759dd26c6"));
+        pins.put(prefix + "Jpa.class",
+                new Pin(406, "d44cc85786fd55984fe2434d02f2255283510f712e5d8741a7fda0d91f400262"));
+        pins.put(prefix + "LocalContainer.class",
+                new Pin(544, "4b12c9f6fb49807bc8e34e228687c63250288a4ab83a97ce162a116ecd7169d4"));
+        pins.put(prefix + "LocalDeclaration.class",
+                new Pin(455, "41221b09bbc8818dc3b62684373a708d13903f43424340ab2b00bc0555688b87"));
+        pins.put(prefix + "LocalDeclarations.class",
+                new Pin(398, "70b774490ad5ef3e59ee121b39fbeecb631d8394f22bb7b4eb9931c7dc22919e"));
+        pins.put(prefix + "Member.class",
+                new Pin(490, "a0f6cec80f115ff67f240a055da529d0a6329653fb744ebf3e97841b7e82a26b"));
+        pins.put(prefix + "Members.class",
+                new Pin(410, "fae266c8e639ae93cfdd9c63b2b54df12467bd5151f0aa646baeb2adb50b6690"));
+        pins.put(prefix + "Module.class",
+                new Pin(780, "746aadd50d88d3e7cfb82f14cfaadbd3d2aae064940f84da94c3c40adab1d034"));
+        pins.put(prefix + "NamedArgument.class",
+                new Pin(242, "5a9d242c01348b7dc74534ac39d7ca43e5bc92fdcf0a222d2c2889d2fac1a442"));
+        pins.put(prefix + "NeedsVoidBridge.class",
+                new Pin(424, "6f64c48b6664a830b4712fb7a08aee7a402ec9f294ea096e60761dc2b2d489a4"));
+        pins.put(prefix + "NoInitCheck.class",
+                new Pin(437, "23a3b99211d833a7e0dedda222500218a8bc02b67704ec822426659ef0b74b50"));
+        pins.put(prefix + "ObjectExprs.class",
+                new Pin(496, "77a8d18296f01ea8cb7b696c1c840e5df9ed411e6481f80526000798fe302125"));
+        pins.put(prefix + "ObjectValue.class",
+                new Pin(562, "94fe45ae0e140738141603d21191386e6a5399623e746a92a705ec15c26603d0"));
+        pins.put(prefix + "Package.class",
+                new Pin(587, "55d89f05c5c54a13a02a046d71efc2926a50fc94a1ca7920bb761b9164a076ea"));
+        pins.put(prefix + "ParameterValue.class",
+                new Pin(453, "deeab880844679ed010ba5859694275db190f5858181f813b272ee09da966b42"));
+        pins.put(prefix + "Sequenced.class",
+                new Pin(416, "7dcdb8163d7e95be49df61dfd06b4c4ead24bf76638c4f042f29cd61539f1f32"));
+        pins.put(prefix + "Setter.class",
+                new Pin(527, "121436d57c719347ea1d0aa001812c6779613ae7d0647a1c4ed7018f4ec735f2"));
+        pins.put(prefix + "StringExprs.class",
+                new Pin(496, "b835c58758d31047836dd2e9e37f7453da6136e860e7a7edbbaf62c74ae47af1"));
+        pins.put(prefix + "StringValue.class",
+                new Pin(517, "faa9ae7b1e618f474232f0fc28fd1205f95fa769601b61c8c40c72db9a5a232c"));
+        pins.put(prefix + "TupleElementType.class",
+                new Pin(1463, "d7753c62f77e525a82de503eaca92b135d170e3e9d2926e72b28f006869e825c"));
+        pins.put(prefix + "TupleElementValue.class",
+                new Pin(835, "8d0d5d925a4ecd302aeff31f75a742eb49a3918dfe1bc2947f349fc1a581e44f"));
+        pins.put(prefix + "TupleExprs.class",
+                new Pin(493, "0eec459c4ed2d8746c4d8c08a1af232aadfc6130a120e7efae149b3f47fa2f4f"));
+        pins.put(prefix + "TupleValue.class",
+                new Pin(558, "84afb78adaa7dfc92c37bda4665add0458b5d95787dd55e3a9b9beeb43792aa3"));
+        pins.put(prefix + "TypeAlias.class",
+                new Pin(442, "f3369eabe43114325d0596e5817bd24fabe19e03603e63ce6bd84484652bb737"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedGenericInterfacesPins() {
         var pins = new HashMap<>(SELECTED_NATIVE_HELPERS_PINS);
         pins.put(ENTRY_INDEX,
@@ -1493,8 +1611,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedGenericInterfacesPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_GENERIC_INTERFACES_PINS, Set.of());
+    static void verifySelectedNativeMetadataPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_NATIVE_METADATA_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1563,6 +1681,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_NATIVE_METADATA_RECORD) != null ? SELECTED_NATIVE_METADATA_PINS
                         : jar.getJarEntry(SELECTED_GENERIC_INTERFACES_RECORD) != null ? SELECTED_GENERIC_INTERFACES_PINS
                         : jar.getJarEntry(SELECTED_NATIVE_HELPERS_RECORD) != null ? SELECTED_NATIVE_HELPERS_PINS
                         : jar.getJarEntry(SELECTED_CHECKED_EMISSION_RECORD) != null ? SELECTED_CHECKED_EMISSION_PINS
