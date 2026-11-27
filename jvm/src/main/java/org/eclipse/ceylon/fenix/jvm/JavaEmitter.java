@@ -648,7 +648,7 @@ final class JavaEmitter {
     }
 
     private String linkedIterableType(Kind carrier, boolean wildcardAbsent) {
-        var absence = LinkedIterable.FLOAT_NONEMPTY.equals(carrier) ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
+        var absence = LinkedIterable.FLOAT_NONEMPTY.equals(carrier) || LinkedIterable.INTEGER_NONEMPTY.equals(carrier) ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
         return reference(LanguageRuntime.ITERABLE) + "<" + reference(LinkedIterable.floatTransport(carrier)
                 ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER)
                 + "," + (wildcardAbsent ? "?" : reference(absence)) + ">";

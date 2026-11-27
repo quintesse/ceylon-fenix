@@ -17,6 +17,8 @@ final class LinkedIterable {
     static final ScalarIr.Reference FLOAT = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
             List.of(ScalarIr.Kind.FLOAT));
 
+    static final ScalarIr.Reference INTEGER_NONEMPTY = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
+            List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.BOTTOM));
     static final ScalarIr.Reference FLOAT_NONEMPTY = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
             List.of(ScalarIr.Kind.FLOAT, ScalarIr.Kind.BOTTOM));
     static final String MAPPED_ABSENCE = "$mappedAbsentType$";
@@ -30,19 +32,21 @@ final class LinkedIterable {
     final boolean floatSource;
 
     final boolean floatNonempty;
+    final boolean integerNonempty;
 
-    LinkedIterable(Interface owner, boolean floatSource, boolean floatNonempty, boolean collectDefault) {
+    LinkedIterable(Interface owner, boolean floatSource, boolean floatNonempty, boolean collectDefault, boolean integerNonempty) {
         this.owner = owner;
         this.collectDefault = collectDefault;
         collect = (Function) owner.getDirectMember("collect", null, false);
         this.floatSource = floatSource;
         this.floatNonempty = floatNonempty;
+        this.integerNonempty = integerNonempty;
         map = (Function) owner.getDirectMember("map", null, false);
         iterator = (Function) owner.getDirectMember("iterator", null, false);
     }
 
     static boolean projected(ScalarIr.Kind kind) {
-        return integerTransport(kind) || floatTransport(kind);
+        return integerTransport(kind) || floatTransport(kind) || INTEGER_NONEMPTY.equals(kind);
     }
 
     static boolean floatTransport(ScalarIr.Kind kind) {
@@ -62,6 +66,7 @@ final class LinkedIterable {
         if (arguments.size() != 2) return null;
         var element = arguments.getFirst();
         var absent = arguments.getLast();
+        if (integerNonempty && absent.isNothing() && element.isExactly(unit.getIntegerType())) return INTEGER_NONEMPTY;
         if (floatNonempty && absent.isNothing() && element.isExactly(unit.getFloatType())) return FLOAT_NONEMPTY;
         if (!absent.isExactly(unit.getNullType())) return null;
         if (element.isExactly(unit.getIntegerType())) return INTEGER;

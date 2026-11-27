@@ -94,7 +94,7 @@ final class IntegerParserRuntimeProduct {
         var diagnostics = new ArrayList<Diagnostic>();
         var lower = new ScalarLowering(diagnostics, List.of(new SourceUnit(SOURCE, "ceylon.language", new String(raw, StandardCharsets.UTF_8))));
         var lowered = lower.lowerIntegerParser(new Checked(source.unit(), List.copyOf(declarations), methods, constants),
-                selection.mixedFloat().numbers());
+                selection.mixedFloat().numbers(), false);
         if (lowered == null) throw new IllegalStateException("Cannot lower checked Integer parser: " + diagnostics);
         var internal = new ArrayList<JavaEmitter.CheckedStaticMethod>();
         var wrapper = new ArrayList<JavaEmitter.CheckedStaticMethod>();
@@ -103,34 +103,24 @@ final class IntegerParserRuntimeProduct {
             boolean shared = slot.getKey().isShared();
             var group = shared ? wrapper : internal;
             group.add(new JavaEmitter.CheckedStaticMethod(method, shared));
-            var provider = lowered.defaults().get(slot.getKey());
-            if (provider != null) {
+            for (var provider : lowered.defaults().getOrDefault(slot.getKey(), List.of())) {
                 group.add(new JavaEmitter.CheckedStaticMethod(provider, shared));
-                if (shared) {
-                    var previous = provider.parameters().getFirst();
-                    var input = new LocalRead(previous.type(), previous.binding(), provider.location());
-                    var radix = new RuntimeCall(Kind.INTEGER, WRAPPER, provider.binding(), List.of(input), provider.location());
-                    var call = new RuntimeCall(method.result(), WRAPPER, method.binding(), List.of(input, radix), method.location());
-                    var forward = new Statement("return", null, method.result(), call, List.of(), List.of(), method.location());
-                    group.add(new JavaEmitter.CheckedStaticMethod(new Function(method.binding(), method.result(),
-                            provider.parameters(), List.of(forward), method.location(), BodyKind.IMPLEMENTED, null), true));
-                }
+                if (shared) group.add(new JavaEmitter.CheckedStaticMethod(forward(WRAPPER, method, provider), true));
             }
         }
         generated.put(path(INTERNAL, ".java"), JavaEmitter.emitCheckedHolder("ceylon.language", "parseIntegerInternal_", false, internal, lowered.fields()));
         generated.put(path(WRAPPER, ".java"), JavaEmitter.emitCheckedHolder("ceylon.language", "parseInteger_", true, wrapper, List.of()));
     }
 
-    static String nativeMembers(List<String> lines) {
-        var text = new StringBuilder();
-        for (var method : NATIVE_METHODS) {
-            var fragment = String.join("\n", lines.subList(method.first() - 1, method.last())) + "\n";
-            if (!fragment.contains(" " + method.name() + "(")
-                    || !fragment.contains(method.member() + "(") || !fragment.stripTrailing().endsWith("}"))
-                throw new IllegalStateException("Unexpected pinned native Integer parser forwarder: " + method);
-            text.append(fragment).append('\n');
-        }
-        return text.toString();
+    static Function forward(String owner, Function target, Function provider) {
+        var inputs = new ArrayList<Expr>();
+        for (var parameter : provider.parameters())
+            inputs.add(new LocalRead(parameter.type(), parameter.binding(), provider.location()));
+        inputs.add(new RuntimeCall(provider.result(), owner, provider.binding(), List.copyOf(inputs), provider.location()));
+        var call = new RuntimeCall(target.result(), owner, target.binding(), inputs, target.location());
+        var forward = new Statement("return", null, target.result(), call, List.of(), List.of(), target.location());
+        return new Function(target.binding(), target.result(), provider.parameters(), List.of(forward),
+                target.location(), BodyKind.IMPLEMENTED, null);
     }
 
     static void bindBranches(VerifiedLanguageSourceSet.Result selection,

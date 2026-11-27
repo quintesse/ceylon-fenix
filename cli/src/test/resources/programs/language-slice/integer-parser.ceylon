@@ -14,4 +14,9 @@ shared void run() {
         print(result);
     }
     print(parseInteger(null, 1) else -1);
+    print(formatInteger(999));
+    print(formatInteger(65536, 16));
+    print(formatInteger(-1000, 10, '_'));
+    print(Integer.format(16, 2, '_'));
+    print(Integer.format(-1000, 10, null));
 }

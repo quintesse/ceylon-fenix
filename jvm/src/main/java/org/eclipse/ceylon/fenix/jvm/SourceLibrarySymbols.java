@@ -500,11 +500,14 @@ final class SourceLibrarySymbols {
             return new TypeUse("java.lang.Object", "java.lang.Object", "Float|ParseException", Set.of("java.lang.Object"));
         var numericOwner = numericProtocols.binaryName(declaration);
         if (numericOwner != null) {
-            if (numericProtocols.floatApplication(type)) {
+            boolean integer = numericProtocols.integerApplication(type);
+            if (integer || numericProtocols.floatApplication(type)) {
                 var arguments = type.getTypeArgumentList();
-                return new TypeUse(applied(numericOwner, arguments.stream().map(ignored -> LanguageRuntime.FLOAT).toList()),
-                        numericOwner, applied(declaration.getName(), arguments.stream().map(ignored -> "Float").toList()),
-                        Set.of(numericOwner, LanguageRuntime.FLOAT));
+                var box = integer ? LanguageRuntime.INTEGER : LanguageRuntime.FLOAT;
+                var name = integer ? "Integer" : "Float";
+                return new TypeUse(applied(numericOwner, arguments.stream().map(ignored -> box).toList()),
+                        numericOwner, applied(declaration.getName(), arguments.stream().map(ignored -> name).toList()),
+                        Set.of(numericOwner, box));
             }
             if (type.getTypeArgumentList().size() == 2) {
                 var exponent = type.getTypeArgumentList().getLast().resolveAliases();
@@ -546,7 +549,7 @@ final class SourceLibrarySymbols {
                 reject(site, "Source libraries admit Iterable<Integer?,Null> or Iterable<Integer,Null>"
                         + (iterable.floatSource ? " or Iterable<Float,Null>" : "")
                         + (iterable.floatNonempty ? " or Iterable<Float,Nothing>" : ""));
-            var nonempty = LinkedIterable.FLOAT_NONEMPTY.equals(applied);
+            var nonempty = LinkedIterable.FLOAT_NONEMPTY.equals(applied) || LinkedIterable.INTEGER_NONEMPTY.equals(applied);
             var absent = nonempty ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
             var element = LinkedIterable.floatTransport(applied) ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER;
             var logical = LinkedIterable.floatTransport(applied) ? "Float"
@@ -989,6 +992,20 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (numericProtocols.integer() && primary instanceof Tree.StaticMemberOrTypeExpression member
+                        && IntegerFormatRuntimeProduct.target(member, term.getUnit()) != null) {
+                    var positional = invocation.getPositionalArgumentList();
+                    if (positional == null || positional.getPositionalArguments().isEmpty() || positional.getPositionalArguments().size() > 3)
+                        reject(term, "Integer formatting requires one to three listed arguments");
+                    for (var argument : listedArguments(invocation, positional.getPositionalArguments().size(),
+                            "Integer formatting requires listed arguments")) expression(argument.getExpression());
+                    break;
+                }
+                if (numericProtocols.integer() && IntegerCompleteRuntimeProduct.aggregate(primary) != null) {
+                    var argument = unaryArgument(invocation, "Integer aggregation requires one listed input").getExpression();
+                    expression(argument);
+                    break;
+                }
                 if (floatArray && floatArrayCall(invocation)) break;
                 if (LinkedStringBuilder.constructor(invocation)) {
                     if (!stringBuilder) reject(invocation, "StringBuilder requires the verified StringBuilder runtime");
@@ -1164,7 +1181,9 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (sharedCallable && !(primary instanceof Tree.StaticMemberOrTypeExpression reference
-                        && reference.getDeclaration() instanceof Function function && members.containsKey(function))
+                        && reference.getDeclaration() instanceof Function function
+                        && (members.containsKey(function) || numericProtocols.integer()
+                        && numericProtocols.memberOwner(function) != null))
                         && linkedCallable(primary.getTypeModel(), term)) {
                     expression(primary);
                     var signature = callableSignature(primary.getTypeModel(), term.getUnit());

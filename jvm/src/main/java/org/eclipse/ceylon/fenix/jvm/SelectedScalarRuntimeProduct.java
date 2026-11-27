@@ -12,10 +12,6 @@ import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 /** Checked and native scalar owners required by the Ceylon-boxed Array views. */
 final class SelectedScalarRuntimeProduct {
     static final String BINDINGS = "selected-scalar-bindings.tsv";
-    static final String OMISSIONS = """
-            Mixed Integer owner	The selected runtime carries the existing scalar projection, mixed Float equality and native reification members.
-            """;
-
     private SelectedScalarRuntimeProduct() {}
 
     static ClassOrInterface checkedByte(VerifiedLanguageSourceSet.Result selection) {
@@ -71,7 +67,7 @@ final class SelectedScalarRuntimeProduct {
             var detail = switch (name) {
                 case "Byte" -> "Unchanged whole source; checked Binary, Invertible and Enumerable parents";
                 case "Float" -> "Pinned complete native Float with guarded Fenix scalar carrier, nominal equality, comparison and minimum adaptations";
-                default -> "Integer.box and Integer.float-box; original reification at lines 52–54 and 1099–1103";
+                default -> "Pinned complete native Integer with guarded Fenix numeric carrier, nominal equality and rendering adaptations";
             };
             record.append(String.join("\t", path, provenance.get(path), output,
                     NativeNumbers.digest(Files.readAllBytes(classes.resolve(output))), detail)).append('\n');

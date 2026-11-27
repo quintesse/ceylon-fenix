@@ -97,6 +97,10 @@ final class NativeNumbers {
         return inputs;
     }
 
+    static boolean usedByCompleteInteger(String name) {
+        return !name.equals(BOX) && !name.equals(INTEGER_FLOAT_BOX);
+    }
+
     static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers, byte[] selectedNativeInteger)
             throws IOException {
         var sources = new ArrayList<Path>();
@@ -108,22 +112,8 @@ final class NativeNumbers {
             integer = integer.replace("public final class Integer {", "public final class Integer implements NumericValue {");
             box += new String(iteratorBox, StandardCharsets.UTF_8);
         }
-        if (selectedNativeInteger != null) {
-            var original = new String(selectedNativeInteger, StandardCharsets.UTF_8).lines().toList();
-            integer = integer.replace("implements NumericValue {", "implements NumericValue, ReifiedType {")
-                    .replace("import org.eclipse.ceylon.fenix.runtime.NumericValue;", """
-                            import org.eclipse.ceylon.fenix.runtime.NumericValue;
-                            import org.eclipse.ceylon.compiler.java.metadata.Defaulted;
-                            import org.eclipse.ceylon.compiler.java.metadata.Ignore;
-                            import org.eclipse.ceylon.compiler.java.metadata.Name;
-                            import org.eclipse.ceylon.compiler.java.metadata.TypeInfo;
-                            import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
-                            import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;""");
-            box += "\n" + String.join("\n", original.subList(51, 54)) + "\n\n"
-                    + String.join("\n", original.subList(1098, 1103)) + "\n"
-                    + IntegerParserRuntimeProduct.nativeMembers(original);
-        }
-        var combined = withBox(integer, box);
+        var combined = selectedNativeInteger == null ? withBox(integer, box)
+                : IntegerCompleteRuntimeProduct.source(selectedNativeInteger, inputs.get("Integer.java"));
         var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);
         var complete = inputs.get(FloatCompleteRuntimeProduct.SOURCE);
         for (var name : INTEGER_SOURCES) {

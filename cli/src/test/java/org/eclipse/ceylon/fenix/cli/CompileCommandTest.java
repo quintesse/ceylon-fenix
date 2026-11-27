@@ -4497,7 +4497,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(330, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(337, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4515,6 +4515,7 @@ class CompileCommandTest {
         var numericObserver = dir.resolve("CheckedNumericObserver.java");
         var mixedFloatObserver = dir.resolve("MixedFloatObserver.java");
         var integerParserObserver = dir.resolve("IntegerParserObserver.java");
+        var completeIntegerObserver = dir.resolve("CompleteIntegerObserver.java");
         var integerParserSource = dir.resolve("integer-parser.ceylon");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
@@ -4526,11 +4527,12 @@ class CompileCommandTest {
         var multiplySource = producerRoot.resolve("producer/multiplyFrom.ceylon");
         var mixedFloatSource = producerRoot.resolve("producer/MixedFloatCalls.ceylon");
         var integerArithmeticSource = producerRoot.resolve("producer/IntegerArithmetic.ceylon");
+        var completeIntegerSource = producerRoot.resolve("producer/CompleteIntegerCalls.ceylon");
         Files.createDirectories(producerSource.getParent());
         for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
-                streamObserver, operatingSystemObserver, primitiveArrayObserver, wrapperIterableObserver, orderingObserver, numericObserver, mixedFloatObserver, integerParserObserver, integerParserSource,
+                streamObserver, operatingSystemObserver, primitiveArrayObserver, wrapperIterableObserver, orderingObserver, numericObserver, mixedFloatObserver, integerParserObserver, completeIntegerObserver, integerParserSource,
                 producerSource, sliceSource, spanSource, leastSource, greatestSource, addSource, multiplySource,
-                mixedFloatSource, integerArithmeticSource)) {
+                mixedFloatSource, integerArithmeticSource, completeIntegerSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4541,7 +4543,7 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + compiledProducer + System.lineSeparator(),
                 command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
                         "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString(), spanSource.toString(),
-                        leastSource.toString(), greatestSource.toString(), addSource.toString(), multiplySource.toString(), mixedFloatSource.toString(), integerArithmeticSource.toString()));
+                        leastSource.toString(), greatestSource.toString(), addSource.toString(), multiplySource.toString(), mixedFloatSource.toString(), integerArithmeticSource.toString(), completeIntegerSource.toString()));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
@@ -4549,7 +4551,7 @@ class CompileCommandTest {
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
                 collectObserver.toString(), sliceObserver.toString(), spanObserver.toString(), operatingSystemObserver.toString(),
-                primitiveArrayObserver.toString(), wrapperIterableObserver.toString(), streamObserver.toString(), orderingObserver.toString(), numericObserver.toString(), mixedFloatObserver.toString(), integerParserObserver.toString())));
+                primitiveArrayObserver.toString(), wrapperIterableObserver.toString(), streamObserver.toString(), orderingObserver.toString(), numericObserver.toString(), mixedFloatObserver.toString(), integerParserObserver.toString(), completeIntegerObserver.toString())));
         var serializationSource = dir.resolve("SerializationHelpersObserver.java");
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/SerializationHelpersObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), serializationSource);
@@ -4622,7 +4624,8 @@ class CompileCommandTest {
         var parserClasses = Files.move(dir.resolve("integer-app/classes"), relocated.resolve("integer application"));
         assertTrue(Collections.disjoint(directoryClassDigests(parserClasses).keySet(), jarClassDigests(jar).keySet()));
         assertIntegerParserBytecode(jar, parserClasses, report, pins);
-        assertBatchExit("128\nillegal format for Integer: unexpected character '😀'\n20\n171\n-1\n",
+        assertCompleteIntegerBytecode(jar, producer, parserClasses, report, pins);
+        assertBatchExit("128\nillegal format for Integer: unexpected character '😀'\n20\n171\n-1\n999\n10000\n-1_000\n1_0000\n-1000\n",
                 process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                         parserClasses.getFileName() + File.pathSeparator + jar.getFileName(),
                         "org.eclipse.ceylon.fenix.generated.Program")));
@@ -5537,6 +5540,36 @@ class CompileCommandTest {
         }
     }
 
+    private static void assertCompleteIntegerBytecode(Path runtime, Path producer, Path application,
+            Map<String, List<String>> report, Map<String, List<String>> pins) throws IOException {
+        var source = "language/runtime/ceylon/language/Integer.java";
+        try (var archive = new JarFile(runtime.toFile()); var library = new JarFile(producer.toFile())) {
+            var rows = new String(jarBytes(archive, "META-INF/ceylon-fenix/mixed-complete-integer.tsv"), UTF_8).lines().toList();
+            assertEquals(rows, report.get("[complete_integer_bindings]"));
+            assertEquals(147, rows.stream().filter(row -> row.startsWith("native\t" + source + "\t" + pins.get(source).getFirst())).count());
+            assertEquals(2, rows.stream().filter(row -> row.startsWith("adapted-native\t")).count());
+            assertEquals(37, rows.stream().filter(row -> row.startsWith("javac-bridge\t")).count());
+            assertEquals(5, rows.stream().filter(row -> row.startsWith("Fenix\t")).count());
+            var nativeInteger = ClassFile.of().parse(jarBytes(archive, "ceylon/language/Integer.class"));
+            assertEquals(192, nativeInteger.methods().size());
+            var compiledCalls = invocations(jarBytes(library, "producer/CompleteIntegerCalls.class")).stream()
+                    .map(CompileCommandTest::memberKey).toList();
+            for (var call : List.of("ceylon/language/Integral.modulo(Ljava/lang/Object;)Ljava/lang/Object;",
+                    "ceylon/language/Binary.set(J)Ljava/lang/Object;",
+                    "ceylon/language/Exponentiable.power(Ljava/lang/Object;)Ljava/lang/Object;",
+                    "ceylon/language/Integer.sum(Lceylon/language/Iterable;)J",
+                    "ceylon/language/Integer.min(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Iterable;)Ljava/lang/Object;"))
+                assertTrue(compiledCalls.contains(call), compiledCalls::toString);
+        }
+        var applicationCalls = invocations(Files.readAllBytes(application.resolve("org/eclipse/ceylon/fenix/generated/Program.class")))
+                .stream().map(CompileCommandTest::memberKey).toList();
+        for (var call : List.of("ceylon/language/formatInteger_.formatInteger(J)Ljava/lang/String;",
+                "ceylon/language/formatInteger_.formatInteger(JJ)Ljava/lang/String;",
+                "ceylon/language/formatInteger_.formatInteger(JJLceylon/language/Character;)Ljava/lang/String;",
+                "ceylon/language/Integer.format(JJLceylon/language/Character;)Ljava/lang/String;"))
+            assertTrue(applicationCalls.contains(call), applicationCalls::toString);
+    }
+
     private static void assertIntegerParserBytecode(Path runtime, Path application, Map<String, List<String>> report,
             Map<String, List<String>> pins) throws IOException {
         var record = "META-INF/ceylon-fenix/checked-integer-parser.tsv";
@@ -5755,7 +5788,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1322, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1320, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")

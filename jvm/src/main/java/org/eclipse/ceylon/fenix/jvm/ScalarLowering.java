@@ -2081,6 +2081,8 @@ final class ScalarLowering {
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
     private boolean linkedIntegerParser;
+    private boolean linkedCompleteInteger;
+    private boolean integerFormatter;
     private IntegerParserRuntimeProduct.Checked integerParser;
     private final Set<Declaration> deferredCheckedLocals = Collections.newSetFromMap(new IdentityHashMap<>());
     private static final Reference CLOSED_TYPE = new Reference("ceylon.language.meta.model.Type");
@@ -2474,6 +2476,7 @@ final class ScalarLowering {
             if (LinkedFloatAbsence.openResult(t, absent, unit)) return REIFIED_FLOAT_BOX;
             if (LinkedFloatAbsence.openStream(t, absent, unit)) return LinkedIterable.FLOAT;
         }
+        if (integerFormatter && t.getDeclaration() == unit.getIterableDeclaration() && formatterStream(t)) return IntegerFormatRuntimeProduct.STREAM;
         if (linkedTypeMetamodel && !sourceLibrary && closedMetamodelType(t)) return CLOSED_TYPE;
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
@@ -3351,7 +3354,8 @@ final class ScalarLowering {
                         && c.getType().getSupertype(protocol)!=null && c.getType().getSupertype(protocol).isExactly(t)) return;
             if (!exactWitness(argument,protocol) || !argument.getSupertype(protocol).isExactly(t))
                 reject(n, "Protocol applications require an exact concrete direct self-application");
-            if (nativeType(argument) && !linkedNumericProtocols.floatApplication(t)) nativeView(nativeKind(argument), protocol);
+            if (nativeType(argument) && !linkedNumericProtocols.floatApplication(t)
+                    && !linkedNumericProtocols.integerApplication(t)) nativeView(nativeKind(argument), protocol);
         }
         for (var argument : arguments) if(!selfProtocols.contains(declaration) || !nativeType(argument)) validateGenericArgument(argument, n);
     }
@@ -3400,6 +3404,8 @@ final class ScalarLowering {
 
     private boolean allowedImport(Declaration d) {
         if (linkedIntegerParser && IntegerParserRuntimeProduct.admittedDeclaration(d, unit)) return true;
+        if (linkedCompleteInteger && (IntegerFormatRuntimeProduct.admittedDeclaration(d, unit)
+                || IntegerCompleteRuntimeProduct.aggregate(d, unit))) return true;
         if (linkedTypeMetamodel && !sourceLibrary && (d == metamodelDeclaration("ceylon.language.meta", "typeLiteral")
                 || d == metamodelDeclaration("ceylon.language.meta.model", "Type"))) return true;
         if (linkedCompleteFloat && (d == unit.getObjectDeclaration()
@@ -3695,6 +3701,7 @@ final class ScalarLowering {
             linkedFloatParseResult = runtime.hasFloatParseResult();
             linkedFloatParser = runtime.hasFloatParser();
             linkedIntegerParser = runtime.hasIntegerParser();
+            linkedCompleteInteger = runtime.hasCompleteInteger();
             linkedFloatParse = runtime.hasFloatParse();
             linkedBuilder = runtime.hasStringBuilder();
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
@@ -3709,7 +3716,7 @@ final class ScalarLowering {
             }
             if (runtime.hasIterableMap()) {
                 linkedIterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
-                        linkedFloatArray || linkedNumericProtocols.floating(), linkedFloatExtrema, runtime.hasIterableCollect());
+                        linkedFloatArray || linkedNumericProtocols.floating(), linkedFloatExtrema, runtime.hasIterableCollect(), linkedCompleteInteger);
             }
             linkedCallable = runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
             if (runtime.owns(LanguageRuntime.CHARACTER)) {
@@ -6004,7 +6011,7 @@ final class ScalarLowering {
             // An assertion's checked bindings extend through the remaining source block.
             else if (s instanceof Tree.Assertion assertion && !sourceLibrary && (!libraryUnits.contains(current)
                     || integerParser != null || originalNothing != null && assertion == originalNothing.assertion()))
-                result.addAll(sourceAssertion(assertion, s == terminal));
+                result.addAll(sourceAssertion(assertion, s == terminal || integerFormatter && knownFalseAssertion(assertion)));
             else if (s instanceof Tree.AttributeDeclaration attribute && floatAbsence != null
                     && floatAbsence.extrema(attribute.getDeclarationModel()) != null) annotations(attribute, false);
             else result.add(statement(s));
@@ -6487,7 +6494,8 @@ final class ScalarLowering {
             var d = required(a.getDeclarationModel());
             if (integerParser != null && a.getSpecifierOrInitializerExpression() == null && !d.isVariable() && !d.isLate()) {
                 var kind = scalar(d.getType(), a);
-                if (kind != Kind.INTEGER && kind != Kind.BOOLEAN) reject(a, "Checked deferred local requires Integer or Boolean");
+                if (kind != Kind.INTEGER && kind != Kind.BOOLEAN && !(integerFormatter && kind == Kind.CHARACTER))
+                    reject(a, "Unsupported checked deferred local carrier");
                 deferredCheckedLocals.add(d);
                 bindingKinds.put(d, kind);
                 return stmt("declare", bind(d), kind, null, List.of(), List.of(), a);
@@ -6740,6 +6748,13 @@ final class ScalarLowering {
     private Map<Tree.Term, LocalRead> assertionReads;
 
     private record AssertionSource(String prefix, List<String> texts) {}
+
+    private boolean knownFalseAssertion(Tree.Assertion assertion) {
+        var conditions = assertion.getConditionList().getConditions();
+        return conditions.size() == 1 && conditions.getFirst() instanceof Tree.BooleanCondition condition
+                && ungroup(condition.getExpression().getTerm()) instanceof Tree.BaseMemberExpression value
+                && value.getDeclaration() == unit.getLanguageModuleDeclaration("false");
+    }
 
     private List<Statement> sourceAssertion(Tree.Assertion assertion) {
         return sourceAssertion(assertion, false);
@@ -7447,10 +7462,12 @@ final class ScalarLowering {
         }
     }
 
-    record LoweredIntegerParser(Map<Declaration, Function> methods, Map<Declaration, Function> defaults,
+    record LoweredIntegerParser(Map<Declaration, Function> methods, Map<Declaration, List<Function>> defaults,
                                 List<JavaEmitter.CheckedStaticField> fields) {}
 
-    LoweredIntegerParser lowerIntegerParser(IntegerParserRuntimeProduct.Checked parser, VerifiedNativeNumbers numbers) {
+    LoweredIntegerParser lowerIntegerParser(IntegerParserRuntimeProduct.Checked parser, VerifiedNativeNumbers numbers,
+                                             boolean formatter) {
+        integerFormatter = formatter;
         integerParser = parser;
         current = parser.unit();
         unit = current.compilationUnit().getUnit();
@@ -7460,7 +7477,7 @@ final class ScalarLowering {
         linkedCharacter = new LinkedCharacter(unit);
         linkBooleanRuntime(unit);
         var methods = new LinkedHashMap<Declaration, Function>();
-        var defaults = new LinkedHashMap<Declaration, Function>();
+        var defaults = new LinkedHashMap<Declaration, List<Function>>();
         var fields = new ArrayList<JavaEmitter.CheckedStaticField>();
         for (var syntax : parser.declarations()) {
             var declaration = syntax.getDeclarationModel();
@@ -7474,18 +7491,22 @@ final class ScalarLowering {
                     var lowered = new ExpressionRegions().function(function(method));
                     methods.put(model, lowered);
                     var parameters = method.getParameterLists().getFirst().getParameters();
-                    var radix = parameters.getLast();
-                    if (radix.getParameterModel().isDefaulted()) {
-                        var attribute = (Tree.AttributeDeclaration) ((Tree.ValueParameterDeclaration) radix).getTypedDeclaration();
+                    var providers = new ArrayList<Function>();
+                    for (int position = 0; position < parameters.size(); position++) {
+                        var parameter = parameters.get(position);
+                        if (!parameter.getParameterModel().isDefaulted()) continue;
+                        var attribute = (Tree.AttributeDeclaration) ((Tree.ValueParameterDeclaration) parameter).getTypedDeclaration();
                         var checkedDefault = attribute.getSpecifierOrInitializerExpression().getExpression();
+                        var result = lowered.parameters().get(position).type();
                         var value = expr(checkedDefault);
-                        consume(value, Kind.INTEGER, checkedDefault);
-                        var provider = new Function(model.getName() + "$radix", Kind.INTEGER,
-                                lowered.parameters().subList(0, lowered.parameters().size() - 1),
-                                List.of(stmt("return", null, Kind.INTEGER, value, List.of(), List.of(), checkedDefault)),
+                        consume(value, result, checkedDefault);
+                        var provider = new Function(model.getName() + "$" + parameter.getParameterModel().getName(), result,
+                                lowered.parameters().subList(0, position),
+                                List.of(stmt("return", null, result, boundary(value, result, checkedDefault), List.of(), List.of(), checkedDefault)),
                                 loc(checkedDefault), BodyKind.IMPLEMENTED, null);
-                        defaults.put(model, new ExpressionRegions().function(provider));
+                        providers.add(new ExpressionRegions().function(provider));
                     }
+                    if (!providers.isEmpty()) defaults.put(model, List.copyOf(providers));
                 } else if (syntax instanceof Tree.AttributeDeclaration attribute) {
                     var initializer = attribute.getSpecifierOrInitializerExpression().getExpression();
                     var value = expr(initializer);
@@ -7499,7 +7520,24 @@ final class ScalarLowering {
         }
     }
 
+    private boolean formatterStream(Type type) {
+        var applied = type.getSupertype(unit.getIterableDeclaration());
+        return applied != null && (applied.getTypeArgumentList().getFirst().isExactly(unit.getCharacterType())
+                || applied.getTypeArgumentList().getFirst().isNothing());
+    }
+
     private Expr integerParserExpression(Tree.Term term) {
+        if (integerFormatter && term instanceof Tree.Exists exists) {
+            return new PresentExpr(expr(exists.getTerm()), loc(term));
+        }
+        if (integerFormatter && term instanceof Tree.SequenceEnumeration sequence
+                && sequence.getSequencedArgument() == null && formatterStream(sequence.getTypeModel())) {
+            return new RuntimeCall(IntegerFormatRuntimeProduct.STREAM, "ceylon.language.empty_", "get_", List.of(), loc(sequence));
+        }
+        if (integerFormatter && term instanceof Tree.QualifiedMemberExpression character
+                && character.getDeclaration() == unit.getIntegerDeclaration().getDirectMember("character", null, false)) {
+            return nativeOperation("getCharacter", expr(character.getPrimary()), List.of(), Kind.CHARACTER, character);
+        }
         if (term instanceof Tree.BaseMemberExpression member && integerParser.constants().contains(member.getDeclaration()))
             return new RuntimeField(Kind.INTEGER, IntegerParserRuntimeProduct.INTERNAL, member.getDeclaration().getName(), loc(member));
         if (!(term instanceof Tree.QualifiedMemberExpression member) || !(member.getMemberOperator() instanceof Tree.MemberOp))
@@ -7535,6 +7573,22 @@ final class ScalarLowering {
         if (!(primary instanceof Tree.StaticMemberOrTypeExpression member)) return null;
         var declaration = member.getDeclaration();
         if (integerParser != null) {
+            if (integerFormatter && member instanceof Tree.QualifiedMemberExpression qualified
+                    && declaration == unit.getIterableDeclaration().getDirectMember("follow", null, false)) {
+                var receiver = expr(qualified.getPrimary());
+                var head = expr(linkedUnaryArgument(call, "Checked Integer formatter stream head"));
+                consume(receiver, IntegerFormatRuntimeProduct.STREAM, call);
+                consume(head, Kind.CHARACTER, call);
+                var descriptor = new NominalDescriptor(LanguageRuntime.CHARACTER, loc(call));
+                return new RuntimeMemberCall(IntegerFormatRuntimeProduct.STREAM, receiver, "follow",
+                        List.of(descriptor, descriptor, new CharacterCast(LinkedString.OPTIONAL_CHARACTER, head, loc(call))), loc(call));
+            }
+            if (integerFormatter && declaration == unit.getStringDeclaration()) {
+                var characters = expr(linkedUnaryArgument(call, "Checked String character stream"));
+                consume(characters, IntegerFormatRuntimeProduct.STREAM, call);
+                var string = new ConstructExpr(LinkedString.BOX, LanguageRuntime.STRING, List.of(characters), loc(call));
+                return new RuntimeMemberCall(Kind.STRING, string, "toString", List.of(), loc(call));
+            }
             if (integerParser.methods().contains(declaration))
                 return new RuntimeCall(scalar(call.getTypeModel(), call), IntegerParserRuntimeProduct.INTERNAL,
                         declaration.getName(), arguments(call), loc(call));
@@ -8961,6 +9015,17 @@ final class ScalarLowering {
                         abruptFalse ? no : completingArm, loc(i));
             }
             var conditions = clause.getConditionList().getConditions();
+            if (integerFormatter && conditions.size() == 2 && conditions.getFirst() instanceof Tree.ExistsCondition exists
+                    && conditions.getLast() instanceof Tree.BooleanCondition bool) {
+                var capture = existsCapture(exists);
+                var result = scalar(i.getTypeModel(), i);
+                var guard = expr(bool.getExpression());
+                var yes = boundary(expr(trueTerm), result, trueTerm);
+                var no = boundary(expr(falseTerm), result, falseTerm);
+                var inner = new SelectExpr(result, guard, yes, no, loc(clause));
+                var narrowed = capture.test() == null ? inner : conditionalView(capture, capture.view(), inner, clause);
+                return guardedExpression(capture, narrowed, no, result, clause);
+            }
             if (integerParser != null && conditions.size() == 2 && conditions.getFirst() instanceof Tree.ExistsCondition exists
                     && conditions.getLast() instanceof Tree.IsCondition is) {
                 var first = existsCapture(exists);
@@ -9197,6 +9262,27 @@ final class ScalarLowering {
         return call(c, statement, false);
     }
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedCompleteInteger) {
+            var aggregate = IntegerCompleteRuntimeProduct.aggregate(ungroup(c.getPrimary()));
+            if (aggregate != null) return linkedIntegerAggregate(aggregate, c);
+        }
+        if (linkedCompleteInteger && ungroup(c.getPrimary()) instanceof Tree.StaticMemberOrTypeExpression member) {
+            var target = IntegerFormatRuntimeProduct.target(member, unit);
+            if (target != null) {
+                var parameters = arguments(c);
+                if (parameters.isEmpty() || parameters.size() > 3)
+                    reject(c, "Integer formatting requires one to three positional arguments");
+                consume(parameters.getFirst(), Kind.INTEGER, c);
+                if (parameters.size() >= 2) consume(parameters.get(1), Kind.INTEGER, c);
+                if (parameters.size() == 3) {
+                    var character = parameters.getLast();
+                    consume(character, LinkedString.OPTIONAL_CHARACTER, c);
+                    parameters.set(2, boundary(character, LinkedString.OPTIONAL_CHARACTER, c));
+                }
+                var name = target.equals(LanguageRuntime.INTEGER) ? "format" : "formatInteger";
+                return new RuntimeCall(Kind.STRING, target, name, parameters, loc(c));
+            }
+        }
         if (linkedIntegerParser) {
             var parsed = integerParserCall(c);
             if (parsed != null) return parsed;
@@ -9639,6 +9725,7 @@ final class ScalarLowering {
             if (linkedSlot != null) recv = new CastExpr(linkedSlot, recv, loc(primary));
             boolean linkedFloat = linkedSlot != null && linkedNumericProtocols.floating()
                     && linkedNumericProtocols.floatApplication(memberReceiverType(primary));
+            boolean linkedInteger = linkedSlot != null && linkedNumericProtocols.integerApplication(memberReceiverType(primary));
             boolean linkedBinary = linkedSlot != null && linkedSlot.binding().equals(LanguageRuntime.BINARY);
             var indexSearch = sequenceIndexSearchSlot(slot);
             List<Expr> args;
@@ -9673,6 +9760,11 @@ final class ScalarLowering {
                     consume(args.get(i), expected, c);
                     if (linkedSlot != null && !LinkedNumericProtocols.erasedParameters(slot).get(i).equals("java.lang.Object"))
                         continue;
+                    if (linkedInteger && expected == Kind.INTEGER) {
+                        args.set(i, new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER, "instance",
+                                List.of(args.get(i)), loc(c)));
+                        continue;
+                    }
                     if (linkedFloat && expected == Kind.FLOAT) {
                         args.set(i, runtimeFloatBox(args.get(i), c));
                         continue;
@@ -9690,6 +9782,10 @@ final class ScalarLowering {
             if (indexSearch && !statement) return sequenceIndexResult(raw, scalar(c.getTypeModel(), c), c);
             if (sequenceListResultSlot(root(method)) && listType(c.getTypeModel(), sequences)) return raw;
             if(statement && !method.isDeclaredVoid() && streamDispatch(method)) scalar(c.getTypeModel(),c);
+            if (linkedInteger && !statement && c.getTypeModel().isExactly(unit.getIntegerType())
+                    && !LinkedNumericProtocols.erasedResultIsLong(slot))
+                return new RuntimeMemberCall(Kind.INTEGER, new CastExpr(new Reference(LanguageRuntime.INTEGER), raw, loc(c)),
+                        "longValue", List.of(), loc(c));
             if (linkedFloat && !statement && c.getTypeModel().isExactly(unit.getFloatType()))
                 return unboxFloatProtocolResult(raw, c);
             return method.isDeclaredVoid() || statement ? raw : adapt(raw, c.getTypeModel(), c);
@@ -11872,6 +11968,10 @@ final class ScalarLowering {
     }
 
     private Expr assertFloatExtremum(Expr raw, Expr openDescriptor, Tree.Term call) {
+        return assertNumericExtremum(raw, openDescriptor, Kind.FLOAT, LinkedSingleton.Numeric.FLOAT.box, "doubleValue", call);
+    }
+
+    private Expr assertNumericExtremum(Expr raw, Expr openDescriptor, Kind kind, Reference box, String read, Tree.Term call) {
         var at = loc(call);
         var prelude = new ArrayList<Statement>();
         var value = snapshotArgument(raw, prelude);
@@ -11887,8 +11987,28 @@ final class ScalarLowering {
         var fail = stmt("throw", null, null, error, List.of(), List.of(), call);
         prelude.add(stmt("if", null, null, empty, List.of(fail), List.of(), call));
         if (openDescriptor != null) return region(prelude, new CastExpr(REIFIED_FLOAT_BOX, value, at), call);
-        return region(prelude, new RuntimeMemberCall(Kind.FLOAT, new CastExpr(LinkedSingleton.Numeric.FLOAT.box, value, at),
-                LinkedSingleton.Numeric.FLOAT.read, List.of(), at), call);
+        return region(prelude, new RuntimeMemberCall(kind, new CastExpr(box, value, at), read, List.of(), at), call);
+    }
+
+    private Expr linkedIntegerAggregate(Tree.StaticMemberOrTypeExpression aggregate, Tree.InvocationExpression call) {
+        var site = linkedUnaryArgument(call, "Linked Integer aggregate");
+        var input = site.getTypeModel().resolveAliases().getSupertype(unit.getIterableDeclaration());
+        if (input == null || !input.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType()))
+            reject(site, "Integer aggregation requires an exact Integer stream");
+        var stream = expr(site);
+        if (!(stream.type() instanceof Reference))
+            reject(site, "Integer aggregation requires a linked Iterable receiver");
+        var member = aggregate.getDeclaration().getName();
+        if (member.equals("sum") || member.equals("product"))
+            return new RuntimeCall(Kind.INTEGER, LanguageRuntime.INTEGER, member, List.of(stream), loc(call));
+        var absence = LinkedFloatAbsence.actual(aggregate);
+        if (absence == null || !absence.isNothing() && !absence.isExactly(unit.getNullType()))
+            reject(call, "Linked Integer extrema require exact Null or Nothing absence");
+        var descriptor = floatAbsentDescriptor(absence, call);
+        var raw = new RuntimeCall(Kind.ERASED, LanguageRuntime.INTEGER, member, List.of(descriptor, stream), loc(call));
+        if (absence.isNothing())
+            return assertNumericExtremum(raw, null, Kind.INTEGER, new Reference(LanguageRuntime.INTEGER), "longValue", call);
+        return linkedOptionalNumeric(new CastExpr(new OptionalValue(Kind.INTEGER, true), raw, loc(call)), Kind.INTEGER, call);
     }
 
     private Expr linkedFloatIndexed(Tree.InvocationExpression site, Tree.QualifiedMemberExpression receiver, LinkedFloatIndex.Slot slot) {

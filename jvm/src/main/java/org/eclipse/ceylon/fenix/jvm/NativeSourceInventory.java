@@ -16,7 +16,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "1160c4dbbc34b2db424d199d51a28df25aa4dee39c266f98075f6fcfb4bd3719";
+    static final String SHA256 = "bf402a2c3a2882360adee2b7afe8aea2b8f2875849e92aa0617ebdd5e5618f2f";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
     static final String METAMODEL_BINDINGS = "native-metamodel-bindings.tsv";

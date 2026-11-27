@@ -267,6 +267,18 @@ final class SelectedArrayRuntimeProduct {
                         }
                     }
 
+                    public TypeDescriptor $spreadUnion$(TypeDescriptor other) {
+                        var alternatives = new java.util.LinkedHashSet<TypeDescriptor>();
+                        spreadAlternatives(alternatives);
+                        java.util.Objects.requireNonNull(other).spreadAlternatives(alternatives);
+                        return alternatives(alternatives);
+                    }
+
+                    private void spreadAlternatives(java.util.Set<TypeDescriptor> retained) {
+                        if (owner != null) retained.add(this);
+                        else for (var member : components) member.spreadAlternatives(retained);
+                    }
+
                     private static TypeDescriptor alternatives(java.util.Set<TypeDescriptor> retained) {
                         // Zero alternatives denotes Nothing. A single alternative is its own type.
                         if (retained.size() == 1) return retained.iterator().next();

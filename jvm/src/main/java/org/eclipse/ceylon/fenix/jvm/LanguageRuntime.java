@@ -1669,6 +1669,8 @@ final class LanguageRuntime {
     private static final Pin RUNTIME_TYPE_METAMODEL_INDEX = new Pin(29865, "25971823a7e65f11401dce5745ac18c723dbb43f5bd8551d3ab54150279dc0b6");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String COMPLETE_INTEGER = "META-INF/ceylon-fenix/" + IntegerCompleteRuntimeProduct.BINDINGS;
+    private static final Pin COMPLETE_INTEGER_INDEX = new Pin(37341, "2ac59635e2d26bba28ce3692aed951184f4d1cd01064e969044be34c99127c73");
     private static final String INTEGER_PARSER = "META-INF/ceylon-fenix/" + IntegerParserRuntimeProduct.BINDINGS;
     private static final Pin INTEGER_PARSER_INDEX = new Pin(36913, "cca36464505a39d0abb16c50ec86bc881c42fd29e8b544952a5586df32070e89");
     private static final String MIXED_FLOAT = "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS;
@@ -1722,9 +1724,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedIntegerParserPayload(Path classes) throws IOException {
+    static void verifyCompleteIntegerPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, INTEGER_PARSER_INDEX, "Checked Integer parser"), Set.of());
+        verifyPayload(classes, indexedPins(index, COMPLETE_INTEGER_INDEX, "Mixed complete Integer"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1766,7 +1768,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(INTEGER_PARSER) != null
+                var pins = jar.getJarEntry(COMPLETE_INTEGER) != null
+                        ? indexedPins(jar, COMPLETE_INTEGER_INDEX, "Mixed complete Integer")
+                        : jar.getJarEntry(INTEGER_PARSER) != null
                         ? indexedPins(jar, INTEGER_PARSER_INDEX, "Checked Integer parser")
                         : jar.getJarEntry(MIXED_FLOAT) != null
                         ? indexedPins(jar, MIXED_FLOAT_INDEX, "Mixed complete Float")
@@ -1928,6 +1932,7 @@ final class LanguageRuntime {
         return entries.containsKey(ADDITIVE_RECORD);
     }
 
+    boolean hasCompleteInteger() { return entries.containsKey(COMPLETE_INTEGER); }
     boolean hasIntegerParser() { return entries.containsKey(INTEGER_PARSER); }
 
     boolean hasTypeMetamodel() { return entries.containsKey(TypeMetamodelProduct.RECORD); }
@@ -2018,7 +2023,7 @@ final class LanguageRuntime {
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)
                 || "ceylon.language.Multiplicable".equals(binding) || "ceylon.language.Numeric".equals(binding)
-                || "ceylon.language.Number".equals(binding) || "ceylon.language.Exponentiable".equals(binding)
+                || "ceylon.language.Integral".equals(binding) || "ceylon.language.Number".equals(binding) || "ceylon.language.Exponentiable".equals(binding)
                 || BYTE.equals(binding)
                 || standaloneSingleton(binding);
     }

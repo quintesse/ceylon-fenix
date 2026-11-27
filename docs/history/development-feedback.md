@@ -12762,3 +12762,19 @@ The selected case now links the original checked Integer parser and native forwa
 All 1,079 frozen inputs match SHA-256 `e18d0d7bd914f3116d9de43e8b94c2fe068fbb54049c4aa59b919cdfc14031b9` on `150b4e45c6e0ecf7ce5900497e50b7b18cf000d4`. The wrapper, timeline, exact test reports and comparisons are under `build/m237-7/completion/`. [M237.7 growth evidence](milestone-237-7-checked-parse-integer.md#2026-11-27-runtime-growth-review)
 
 Independent round 1 approved M237.7 and accepted the marginal and cumulative timing disposition. Three matched phase pairs measured 3.1302 seconds of marginal work. [M237.7 closure](milestone-237-7-checked-parse-integer.md#2026-11-27-closure)
+
+## 2026-11-27 M237.8 fresh clean validation
+
+From the repository root on Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen wrapper command below exited 0 in 595.4576733 seconds.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 694 existing test IDs ran freshly and passed, with 99 CLI, 421 JVM and 174 typechecker cases and zero skips, failures or errors. The selected CLI case now verifies the complete native Integer with the checked formatter, generic follow, separate Ceylon virtual dispatch, real primitive aliases and formatted error precedence. Coverage grows in the existing case. The CLI test task finished last.
+
+The wrapper grew 0.1402251 seconds over M237.7. The selected case grew by 0.331 seconds and registration decreased by 0.013. Neither marginal screen fired. Against M229 the two expanded cases account for 28.143 seconds of the 26.2658914-second wrapper increase. The 72 other command cases decreased by 1.848 seconds. Three matched phase pairs estimated an additional 0.171159 seconds across the expanded source build, producer and observer phases.
+
+All 1,084 code, build and fixture inputs match SHA-256 `33d5983c8a0e0395c9ff27930721dcb7d70505d658d0a5b5dba585ccd99c0137` on `4cb316ddec9c601d4a5c066a96b98e6f05911ffc`. The wrapper, timeline, XML, inventory and timing comparisons are in `build/m237-8/completion/`. [M237.8 evidence](milestone-237-8-mixed-complete-integer.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved M237.8. The clean and strict replay results, the 0.171159-second increase in matched phases and the cumulative linkage disposition were accepted. [M237.8 closure](milestone-237-8-mixed-complete-integer.md#2026-11-27-closure)

@@ -248,6 +248,7 @@ public final class VerifiedLanguageSourceSet {
         var ownerRoots = VerifiedOrderingRuntime.roots(packages.get("ceylon.language"));
         VerifiedNumericUnit.addExportRoots(ownerRoots, packages.get("ceylon.language"));
         ownerRoots.add(packages.get("ceylon.language").getDirectMember("parseInteger", null, false));
+        ownerRoots.add(packages.get("ceylon.language").getDirectMember("formatInteger", null, false));
         var meta = packages.get("ceylon.language.meta");
         var model = packages.get("ceylon.language.meta.model");
         ownerRoots.add(meta.getDirectMember("typeLiteral", null, false));

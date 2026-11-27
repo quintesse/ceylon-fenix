@@ -56,7 +56,7 @@ final class SourceLibraryCompiler {
         var numericProtocols = LinkedNumericProtocols.from(runtime);
         var floatExtrema = runtime != null && runtime.hasFloatExtrema();
         var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
-                numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect());
+                numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect(), numericProtocols.integer());
         var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices(),
                 runtime != null && runtime.hasSequenceSpans());
         var forwarders = CheckedStaticForwarders.select(checked, runtime);
