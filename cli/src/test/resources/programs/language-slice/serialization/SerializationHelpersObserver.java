@@ -41,6 +41,7 @@ public final class SerializationHelpersObserver {
         NativeHelpersObserver.verify(runtime, observer);
         GenericInterfacesObserver.verify(runtime, observer);
         NativeMetadataObserver.verify(runtime, observer);
+        AnnotationProtocolsObserver.verify(runtime, observer);
     }
 
     private static void map() {

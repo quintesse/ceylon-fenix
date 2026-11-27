@@ -60,11 +60,14 @@ final class LanguageSelectionReport {
         if (checkedBindings != null) row(records, "checked_emission_bindings", "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.BINDINGS);
         if (checkedEmission != null) row(records, "checked_generic_interface_bindings",
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS);
+        if (checkedEmission != null) row(records, "checked_annotation_protocol_bindings",
+                "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS);
         if (checkedEmission != null) row(records, "checked_stream_body_bindings",
                 "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.STREAM_BINDINGS);
         if (nativeBindings != null) {
             row(records, "native_source_inventory", "META-INF/ceylon-fenix/" + NativeSourceInventory.RECORD);
             row(records, "native_helper_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.BINDINGS);
+            row(records, "native_metamodel_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.METAMODEL_BINDINGS);
             row(records, "native_metadata_bindings", "META-INF/ceylon-fenix/" + NativeSourceInventory.METADATA_BINDINGS);
         }
         row(records, "runtime_entries", "META-INF/ceylon-fenix/library-entries.tsv");
@@ -153,9 +156,11 @@ final class LanguageSelectionReport {
         if (serialization != null) records.append("[serialization_helper_bindings]\n").append(serialization.bindings());
         if (checkedBindings != null) records.append("[checked_emission_bindings]\n").append(checkedBindings);
         if (checkedEmission != null) records.append("[checked_generic_interface_bindings]\n").append(checkedEmission.genericBindings());
+        if (checkedEmission != null) records.append("[checked_annotation_protocol_bindings]\n").append(checkedEmission.annotationBindings());
         if (checkedEmission != null) records.append("[checked_stream_body_bindings]\n").append(checkedEmission.streamBindings());
         if (nativeBindings != null) {
             records.append("[native_helper_bindings]\n").append(nativeBindings.helpers());
+            records.append("[native_metamodel_bindings]\n").append(nativeBindings.metamodel());
             records.append("[native_metadata_bindings]\n").append(nativeBindings.metadata());
         }
         Files.writeString(report, records);

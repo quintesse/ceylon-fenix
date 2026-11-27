@@ -12627,3 +12627,33 @@ XML and comparisons are under `build/m238-4/completion/`.
 
 Independent round 1 approved the frozen candidate and the cumulative
 timing disposition. [M238.4 closure](milestone-238-4-binary-runtime-descriptors.md#2026-11-27-closure)
+
+## 2026-11-27 M236.4 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Windows 11 Pro 26200, Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1
+executed 28 tasks. The wrapper exited 0 in **584.6336514 seconds**.
+All 694 passed with no failures, errors or skips. The 99 CLI, 421 JVM and
+174 checker identities match M238.4. CLI finished last.
+
+The selected linkage case adds the original AnnotationBearing initializer,
+actual reified dispatch and formal interface metadata to the existing
+relocated observer. It took 19.745 JUnit seconds compared with 19.856 in
+M238.4 and 13.821 in M229. Combined registration took 43.331 compared
+with 43.546 and 33.093. The wrapper decreased 4.597 seconds from M238.4.
+The +15.442 seconds (+2.71%) against M229 is below the wrapper screen.
+The two previously localized case signals remain. A five-pair check
+measured about 0.101 seconds across the expanded builder and observer
+phases. The 630-second batch reference was met.
+
+The 1,053 inputs have matching before and after manifests at SHA-256
+`81aee5e5c5236529c59cc13301fe46dd7dadf53c800c4cd5fec2c4087422aa75`
+on `8c61c8e6bdaafa0ba359673fdbf43180fdcca8e8`. The wrapper, timeline,
+XML and comparisons are under `build/m236-4/completion/`.
+[M236.4 growth evidence](milestone-236-4-checked-annotation-protocols.md#2026-11-27-runtime-growth-review)
+
+Independent round 1 approved the frozen candidate and its timing
+disposition. [M236.4 closure](milestone-236-4-checked-annotation-protocols.md#2026-11-27-closure)

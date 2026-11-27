@@ -16,9 +16,10 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSe
 final class NativeSourceInventory {
     static final String DIRECTORY = "native-inputs/";
     static final String SOURCE = DIRECTORY + "inventory.tsv";
-    static final String SHA256 = "9d9f96025bbcbb06e227fa47440f63c81682c9823e068d3fa9059b89eb37bc09";
+    static final String SHA256 = "0bf173df90bb215a9976da636e6565718593b0c725e1b0758a2680f4f401632c";
     static final String RECORD = "native-source-inventory.tsv";
     static final String BINDINGS = "native-helper-bindings.tsv";
+    static final String METAMODEL_BINDINGS = "native-metamodel-bindings.tsv";
     static final String METADATA_BINDINGS = "native-metadata-bindings.tsv";
     static final String OMISSIONS = """
             Remaining native Java candidates\tThe selected runtime includes the 14 admitted JDK-only helpers, whole native Byte and the cataloged bounded native owners. Other candidates remain open.
@@ -27,6 +28,8 @@ final class NativeSourceInventory {
             """;
 
     private static final String RUNTIME = "language/runtime/";
+    private static final String ANNOTATION_BEARING = RUNTIME
+            + "org/eclipse/ceylon/compiler/java/runtime/metamodel/AnnotationBearing.java";
     private static final String MODEL = "model/src/";
     static final String METADATA_PACKAGE_PATH = "org/eclipse/ceylon/compiler/java/metadata/";
     private static final String METADATA = MODEL + METADATA_PACKAGE_PATH;
@@ -43,6 +46,7 @@ final class NativeSourceInventory {
     private final List<Entry> entries;
     private final List<Entry> admitted;
     private final List<Entry> metadata;
+    private final List<Entry> metamodel;
     private final Map<String, Entry> bySource;
     private final String record;
 
@@ -51,6 +55,8 @@ final class NativeSourceInventory {
         admitted = entries.stream().filter(entry -> entry.disposition() == Disposition.ADMITTED_WHOLE).toList();
         metadata = entries.stream().filter(entry -> entry.role() == Role.METADATA).toList();
         bySource = entries.stream().collect(Collectors.toUnmodifiableMap(Entry::source, entry -> entry));
+        metamodel = entries.stream().filter(entry -> entry.role() == Role.METAMODEL
+                && entry.disposition() == Disposition.WHOLE_OWNER).toList();
         this.record = record;
     }
 
@@ -82,7 +88,10 @@ final class NativeSourceInventory {
                 "f5233d99cf23fa735a77cd34d52463ef85c3ef8c09cc1b6c85bf500e81d2bd32", "admitted helpers");
         compare(entries, entry -> entry.role() == Role.METADATA, 64,
                 "0fd374d6693f8ca89b75bfc36d05f3eafcb829150abb88d8b223bda509c92a33", "model metadata");
-        return new NativeSourceInventory(entries, record);
+        var inventory = new NativeSourceInventory(entries, record);
+        if (!inventory.metamodel.stream().map(Entry::source).toList().equals(List.of(ANNOTATION_BEARING)))
+            throw new IOException("Native source inventory mismatch: selected metamodel owner");
+        return inventory;
     }
 
     private static void compare(List<Entry> entries, Predicate<Entry> selected, int expected, String digest, String group)
@@ -96,6 +105,7 @@ final class NativeSourceInventory {
 
     List<Entry> admitted() { return admitted; }
     List<Entry> metadata() { return metadata; }
+    List<Entry> metamodel() { return metamodel; }
     String record() { return record; }
 
     void verifyReuse(VerifiedLanguageSourceSet.Result frontend, List<PrimitiveArrayRuntimeProduct.Wrapper> wrappers)
@@ -123,7 +133,7 @@ final class NativeSourceInventory {
             throw new IOException("Native source inventory digest differs: " + path);
     }
 
-    record Bindings(String helpers, String metadata) {}
+    record Bindings(String helpers, String metadata, String metamodel) {}
 
     Bindings reconcile(Path classes) throws IOException {
         for (var entry : entries) {
@@ -139,7 +149,8 @@ final class NativeSourceInventory {
                 throw new IOException("Native metadata class paths differ from the pinned definitions: " + actualMetadata);
         }
         return new Bindings(ledger(classes, admitted, "unchanged whole Java source"),
-                ledger(classes, metadata, "unchanged whole model metadata source"));
+                ledger(classes, metadata, "unchanged whole model metadata source"),
+                ledger(classes, metamodel, "unchanged whole metamodel interface source"));
     }
 
     private static String ledger(Path classes, List<Entry> selected, String attribution) throws IOException {

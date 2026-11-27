@@ -275,6 +275,7 @@ public final class LanguageLibraryBuilder {
         if (inventory != null) {
             readCatalogInputs(inventory.admitted(), admitted, resources);
             readCatalogInputs(inventory.metadata(), admitted, resources);
+            readCatalogInputs(inventory.metamodel(), admitted, resources);
         }
         var selection = VerifiedLanguageSourceSet.check(sourceExport);
         if (!selection.successful()) throw new IOException("Cannot check pinned language source: "
@@ -862,6 +863,7 @@ public final class LanguageLibraryBuilder {
             if (checkedEmission != null) {
                 for (var source : CheckedEmissionRuntimeProduct.SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var source : CheckedEmissionRuntimeProduct.GENERIC_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
+                for (var source : CheckedEmissionRuntimeProduct.ANNOTATION_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var source : CheckedEmissionRuntimeProduct.STREAM_SOURCES) provenance.put(source, selection.sourceDigests().get(source));
                 for (var entry : checkedEmission.sources().entrySet())
                     javaFiles.add(write(sources.resolve(entry.getKey()), entry.getValue().getBytes(StandardCharsets.UTF_8)));
@@ -909,6 +911,7 @@ public final class LanguageLibraryBuilder {
                 write(classes.resolve(RECORDS + NativeSourceInventory.RECORD), selectedNative.inventory().record().getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + NativeSourceInventory.BINDINGS), nativeBindings.helpers().getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + NativeSourceInventory.METADATA_BINDINGS), nativeBindings.metadata().getBytes(StandardCharsets.UTF_8));
+                write(classes.resolve(RECORDS + NativeSourceInventory.METAMODEL_BINDINGS), nativeBindings.metamodel().getBytes(StandardCharsets.UTF_8));
             }
             var primitiveArrayBindings = selectedString ? PrimitiveArrayRuntimeProduct.bindings(selectedNative.wrappers(), classes) : null;
             var primitiveViewBindings = selectedString ? PrimitiveArrayRuntimeProduct.viewBindings(
@@ -927,6 +930,8 @@ public final class LanguageLibraryBuilder {
                     checkedBindings.getBytes(StandardCharsets.UTF_8));
             if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.GENERIC_BINDINGS),
                     checkedEmission.genericBindings().getBytes(StandardCharsets.UTF_8));
+            if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS),
+                    checkedEmission.annotationBindings().getBytes(StandardCharsets.UTF_8));
             if (checkedEmission != null) write(classes.resolve(RECORDS + CheckedEmissionRuntimeProduct.STREAM_BINDINGS),
                     checkedEmission.streamBindings().getBytes(StandardCharsets.UTF_8));
             if (serialization != null) write(classes.resolve(RECORDS + SerializationHelpersRuntimeProduct.BINDINGS),
@@ -1014,7 +1019,7 @@ public final class LanguageLibraryBuilder {
             }
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedCeylonViewsPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedAnnotationPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);

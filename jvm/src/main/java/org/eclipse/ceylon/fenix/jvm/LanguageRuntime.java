@@ -1668,6 +1668,9 @@ final class LanguageRuntime {
             new Pin(26190, "3ada8682a9ecbf913246e344f75b2bb243c240a2165e21d553287dee384bebd9");
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
+    private static final String CHECKED_ANNOTATION_RECORD = "META-INF/ceylon-fenix/" + CheckedEmissionRuntimeProduct.ANNOTATION_BINDINGS;
+    private static final Pin CHECKED_ANNOTATION_INDEX =
+            new Pin(30259, "e8df76a0dd9c505279a8f0f503c4407ae9440987a59dce326b3e57e2f7e29aa5");
     private static final String CEYLON_VIEWS_RECORD = "META-INF/ceylon-fenix/" + PrimitiveArrayRuntimeProduct.CEYLON_VIEW_BINDINGS;
     private static final Pin CEYLON_VIEWS_INDEX =
             new Pin(29322, "01b728a18a4ce9652010e4b9435a7627081d4e196898f8114a6513de493b2b82");
@@ -1706,9 +1709,9 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedCeylonViewsPayload(Path classes) throws IOException {
+    static void verifySelectedAnnotationPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        verifyPayload(classes, indexedPins(index, CEYLON_VIEWS_INDEX, "Selected Ceylon views"), Set.of());
+        verifyPayload(classes, indexedPins(index, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols"), Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1750,7 +1753,9 @@ final class LanguageRuntime {
                 // Every entry, including the binding record and provenance, is checked below.
                 var provenance = jar.getJarEntry(PROVENANCE);
                 var size = provenance == null ? -1 : provenance.getSize();
-                var pins = jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
+                var pins = jar.getJarEntry(CHECKED_ANNOTATION_RECORD) != null
+                        ? indexedPins(jar, CHECKED_ANNOTATION_INDEX, "Selected annotation protocols")
+                        : jar.getJarEntry(CEYLON_VIEWS_RECORD) != null
                         ? indexedPins(jar, CEYLON_VIEWS_INDEX, "Selected Ceylon views")
                         : jar.getJarEntry(BinaryDescriptorProduct.RECORD) != null
                         ? indexedPins(jar, RUNTIME_BINARY_INDEX, "Binary runtime descriptors")

@@ -1841,3 +1841,16 @@ Any and every stop as soon as the result is decided. Count pulls
 through canonical Finished. Selected `Iterable.map` can lazily supply
 the Boolean stream from a separately compiled Ceylon producer.
 [M236.3 contract](../../specs/r4-checked-boolean-stream-holders.md)
+
+## Use the selected annotation interfaces from Java
+
+The current `--selected-string-contains-every` runtime includes the original
+`Annotation`, `Annotated`, `ConstrainedAnnotation`, `OptionalAnnotation`
+and `SequencedAnnotation` interfaces. A separately compiled Java consumer can
+implement native `AnnotationBearing` and supply a `TypeDescriptor` to the
+Boolean `Annotated.annotated` formal. The native interface provides two
+Java annotation slots and its original empty-array constant. Recursive
+bounds, applied and self cases, and default arguments are available as
+checked compiler metadata. Language-level annotation construction and
+general metamodel queries remain open.
+[M236.4 contract](../../specs/r4-checked-annotation-protocols.md)

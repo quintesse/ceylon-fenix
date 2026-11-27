@@ -4497,7 +4497,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(134, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(156, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4551,6 +4551,10 @@ class CompileCommandTest {
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/GenericInterfacesObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), genericInterfacesSource);
         }
+        var annotationProtocolsSource = dir.resolve("AnnotationProtocolsObserver.java");
+        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/AnnotationProtocolsObserver.java")) {
+            Files.copy(Objects.requireNonNull(fixture), annotationProtocolsSource);
+        }
         var nativeMetadataSource = dir.resolve("NativeMetadataObserver.java");
         try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/NativeMetadataObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), nativeMetadataSource);
@@ -4559,7 +4563,7 @@ class CompileCommandTest {
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath", built.toString(),
                 "-d", serializationClasses.toString(), serializationSource.toString(), checkedEmissionSource.toString(),
-                nativeHelpersSource.toString(), genericInterfacesSource.toString(), nativeMetadataSource.toString())));
+                nativeHelpersSource.toString(), genericInterfacesSource.toString(), nativeMetadataSource.toString(), annotationProtocolsSource.toString())));
         var serializationOwner = "ceylon/language/serialization/SerializationHelpersObserver";
         var serializationJar = dir.resolve("serialization-observer.jar");
         try (var outputJar = new JarOutputStream(Files.newOutputStream(serializationJar)); var paths = Files.walk(serializationClasses)) {
@@ -4593,6 +4597,7 @@ class CompileCommandTest {
         assertNativeHelperBytecode(jar, serialization, report, pins);
         assertGenericInterfaceBytecode(jar, serialization, report);
         assertNativeMetadataBytecode(jar, serialization, report);
+        assertAnnotationProtocolBytecode(jar, serialization, report);
         assertCheckedStreamBytecode(jar, observerClasses, report);
         assertBatchExit("", process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
@@ -5549,7 +5554,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1475, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1453, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")
@@ -5645,6 +5650,58 @@ class CompileCommandTest {
                 assertEquals("cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
                         sha256(archive.getInputStream(archive.getJarEntry(path)).readAllBytes()));
             }
+        }
+    }
+
+    private static void assertAnnotationProtocolBytecode(Path runtime, Path observerJar, Map<String, List<String>> report)
+            throws Exception {
+        var nativeOwner = "org/eclipse/ceylon/compiler/java/runtime/metamodel/AnnotationBearing";
+        var nativeSource = "language/runtime/" + nativeOwner + ".java";
+        var digest = "48ba347505fca41d76aee00c86053111ca7b3cece5691ff563fdfe15e369d54b";
+        var records = "META-INF/ceylon-fenix/";
+        var formal = "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Z";
+        var javaAnnotations = "()[Ljava/lang/annotation/Annotation;";
+        try (var archive = new JarFile(runtime.toFile()); var observer = new JarFile(observerJar.toFile())) {
+            var ledger = new String(jarBytes(archive, records + "checked-annotation-protocol-bindings.tsv"), UTF_8).lines().toList();
+            assertEquals(ledger, report.get("[checked_annotation_protocol_bindings]"));
+            assertEquals(2, ledger.stream().filter(row -> row.startsWith("self-case\t")).count());
+            assertEquals(1, ledger.stream().filter(row -> row.startsWith("method-type-parameter\t")
+                    && row.endsWith("annotated\t" + formal)).count());
+            assertEquals(1, ledger.stream().filter(row -> row.startsWith("method-constraint\t")
+                    && row.contains("ceylon.language::Annotation")).count());
+            for (var owner : Map.of("Annotation", 1L, "Annotated", 2L, "ConstrainedAnnotation", 7L,
+                    "OptionalAnnotation", 6L, "SequencedAnnotation", 6L).entrySet()) {
+                var source = "language/src/ceylon/language/" + owner.getKey() + ".ceylon";
+                var selected = report.get("[branches]").stream().filter(row -> row.startsWith(source + "\t")).toList();
+                assertEquals(owner.getValue(), selected.stream().filter(row -> row.contains("\tCEYLON\t")
+                        && row.contains("\temitted\t")).count(), source);
+                assertTrue(selected.stream().noneMatch(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")), source);
+            }
+            var nativeBytes = jarBytes(archive, nativeOwner + ".class");
+            var nativeLedger = new String(jarBytes(archive, records + "native-metamodel-bindings.tsv"), UTF_8).lines().toList();
+            assertEquals(nativeLedger, report.get("[native_metamodel_bindings]"));
+            assertEquals(2, nativeLedger.size());
+            assertEquals(String.join("\t", nativeSource, digest, nativeOwner + ".class", sha256(nativeBytes),
+                    "unchanged whole metamodel interface source"), nativeLedger.getLast());
+            assertTrue(new String(jarBytes(archive, records + "native-source-inventory.tsv"), UTF_8).lines()
+                    .anyMatch(row -> row.equals(nativeSource + "\t" + digest + "\tMETAMODEL\tWHOLE_OWNER")));
+            var initializer = methodInstructions(nativeBytes, "<clinit>");
+            assertEquals(List.of(Opcode.ICONST_0, Opcode.ANEWARRAY, Opcode.PUTSTATIC, Opcode.RETURN),
+                    initializer.stream().map(Instruction::opcode).toList());
+            var array = (java.lang.classfile.instruction.NewReferenceArrayInstruction) initializer.get(1);
+            assertEquals("java/lang/annotation/Annotation", array.componentType().asInternalName());
+            var field = (FieldInstruction) initializer.get(2);
+            assertEquals(nativeOwner, field.owner().asInternalName());
+            assertEquals("NONE", field.name().stringValue());
+            assertEquals("[Ljava/lang/annotation/Annotation;", field.type().stringValue());
+            var caller = jarBytes(observer, "ceylon/language/serialization/AnnotationProtocolsObserver.class");
+            var expected = Set.of("ceylon/language/Annotated.annotated" + formal, nativeOwner + ".$getJavaAnnotations$" + javaAnnotations,
+                    nativeOwner + ".$isAnnotated$(Ljava/lang/Class;)Z");
+            assertEquals(expected, instructions(caller).stream().filter(InvokeInstruction.class::isInstance)
+                    .map(InvokeInstruction.class::cast).filter(call -> call.opcode() == Opcode.INVOKEINTERFACE)
+                    .map(CompileCommandTest::memberKey).filter(expected::contains).collect(java.util.stream.Collectors.toSet()));
+            assertNull(archive.getJarEntry("org/eclipse/ceylon/compiler/java/language/Nonbean.class"));
+            assertNull(archive.getJarEntry("ceylon/language/AnnotationAnnotation$annotation$.class"));
         }
     }
 

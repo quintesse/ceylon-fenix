@@ -2973,3 +2973,24 @@ descriptor. The registered reader uses JDK ClassFile and the actual metadata
 definition bytes to decode annotations and defaults. Full upstream model
 loading remains outside the descriptor product.
 [M238.4 evidence](docs/history/milestone-238-4-binary-runtime-descriptors.md)
+
+## M236.4 checked annotation interfaces
+
+The original `Annotation.ceylon`, `Annotated.ceylon`,
+`ConstrainedAnnotation.ceylon`, `OptionalAnnotation.ceylon` and
+`SequencedAnnotation.ceylon` remain byte-for-byte pinned in the checked
+source export. The selected product compiles the full original
+`language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/AnnotationBearing.java`
+from `060c4faecbcf0f334565832354683b4bb1d31e2c` at SHA-256
+`48ba347505fca41d76aee00c86053111ca7b3cece5691ff563fdfe15e369d54b`.
+It retains the header and existing Apache-2.0 language license. The
+native catalog attributes this one metamodel interface as a whole owner.
+Its initializer and two ignored methods come from that exact source.
+
+The checked method's Java carrier uses the JDK Annotation bound found in the
+original ImportImpl and AliasDeclarationImpl Java overrides. Its original
+Ceylon Annotation bound remains in method metadata. Nullable generic
+arguments use their variable carrier and preserve the checked union in
+metadata. Sequential arguments remain parameterized in Java. This adds no
+annotation flags, wrappers or application operations.
+[M236.4 evidence](docs/history/milestone-236-4-checked-annotation-protocols.md)

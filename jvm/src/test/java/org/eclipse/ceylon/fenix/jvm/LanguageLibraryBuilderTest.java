@@ -193,6 +193,16 @@ class LanguageLibraryBuilderTest {
         assertTrue(rejected.getMessage().contains("JVM signature collision ceylon.language.meta.model.Gettable#set(Ljava/lang/Object;)"),
                 rejected::getMessage);
         name.setName("setIfAssignable");
+        var annotated = SelectedArrayRuntimeProduct.unit(selection, "language/src/ceylon/language/Annotated.ceylon");
+        var formal = annotated.selectedDeclarations().stream().map(VerifiedLanguageSourceSet.SelectedDeclaration::declaration)
+                .filter(Tree.MethodDeclaration.class::isInstance).map(Tree.MethodDeclaration.class::cast).findFirst().orElseThrow();
+        var variable = formal.getDeclarationModel().getTypeParameters().getFirst();
+        var originalBound = variable.getSatisfiedTypes();
+        variable.setSatisfiedTypes(List.of(formal.getUnit().getObjectType()));
+        var badBound = assertThrows(IllegalStateException.class, () -> CheckedEmissionRuntimeProduct.emit(
+                selection, List.of(staged), refinement, "language/runtime/ceylon/language/Array.java"));
+        assertTrue(badBound.getMessage().endsWith("checked syntax and declaration bound"), badBound::getMessage);
+        variable.setSatisfiedTypes(originalBound);
         var stream = SelectedArrayRuntimeProduct.unit(selection, "language/src/ceylon/language/any.ceylon");
         var checked = (Tree.MethodDefinition) stream.selectedDeclarations().getFirst().declaration();
         var loop = (Tree.ForStatement) checked.getBlock().getStatements().getFirst();
@@ -290,6 +300,14 @@ class LanguageLibraryBuilderTest {
                             ? remove ? null : new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
             assertEquals((remove ? "Missing pinned library input: " : "Pinned library input mismatch: ")
                     + "language/runtime/" + helper, problem.getMessage());
+        }
+        var annotationBearing = "org/eclipse/ceylon/compiler/java/runtime/metamodel/AnnotationBearing.java";
+        for (boolean remove : List.of(false, true)) {
+            var failure = assertThrows(IOException.class, () -> LanguageLibraryBuilder.buildSelectedStringContainsEvery(
+                    directory.resolve("unused-export"), output, name -> name.equals(NativeSourceInventory.DIRECTORY + annotationBearing)
+                            ? remove ? null : new ByteArrayInputStream(new byte[] {0}) : LanguageLibraryBuilder.resource(name)));
+            assertEquals((remove ? "Missing pinned library input: " : "Pinned library input mismatch: ")
+                    + "language/runtime/" + annotationBearing, failure.getMessage());
         }
         for (var metadata : List.of("Module.java", "ConstructorName.java", "Ceylon.java")) {
             var path = NativeSourceInventory.METADATA_PACKAGE_PATH + metadata;

@@ -361,3 +361,12 @@ and resolves each module/package model object to its own holder identity.
 The previous descriptor, model-only, nominal, Float and selected String
 products retain their admissions.
 [M238.4 evidence](milestone-238-4-binary-runtime-descriptors.md)
+
+## 2026-11-27 M236.4 checked annotation protocols
+
+Five original Ceylon interfaces and one complete native Java interface join
+the selected product. The five Ceylon units contribute 22 checked branch
+rows. The native AnnotationBearing contract keeps its original initializer
+and Java slots. Bounds, defaults, self cases and the hidden reified annotated
+slot are attributed separately from the Java carrier adaptation.
+[M236.4 evidence](milestone-236-4-checked-annotation-protocols.md)
