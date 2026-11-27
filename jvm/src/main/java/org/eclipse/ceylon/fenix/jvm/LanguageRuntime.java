@@ -560,6 +560,35 @@ final class LanguageRuntime {
             "META-INF/ceylon-fenix/" + SelectedSequenceRuntimeProduct.SLICE_BINDINGS;
     private static final Map<String, Pin> SELECTED_ARRAY_SEQUENCE_SLICES_PINS = selectedArraySequenceSlicesPins();
 
+    private static final String SELECTED_SEQUENCE_SPANS_RECORD =
+            "META-INF/ceylon-fenix/" + SelectedSpanRuntimeProduct.BINDINGS;
+    private static final Map<String, Pin> SELECTED_SEQUENCE_SPANS_PINS = selectedSequenceSpansPins();
+
+    private static Map<String, Pin> selectedSequenceSpansPins() {
+        var pins = new HashMap<>(SELECTED_ARRAY_SEQUENCE_SLICES_PINS);
+        pins.put(classEntry("ceylon.language.Array"),
+                new Pin(10319, "fc25e29f6141a0d28b5091a2946da6f44377dea2f2c6a31a0f8957a3196bea4c"));
+        pins.put(classEntry("ceylon.language.ArraySequence"),
+                new Pin(4117, "b2d7b09e95973407bf8c2b67be230d2a1ad9c9a5788953c0d52000e2032f03ae"));
+        pins.put(classEntry("ceylon.language.Sequence$Reverse$Cursor"),
+                new Pin(979, "c7d719d3ab7dc5069ab6a1c678cfb7fb27efb209db1c192da12f73875d9c2015"));
+        pins.put(classEntry("ceylon.language.Sequence$Reverse"),
+                new Pin(2358, "199726d3edb6f2c508bcf24629e4c93a25817c72ea12eec02f8a6c749edc889b"));
+        pins.put(classEntry("ceylon.language.Sequence$Subsequence"),
+                new Pin(4068, "dfcb770a5fa355739a911dad1a8600506bb712fae0b2c38df58d5b8576f14db3"));
+        pins.put(classEntry("ceylon.language.Sequence"),
+                new Pin(4551, "3bdc1bdabc42dfd4c83e4cbb6c35f5bdac2fc00fce8c8f0839b0c24826637087"));
+        pins.put(ENTRY_INDEX,
+                new Pin(14290, "d31aa9922f742a1610a646ed832078674f3c13bf5b19101f7292a345a540667e"));
+        pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
+                new Pin(10233, "e8a6b8bbbcea53c6cdd6dd4c4873a26ffccf1eb1d04cb66a383fc449d8893aff"));
+        pins.put(SELECTED_SEQUENCE_SPANS_RECORD,
+                new Pin(4589, "9e2ba800ddf5a55c25656407e5002daa3c0eec7eaca24e297248f45c335e5511"));
+        pins.put(classEntry("org.eclipse.ceylon.fenix.runtime.SequenceSpans"),
+                new Pin(1112, "fcc3b598551b01ace3aa01f133141d2f9908453242f80fb52159dc581b4fe034"));
+        return Map.copyOf(pins);
+    }
+
     private static Map<String, Pin> selectedArraySequenceSlicesPins() {
         var pins = new HashMap<>(SELECTED_ITERABLE_COLLECT_PINS);
         pins.put(classEntry("ceylon.language.Array$ArrayIterator"),
@@ -1260,8 +1289,8 @@ final class LanguageRuntime {
         verifyPayload(classes, STRING_PINS, Set.of());
     }
 
-    static void verifySelectedArraySequenceSlicesPayload(Path classes) throws IOException {
-        verifyPayload(classes, SELECTED_ARRAY_SEQUENCE_SLICES_PINS, Set.of());
+    static void verifySelectedSequenceSpansPayload(Path classes) throws IOException {
+        verifyPayload(classes, SELECTED_SEQUENCE_SPANS_PINS, Set.of());
     }
 
     static void verifyEmptySequencePayload(Path classes) throws IOException {
@@ -1330,6 +1359,7 @@ final class LanguageRuntime {
                         ? (jar.getJarEntry(classEntry(FLOAT)) != null ? BOXED_FLOAT_PINS : MODULE_DESCRIPTORS_PINS)
                         : jar.getJarEntry(LIST_PREFIX_RECORD) != null ? LIST_PREFIX_PINS
                         : jar.getJarEntry(EVERY_PAIR_RECORD) != null ? EVERY_PAIR_PINS
+                        : jar.getJarEntry(SELECTED_SEQUENCE_SPANS_RECORD) != null ? SELECTED_SEQUENCE_SPANS_PINS
                         : jar.getJarEntry(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD) != null ? SELECTED_ARRAY_SEQUENCE_SLICES_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_COLLECT_RECORD) != null ? SELECTED_ITERABLE_COLLECT_PINS
                         : jar.getJarEntry(SELECTED_ITERABLE_SEQUENCE_RECORD) != null ? SELECTED_ITERABLE_SEQUENCE_PINS
@@ -1493,6 +1523,10 @@ final class LanguageRuntime {
         return entries.containsKey(SELECTED_ARRAY_SEQUENCE_SLICES_RECORD);
     }
 
+    boolean hasSequenceSpans() {
+        return entries.containsKey(SELECTED_SEQUENCE_SPANS_RECORD);
+    }
+
     static boolean standaloneSingleton(String binding) {
         return SINGLETON.equals(binding) || COMPARISON_CASES.contains(binding) || RUNTIME_SINGLETONS.contains(binding);
     }
@@ -1503,6 +1537,7 @@ final class LanguageRuntime {
                 || STRING.equals(binding) || STRING_BUILDER.equals(binding) || CharacterSpanRuntimeProduct.OWNER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
+                || SelectedSpanRuntimeProduct.OWNER.equals(binding)
                 || SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE.equals(binding) || SelectedSequenceRuntimeProduct.SLICE_INTERFACE.equals(binding)
                 || SINGLETON_CLASS.equals(binding) || ITERABLE.equals(binding) || FLOAT.equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)

@@ -1080,7 +1080,8 @@ final class ScalarLowering {
                                             && applicationIterableView(member.getPrimary()))
                             || n instanceof Tree.QualifiedMemberExpression member && (LinkedEmptySequence.slot(member) != null
                                     || sourceLibrary && (linkedSequenceSlot(member) != null
-                                            || LinkedArraySequenceSlices.slot(member))
+                                            || LinkedArraySequenceSlices.slot(member) || LinkedArraySequenceSlices.spanSlot(member)
+                                            || linkedArraySequenceSlices.reversal(member))
                                     || linkedSingletonMap && LinkedSingleton.map(member)
                                         && LinkedSingleton.singleton(linkedTupleType(member.getPrimary().getTypeModel())))) {
                         super.visitAny(n);
@@ -2317,6 +2318,9 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
+        if (test instanceof CaseTest check && check.tested().equals(LinkedArraySequenceSlices.SPAN_VIEWS))
+            return LinkedSingleton.OPTIONAL_SEQUENCE.equals(LinkedSingleton.carrier(narrowed, true))
+                    ? LinkedSingleton.OPTIONAL_SEQUENCE : check.operand().type();
         if (test instanceof CaseTest check && check.tested().equals(LinkedArraySequenceSlices.ARRAY_SEQUENCE))
             return linkedArraySequenceSlices.nominalView(narrowed) ? check.tested() : check.operand().type();
         if (test instanceof CaseTest check && check.tested().equals(LinkedEmptySequence.EMPTY)) {
@@ -6865,6 +6869,16 @@ final class ScalarLowering {
                 throw new AssertionError();
             }
             var expression = required(variable.getSpecifierExpression()).getExpression();
+            if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.viewGuard(nonempty)) {
+                var value = expr(expression);
+                var name = "$s" + nextSnapshot++;
+                var read = new LocalRead(value.type(), name, loc(nonempty));
+                var test = new CaseTest(read, LinkedArraySequenceSlices.SPAN_VIEWS, false, loc(nonempty));
+                var result = new Capture(name, value, LinkedSingleton.OPTIONAL_SEQUENCE, value.type(), test);
+                view(variable, result, result.view());
+                captures.put(list, result);
+                return result;
+            }
             if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel())) {
                 var value = expr(expression);
                 var name = "$s" + nextSnapshot++;
@@ -7855,6 +7869,10 @@ final class ScalarLowering {
                     || LinkedString.SINGLETON.equals(LinkedString.carrier(index.getPrimary().getTypeModel(), unit)))) {
             return linkedStringMember(LinkedString.Slot.GET, index.getPrimary(), List.of(expr(element.getExpression())), index, false);
         }
+        if (linkedArraySequenceSlices != null && t instanceof Tree.QualifiedMemberExpression member
+                && linkedArraySequenceSlices.reversal(member))
+            return new RuntimeMemberCall(LinkedSingleton.OPTIONAL_SEQUENCE, linkedSpanReceiver(member),
+                    "getReversed", List.of(), loc(member));
         if (usesLinkedEmptySlots()) {
             if (t instanceof Tree.BaseMemberExpression member) {
                 var singleton = LinkedEmptySequence.singleton(member.getDeclaration(), unit);
@@ -9060,6 +9078,13 @@ final class ScalarLowering {
             if (args.size() != 2 || args.stream().anyMatch(argument -> !(argument instanceof Tree.ListedArgument)))
                 reject(c, "Linked Tuple construction requires two listed arguments");
             return linkedTuple((Tree.ListedArgument) args.get(0), ((Tree.ListedArgument) args.get(1)).getExpression(), c);
+        }
+        if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.spanCall(c)) {
+            var member = (Tree.QualifiedMemberExpression) c.getPrimary();
+            var receiver = linkedSpanReceiver(member);
+            var bounds = arguments(c);
+            for (var bound : bounds) consume(bound, Kind.INTEGER, c);
+            return new RuntimeMemberCall(LinkedSingleton.OPTIONAL_SEQUENTIAL, receiver, member.getDeclaration().getName(), bounds, loc(c));
         }
         if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.call(c)) {
             var member = (Tree.QualifiedMemberExpression) c.getPrimary();
@@ -11833,6 +11858,10 @@ final class ScalarLowering {
             reject(member.getPrimary(), "Singleton.map requires the public Singleton receiver");
         return new RuntimeMemberCall(LinkedSingleton.OWNER, receiver, member.getDeclaration().getName(),
                 List.of(new NominalDescriptor(LanguageRuntime.INTEGER, loc(call)), callback), loc(call));
+    }
+
+    private Expr linkedSpanReceiver(Tree.QualifiedMemberExpression member) {
+        return new CastExpr(LinkedArraySequenceSlices.SPAN_VIEWS, expr(member.getPrimary()), loc(member));
     }
 
     private Callable sourceLibraryCallable(Type type) {

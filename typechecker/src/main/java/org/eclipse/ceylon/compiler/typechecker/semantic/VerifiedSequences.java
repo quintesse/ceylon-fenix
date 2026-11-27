@@ -1108,11 +1108,16 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     private static SpanBody verifySpanBody(Owner sequence, Owner arraySequence, VerifiedArray array, Slice span,
                                            Sublist sublist, Reversal reversal) {
         var method = (Tree.MethodDefinition) body(sequence, "span");
-        require(method.getDeclarationModel() == span.sequence() && span.sequence().isDefault()
-                && method.getBlock().getStatements().size() == 1);
+        require(method.getDeclarationModel() == span.sequence());
+        return verifySpanBody(method, arraySequence.declaration(), array.declaration(), sublist.sequence(),
+                sequence.declaration().getDirectMember(reversal.slot().getName(), null, false), reversal.slot());
+    }
+
+    static SpanBody verifySpanBody(Tree.MethodDefinition method, Declaration arraySequence, Declaration array,
+                                   Function sublist, Declaration reversed, Declaration reversedSlot) {
+        require(method.getDeclarationModel().isDefault() && method.getBlock().getStatements().size() == 1);
         var direction = (Tree.IfStatement) method.getBlock().getStatements().getFirst();
-        var bounds = span.sequence().getFirstParameterList().getParameters();
-        var reversed = sequence.declaration().getDirectMember(reversal.slot().getName(), null, false);
+        var bounds = method.getDeclarationModel().getFirstParameterList().getParameters();
         var copies = new ArrayList<SpanCopy>();
         for (var branch : List.of(direction.getIfClause().getBlock(), direction.getElseClause().getBlock())) {
             boolean ascending = copies.isEmpty();
@@ -1124,17 +1129,17 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
             var identity = full.getIfClause().getExpression().getTerm();
             require(ascending ? identity instanceof Tree.This : reads(identity, reversed));
             var wrap = (Tree.InvocationExpression) full.getElseClause().getExpression().getTerm();
-            require(wrap.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == arraySequence.declaration());
+            require(wrap.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == arraySequence);
             var copy = (Tree.InvocationExpression) spanArgument(wrap);
-            require(copy.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == array.declaration());
+            require(copy.getPrimary() instanceof Tree.BaseTypeExpression type && type.getDeclaration() == array);
             var input = spanArgument(copy);
             if (!ascending) {
                 var reverse = (Tree.QualifiedMemberExpression) input;
-                require(reverse.getDeclaration() == reversal.slot());
+                require(reverse.getDeclaration() == reversedSlot);
                 input = reverse.getPrimary();
             }
             var call = (Tree.InvocationExpression) input;
-            require(call.getPrimary() instanceof Tree.BaseMemberExpression member && member.getDeclaration() == sublist.sequence()
+            require(call.getPrimary() instanceof Tree.BaseMemberExpression member && member.getDeclaration() == sublist
                     && call.getNamedArgumentList() == null && call.getPositionalArgumentList().getPositionalArguments().size() == 2);
             var args = call.getPositionalArgumentList().getPositionalArguments();
             for (int i = 0; i < 2; i++)

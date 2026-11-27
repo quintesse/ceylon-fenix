@@ -57,7 +57,8 @@ final class SourceLibraryCompiler {
         var floatExtrema = runtime != null && runtime.hasFloatExtrema();
         var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
                 numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect());
-        var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices());
+        var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices(),
+                runtime != null && runtime.hasSequenceSpans());
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
                 sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols,
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),

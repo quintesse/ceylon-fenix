@@ -247,14 +247,18 @@ public final class VerifiedSelectedSequence {
     }
 
     private static Tree.Term verifyFirst(Tree.AttributeGetterDefinition first, Type element) {
-        var unit = first.getUnit();
-        var branch = (Tree.IfStatement) only(first.getBlock());
+        return verifyNullableRead(first.getBlock(), element);
+    }
+
+    static Tree.Term verifyNullableRead(Tree.Block block, Type element) {
+        var unit = block.getUnit();
+        var branch = (Tree.IfStatement) only(block);
         var exists = (Tree.ExistsCondition) branch.getIfClause().getConditionList().getConditions().getFirst();
         var present = (Tree.Variable) exists.getVariable();
         var otherwise = branch.getElseClause().getBlock().getStatements();
         require(otherwise.size() == 2, "first assertion and fallback");
         var test = (Tree.IsCondition) conditions((Tree.Assertion) otherwise.getFirst(), 1).getFirst();
-        require(branch.getIfClause().getConditionList().getConditions().size() == 1
+        require(!exists.getNot() && !test.getNot() && branch.getIfClause().getConditionList().getConditions().size() == 1
                 && reads(result(only(branch.getIfClause().getBlock())), present.getDeclarationModel())
                 && test.getType().getTypeModel().isExactly(element)
                 && reads(test.getVariable().getSpecifierExpression().getExpression().getTerm(), unit.getNullValueDeclaration())
@@ -262,7 +266,7 @@ public final class VerifiedSelectedSequence {
         return present.getSpecifierExpression().getExpression().getTerm();
     }
 
-    private static Tree.Statement member(List<Tree.Statement> body, Declaration model) {
+    static Tree.Statement member(List<Tree.Statement> body, Declaration model) {
         return body.stream().filter(statement -> declaration(statement) == model).findFirst().orElseThrow();
     }
 
@@ -280,20 +284,20 @@ public final class VerifiedSelectedSequence {
         return conditions;
     }
 
-    private static Tree.Statement only(Tree.Block block) {
+    static Tree.Statement only(Tree.Block block) {
         require(block.getStatements().size() == 1, "single statement");
         return block.getStatements().getFirst();
     }
 
-    private static Tree.Term result(Tree.Statement statement) {
+    static Tree.Term result(Tree.Statement statement) {
         return ((Tree.Return) statement).getExpression().getTerm();
     }
 
-    private static Tree.Term booleanTerm(Tree.Condition condition) {
+    static Tree.Term booleanTerm(Tree.Condition condition) {
         return ((Tree.BooleanCondition) condition).getExpression().getTerm();
     }
 
-    private static List<Tree.Term> arguments(Tree.InvocationExpression call, int size) {
+    static List<Tree.Term> arguments(Tree.InvocationExpression call, int size) {
         var arguments = call.getPositionalArgumentList().getPositionalArguments();
         require(call.getNamedArgumentList() == null && arguments.size() == size, "positional arguments");
         return arguments.stream().map(arg -> ((Tree.ListedArgument) arg).getExpression().getTerm()).toList();
@@ -303,24 +307,24 @@ public final class VerifiedSelectedSequence {
         return method.getFirstParameterList().getParameters().getFirst().getModel();
     }
 
-    private static boolean outer(Tree.Term term, Tree.InterfaceDefinition owner) {
+    static boolean outer(Tree.Term term, Tree.InterfaceDefinition owner) {
         return term instanceof Tree.Outer outer && outer.getTypeModel().isExactly(owner.getDeclarationModel().getType());
     }
 
-    private static boolean qualified(Tree.Term term, Declaration target, Declaration receiver) {
+    static boolean qualified(Tree.Term term, Declaration target, Declaration receiver) {
         return term instanceof Tree.QualifiedMemberExpression member
                 && member.getDeclaration() == target && reads(member.getPrimary(), receiver);
     }
 
-    private static boolean reads(Tree.Term term, Declaration model) {
+    static boolean reads(Tree.Term term, Declaration model) {
         return term instanceof Tree.BaseMemberOrTypeExpression expression && expression.getDeclaration() == model;
     }
 
-    private static boolean literal(Tree.Term term, String text) {
+    static boolean literal(Tree.Term term, String text) {
         return term instanceof Tree.NaturalLiteral && term.getText().equals(text);
     }
 
-    private static boolean empty(Tree.Term term) {
+    static boolean empty(Tree.Term term) {
         return term instanceof Tree.Tuple tuple && tuple.getSequencedArgument() == null && tuple.getTypeModel().isEmpty();
     }
 

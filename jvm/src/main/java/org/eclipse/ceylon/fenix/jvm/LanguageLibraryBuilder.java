@@ -630,7 +630,7 @@ public final class LanguageLibraryBuilder {
                 ? SelectedArrayRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
                 : null;
         var selectedSequence = selectedString
-                ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), generated)
+                ? SelectedSequenceRuntimeProduct.emit(selection, ARRAY_NATIVE.upstream(), selectedNative.array(), generated)
                 : null;
         if (string) {
             StringRuntimeProduct.verifyChecked(checked.emptySequenceRuntime().empty().declaration().getUnit().getStringDeclaration(), listPrefix, floatParser, formatHelpers);
@@ -789,6 +789,8 @@ public final class LanguageLibraryBuilder {
                         selectedSequence.collectBindings().getBytes(StandardCharsets.UTF_8));
                 write(classes.resolve(RECORDS + SelectedSequenceRuntimeProduct.SLICE_BINDINGS),
                         selectedSequence.sliceBindings().getBytes(StandardCharsets.UTF_8));
+                write(classes.resolve(RECORDS + SelectedSpanRuntimeProduct.BINDINGS),
+                        selectedSequence.spanBindings().getBytes(StandardCharsets.UTF_8));
             }
             if (iterator) write(classes.resolve(RECORDS + "iterator-binding.tsv"), ("owner\tparameter\tvariance\tformal\tlogical-result\tdescriptor\n"
                     + "ceylon.language.Iterator\tElement\tout\tnext\tElement|Finished\t()Ljava/lang/Object;\n").getBytes(StandardCharsets.UTF_8));
@@ -862,7 +864,7 @@ public final class LanguageLibraryBuilder {
             if (descriptors != null) write(classes.resolve(LanguageDescriptorRecord.PATH), LanguageDescriptorRecord.encode(descriptors));
             if (boxedComparison) writeOrderingRecords(classes, boxedOrdering, jvmLeaves, iterator, runtimeObjects, nominal,
                     character, emptySequence, tuple, emptyOrSingleton, singleton, optionalSingleton, fixedUnaryCallable, singletonMap, iterableMap, string, everyPair, listPrefix, boxedFloat, floatSingleton, additive, binary, boxedByte, byteSingleton, numberProtocols, floatProtocols, floatAggregates, floatPair, floatDirect, floatExtrema, floatParser, floatIndexed, floatArray, floatArrayOperations, nativeFloatAggregates, nativeFloatExtrema, completeFloat, selectedContextual, selectedString);
-            if (selectedString) LanguageRuntime.verifySelectedArraySequenceSlicesPayload(classes);
+            if (selectedString) LanguageRuntime.verifySelectedSequenceSpansPayload(classes);
             else if (selectedContextual) LanguageRuntime.verifyContextualPayload(classes);
             else if (completeFloat) LanguageRuntime.verifyCompleteFloatPayload(classes);
             else if (nativeFloatExtrema) LanguageRuntime.verifyNativeFloatExtremaPayload(classes);
@@ -1037,6 +1039,7 @@ public final class LanguageLibraryBuilder {
                 CategoryRuntimeProduct.verify(loader);
                 SelectedArrayRuntimeProduct.verify(loader);
                 SelectedSequenceRuntimeProduct.verify(loader);
+                SelectedSpanRuntimeProduct.verify(loader);
             }
             if (product.ordinal() >= Product.SINGLETON_MAP.ordinal()) SingletonMapRuntimeProduct.verify(loader);
             if (product.ordinal() >= Product.ITERABLE_MAP.ordinal()) IterableMapRuntimeProduct.verify(loader);

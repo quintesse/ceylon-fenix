@@ -12162,3 +12162,28 @@ seconds versus M230's 15.607 and M229's 13.821. No growth threshold was met.
 [Validation and timing](milestone-231-selected-array-sequence-slices.md#2026-11-27-fresh-clean-validation) ·
 [M230 baseline](#2026-11-27-m230-fresh-clean-validation) ·
 [M229 baseline](#2026-11-26-m229-fresh-clean-validation)
+
+## 2026-11-27 M232 fresh clean validation
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **569.4792707 seconds** on Windows 11 Pro 26200,
+Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 actionable
+tasks executed. All 694 tests ran freshly with zero failures, errors or
+skips. The 99 CLI, 421 JVM and 174 checker identifiers match M231 and
+M229. Manifests, reports, wrapper log and task timeline are in
+`build/m232/completion/`. SHA-256
+`820e8c5f97b5313254d6480fa9ecbd62dc74a28b9853f43e6a39301a08a30b39`
+identifies the 955 matching inputs on base `b8a15e0`.
+
+The selected linkage case now exercises the guarded Ceylon span path,
+the actual root and view implementations, an independent witness for
+the inherited Sequence span default, and archive/admission rejections.
+CLI finished last. The wrapper grew 2.091 seconds over M231 and 0.287
+over batch-start M229. The expanded case took 15.381 JUnit seconds versus
+15.025 and 13.821. No growth threshold was met.
+[Validation and timing](milestone-232-selected-sequence-view-spans.md#2026-11-27-fresh-clean-validation) ·
+[M231 baseline](#2026-11-27-m231-fresh-clean-validation) ·
+[M229 baseline](#2026-11-26-m229-fresh-clean-validation)

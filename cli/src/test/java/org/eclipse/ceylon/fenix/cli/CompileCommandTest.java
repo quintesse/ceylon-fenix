@@ -4485,7 +4485,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(61, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(72, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -4494,11 +4494,14 @@ class CompileCommandTest {
         var nullableArrayObserver = dir.resolve("NullableArrayObserver.java");
         var collectObserver = dir.resolve("IterableCollectObserver.java");
         var sliceObserver = dir.resolve("ArraySequenceSliceObserver.java");
+        var spanObserver = dir.resolve("SequenceSpanObserver.java");
         var producerRoot = dir.resolve("sources");
         var producerSource = producerRoot.resolve("producer/Finite.ceylon");
         var sliceSource = producerRoot.resolve("producer/SliceReader.ceylon");
+        var spanSource = producerRoot.resolve("producer/SpanReader.ceylon");
         Files.createDirectories(producerSource.getParent());
-        for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, producerSource, sliceSource)) {
+        for (var file : List.of(source, observer, nullableArrayObserver, collectObserver, sliceObserver, spanObserver,
+                producerSource, sliceSource, spanSource)) {
             var relative = file.startsWith(producerRoot) ? producerRoot.relativize(file).toString().replace('\\', '/')
                     : file.getFileName().toString();
             try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + relative)) {
@@ -4508,14 +4511,14 @@ class CompileCommandTest {
         var compiledProducer = dir.resolve("producer.jar");
         assertBatchExit("Compiled library to " + compiledProducer + System.lineSeparator(),
                 command("--library", "--source-root", producerRoot.toString(), "--out", compiledProducer.toString(),
-                        "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString()));
+                        "--language-runtime", built.toString(), producerSource.toString(), sliceSource.toString(), spanSource.toString()));
         var empty = Files.createDirectory(dir.resolve("empty"));
         var compiledObserver = Files.createDirectory(dir.resolve("compiled-observer"));
         assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", empty.toString(), "--module-path", empty.toString(), "-classpath",
                 built + File.pathSeparator + compiledProducer,
                 "-d", compiledObserver.toString(), observer.toString(), nullableArrayObserver.toString(),
-                collectObserver.toString(), sliceObserver.toString())));
+                collectObserver.toString(), sliceObserver.toString(), spanObserver.toString())));
         var relocated = Files.createDirectory(dir.resolve("relocated"));
         var jar = Files.copy(built, relocated.resolve("string.jar"));
         var producer = Files.move(compiledProducer, relocated.resolve("producer.jar"));
@@ -4530,6 +4533,7 @@ class CompileCommandTest {
         assertIterableSequenceBytecode(jar, observerClasses, report);
         assertIterableCollectBytecode(jar, producer, report);
         assertArraySequenceSliceBytecode(jar, producer, report);
+        assertSequenceSpanBytecode(jar, producer, report);
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -4570,6 +4574,15 @@ class CompileCommandTest {
                         return source.measure(0, length);
                     }
                 }
+                class UnguardedSpan() {
+                    shared Integer?[] slice(Sequence<Integer?> source) => source.span(0, 1);
+                }
+                class UnprovedReversed() {
+                    shared Integer?[] slice(Sequence<Integer?> source, Sequence<Integer?> other) {
+                        if (is ArraySequence<Anything> actualSource = source) { return other.reversed.span(0, 1); }
+                        return source;
+                    }
+                }
                 """);
         var rejectedCollect = dir.resolve("unsupported-collect.jar");
         var unsupported = command("--library", "--source-root", producerRoot.toString(), "--out", rejectedCollect.toString(),
@@ -4582,6 +4595,9 @@ class CompileCommandTest {
         for (int line : List.of(11, 15, 22))
             assertTrue(unsupported.err.lines().anyMatch(error -> error.contains("UnsupportedCollect.ceylon:" + line + ":")
                     && error.contains("Sequence slicing requires an ArraySequence guard for the same source parameter")), unsupported.err);
+        for (int line : List.of(26, 30))
+            assertTrue(unsupported.err.lines().anyMatch(error -> error.contains("UnsupportedCollect.ceylon:" + line + ":")
+                    && error.contains("Sequence spans require a guarded ArraySequence root or a proved view")), unsupported.err);
         assertFalse(Files.exists(rejectedCollect));
 
         var collectRecord = "META-INF/ceylon-fenix/iterable-collect-bindings.tsv";
@@ -4604,9 +4620,22 @@ class CompileCommandTest {
             var changedSlice = command("--out", "changed-slice", "--entry", "run", "--language-runtime",
                     changedSliceJar.toString(), source.toString());
             assertEquals(2, changedSlice.exit, changedSlice.err);
-            assertTrue(changedSlice.err.contains(remove ? "Invalid language runtime:" : "entry fingerprint mismatch: " + sliceRecord),
+            assertTrue(changedSlice.err.contains(remove ? "missing entries [" + sliceRecord + "]"
+                    : "entry fingerprint mismatch: " + sliceRecord),
                     changedSlice.err);
             assertFalse(Files.exists(dir.resolve("changed-slice")));
+        }
+
+        var spanRecord = "META-INF/ceylon-fenix/sequence-view-span-bindings.tsv";
+        for (boolean remove : List.of(false, true)) {
+            var changedSpanJar = dir.resolve(remove ? "missing-span.jar" : "tampered-span.jar");
+            rewriteRuntime(jar, changedSpanJar, spanRecord, remove ? null : new byte[] {0});
+            var changedSpan = command("--out", "changed-span", "--entry", "run", "--language-runtime",
+                    changedSpanJar.toString(), source.toString());
+            assertEquals(2, changedSpan.exit, changedSpan.err);
+            assertTrue(changedSpan.err.contains(remove ? "Invalid language runtime:" : "entry fingerprint mismatch: " + spanRecord),
+                    changedSpan.err);
+            assertFalse(Files.exists(dir.resolve("changed-span")));
         }
 
         var tampered = dir.resolve("tampered-category.jar");
@@ -4914,6 +4943,66 @@ class CompileCommandTest {
                     List.of(longValue, longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
             assertMemberCalls(archive, array, "measure", "(" + boxed + "J)" + rawArray,
                     List.of(longValue, nativeConstruct, toInt, toInt, copy, nativeConstruct));
+        }
+    }
+
+    private static void assertSequenceSpanBytecode(Path runtime, Path producer, Map<String, List<String>> report)
+            throws IOException {
+        var protocol = "org/eclipse/ceylon/fenix/runtime/SequenceSpans";
+        var sequence = "ceylon/language/Sequence";
+        var arraySequence = "ceylon/language/ArraySequence";
+        var array = "ceylon/language/Array";
+        var sublist = sequence + "$Subsequence";
+        var reverse = sequence + "$Reverse";
+        var cursor = reverse + "$Cursor";
+        var result = "Lceylon/language/Sequential;";
+        var bounds = "(JJ)" + result;
+        var nominal = "L" + protocol + ";";
+        var defaultSpan = "(" + nominal + "JJ)" + result;
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var backing = "Lceylon/language/Array;";
+        var marker = "META-INF/ceylon-fenix/sequence-view-span-bindings.tsv";
+        assertTrue(report.get("[build]").contains("sequence_view_span_bindings\t" + marker));
+        try (var archive = new JarFile(runtime.toFile()); var artifact = new JarFile(producer.toFile())) {
+            var bindings = jarText(archive, marker).lines().toList();
+            assertEquals(bindings, report.get("[sequence_view_span_bindings]"));
+            assertTrue(bindings.stream().anyMatch(line -> line.contains("\t378\tSpecifierStatement:span\tceylon.language.Sequence$Subsequence\tspan")));
+            assertTrue(bindings.stream().anyMatch(line -> line.contains("\t295\tSpecifierStatement:span\tceylon.language.Sequence$Reverse\tspan")));
+            assertTrue(bindings.stream().anyMatch(line -> line.contains("\t302\tSpecifierStatement:next\tceylon.language.Sequence$Reverse$Cursor\tnext")));
+            assertMemberCalls(archive, protocol, "span", bounds, List.of(sequence + ".$span$default" + defaultSpan));
+            var sequenceBytes = archive.getInputStream(archive.getJarEntry(sequence + ".class")).readAllBytes();
+            var calls = methodCalls(sequenceBytes, "$span$default", defaultSpan);
+            assertEquals(2, calls.stream().map(CompileCommandTest::memberKey).filter(key ->
+                    key.equals(protocol + ".sublist" + bounds)).count());
+            assertEquals(2, calls.stream().map(CompileCommandTest::memberKey).filter(key ->
+                    key.equals(array + ".<init>(" + descriptor + "Lceylon/language/Iterable;)V")).count());
+            assertEquals(2, calls.stream().map(CompileCommandTest::memberKey).filter(key ->
+                    key.equals(arraySequence + ".<init>(" + descriptor + backing + ")V")).count());
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals(protocol + ".getReversed()" + nominal)));
+
+            var arraySpan = archive.getInputStream(archive.getJarEntry(arraySequence + ".class")).readAllBytes();
+            var arrayCalls = methodCalls(arraySpan, "span", bounds).stream().map(CompileCommandTest::memberKey).toList();
+            assertTrue(arrayCalls.contains(array + ".span(Lceylon/language/Integer;Lceylon/language/Integer;)" + backing));
+            assertTrue(arrayCalls.contains(arraySequence + ".<init>(" + descriptor + backing + ")V"));
+            var sublistSpan = archive.getInputStream(archive.getJarEntry(sublist + ".class")).readAllBytes();
+            assertEquals(2, methodCalls(sublistSpan, "span", bounds).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals(protocol + ".span" + bounds)).count());
+            assertMemberCalls(archive, reverse, "span", bounds, List.of(reverse + ".outerIndex(J)J",
+                    reverse + ".outerIndex(J)J", protocol + ".span" + bounds));
+            assertMemberCalls(archive, cursor, "next", "()Ljava/lang/Object;", List.of("ceylon/language/finished_.get_()Lceylon/language/Finished;",
+                    sequence + ".getElement(J)Ljava/lang/Object;"));
+
+            var caller = artifact.getInputStream(artifact.getJarEntry("producer/SpanReader.class")).readAllBytes();
+            var signature = "(Lceylon/language/Sequence;JJ)" + result;
+            var virtualSpan = protocol + ".span" + bounds;
+            for (var method : List.of("rootSpan", "reverseSpan", "nestedSpan", "reversedSublist", "restSpan"))
+                assertEquals(1, methodCalls(caller, method, signature).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                        && memberKey(call).equals(virtualSpan)).count(), method);
+            var nested = methodCalls(caller, "nestedSpan", signature).stream().map(CompileCommandTest::memberKey).toList();
+            assertEquals(2, nested.stream().filter(call -> call.equals(protocol + ".sublist" + bounds)).count());
+            assertTrue(methodCalls(caller, "reverseSpan", signature).stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals(protocol + ".getReversed()" + nominal)));
         }
     }
 

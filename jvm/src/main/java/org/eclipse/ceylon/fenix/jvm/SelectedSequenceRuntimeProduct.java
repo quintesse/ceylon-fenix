@@ -49,19 +49,19 @@ final class SelectedSequenceRuntimeProduct {
             "Static JVM default-body binding for inherited collect and map, Null absence and Integer? result";
 
     static final String OMISSIONS = """
-            Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. ArraySequence also supplies the checked measure, spanFrom and spanTo refinements. Other refinements, general reification and metadata remain open.
+            Other ArraySequence and Sequence members	The selected ArraySequence and Subsequence expose construction, size, first, lastIndex, indexed reads, rest and traversal. ArraySequence also supplies the checked measure, spanFrom and spanTo refinements. Selected Sequence span, reversal and sublist views extend nullable Integer traversal and last. Other refinements, general reification and metadata remain open.
             Bounded Iterable.take and skip	The selected Iterable defaults provide the nonpositive branches and the lazy wrappers' iterator paths. Wrapper first and string and other refinements remain open.
             Other Iterable.sequence linkage	The selected static default-body binding requires the Integer|Null descriptor and a finite receiver with checked Null absence and the inherited default. General dispatch, other materializations and broader reification remain open.
-            Other sequence slices	Measure and directional slice dispatch is available on a Sequence receiver proved to be ArraySequence. Sequence's default bodies, Ceylon span dispatch and other sequence owners remain open.
+            Other sequence slices	Measure and directional slice dispatch require a proved ArraySequence. Span dispatch admits that root and its proved sublist, rest and reversed views. Other receiver families, other slice defaults and general List slicing remain open.
             Other Iterable.collect linkage	The selected caller is a source-library producer with inherited collect and map and Null absence. The selected result descriptor is Integer|Null, carried through map and materialization. Other receivers, refinements and result reification remain open.
             """;
 
     record Emission(Map<Branch, Binding> branches, String bindings, String iterableBindings, String collectBindings,
-                    String sliceBindings) {}
+                    String sliceBindings, String spanBindings) {}
 
     private SelectedSequenceRuntimeProduct() {}
 
-    static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativeArray, Map<String, String> generated) {
+    static Emission emit(VerifiedLanguageSourceSet.Result selection, String nativeArray, byte[] nativeBytes, Map<String, String> generated) {
         var arrayUnit = unit(selection, ARRAY_SEQUENCE_SOURCE);
         var sequenceUnit = unit(selection, SEQUENCE_SOURCE);
         var iterableUnit = unit(selection, IterableMapRuntimeProduct.UPSTREAM);
@@ -123,6 +123,7 @@ final class SelectedSequenceRuntimeProduct {
         generated.put(SLICE_INTERFACE.replace('.', '/') + ".java", SLICE_INTERFACE_JAVA);
         generated.put("ceylon/language/ArraySequence.java", ARRAY_SEQUENCE_JAVA);
         generated.put("ceylon/language/Sequence.java", SEQUENCE_JAVA);
+        var spanBindings = SelectedSpanRuntimeProduct.emit(selection, nativeArray, nativeBytes, generated, outputs);
         generated.compute("ceylon/language/Iterable.java", (path, content) ->
                 content.replace("    Iterator<Element> iterator();\n",
                         "    Iterator<Element> iterator();\n" + MATERIALIZATION_DEFAULT + SLICE_DEFAULTS)
@@ -176,7 +177,7 @@ final class SelectedSequenceRuntimeProduct {
                 %3$s	852-854	ceylon.language.Array	spanTo	(%4$s)%5$s	Delegate to span from zero to the supplied bound
                 %3$s	77,857-879,977-987,989-991	ceylon.language.Array	span	(%4$s%4$s)%5$s	Inclusive clipping and ordered or reversed reference copy
                 %3$s	77,994-1010,1044-1045,1047-1049	ceylon.language.Array	measure	(%4$sJ)%5$s	Length clipping and reference copy
-                """.formatted(ARRAY_SEQUENCE_SOURCE, SLICE_INTERFACE, nativeArray, INTEGER, ARRAY));
+                """.formatted(ARRAY_SEQUENCE_SOURCE, SLICE_INTERFACE, nativeArray, INTEGER, ARRAY), spanBindings);
     }
 
     private static final String SLICE_INTERFACE_JAVA = """

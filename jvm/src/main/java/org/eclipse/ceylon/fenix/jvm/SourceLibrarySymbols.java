@@ -811,7 +811,8 @@ final class SourceLibrarySymbols {
                         if (condition instanceof Tree.BooleanCondition test) expression(test.getExpression());
                         else {
                             var variable = condition instanceof Tree.IsCondition test ? test.getVariable()
-                                    : condition instanceof Tree.ExistsCondition test ? test.getVariable() : null;
+                                    : condition instanceof Tree.ExistsCondition test ? test.getVariable()
+                                    : condition instanceof Tree.NonemptyCondition test && slices.viewGuard(test) ? test.getVariable() : null;
                             if (!(variable instanceof Tree.Variable value) || value.getSpecifierExpression() == null)
                                 reject(condition, "Source-library cursor guards require an explicit value binding");
                             var value = (Tree.Variable) variable;
@@ -927,6 +928,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (slices.reversal(member)) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (floatArray) {
                     var slot = LinkedFloatArray.slot(member);
                     if (slot == LinkedFloatArray.Slot.SIZE || slot == LinkedFloatArray.Slot.EMPTY || slot == LinkedFloatArray.Slot.REST) {
@@ -1093,6 +1098,15 @@ final class SourceLibrarySymbols {
                     if (!linkedCallable(projection.getTypeModel(), projection))
                         reject(projection, "Linked Singleton.map requires a fixed Integer(Integer) or Integer(Integer?) callback");
                     typedExpression(projection, LinkedSingleton.projection(member));
+                    break;
+                }
+                if (primary instanceof Tree.QualifiedMemberExpression member && LinkedArraySequenceSlices.spanSlot(member)) {
+                    if (!slices.spansAvailable) reject(invocation, "Sequence spans require the selected span runtime");
+                    if (!slices.spanCall(invocation))
+                        reject(invocation, "Sequence spans require a guarded ArraySequence root or a proved view");
+                    expression(member.getPrimary());
+                    for (var argument : listedArguments(invocation, 2, "Linked Sequence spans and sublists require two listed Integer bounds"))
+                        typedExpression(argument.getExpression(), term.getUnit().getIntegerType());
                     break;
                 }
                 if (primary instanceof Tree.QualifiedMemberExpression member && LinkedArraySequenceSlices.slot(member)) {

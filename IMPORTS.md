@@ -2659,3 +2659,21 @@ and public Ceylon declarations retain their original bytes. The
 `array-sequence-slice-bindings.tsv` record identifies the three refinements,
 the four native members and the project-owned virtual dispatch interface.
 [M231 evidence](docs/history/milestone-231-selected-array-sequence-slices.md)
+
+## M232 selected Sequence and view spans
+
+The selected build verifies ArraySequence, Sequence, Integer and the native
+Array from revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. It projects the
+original span and view bodies over nullable Integer storage, including the
+Subsequence and Reverse shortcut refinements and Reverse cursor. It lowers the
+checked strict Integer clamps to shared primitive-long comparisons on the
+generated Sequence owner. The Array projection extracts the pinned native
+`getLast` reference read and reuses M231's boxed native span. The original
+Ceylon and native Java inputs retain their pinned bytes.
+
+The binding ledger distinguishes declaration rows, exact shortcut sites,
+native inputs and the project-owned virtual dispatch interface. The Sequence
+default materializes partial spans through the published native Array
+constructor and checked ArraySequence wrapper. ArraySequence's own refinement
+preserves the checked native copy path. The public Ceylon API is unchanged.
+[M232 evidence](docs/history/milestone-232-selected-sequence-view-spans.md)

@@ -331,6 +331,35 @@ the requested measure covers the whole receiver. The
 dependencies.
 [M231 contract](../../specs/r4-selected-array-sequence-slices.md)
 
+### Span a selected Sequence or view
+
+The selected span runtime admits `span(from, end)` on a guarded
+`Sequence<Integer?>` ArraySequence parameter and on its proved views.
+Within the guard, `source.reversed` is a nonempty view. A positive
+`nonempty view = source.sublist(from, end)` or `nonempty view = source.rest`
+condition proves its result in the true arm. These proofs also support
+nested sublists and reversals.
+
+~~~ceylon
+shared Integer?[] reversedSpan(Sequence<Integer?> source, Integer from, Integer end) {
+    if (is ArraySequence<Anything> actualSource = source) {
+        if (nonempty tail = source.rest) {
+            return tail.reversed.span(from, end);
+        }
+        return [];
+    }
+    return source;
+}
+~~~
+
+A successful ArraySequence span copies the native backing Array in either
+direction. Subsequence and Reverse translate the endpoints before dispatching
+to the original outer Sequence. The selected bodies preserve canonical Empty,
+nullable element descriptors and JVM Integer arithmetic even when translated
+endpoints cross or wrap. The `[sequence_view_span_bindings]` table records
+the checked defaults, refinements and JVM dispatch.
+[M232 contract](../../specs/r4-selected-sequence-view-spans.md)
+
 ## Compile independent Iterator libraries
 
 `--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the
