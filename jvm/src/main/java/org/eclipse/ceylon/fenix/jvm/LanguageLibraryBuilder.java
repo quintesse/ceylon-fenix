@@ -888,7 +888,7 @@ public final class LanguageLibraryBuilder {
         var correspondenceCompanion = registeredMixed ? CorrespondenceCompanionProduct.emit(checkedAllocation,
                 correspondenceSource, generated, nativeInventory, selectedNative.array(), selectedNative.string()) : null;
         var searchableList = registeredMixed ? SearchableListRuntimeProduct.emit(checkedAllocation, generated,
-                nativeInventory, selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
+                nativeInventory, selectedNative.array(), selectedNative.string(), selection) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         Files.createDirectories(output.getParent());

@@ -238,7 +238,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var collect = VerifiedListCollect.verify(list, arraySequence, emptyIterator, array);
         var tails = verifyTails(sequence, sequential, empty);
         var viewNavigation = verifyViewNavigation(units, pkg, list, sequential, sequence, arraySequence, empty, tails, span);
-        var reversal = verifyReversal(sequence, sequential, empty, arraySequence, tails);
+        var reversal = verifyReversal(sequence, sequential, empty, List.of(arraySequence, tails.subsequence()));
         var spanBody = verifySpanBody(sequence, arraySequence, array, span, viewNavigation.sublists().getFirst(), reversal);
         verifyDirectionalBodies(sequence, span, spanTo, spanFrom, measure);
         var split = verifySplit(list, sequential, sequence, empty, arraySequence);
@@ -425,7 +425,15 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         return new Leading(root, tuple, onSequence, onEmpty);
     }
 
-    private static Reversal verifyReversal(Owner sequence, Owner sequential, Owner empty, Owner arraySequence, Tails tails) {
+    public static Reversal verifiedExportReversal(VerifiedLanguageSourceSet.Result selection) {
+        var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
+        var pkg = selection.graph().unit("language/src/ceylon/language/Sequence.ceylon").unit().compilationUnit().getUnit().getPackage();
+        return verifyReversal(owner(units, pkg, "Sequence", "Sequence", "reversed", "getElement"),
+                owner(units, pkg, "Sequential", "Sequential", "reversed"),
+                owner(units, pkg, "Empty", "Empty", "reversed"), List.of());
+    }
+
+    private static Reversal verifyReversal(Owner sequence, Owner sequential, Owner empty, List<Owner> inherited) {
         var slot = (Value) sequential.declaration().getDirectMember("reversed", null, false);
         var nested = (org.eclipse.ceylon.model.typechecker.model.Class)
                 sequence.declaration().getDirectMember("Reverse", null, false);
@@ -453,7 +461,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 && tuple.getMember("reversed", null, false) == sequenceReverse
                 && emptyReverse.getDeclarationModel().getType().isExactly(unit.getEmptyType())
                 && emptyReverse.getSpecifierOrInitializerExpression().getExpression().getTerm() instanceof Tree.This);
-        for (var owner : List.of(arraySequence, tails.subsequence()))
+        for (var owner : inherited)
             require(owner.declaration().getMember("reversed", null, false) == sequenceReverse);
         var create = (Tree.InvocationExpression) ((Tree.AttributeDeclaration) body(sequence, "reversed"))
                 .getSpecifierOrInitializerExpression().getExpression().getTerm();
@@ -1256,7 +1264,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
     private static Owner owner(List<CheckedUnit> units, org.eclipse.ceylon.model.typechecker.model.Package pkg,
                                String resource, String name, String... names) {
         var source = LanguageBootstrap.ROOT + "ceylon/language/" + resource + ".ceylon";
-        var unit = units.stream().filter(u -> source.equals(u.sourceName())).findFirst().orElseThrow();
+        var unit = units.stream().filter(u -> VerifiedLanguageSourceSet.matchesSource(u, source)).findFirst().orElseThrow();
         var declaration = pkg.getDirectMember(name, null, false);
         var syntax = unit.compilationUnit().getDeclarations().stream().filter(d -> d.getDeclarationModel() == declaration)
                 .findFirst().orElseThrow();

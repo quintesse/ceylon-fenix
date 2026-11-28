@@ -182,4 +182,49 @@ shared class CardinalityCalls() {
         if (forward) { return emptyPattern(source, index, saved); }
         return source.includesAt(index, saved);
     }
+
+    shared Integer? arrayFirstRange(Array<Integer?> source, Array<Integer?> pattern, Integer from)
+        => source.firstInclusion(pattern, from);
+
+    shared Integer? arrayLastRange(Array<Integer?> source, Array<Integer?> pattern, Integer from)
+        => source.lastInclusion(pattern, from);
+
+    shared Integer? arrayLastDefault(Array<Integer?> source, Array<Integer?> pattern)
+        => source.lastInclusion(pattern);
+
+    shared Boolean arrayRangeIncludes(Array<Integer?> source, Array<Integer?> pattern)
+        => source.includes(pattern);
+
+    shared Integer? stringFirstRange(String source, String pattern, Integer from)
+        => source.firstInclusion(pattern, from);
+
+    shared Integer? stringLastDefault(String source, String pattern)
+        => source.lastInclusion(pattern);
+
+    shared Boolean stringRangeIncludes(String source, String pattern, Integer from)
+        => source.includes(pattern, from);
+
+    shared Integer? characterFirstRange(String source, Array<Character> pattern, Integer from)
+        => source.firstInclusion(pattern, from);
+
+    shared Integer? characterLastRange(String source, Array<Character> pattern, Integer from)
+        => source.lastInclusion { from=from; sublist=pattern; };
+
+    shared Integer? characterFirstDefault(String source, Array<Character> pattern)
+        => source.firstInclusion(pattern);
+
+    shared Integer characterIndexOr(String source, Array<Character> pattern, Integer from) {
+        value index = source.firstInclusion { from=from; sublist=pattern; };
+        value saved = index;
+        return if (exists present = saved) then present else -1;
+    }
+
+    shared Boolean characterRangeIncludes(String source, Array<Character> pattern)
+        => source.includes(pattern);
+
+    shared Integer searchRangeOrder(String source, Integer from)
+        => splitReceiver(source).firstInclusion {
+            from=mark(from);
+            sublist=Array<Character>.ofSize(mark(1), 'z');
+        } else -1;
 }

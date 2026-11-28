@@ -13870,3 +13870,32 @@ suite and both relocated source exports, preserving archive bytes.
 Independent round two approved the exact frozen manifest and both retained
 receiver and canonical Empty paths.
 [Closure](milestone-236-16-checked-searchable-list-includes-at.md#2026-11-28-closure)
+
+
+## 2026-11-28 M236.17 checked SearchableList inclusion ranges
+
+Windows 11 and Temurin JDK 25.0.4.1+1 executed this wrapper command from the
+standalone root.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Exit 0 in 627.5940168 seconds with all 28 tasks fresh and CLI last. CLI 99,
+JVM 421 and typechecker 174 made 694 identical passing IDs with zero
+failures, errors and skips. The run finished within the 630-second gate.
+Existing tests now exercise checked range arithmetic and early exit, native
+Array and String overloads, canonical Empty, null and boxed results, both
+cursor directions with different overflow behavior, and real ordinary and
+separate callers in both strict layouts.
+
+Against M236.16 the wrapper moved -74.6679158 seconds, expanded registration
+-14.452, selected linkage -4.759 and other command cases together -51.964.
+Against M229 the corresponding cumulative values are +58.4022349, +50.483,
++11.042 and -4.619. Three interleaved 23-phase pairs moved +0.0607473 seconds
+in summed medians. The explicit source build moved +0.004229, separate caller
+compilation +0.051840 and the unchanged selected peer +0.001848 with exact
+previous bytes. The clean wrapper improvement did not recur in matched
+phases. Raw timing is in build/m236-17/completion and build/m236-17/matched
+phases. Independent round one approved the exact frozen manifest.
+[Milestone closure](milestone-236-17-checked-searchable-list-inclusion-ranges.md#2026-11-28-closure)

@@ -3308,3 +3308,23 @@ original exception branch. Both original constructors, Array's primitive and
 Java-boxed storage paths and String's separate code-point and List paths stay
 available. The receipt alongside the artifact records the nine raw source
 spans and two omissions.
+
+
+## M236.17 checked SearchableList inclusion ranges
+
+The selected runtime emits firstInclusion, lastInclusion and includes from
+the same pinned SearchableList unit used for fixed-index search. Checked
+Measure, Sequence.Reverse and Empty source models supply the exact Integer
+cursor specialization. Range storage and unrelated range queries remain
+outside the registered profile. Checked source references bind both length
+operands, the selected direction and the virtual match. Java forwards use
+the existing verified Integer successor and neighbour methods.
+
+The selected Array spans retain three explicit and three omitted native
+forwarders and their constant-zero suppliers. The selected String spans
+retain both arities for boxed and static entries, the constant-zero suppliers,
+native code-point offsets, indexOf and lastIndexOf, Util.toInt and the
+checked generic companion fallback. The Defaulted annotation is qualified in
+the three appended String spans so the already published String iterator
+retains identical bytecode and line numbers. All raw inputs remain unchanged.
+[Contract](specs/r4-checked-searchable-list-inclusion-ranges.md)

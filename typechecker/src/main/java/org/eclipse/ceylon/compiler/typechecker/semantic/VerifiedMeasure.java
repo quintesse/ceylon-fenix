@@ -23,6 +23,13 @@ public record VerifiedMeasure(CheckedUnit unit, Tree.ClassDefinition owner, Tree
         return member(owner, name);
     }
 
+    public static VerifiedMeasure verifiedExport(VerifiedLanguageSourceSet.Result selection) {
+        var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
+        var unit = selection.graph().unit("language/src/ceylon/language/Measure.ceylon").unit().compilationUnit().getUnit();
+        var module = unit.getPackage().getModule();
+        return VerifiedSpan.verified(units, VerifiedNativeNumbers.verified(units, module)).measure();
+    }
+
     static VerifiedMeasure verified(List<CheckedUnit> units, VerifiedNativeNumbers numbers,
                                     Declaration rangeFirst, Declaration rangeLast, Declaration iterator) {
         var source = units.stream().filter(u -> VerifiedLanguageSourceSet.matchesSource(u, SOURCE)).findFirst().orElseThrow();

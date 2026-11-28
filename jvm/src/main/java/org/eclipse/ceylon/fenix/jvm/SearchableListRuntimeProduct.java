@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
@@ -52,6 +53,7 @@ final class SearchableListRuntimeProduct {
     private final Tree.InterfaceDefinition checked;
     private final Tree.Declaration occurs;
     private final Tree.Declaration includes;
+    private final SearchableListRangesProduct ranges;
     private final List<String> rows = new ArrayList<>();
 
     private SearchableListRuntimeProduct(CheckedRuntimeAllocation allocation) {
@@ -59,16 +61,18 @@ final class SearchableListRuntimeProduct {
         checked = (Tree.InterfaceDefinition) allocation.graph().unit(SOURCE).unit().compilationUnit().getDeclarations().getFirst();
         occurs = checkedMethod("occursAt");
         includes = checkedMethod("includesAt");
+        ranges = new SearchableListRangesProduct(allocation, checked, includes);
     }
 
     static SearchableListRuntimeProduct emit(CheckedRuntimeAllocation allocation, Map<String, String> generated,
-            NativeSourceInventory inventory, byte[] array, byte[] string, Map<String, String> digests) throws IOException {
-        if (!"71bd7c804b6b014347b682ada6cb8986312e94a254ccc67e9354c93fa2ced874".equals(digests.get(SOURCE)))
+            NativeSourceInventory inventory, byte[] array, byte[] string, VerifiedLanguageSourceSet.Result selection) throws IOException {
+        if (!"71bd7c804b6b014347b682ada6cb8986312e94a254ccc67e9354c93fa2ced874".equals(selection.sourceDigests().get(SOURCE)))
             throw new IOException("Pinned language source mismatch: " + SOURCE);
         var result = new SearchableListRuntimeProduct(allocation);
-        result.allocateChecked();
+        result.allocateChecked(selection);
         result.nativeArray(generated, inventory, array);
         result.nativeString(generated, inventory, string);
+        result.ranges.nativeOwners(generated, inventory, array, string);
         return result;
     }
 
@@ -78,7 +82,7 @@ final class SearchableListRuntimeProduct {
                 .map(Tree.Declaration.class::cast).filter(member -> member.getDeclarationModel() == model).findFirst().orElseThrow();
     }
 
-    private void allocateChecked() throws IOException {
+    private void allocateChecked(VerifiedLanguageSourceSet.Result selection) throws IOException {
         var unit = checked.getUnit();
         var model = checked.getDeclarationModel();
         var element = model.getTypeParameters().getFirst().getType();
@@ -137,8 +141,9 @@ final class SearchableListRuntimeProduct {
         allocation.checkDerivedInvocation(INCLUDES_BODY, new Slot(LanguageRuntime.TYPE_DESCRIPTOR, "containsNull", "()Z"), Opcode.INVOKEVIRTUAL);
         allocation.checkDerivedInvocation(INCLUDES_BODY, new Slot("ceylon.language.AssertionError", "<init>", "(" + TEXT + ")V"), Opcode.INVOKESPECIAL);
         row("null-assertion", SOURCE, "", INCLUDES_BODY, Integer.toString(assertion.getToken().getLine()));
-        allocation.define(source, FACE);
-        allocation.define(companion, IMPLEMENTATION);
+        ranges.allocate(selection, source, companion);
+        allocation.define(source, ranges.face(FACE));
+        allocation.define(companion, ranges.companion(IMPLEMENTATION));
     }
 
     private record CheckedUse(List<Tree.InvocationExpression> calls, List<Tree.EqualOp> equalities,
@@ -313,6 +318,7 @@ final class SearchableListRuntimeProduct {
                 "occursAt", Set.of(OCCURS), OCCURS_BODY, 0, RECEIVER);
         CompanionDispatchProof.verifyBound(classes, models, new Slot(COMPANION, "includesAt", INCLUDES),
                 "includesAt", Set.of(INCLUDES), INCLUDES_BODY, 0, RECEIVER);
+        ranges.record(classes);
         Files.writeString(classes.resolve(RECORD), "kind\tsource\tsha256\towner\tmember\tdescriptor\tevidence\n"
                 + String.join("", rows), StandardCharsets.UTF_8);
     }

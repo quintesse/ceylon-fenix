@@ -14,8 +14,22 @@ final class LinkedSearchableList {
     static final Reference CHARACTERS = new Reference(FloatArrayRuntimeProduct.OWNER, List.of(Kind.CHARACTER));
 
     record Call(Tree.QualifiedMemberExpression member, Function method, boolean text) {
-        boolean includes() { return method.getName().equals("includesAt"); }
+        boolean range() { return RANGES.contains(method.getName()); }
+        boolean indexResult() { return range() && !method.getName().equals("includes"); }
+        boolean hasPattern() { return !method.getName().equals("occursAt"); }
+        int patternIndex() { return range() ? 0 : 1; }
+
+        java.util.LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Tree.Expression> arguments(
+                Tree.InvocationExpression site) {
+            var formals = method.getFirstParameterList().getParameters();
+            var written = CheckedArguments.written(site, formals);
+            if (written == null || !written.containsKey(formals.getFirst()) || !range() && written.size() != 2)
+                return null;
+            return written;
+        }
     }
+
+    private static final Set<String> RANGES = Set.of("includes", "firstInclusion", "lastInclusion");
 
     private LinkedSearchableList() {}
 
@@ -43,7 +57,7 @@ final class LinkedSearchableList {
         return array(raw, unit) != null || LinkedString.exact(raw, unit) || empty(raw);
     }
 
-    static Call call(Tree.InvocationExpression site) {
+    static Call call(Tree.InvocationExpression site, boolean ranges) {
         if (!(site.getPrimary() instanceof Tree.QualifiedMemberExpression member)
                 || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
                 || !(member.getDeclaration() instanceof Function method)) return null;
@@ -52,7 +66,7 @@ final class LinkedSearchableList {
         var text = LinkedString.exact(receiver, unit);
         if (!text && array(receiver, unit) == null) return null;
         var name = method.getName();
-        if (!name.equals("occursAt") && !name.equals("includesAt")) return null;
+        if (!name.equals("occursAt") && !name.equals("includesAt") && !(ranges && RANGES.contains(name))) return null;
         var searchable = unit.getLanguageModuleDeclaration("SearchableList");
         if (!(searchable instanceof org.eclipse.ceylon.model.typechecker.model.TypeDeclaration type)) return null;
         var formal = type.getDirectMember(name, null, false);

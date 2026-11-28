@@ -7675,6 +7675,17 @@ class CompileCommandTest {
         assertEquals(9, searchable.lines().filter(row -> row.startsWith("native-span\t")).count());
         assertEquals(2, searchable.lines().filter(row -> row.startsWith("unreachable-storage\t")).count());
         assertTrue(searchable.contains("null-assertion\tlanguage/src/ceylon/language/SearchableList.ceylon"));
+        var ranges = new String(jarBytes(jar, records + "checked-searchable-list-ranges.tsv"), UTF_8);
+        assertEquals(3, ranges.lines().filter(row -> row.startsWith("body-entry\t")).count());
+        assertEquals(3, ranges.lines().filter(row -> row.startsWith("checked-default\t")).count());
+        assertEquals(18, ranges.lines().filter(row -> row.startsWith("native-span\t")).count());
+        assertEquals(6, ranges.lines().filter(row -> row.startsWith("native-default\t")).count());
+        assertEquals(3, ranges.lines().filter(row -> row.startsWith("measure-")).count());
+        assertNull(jar.getJarEntry("ceylon/language/Range.class"));
+        assertNull(jar.getJarEntry("ceylon/language/Measure.class"));
+        assertTrue(invocations(jarBytes(jar, "ceylon/language/IntegerMeasureCursor$.class")).stream()
+                .map(CompileCommandTest::memberKey).toList().containsAll(List.of(
+                        "ceylon/language/Integer.getSuccessor(J)J", "ceylon/language/Integer.neighbour(JJ)J")));
         var searchableFace = ClassFile.of().parse(jarBytes(jar, "ceylon/language/SearchableList.class"));
         assertEquals(List.of("ceylon/language/List"),
                 searchableFace.interfaces().stream().map(item -> item.asInternalName()).toList());
@@ -7907,6 +7918,13 @@ class CompileCommandTest {
                     "ceylon/language/Array.includesAt(JLceylon/language/List;)Z",
                     "ceylon/language/String.occursAt(Ljava/lang/String;JI)Z",
                     "ceylon/language/String.includesAt(Ljava/lang/String;JLceylon/language/List;)Z"))
+                assertTrue(cardinality.contains(slot), cardinality::toString);
+            for (var slot : List.of("ceylon/language/Array.firstInclusion(Lceylon/language/List;J)Lceylon/language/Integer;",
+                    "ceylon/language/Array.lastInclusion(Lceylon/language/List;)Lceylon/language/Integer;",
+                    "ceylon/language/Array.includes(Lceylon/language/List;)Z",
+                    "ceylon/language/String.firstInclusion(Ljava/lang/String;Lceylon/language/List;J)Lceylon/language/Integer;",
+                    "ceylon/language/String.lastInclusion(Ljava/lang/String;Lceylon/language/List;)Lceylon/language/Integer;",
+                    "ceylon/language/String.includes(Ljava/lang/String;Lceylon/language/List;J)Z"))
                 assertTrue(cardinality.contains(slot), cardinality::toString);
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();

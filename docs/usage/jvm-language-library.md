@@ -2175,3 +2175,21 @@ On its null arm it checks the receiver's reified Element. An independent JVM
 SearchableList receiver supplies the actual descriptor and companion accessor.
 The range-dependent inclusion operations have their own follow-on scope.
 [Contract](../../specs/r4-checked-searchable-list-includes-at.md)
+
+
+### SearchableList inclusion ranges
+
+The selected registered runtime also links firstInclusion, lastInclusion and
+includes with the original optional from parameter. Omission uses zero.
+The two index queries return a nullable Integer. Checked Array and the
+generic boxed String fallback preserve the original candidate measure and
+its traversal direction. String's native fast path retains its code-point
+indexing, including the native static normalization of from. String,
+registered Array and canonical Empty patterns can cross the admitted caller
+boundary.
+
+The checked cursor does not compute the terminal value at creation. A
+forward measure advances with the ordinary wrapping Integer successor,
+whereas its reversed view reads an index using checked neighbour semantics.
+Lazy inclusions and the general Range collection owner remain separate.
+[Contract](../../specs/r4-checked-searchable-list-inclusion-ranges.md)

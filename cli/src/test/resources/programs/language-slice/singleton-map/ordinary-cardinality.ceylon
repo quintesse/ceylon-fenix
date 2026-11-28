@@ -237,3 +237,39 @@ Boolean ordinarySavedEmptyPattern(String source, Boolean boundary, Integer index
     if (boundary) { return ordinaryEmptyPattern(source, index, saved); }
     return source.includesAt(index, saved);
 }
+
+Integer ordinaryArrayRanges(Array<Integer?> source, Array<Integer?> pattern, Integer from, Character op) {
+    if (op=='f') { return source.firstInclusion(pattern, from) else -1; }
+    if (op=='l') { return source.lastInclusion { from=from; sublist=pattern; } else -1; }
+    if (op=='F') { return source.firstInclusion(pattern) else -1; }
+    if (op=='L') { return source.lastInclusion(pattern) else -1; }
+    if (op=='i' && source.includes(pattern, from)) { return 1; }
+    if (op=='I' && source.includes(pattern)) { return 1; }
+    return 0;
+}
+
+Integer ordinaryStringRanges(String source, String pattern, Integer from, Character op) {
+    if (op=='f') { return source.firstInclusion(pattern, from) else -1; }
+    if (op=='l') { return source.lastInclusion { sublist=pattern; from=from; } else -1; }
+    if (op=='F') { return source.firstInclusion(pattern) else -1; }
+    if (op=='L') { return source.lastInclusion(pattern) else -1; }
+    if (op=='i' && source.includes(pattern, from)) { return 1; }
+    if (op=='I' && source.includes(pattern)) { return 1; }
+    return 0;
+}
+
+Integer ordinaryArrayCharacterRanges(String source, Array<Character> pattern, Integer from, Character op) {
+    if (op=='f') { return source.firstInclusion(pattern, from) else -1; }
+    if (op=='l') { return source.lastInclusion(pattern, from) else -1; }
+    if (op=='F') { return source.firstInclusion(pattern) else -1; }
+    if (op=='L') { return source.lastInclusion(pattern) else -1; }
+    if (op=='i' && source.includes(pattern, from)) { return 1; }
+    if (op=='I' && source.includes(pattern)) { return 1; }
+    return 0;
+}
+
+Integer ordinaryRangeOrder(String source, Character ch, Integer from)
+    => ordinarySearchReceiver(source,true).firstInclusion {
+        from=ordinarySearchArgument(83, from, true);
+        sublist=Array<Character>.ofSize(ordinarySearchArgument(82, 1, true), ch);
+    } else -1;

@@ -37,6 +37,7 @@ public final class IterableCardinalityActuals {
         var ordinary = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
         verifyCorrespondence(calls, ordinary);
         verifySearchableList(calls, ordinary);
+        verifySearchableRanges(calls, ordinary);
         var nativeSlice = method(ordinary, long.class, java.lang.String.class, long.class, boolean.class);
         var points = "\ud83d\ude80a\ud83d\ude80z";
         check((long) nativeSlice.invoke(null, points, 1L, true) == 1 && (long) nativeSlice.invoke(null, points, 1L, false) == 3
@@ -326,6 +327,159 @@ public final class IterableCardinalityActuals {
             check(expected.getMessage().contains("is Element null") && broken.opens == 1 && broken.pulls == 1
                     && receiver.compared.equals(List.of(0L, 1L)), "true reified assertion precedes virtual matching");
         }
+    }
+
+
+    private static void verifySearchableRanges(CardinalityCalls calls, Class<?> ordinary) throws Exception {
+        var repeated = Integer.instance(137);
+        var different = Integer.instance(271);
+        var array = new Array<Integer>(OPTIONAL, 4, null);
+        array.set(0, repeated);
+        array.set(2, repeated);
+        var pattern = new Array<Integer>(OPTIONAL, 2, null);
+        pattern.set(0, repeated);
+        var empty = new Array<Integer>(OPTIONAL, 0, null);
+        var absent = new Array<Integer>(OPTIONAL, 1, different);
+        check(index(array.firstInclusion(pattern), 0) && index(array.firstInclusion(pattern, 1), 2)
+                && index(array.lastInclusion(pattern), 2) && index(array.lastInclusion(pattern, 1), 0)
+                && array.includes(pattern) && array.includes(pattern, -1)
+                && !array.includes(absent) && array.lastInclusion(absent) == null
+                && index(array.firstInclusion(empty, 4), 4) && array.firstInclusion(empty, 5) == null,
+                "actual nullable Array inclusion ranges, omissions and no match");
+        check(array.firstInclusion$from(pattern) == 0 && array.lastInclusion$from(pattern) == 0
+                && array.includes$from(pattern) == 0, "native Array original default suppliers");
+
+        var text = "\ud83d\ude80z\ud83d\ude80z";
+        var boxedText = String.instance(text);
+        var textPattern = String.instance("\ud83d\ude80z");
+        var charPattern = Array.instanceForCodePoints(new int[]{0x1f680, 'z'});
+        var emptyText = String.instance("");
+        var emptyChars = Array.instanceForCodePoints(new int[0]);
+        for (var sublist : List.<ceylon.language.List<Character>>of(textPattern, charPattern)) {
+            check(boxedText.includes(sublist) && boxedText.includes(sublist, -1) && String.includes(text, sublist, -1)
+                    && index(boxedText.firstInclusion(sublist), 0) && index(String.firstInclusion(text, sublist, 1), 2)
+                    && index(boxedText.lastInclusion(sublist), 2) && index(boxedText.lastInclusion(sublist, 1), 0)
+                    && index(String.lastInclusion(text, sublist, 1), 0), "native String fast or generic range path");
+        }
+        check(index(String.firstInclusion(text, charPattern, Long.MIN_VALUE), 0)
+                && boxedText.firstInclusion(charPattern, Long.MIN_VALUE) == null
+                && index(String.lastInclusion(text, charPattern, Long.MIN_VALUE), 2)
+                && boxedText.lastInclusion(charPattern, Long.MIN_VALUE) == null
+                && String.includes(text, charPattern, Long.MIN_VALUE)
+                && !boxedText.includes(charPattern, Long.MIN_VALUE), "static String normalization differs from the direct boxed fallback");
+        check(index(String.firstInclusion(text, emptyText, 4), 4)
+                && index(String.firstInclusion(text, emptyChars, 4), 4)
+                && String.firstInclusion(text, emptyText, 5) == null
+                && String.firstInclusion(text, emptyChars, 5) == null
+                && index(String.lastInclusion(text, emptyText), 4) && index(String.lastInclusion(text, emptyChars), 4),
+                "native String empty pattern insertion points count code points");
+
+        var arrayRange = method(ordinary, long.class, Array.class, Array.class, long.class, int.class);
+        var stringRange = method(ordinary, long.class, java.lang.String.class, java.lang.String.class, long.class, int.class);
+        var charsRange = method(ordinary, long.class, java.lang.String.class, Array.class, long.class, int.class);
+        for (var ordinaryRange : List.of(arrayRange, stringRange, charsRange)) {
+            Object receiver = ordinaryRange == arrayRange ? array : text;
+            Object sublist = ordinaryRange == arrayRange ? pattern : ordinaryRange == stringRange ? textPattern.toString() : charPattern;
+            check((long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'f') == 2
+                    && (long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'l') == 0
+                    && (long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'F') == 0
+                    && (long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'L') == 2
+                    && (long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'i') == 1
+                    && (long) ordinaryRange.invoke(null, receiver, sublist, 1L, (int) 'I') == 1,
+                    "ordinary Ceylon native inclusion arities and nullable results");
+        }
+        check(index(calls.arrayFirstRange(array, pattern, 1), 2) && index(calls.arrayLastRange(array, pattern, 1), 0)
+                && index(calls.arrayLastDefault(array, pattern), 2) && calls.arrayRangeIncludes(array, pattern)
+                && index(calls.stringFirstRange(text, textPattern.toString(), 1), 2)
+                && index(calls.stringLastDefault(text, textPattern.toString()), 2)
+                && calls.stringRangeIncludes(text, textPattern.toString(), 1)
+                && index(calls.characterFirstRange(text, charPattern, 1), 2)
+                && index(calls.characterLastRange(text, charPattern, 1), 0)
+                && index(calls.characterFirstDefault(text, charPattern), 0) && calls.characterRangeIncludes(text, charPattern)
+                && calls.characterIndexOr(text, charPattern, 3) == -1,
+                "separately compiled genuine calls preserve boxed optional results and default arguments");
+
+        var effectful = method(ordinary, long.class, java.lang.String.class, int.class, long.class);
+        var before = System.out;
+        var effectTrace = new ByteArrayOutputStream();
+        try (var capture = new PrintStream(effectTrace, true, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            check((long) effectful.invoke(null, text, (int) 'z', 0L) == 1 && calls.searchRangeOrder(text, 0) == 1,
+                    "native named range arguments produce the original index");
+        } finally {
+            System.setOut(before);
+        }
+        check(effectTrace.toString(StandardCharsets.UTF_8).lines().toList().equals(List.of("81", "83", "82", "91", "0", "1")),
+                "ordinary and separate evaluate the receiver and named range arguments once in written order");
+
+        var patternProbe = new CheckedList(INTEGER, repeated, different);
+        var receiver = new CheckedList(INTEGER, repeated, different, repeated, different) {
+            @Override public boolean includesAt(long index, ceylon.language.List<? extends Integer> sublist) {
+                check(compared.size() < 8 && sublist == patternProbe, "bounded original receiver and sublist");
+                compared.add(index);
+                return false;
+            }
+        };
+        check(receiver.firstInclusion(patternProbe, 1) == null && receiver.compared.equals(List.of(1L, 2L)),
+                "checked forward visits only the exact source measure");
+        receiver.compared.clear();
+        check(receiver.lastInclusion(patternProbe, 1) == null && receiver.compared.equals(List.of(1L, 0L)),
+                "checked reverse visits the precise reversed source measure");
+        receiver.compared.clear();
+        check(receiver.firstInclusion(patternProbe, -1) == null && receiver.compared.equals(List.of(-1L, 0L, 1L, 2L)),
+                "checked first inclusion does not clamp negatives");
+        receiver.compared.clear();
+        int sizeReads = receiver.sizes;
+        int patternReads = patternProbe.sizes;
+        check(receiver.firstInclusion(patternProbe, Long.MIN_VALUE) == null
+                && receiver.lastInclusion(patternProbe, Long.MIN_VALUE) == null && receiver.compared.isEmpty()
+                && receiver.sizes == sizeReads + 2 && patternProbe.sizes == patternReads + 2,
+                "signed length overflow still evaluates both sizes and opens the empty traversal");
+        var early = new CheckedList(INTEGER, repeated, different, repeated, different) {
+            @Override public boolean includesAt(long index, ceylon.language.List<? extends Integer> sublist) {
+                compared.add(index);
+                return index == 1;
+            }
+        };
+        check(index(early.firstInclusion(patternProbe), 1) && early.compared.equals(List.of(0L, 1L)),
+                "first successful candidate terminates the traversal");
+        early.compared.clear();
+        check(index(early.lastInclusion(patternProbe), 1) && early.compared.equals(List.of(2L, 1L)),
+                "last successful candidate terminates the reverse traversal");
+        var overridden = new CheckedList(INTEGER, repeated) {
+            @Override public Integer firstInclusion(ceylon.language.List<? extends Integer> sublist, long from) {
+                check(sublist == patternProbe, "virtual first inclusion uses original List");
+                compared.add(from);
+                return Integer.instance(311);
+            }
+        };
+        check(overridden.includes(patternProbe, 19) && overridden.includes(patternProbe)
+                && overridden.compared.equals(List.of(19L, 0L)), "checked includes dispatches overridden first inclusion");
+
+        var cursor = Class.forName("ceylon.language.IntegerMeasureCursor$", true, searchableListLoader());
+        var open = cursor.getDeclaredMethod("open", long.class, long.class, boolean.class);
+        var next = cursor.getDeclaredMethod("next");
+        var hasNext = cursor.getDeclaredMethod("hasNext");
+        for (var slot : List.of(open, next, hasNext)) slot.setAccessible(true);
+        var forward = open.invoke(null, Long.MAX_VALUE, 2L, false);
+        check((boolean) hasNext.invoke(forward) && (long) next.invoke(forward) == Long.MAX_VALUE
+                && (long) next.invoke(forward) == Long.MIN_VALUE && !(boolean) hasNext.invoke(forward),
+                "opening and taking the first value never demand Measure.last, successor wraps");
+        var reverse = open.invoke(null, Long.MAX_VALUE, 2L, true);
+        try {
+            next.invoke(reverse);
+            throw new java.lang.AssertionError("Reverse indexing should check original Integer.neighbour");
+        } catch (java.lang.reflect.InvocationTargetException caught) {
+            check(caught.getCause() instanceof ceylon.language.OverflowException, "first reverse pull propagates neighbour overflow");
+        }
+    }
+
+    private static ClassLoader searchableListLoader() {
+        return ceylon.language.SearchableList.class.getClassLoader();
+    }
+
+    private static boolean index(Integer result, long expected) {
+        return result != null && result.longValue() == expected;
     }
 
     private static class CheckedList implements ceylon.language.SearchableList<Integer> {

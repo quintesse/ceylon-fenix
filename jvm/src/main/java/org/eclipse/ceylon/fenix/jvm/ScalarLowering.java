@@ -1830,15 +1830,14 @@ final class ScalarLowering {
                 super.visit(node);
             }
             @Override public void visit(Tree.InvocationExpression node) {
-                var search = linkedSearchableList ? LinkedSearchableList.call(node) : null;
+                var search = linkedSearchableList ? LinkedSearchableList.call(node, linkedSearchableListRanges) : null;
                 if (search != null) {
                     if (!search.text()) expressions.addLast(search.member().getPrimary());
-                    if (search.includes()) {
-                        var written = CheckedArguments.written(node, search.method());
-                        var last = search.method().getFirstParameterList().getParameters().getLast();
-                        if (written != null && written.containsKey(last)
-                                && nativeProducerArray(written.get(last).getTypeModel(), node.getUnit()) != null)
-                            expressions.addLast(written.get(last));
+                    if (search.hasPattern()) {
+                        var written = search.arguments(node);
+                        var pattern = search.method().getFirstParameterList().getParameters().get(search.patternIndex());
+                        if (written != null && nativeProducerArray(written.get(pattern).getTypeModel(), node.getUnit()) != null)
+                            expressions.addLast(written.get(pattern));
                     }
                 }
                 var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(node) : null;
@@ -2416,6 +2415,7 @@ final class ScalarLowering {
     private boolean linkedIterableCompanion;
     private boolean linkedCorrespondenceCompanion;
     private boolean linkedSearchableList;
+    private boolean linkedSearchableListRanges;
     private final Set<Tree.SequenceEnumeration> nativeEnumerations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> splitSeparators = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeIterableResults = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -4220,6 +4220,7 @@ final class ScalarLowering {
             linkedIterableCompanion = runtime.hasIterableCompanion();
             linkedCorrespondenceCompanion = runtime.hasCorrespondenceCompanion();
             linkedSearchableList = runtime.hasSearchableList();
+            linkedSearchableListRanges = runtime.hasSearchableListRanges();
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -8738,8 +8739,8 @@ final class ScalarLowering {
     }
 
     private Expr nativeSearchableList(Tree.InvocationExpression call, LinkedSearchableList.Call target) {
-        var written = CheckedArguments.written(call, target.method());
-        if (written == null || written.size() != 2) reject(call, "Checked fixed-index search requires both arguments");
+        var written = target.arguments(call);
+        if (written == null) reject(call, "Checked inclusion requires an admitted pattern or element and index");
         var formals = target.method().getFirstParameterList().getParameters();
         var primary = target.member().getPrimary();
         var receiver = expr(primary);
@@ -8750,10 +8751,11 @@ final class ScalarLowering {
         for (var argument : written.entrySet()) {
             var term = argument.getValue();
             Expr value;
-            if (argument.getKey() == formals.getFirst()) {
+            var index = target.range() ? formals.getLast() : formals.getFirst();
+            if (argument.getKey() == index) {
                 value = expr(term);
                 consume(value, Kind.INTEGER, term);
-            } else if (target.includes()) {
+            } else if (target.hasPattern()) {
                 var type = term.getTypeModel();
                 if (LinkedSearchableList.empty(type)) {
                     var empty = linkedEmptyOperand(ungroup(term));
@@ -8765,7 +8767,7 @@ final class ScalarLowering {
                     value = entryTupleBox(expr(term), term);
                 else {
                     var carrier = nativeProducerArray(type, unit);
-                    if (carrier == null) reject(term, "Checked includesAt requires a registered String, Array, or Empty pattern");
+                    if (carrier == null) reject(term, "Checked inclusion requires a registered String, Array, or Empty pattern");
                     value = expr(term);
                     consume(value, carrier, term);
                 }
@@ -8778,16 +8780,20 @@ final class ScalarLowering {
             }
             supplied.put(argument.getKey(), snapshotArgument(value, prelude));
         }
-        var inputs = formals.stream().map(supplied::get).toList();
+        var inputs = formals.stream().filter(supplied::containsKey).map(supplied::get).toList();
+        Kind result = target.indexResult() ? new OptionalValue(Kind.INTEGER, true) : Kind.BOOLEAN;
         Expr invocation;
         if (target.text()) {
             var staticInputs = new ArrayList<Expr>();
             staticInputs.add(receiver);
             staticInputs.addAll(inputs);
-            invocation = new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, target.method().getName(), staticInputs, loc(call));
+            invocation = new RuntimeCall(result, LanguageRuntime.STRING, target.method().getName(), staticInputs, loc(call));
         } else {
-            invocation = new RuntimeMemberCall(Kind.BOOLEAN, receiver, target.method().getName(), inputs, loc(call));
+            invocation = new RuntimeMemberCall(result, receiver, target.method().getName(), inputs, loc(call));
         }
+        if (target.indexResult()) invocation = sourceLibrary
+                ? new CastExpr(optionalPrimitive(Kind.INTEGER), invocation, loc(call))
+                : linkedOptionalNumeric(invocation, Kind.INTEGER, call);
         return region(prelude, invocation, call);
     }
 
@@ -10510,7 +10516,7 @@ final class ScalarLowering {
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedIterableEnumerations && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (LinkedIterableCardinality.split(c)) return nativeStringSplit(c, member);
-            var searchable = linkedSearchableList ? LinkedSearchableList.call(c) : null;
+            var searchable = linkedSearchableList ? LinkedSearchableList.call(c, linkedSearchableListRanges) : null;
             if (searchable != null) return nativeSearchableList(c, searchable);
             var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(c) : null;
             if (correspondence != null) return nativeCorrespondence(c, correspondence);

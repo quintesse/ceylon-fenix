@@ -121,6 +121,8 @@ final class SourceLibrarySymbols {
     private boolean iterableCompanion;
     private boolean correspondenceCompanion;
     private boolean searchableList;
+    private boolean searchableListRanges;
+    private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
     private boolean iterableLoopArgument;
     private LinkedIterableCardinality.SeparatorBindings splitSeparators;
@@ -171,7 +173,7 @@ final class SourceLibrarySymbols {
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
-            boolean searchableList) {
+            boolean searchableList, boolean searchableListRanges) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -188,6 +190,7 @@ final class SourceLibrarySymbols {
         symbols.iterableCompanion = iterableCompanion;
         symbols.correspondenceCompanion = correspondenceCompanion;
         symbols.searchableList = searchableList;
+        symbols.searchableListRanges = searchableListRanges;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -960,6 +963,10 @@ final class SourceLibrarySymbols {
                             var lookup = LinkedCorrespondenceCompanion.call(call);
                             linkedValue |= lookup != null && lookup.lookup();
                         }
+                        if (searchableListRanges && initializer != null && inclusionIndex(initializer.getExpression().getTerm())) {
+                            linkedValue = true;
+                            inclusionResults.add(local);
+                        }
                         boolean storedSeparator = splitSeparators != null
                                 && (splitSeparators.predicates().contains(local)
                                     || splitSeparators.characterCaptures().contains(local));
@@ -1115,7 +1122,11 @@ final class SourceLibrarySymbols {
                 expression(comparison.getLeftTerm());
                 expression(comparison.getRightTerm());
             }
-            case Tree.IfExpression selected when summaryArgument || iterableLoopArgument -> {
+            case Tree.IfExpression selected when summaryArgument || iterableLoopArgument
+                    || searchableListRanges && selected.getIfClause().getConditionList().getConditions().stream().anyMatch(condition ->
+                            condition instanceof Tree.ExistsCondition exists && exists.getVariable() instanceof Tree.Variable variable
+                                    && variable.getSpecifierExpression() != null
+                                    && inclusionIndex(variable.getSpecifierExpression().getExpression())) -> {
                 for (var condition : selected.getIfClause().getConditionList().getConditions()) {
                     if (condition instanceof Tree.BooleanCondition test) {
                         expression(test.getExpression());
@@ -1135,7 +1146,9 @@ final class SourceLibrarySymbols {
                 expression(selected.getIfClause().getExpression());
                 expression(selected.getElseClause().getExpression());
             }
-            case Tree.DefaultOp defaulted when summaryArgument || iterableLoopArgument || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm()) -> {
+            case Tree.DefaultOp defaulted when summaryArgument || iterableLoopArgument
+                    || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm())
+                    || searchableListRanges && inclusionIndex(defaulted.getLeftTerm()) -> {
                 expression(defaulted.getLeftTerm());
                 expression(defaulted.getRightTerm());
             }
@@ -1326,14 +1339,13 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
-                var search = searchableList ? LinkedSearchableList.call(invocation) : null;
+                var search = searchableList ? LinkedSearchableList.call(invocation, searchableListRanges) : null;
                 if (search != null) {
-                    var written = CheckedArguments.written(invocation, search.method());
-                    if (written == null || written.size() != 2)
-                        reject(invocation, "Checked fixed-index search requires both arguments");
-                    if (search.includes() && !LinkedSearchableList.pattern(written.get(
-                            search.method().getFirstParameterList().getParameters().getLast()).getTypeModel(), invocation.getUnit()))
-                        reject(invocation, "Checked includesAt requires a registered String, Array, or Empty pattern");
+                    var written = search.arguments(invocation);
+                    if (written == null) reject(invocation, "Checked inclusion requires an admitted pattern or element and index");
+                    if (search.hasPattern() && !LinkedSearchableList.pattern(written.get(search.method().getFirstParameterList()
+                            .getParameters().get(search.patternIndex())).getTypeModel(), invocation.getUnit()))
+                        reject(invocation, "Checked inclusion requires a registered String, Array, or Empty pattern");
                     expression(search.member().getPrimary());
                     written.values().forEach(this::expression);
                     break;
@@ -1857,6 +1869,14 @@ final class SourceLibrarySymbols {
     static String applied(String type, List<String> arguments) {
         return arguments.isEmpty() ? type : type + "<" + String.join(",", arguments) + ">";
     }
+    private boolean inclusionIndex(Tree.Term term) {
+        while (term instanceof Tree.Expression expression) term = expression.getTerm();
+        if (term instanceof Tree.BaseMemberExpression read) return inclusionResults.contains(read.getDeclaration());
+        if (!(term instanceof Tree.InvocationExpression invocation)) return false;
+        var search = LinkedSearchableList.call(invocation, true);
+        return search != null && search.indexResult();
+    }
+
     private static String signature(String name, List<String> parameters) { return name + "(" + String.join(",", parameters) + ")"; }
     static boolean name(String name, boolean uppercase) {
         return name != null && name.matches(uppercase ? "[A-Z][A-Za-z0-9]*" : "[a-z][A-Za-z0-9]*")
