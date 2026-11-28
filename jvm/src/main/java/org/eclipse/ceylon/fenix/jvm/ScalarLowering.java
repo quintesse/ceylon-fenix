@@ -1372,6 +1372,10 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
+                if (linkedNativeThrowables && LinkedNativeThrowables.suppressed(n.getTypeModel(), n.getUnit())) {
+                    super.visit(n);
+                    return;
+                }
                 if (linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.carrier(n.getTypeModel(), n.getUnit()) != null) {
                     super.visit(n);
                     return;
@@ -1430,7 +1434,8 @@ final class ScalarLowering {
                     pairStreamLengths.add(sequence);
             }
             @Override public void visit(Tree.SequenceType n) {
-                if (linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.carrier(n.getTypeModel(), n.getUnit()) != null) {
+                if (linkedNativeThrowables && LinkedNativeThrowables.suppressed(n.getTypeModel(), n.getUnit())
+                        || linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.carrier(n.getTypeModel(), n.getUnit()) != null) {
                     super.visit(n);
                     return;
                 }
@@ -2416,6 +2421,7 @@ final class ScalarLowering {
     private boolean linkedCorrespondenceCompanion;
     private boolean linkedSearchableList;
     private boolean linkedSearchableListRanges;
+    private boolean linkedNativeThrowables;
     private final Set<Tree.SequenceEnumeration> nativeEnumerations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> splitSeparators = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeIterableResults = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2945,6 +2951,11 @@ final class ScalarLowering {
             if (shared != null && (!shared.equals(LinkedEmptySequence.EMPTY) || sourceLibrary || sequences == null)) return shared;
         }
         if (originalResources != null && d == originalResources.throwable()) return ThrowableValue.PRESENT;
+        if (linkedNativeThrowables) {
+            var failure = LinkedNativeThrowables.concrete(d, unit);
+            if (failure != null) return failure;
+            if (LinkedNativeThrowables.suppressed(t, unit)) return LinkedNativeThrowables.SUPPRESSED;
+        }
         if (hasEntryOwner(t)) return entryKind(t, n);
         if (singletonOwner(d)) {
             if (!singletonPayloads.contains(singletonPayload(t, n.getUnit())))
@@ -3100,15 +3111,19 @@ final class ScalarLowering {
         }
         if (summaryParameters.contains(p.getModel())) return LinkedMapRuntime.ITERABLE;
         if (summaryArrayParameters.contains(p.getModel())) return LinkedSummary.INTEGER_ARRAY;
+        if (linkedNativeThrowables) {
+            var writer = LinkedNativeThrowables.writer(parameterType(p), unit);
+            if (writer != null) return writer;
+        }
         var floatView = namedFloatView(p.getModel(), parameterType(p));
         if (floatView != null) return floatView;
         var linked = applicationIterable == null ? null : applicationIterable.parameter(p.getModel());
         if (linked != null) return linked;
         if (privateSingletonBindings.contains(p.getModel())) return references.get(originalIterable);
-        if (!sourceLibrary && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function
+        if ((!sourceLibrary || linkedNativeThrowables) && p.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function
                 && !p.isDefaulted() && !p.isSequenced()) {
             var failure = caughtFailure(p.getType());
-            if (failure != null) return failure;
+            if (failure != null && failure != CaughtFailure.JVM_THROWABLE) return failure;
         }
         if (entryConstructorParameter(p)) return entryConstructorSignature(parameterType(p), n);
         if (entryMemberParameter(p)) {
@@ -3155,6 +3170,12 @@ final class ScalarLowering {
     }
     private CaughtFailure caughtFailure(Declaration declaration) {
         if (declaration == null) return null;
+        if (linkedNativeThrowables) {
+            var use = declaration.getUnit();
+            var concrete = LinkedNativeThrowables.concrete(declaration, use);
+            if (concrete != null) return concrete;
+            if (declaration == use.getLanguageModuleDeclaration("Throwable")) return CaughtFailure.JVM_THROWABLE;
+        }
         if (language(declaration, "OverflowException")) return CaughtFailure.OVERFLOW;
         if (language(declaration, "AssertionError")) return CaughtFailure.ASSERTION;
         return null;
@@ -3234,6 +3255,10 @@ final class ScalarLowering {
             || n instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid();
     }
     private Callable callable(Type t, Node n) {
+        if (linkedNativeThrowables && voidCallableSite(n)) {
+            var writer = LinkedNativeThrowables.writer(t, unit);
+            if (writer != null) return writer;
+        }
         if (iterableLoopCallback) {
             var signature = LinkedIterableLoops.callback(t, unit, voidCallableSite(n));
             if (signature != null) return signature;
@@ -3947,7 +3972,7 @@ final class ScalarLowering {
                 || linkedOptionalBooleanParser != null && d == linkedOptionalBooleanParser
                 || linkedFloatParse && LinkedFloatParseResult.nullableParser(d, unit)
                 || linkedFloatFormat && d == unit.getLanguageModuleDeclaration("formatFloat")
-                || !sourceLibrary && caughtFailure(d) != null
+                || (!sourceLibrary || linkedNativeThrowables) && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
                 || originalEntry != null && d == originalEntry.declaration()
                 || singletonOwner(d)
@@ -4132,10 +4157,11 @@ final class ScalarLowering {
         }
     }
     private void selectResourceProtocols(TypecheckResult checked, List<CheckedUnit> units) {
-        if (sourceLibrary) return;
+        if (sourceLibrary && !linkedNativeThrowables) return;
         var candidate = checked.executableResourceProtocols();
         if (candidate == null) return;
         originalResources = candidate;
+        if (sourceLibrary) return;
         boolean[] selected = {false};
         for (var user : checked.units()) user.compilationUnit().visit(new Visitor() {
             @Override public void visit(Tree.BaseType type) {
@@ -4221,6 +4247,7 @@ final class ScalarLowering {
             linkedCorrespondenceCompanion = runtime.hasCorrespondenceCompanion();
             linkedSearchableList = runtime.hasSearchableList();
             linkedSearchableListRanges = runtime.hasSearchableListRanges();
+            linkedNativeThrowables = runtime.hasNativeThrowables();
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -6590,7 +6617,7 @@ final class ScalarLowering {
     private record ExactCatch(Tree.CatchClause clause, Value binding, CaughtFailure kind) {}
 
     private Statement tryStatement(Tree.TryCatchStatement attempt) {
-        if (sourceLibrary || libraryUnits.contains(current))
+        if (sourceLibrary && !linkedNativeThrowables || libraryUnits.contains(current))
             reject(attempt, "Try requires an application");
         var handlers = new ArrayList<ExactCatch>();
         var caught = EnumSet.noneOf(CaughtFailure.class);
@@ -6606,7 +6633,8 @@ final class ScalarLowering {
             if (inferredException) failure = CaughtFailure.JVM_EXCEPTION;
             if ((!inferredException && !(writtenType instanceof Tree.BaseType))
                     || !variable.getParameterLists().isEmpty() || failure == null)
-                reject(variable, "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
+                reject(variable, linkedNativeThrowables ? "Catch requires an admitted explicit Throwable type"
+                        : "Catch requires an explicit ceylon.language OverflowException or AssertionError type in an application");
             if (!caught.add(failure)) reject(variable, "Catch requires a distinct exact failure type");
             handlers.add(new ExactCatch(handler, model, failure));
         }
@@ -6759,13 +6787,16 @@ final class ScalarLowering {
                     List.of(), List.of(), thr);
         }
         var failure = expression == null ? null : caughtFailure(expression.getTypeModel());
-        if (sourceLibrary || libraryUnits.contains(current) || failure == null)
-            reject(thr, "Explicit throw requires a ceylon.language OverflowException or AssertionError operand in an application");
+        if (sourceLibrary && !linkedNativeThrowables || libraryUnits.contains(current) || failure == null)
+            reject(thr, linkedNativeThrowables ? "Explicit throw requires an admitted Throwable operand"
+                    : "Explicit throw requires a ceylon.language OverflowException or AssertionError operand in an application");
         var finalizer = activeCleanup();
         if (finalizer != null && !finalizer.caughtFailures().contains(failure))
             reject(thr, "Explicit throw cannot leave a finally block");
         var value = expr(expression);
-        consume(value, failure, thr);
+        consume(value, linkedNativeThrowables ? ThrowableValue.PRESENT : failure, thr);
+        if (failure == CaughtFailure.JVM_THROWABLE)
+            return stmt("throwMapped", null, null, value, List.of(), List.of(), thr);
         return stmt(terminal ? "throw" : "throwExplicit", null, null, value, List.of(), List.of(), thr);
     }
 
@@ -9281,6 +9312,17 @@ final class ScalarLowering {
         if (linkedParseFailure != null && t instanceof Tree.QualifiedMemberExpression member
                 && LinkedFloatParseResult.message(member))
             return new RuntimeMemberCall(Kind.STRING, receiver(member), "getMessage", List.of(), loc(member));
+        if (linkedNativeThrowables && t instanceof Tree.QualifiedMemberExpression member) {
+            if (LinkedNativeThrowables.property(member)) return nativeThrowableProperty(member);
+            if (LinkedNativeThrowables.suppressionProperty(member)) {
+                var sequence = expr(member.getPrimary());
+                consume(sequence, LinkedNativeThrowables.SUPPRESSED, member);
+                if (member.getDeclaration().getName().equals("size"))
+                    return new RuntimeMemberCall(Kind.INTEGER, sequence, "getSize", List.of(), loc(member));
+                return new CastExpr(ThrowableValue.OPTIONAL, new RuntimeMemberCall(Kind.ERASED, sequence,
+                        "getFromFirst", List.of(new IntegerLiteral(0, loc(member))), loc(member)), loc(member));
+            }
+        }
         if (t instanceof Tree.QualifiedMemberExpression member && originalResources != null
                 && member.getDeclaration() == originalResources.cause() && member.getMemberOperator() instanceof Tree.MemberOp
                 && !member.getStaticMethodReference()) {
@@ -9634,6 +9676,8 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (splitSeparators.contains(declaration)) return value.type();
+        if (linkedNativeThrowables && !declaration.isVariable() && LinkedNativeThrowables.writer(value.type())
+                && value.type().equals(LinkedNativeThrowables.writer(declaration.getType(), unit))) return value.type();
         var array = nativeProducerArray(declaration.getType(), unit);
         if (array != null && array.equals(value.type())) return array;
         if (linkedIterableEnumerations && LinkedIterableLoops.STREAM.equals(value.type())
@@ -9667,9 +9711,9 @@ final class ScalarLowering {
         }
         if (!declaration.isVariable() && runtimeNumericResult(value.type()) && type.isExactly(initializer.getTypeModel()))
             return value.type();
-        if (!sourceLibrary && !declaration.isVariable()) {
+        if ((!sourceLibrary || linkedNativeThrowables) && !declaration.isVariable()) {
             var failure = caughtFailure(type);
-            if (failure != null) return failure;
+            if (failure != null && failure != CaughtFailure.JVM_THROWABLE) return failure;
         }
         if (!declaration.isVariable() && type.isExactly(initializer.getTypeModel())
                 && (emptyCollectValues.contains(value.type())
@@ -10203,6 +10247,89 @@ final class ScalarLowering {
         return boundedIntegerElement(element, unit) && boundedJoinShape(sequenceShape(terminal), unit);
     }
 
+    private Expr nativeThrowableValue(Tree.Term term, ThrowableValue expected) {
+        var value = expr(term);
+        consume(value, expected, term);
+        return boundary(value, expected, term);
+    }
+
+    private Expr nativeThrowableProperty(Tree.QualifiedMemberExpression member) {
+        var receiver = nativeThrowableValue(member.getPrimary(), ThrowableValue.PRESENT);
+        var at = loc(member);
+        return switch (member.getDeclaration().getName()) {
+            case "cause" -> new RuntimeMemberCall(ThrowableValue.OPTIONAL, receiver, "getCause", List.of(), at);
+            case "message" -> new RuntimeCall(Kind.STRING, "java.util.Objects", "requireNonNullElse",
+                    List.of(new RuntimeCall(Kind.NULLABLE_STRING, FloatParserRuntimeProduct.UTIL,
+                            "throwableMessage", List.of(receiver), at), new StringLiteral("", at)), at);
+            case "string" -> new RuntimeMemberCall(Kind.STRING, receiver, "toString", List.of(), at);
+            case "suppressed" -> new RuntimeCall(LinkedNativeThrowables.SUPPRESSED, FloatArrayRuntimeProduct.OWNER,
+                    NativeThrowableProduct.SUPPRESSED, List.of(receiver), at);
+            default -> throw new IllegalStateException("Unknown registered Throwable member");
+        };
+    }
+
+    private Expr nativeThrowableConstructor(Tree.InvocationExpression call, org.eclipse.ceylon.model.typechecker.model.Class owner,
+            CaughtFailure kind) {
+        var parameters = owner.getParameterList().getParameters();
+        var supplied = CheckedArguments.written(call, parameters);
+        if (supplied == null || kind == CaughtFailure.ASSERTION && !supplied.containsKey(parameters.getFirst()))
+            reject(call, "Checked throwable constructor requires the admitted arguments");
+        var at = loc(call);
+        var prelude = new ArrayList<Statement>();
+        var lowered = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : supplied.entrySet()) {
+            var term = argument.getValue();
+            Expr value;
+            if (argument.getKey() == parameters.getLast())
+                value = nativeThrowableValue(term, ThrowableValue.OPTIONAL);
+            else {
+                value = expr(term);
+                if (kind == CaughtFailure.ASSERTION) consume(value, Kind.STRING, term);
+                else {
+                    consume(value, Kind.NULLABLE_STRING, term);
+                    value = value.type() == Kind.NULL ? new CastExpr(new Reference(LanguageRuntime.STRING), value, loc(term))
+                            : entryTupleBox(value, term);
+                }
+            }
+            lowered.put(argument.getKey(), snapshotArgument(value, prelude));
+        }
+        var args = new ArrayList<Expr>();
+        if (lowered.containsKey(parameters.getFirst())) args.add(lowered.get(parameters.getFirst()));
+        if (lowered.containsKey(parameters.getLast())) {
+            if (args.isEmpty())
+                args.add(new RuntimeCall(new Reference(LanguageRuntime.STRING), kind.owner, "$default$description", List.of(), at));
+            args.add(lowered.get(parameters.getLast()));
+        }
+        return region(prelude, new ConstructExpr(kind, kind.owner, args, at), call);
+    }
+
+    private Expr nativeTrace(Tree.InvocationExpression call) {
+        var primary = (Tree.BaseMemberExpression) call.getPrimary();
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) primary.getDeclaration();
+        var parameters = method.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, method);
+        if (written == null || !written.containsKey(parameters.getFirst()))
+            reject(call, "Checked printStackTrace requires Throwable and an optional unary String writer");
+        var prelude = new ArrayList<Statement>();
+        var lowered = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : written.entrySet()) {
+            var term = argument.getValue();
+            Expr value;
+            if (argument.getKey() == parameters.getFirst()) value = nativeThrowableValue(term, ThrowableValue.PRESENT);
+            else {
+                var save = iterableLoopCallback;
+                iterableLoopCallback = true;
+                try { value = expr(term); } finally { iterableLoopCallback = save; }
+                var signature = LinkedNativeThrowables.writer(term.getTypeModel(), unit);
+                if (!value.type().equals(signature))
+                    reject(term, "Checked stack trace writer requires a native void(String) callable");
+            }
+            lowered.put(argument.getKey(), snapshotArgument(value, prelude));
+        }
+        var args = parameters.stream().filter(lowered::containsKey).map(lowered::get).toList();
+        return region(prelude, new RuntimeCall(Kind.VOID, NativeThrowableProduct.TRACE_OWNER, "printStackTrace", args, loc(call)), call);
+    }
+
     private Expr failureConstructor(Tree.InvocationExpression call, CaughtFailure failure) {
         var positional = call.getPositionalArgumentList();
         if (sourceLibrary || libraryUnits.contains(current) || call.getNamedArgumentList() != null || positional == null
@@ -10514,6 +10641,24 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedNativeThrowables) {
+            if (LinkedNativeThrowables.trace(c)) return nativeTrace(c);
+            if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor
+                    && constructor.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class owner) {
+                var failure = LinkedNativeThrowables.concrete(owner, unit);
+                if (failure != null) return nativeThrowableConstructor(c, owner, failure);
+            }
+            if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                    && (LinkedNativeThrowables.member(member, "printStackTrace") || LinkedNativeThrowables.member(member, "addSuppressed"))) {
+                var receiver = nativeThrowableValue(member.getPrimary(), ThrowableValue.PRESENT);
+                if (LinkedNativeThrowables.member(member, "printStackTrace"))
+                    return new RuntimeMemberCall(Kind.VOID, receiver, "printStackTrace", List.of(), loc(c));
+                var argument = CheckedArguments.single(c);
+                if (argument == null) reject(c, "Checked addSuppressed requires one Throwable");
+                return new RuntimeMemberCall(Kind.VOID, receiver, "addSuppressed",
+                        List.of(nativeThrowableValue(argument, ThrowableValue.PRESENT)), loc(c));
+            }
+        }
         if (linkedIterableEnumerations && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (LinkedIterableCardinality.split(c)) return nativeStringSplit(c, member);
             var searchable = linkedSearchableList ? LinkedSearchableList.call(c, linkedSearchableListRanges) : null;
@@ -13835,6 +13980,10 @@ final class ScalarLowering {
     }
 
     private Callable sourceLibraryCallable(Type type) {
+        if (linkedNativeThrowables) {
+            var writer = LinkedNativeThrowables.writer(type, unit);
+            if (writer != null) return writer;
+        }
         var legacy = LinkedCallable.signature(type, unit, linkedSingletonMap, linkedEveryPair,
                 linkedIterable != null && linkedIterable.collectDefault);
         return legacy != null || summaryCalls == null ? legacy : LinkedSummary.callback(type, unit, linkedMapSignature);

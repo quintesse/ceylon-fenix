@@ -441,7 +441,7 @@ public final class LanguageLibraryBuilder {
     }
 
     private record RegisteredSources(byte[] typeLiteral, byte[] tuple, byte[] internalMap, byte[] modules,
-            Map<String, byte[]> declarationWrappers) {}
+            Map<String, byte[]> declarationWrappers, Map<String, byte[]> throwables) {}
 
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
@@ -467,7 +467,8 @@ public final class LanguageLibraryBuilder {
                 new RegisteredSources(readSelectedNative(sourceExport, selection, pin),
                         readSelectedNative(sourceExport, selection, tuple), internalMap,
                         readSelectedNative(sourceExport, selection, new Pin("", DeclarationContainersProduct.MODULES,
-                                DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport)), inspect);
+                                DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport),
+                        NativeThrowableProduct.readInputs(sourceExport)), inspect);
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -891,6 +892,8 @@ public final class LanguageLibraryBuilder {
                 nativeInventory, selectedNative.array(), selectedNative.string(), selection) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
+        var nativeThrowables = registeredMixed ? NativeThrowableProduct.emit(checkedAllocation, selection, nativeInventory,
+                registeredSources.throwables(), generated) : null;
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {
@@ -898,6 +901,7 @@ public final class LanguageLibraryBuilder {
             var classes = Files.createDirectory(stage.resolve("classes"));
             var javaFiles = new ArrayList<Path>();
             var provenance = new TreeMap<>(VerifiedLanguageSlice.sourceDigests());
+            if (nativeThrowables != null) nativeThrowables.provenance(provenance);
             if (checkedNumber != null) provenance.putAll(checkedNumber.sourceDigests());
             if (floatArray) {
                 provenance.put(ARRAY_NATIVE.upstream(), ARRAY_NATIVE.digest());
@@ -1020,9 +1024,10 @@ public final class LanguageLibraryBuilder {
                 var members = (aggregates == null || nativeFloatAggregates ? "" : aggregates.members()) + (extrema == null || nativeFloatExtrema ? "" : extrema.members())
                         + (parse == null ? "" : parse.floating()) + formatterMembers;
                 javaFiles.addAll(NativeNumbers.stageBoxed(sources, numericInputs, members,
-                        selectedString ? selectedNative.integer() : null));
+                        selectedString ? selectedNative.integer() : null, nativeThrowables != null));
                 numericInputs.forEach((name, bytes) -> {
-                    if (!selectedString || NativeNumbers.usedByCompleteInteger(name))
+                    if ((nativeThrowables == null || !NativeThrowableProduct.displaced(name))
+                            && (!selectedString || NativeNumbers.usedByCompleteInteger(name)))
                         provenance.put(RESOURCE_ROOT + NUMERIC + name, NativeNumbers.digest(bytes));
                 });
             }
@@ -1090,6 +1095,7 @@ public final class LanguageLibraryBuilder {
             if (iterableCompanion != null) iterableCompanion.record(classes);
             if (correspondenceCompanion != null) correspondenceCompanion.record(classes);
             if (searchableList != null) searchableList.record(classes);
+            if (nativeThrowables != null) nativeThrowables.record(classes);
             if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",

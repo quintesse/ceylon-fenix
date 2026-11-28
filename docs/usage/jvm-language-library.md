@@ -2193,3 +2193,24 @@ forward measure advances with the ordinary wrapping Integer successor,
 whereas its reversed view reads an index using checked neighbour semantics.
 Lazy inclusions and the general Range collection owner remain separate.
 [Contract](../../specs/r4-checked-searchable-list-inclusion-ranges.md)
+
+### Native exceptions and stack traces
+
+The selected registered runtime supports the original Exception and
+AssertionError constructors and genuine JVM Throwable values. Checked
+ordinary and separately compiled callers can throw and catch these values,
+read their causes and suppression snapshots, and call `printStackTrace`
+with a unary `void(String)` callback.
+
+~~~ceylon
+value failure = Exception("operation failed");
+failure.addSuppressed(AssertionError("cleanup failed"));
+printStackTrace(failure, (String part) => print(part));
+~~~
+
+The callback receives text chunks in JVM stack rendering order and may be
+called more than once for a line. A caller that needs the exact trace can
+concatenate the chunks. Omit the callback to write to standard error with
+the original default writer. The Java `Exception(java.lang.String)` overload
+continues to accept a nullable message and supports subsequent `initCause`.
+[Contract](../../specs/r4-complete-native-exceptions-and-stack-traces.md)

@@ -35,7 +35,7 @@ final class NativeSourceInventory {
     private static final String METADATA = MODEL + METADATA_PACKAGE_PATH;
     private static final String HEADER = "upstream_path\tsha256\trole\tdisposition";
     private enum Role { COUNTERPART, RUNTIME_HELPER, METAMODEL, REIFICATION, SERIALIZATION, COLLECTION_WRAPPER, IDE_LAUNCHER, METADATA }
-    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, ADAPTED_WHOLE, GENERATED_WHOLE, ADMITTED_WHOLE, PENDING, EXCLUDED }
+    private enum Disposition { WHOLE_OWNER, PARTIAL_OWNER, ADAPTED_WHOLE, GENERATED_WHOLE, ADMITTED_WHOLE, JDK_MAPPED, PENDING, EXCLUDED }
 
     record Entry(String source, String sha256, Role role, Disposition disposition) {
         String resource() { return role == Role.METADATA ? javaPath() : DIRECTORY + javaPath(); }
@@ -125,6 +125,7 @@ final class NativeSourceInventory {
         verifyTypeMetamodelPins();
         requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
         requireCandidate(DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODULES_SHA, Role.COUNTERPART);
+        for (var pin : NativeThrowableProduct.PINS.entrySet()) requireCandidate(pin.getKey(), pin.getValue(), Role.COUNTERPART);
         var containers = DeclarationContainersProduct.allNativePins();
         for (var pin : containers.entrySet())
             requireCandidate(pin.getKey(), pin.getValue(),
@@ -137,7 +138,10 @@ final class NativeSourceInventory {
                 case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE,
                         DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODEL_ERROR,
                         AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER,
-                        IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT -> Disposition.WHOLE_OWNER;
+                        IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT,
+                        NativeThrowableProduct.ASSERTION, NativeThrowableProduct.TRACE -> Disposition.WHOLE_OWNER;
+                case NativeThrowableProduct.EXCEPTION -> Disposition.ADAPTED_WHOLE;
+                case NativeThrowableProduct.MAPPED -> Disposition.JDK_MAPPED;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
                 default -> IterableEnumerationProduct.PINS.containsKey(entry.source()) ? Disposition.ADAPTED_WHOLE
                         : OpenNominalProduct.NATIVE_PINS.containsKey(entry.source())
@@ -194,7 +198,8 @@ final class NativeSourceInventory {
     Bindings reconcile(Path classes) throws IOException {
         for (var entry : entries) {
             var present = Files.isRegularFile(classes.resolve(entry.classPath()));
-            var expected = entry.disposition() != Disposition.PENDING && entry.disposition() != Disposition.EXCLUDED;
+            var expected = entry.disposition() != Disposition.PENDING && entry.disposition() != Disposition.EXCLUDED
+                    && entry.disposition() != Disposition.JDK_MAPPED;
             if (present != expected) throw new IOException("Native source inventory owner disagrees with build: " + entry.source());
         }
         var expectedMetadata = metadata.stream().map(Entry::classPath).collect(Collectors.toSet());

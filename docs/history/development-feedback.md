@@ -13899,3 +13899,33 @@ previous bytes. The clean wrapper improvement did not recur in matched
 phases. Raw timing is in build/m236-17/completion and build/m236-17/matched
 phases. Independent round one approved the exact frozen manifest.
 [Milestone closure](milestone-236-17-checked-searchable-list-inclusion-ranges.md#2026-11-28-closure)
+
+## 2026-11-28 M237.10 native exceptions and stack traces
+
+Windows 11 and Temurin JDK 25.0.4.1+1 executed the wrapper from the standalone
+root.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Exit 0 in 639.4230264 seconds under the approved batch timing override.
+All 28 tasks executed with CLI last. CLI 99, JVM 421 and typechecker 174
+made 694 passing IDs with zero failures, errors and skips. Existing
+coverage adds genuine checked throws and catches, the original callback and
+default stack writers, both registered layouts and a typed Java witness.
+
+Against M236.17 the wrapper moved +11.8290096 seconds, registered linkage
++1.530, selected linkage +0.481 and the remaining CompileCommand cases
++8.706 together. Against M229 the corresponding cumulative values are
++70.2312445, +52.013, +11.523 and +4.087. Three interleaved 23-phase pairs
+moved +0.0898919 seconds in summed medians, including +0.024359 for source
+build, +0.075657 for ordinary Ceylon compilation and +0.037920 for separate
+caller compilation. Selected source build moved -0.046355 with exact
+previous output. Raw comparisons are in `build/m237-10/completion` and
+`build/m237-10/matched phases`.
+[Milestone evidence](milestone-237-10-complete-native-exceptions-and-stack-traces.md)
+
+Independent round 1 approved the exact 1,190-input manifest and the
+bounded ordinary and separate writer, cause and suppression paths.
+[Milestone closure](milestone-237-10-complete-native-exceptions-and-stack-traces.md#2026-11-28-closure)

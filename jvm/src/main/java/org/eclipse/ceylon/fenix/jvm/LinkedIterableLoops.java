@@ -108,7 +108,8 @@ final class LinkedIterableLoops {
         var element = parameters.getLast();
         var elementKind = element.isExactly(unit.getIntegerType()) ? Kind.INTEGER
                 : element.isExactly(unit.getOptionalType(unit.getIntegerType())) ? new OptionalValue(Kind.INTEGER, true)
-                : element.isExactly(unit.getCharacterType()) ? Kind.CHARACTER : null;
+                : element.isExactly(unit.getCharacterType()) ? Kind.CHARACTER
+                : isVoid && parameters.size() == 1 && element.isExactly(unit.getStringType()) ? Kind.STRING : null;
         if (elementKind == null) return null;
         var output = unit.getCallableReturnType(type);
         Kind result;

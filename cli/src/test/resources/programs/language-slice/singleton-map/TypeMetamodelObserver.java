@@ -126,6 +126,7 @@ public final class TypeMetamodelObserver {
             var open = (Object[]) Class.forName("OpenNominalActuals", true, application).getMethod("verify").invoke(null);
             java.util.Collections.addAll(values, open);
             Class.forName("IterableCardinalityActuals", true, application).getMethod("verify").invoke(null);
+            Class.forName("NativeThrowableActuals", true, application).getMethod("verify").invoke(null);
             return values.toArray();
         }
     }

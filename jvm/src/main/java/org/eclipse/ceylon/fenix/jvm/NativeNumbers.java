@@ -101,7 +101,8 @@ final class NativeNumbers {
         return !name.equals(BOX) && !name.equals(INTEGER_FLOAT_BOX);
     }
 
-    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers, byte[] selectedNativeInteger)
+    static List<Path> stageBoxed(Path directory, Map<String, byte[]> inputs, String floatMembers, byte[] selectedNativeInteger,
+            boolean nativeThrowables)
             throws IOException {
         var sources = new ArrayList<Path>();
         var integer = new String(inputs.get("Integer.java"), StandardCharsets.UTF_8);
@@ -117,6 +118,7 @@ final class NativeNumbers {
         var direct = inputs.get(FloatDirectRuntimeProduct.SOURCE);
         var complete = inputs.get(FloatCompleteRuntimeProduct.SOURCE);
         for (var name : INTEGER_SOURCES) {
+            if (nativeThrowables && NativeThrowableProduct.displaced(name)) continue;
             var bytes = name.equals("Integer.java") ? combined.getBytes(StandardCharsets.UTF_8) : inputs.get(name);
             if (name.equals("Exception.java") && (direct != null || complete != null))
                 bytes = inputs.get(FloatDirectRuntimeProduct.EXCEPTION_SOURCE);

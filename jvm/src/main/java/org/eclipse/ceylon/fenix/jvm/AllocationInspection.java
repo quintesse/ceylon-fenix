@@ -158,7 +158,9 @@ record AllocationInspection(String inventory, String firstMissing) {
             represented.add(input.source());
             var unit = nativeUnits.get(input.source());
             var verified = input.sha256().equals(provenance.get(input.source()));
-            var state = unit != null ? "VERIFIED_NATIVE_SOURCE" : verified ? "PIN_VERIFIED"
+            var state = unit != null ? "VERIFIED_NATIVE_SOURCE"
+                    : verified && input.catalogStatus().equals("JDK_MAPPED") ? "VERIFIED_JDK_MAPPING"
+                    : verified ? "PIN_VERIFIED"
                     : input.catalogStatus().equals("PENDING") || input.catalogStatus().equals("EXCLUDED")
                             ? input.catalogStatus() : "UNINSTRUMENTED";
             evidence.append(row("native", input.source(), input.sha256(), "", "", "", input.catalogRole(), "", "", "",

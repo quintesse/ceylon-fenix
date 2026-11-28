@@ -122,6 +122,7 @@ final class SourceLibrarySymbols {
     private boolean correspondenceCompanion;
     private boolean searchableList;
     private boolean searchableListRanges;
+    private boolean nativeThrowables;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
     private boolean iterableLoopArgument;
@@ -173,7 +174,7 @@ final class SourceLibrarySymbols {
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
-            boolean searchableList, boolean searchableListRanges) {
+            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -191,6 +192,7 @@ final class SourceLibrarySymbols {
         symbols.correspondenceCompanion = correspondenceCompanion;
         symbols.searchableList = searchableList;
         symbols.searchableListRanges = searchableListRanges;
+        symbols.nativeThrowables = nativeThrowables;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -566,6 +568,16 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (nativeThrowables) {
+            var failure = LinkedNativeThrowables.concrete(declaration, unit);
+            if (failure != null) return new TypeUse(failure.owner, failure.owner, type.asString(), Set.of(failure.owner));
+            var throwable = "java.lang.Throwable";
+            if (LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit))
+                return new TypeUse(throwable, throwable, type.asString(), Set.of(throwable));
+            if (LinkedNativeThrowables.suppressed(type, unit))
+                return new TypeUse(applied(LanguageRuntime.SEQUENTIAL, List.of(throwable)), LanguageRuntime.SEQUENTIAL,
+                        type.asString(), Set.of(LanguageRuntime.SEQUENTIAL, throwable));
+        }
         if (openNominal) {
             var application = LinkedOpenNominal.signature(type, unit);
             if (application != null) return application;
@@ -957,7 +969,10 @@ final class SourceLibrarySymbols {
                                 || completeFloat && type.isExactly(unit.getObjectType())
                                 || correspondenceCompanion && LinkedIterableLoops.array(type, unit)
                                 || searchableList && (LinkedSearchableList.array(type, unit) != null
-                                        || LinkedSearchableList.empty(type));
+                                        || LinkedSearchableList.empty(type))
+                                || nativeThrowables && (LinkedNativeThrowables.concrete(type.getDeclaration(), unit) != null
+                                        || LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit)
+                                        || LinkedNativeThrowables.suppressed(type, unit));
                         if (correspondenceCompanion && initializer != null
                                 && initializer.getExpression().getTerm() instanceof Tree.InvocationExpression call) {
                             var lookup = LinkedCorrespondenceCompanion.call(call);
@@ -1012,6 +1027,15 @@ final class SourceLibrarySymbols {
                 }
                 case Tree.Return result -> {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
+                }
+                case Tree.Throw raised when nativeThrowables && raised.getExpression() != null -> expression(raised.getExpression());
+                case Tree.TryCatchStatement attempt when nativeThrowables && attempt.getTryClause().getResourceList() == null
+                        && attempt.getFinallyClause() == null -> {
+                    statements(attempt.getTryClause().getBlock(), returnType);
+                    for (var handler : attempt.getCatchClauses()) {
+                        parameters.add(handler.getCatchVariable().getVariable().getDeclarationModel());
+                        statements(handler.getBlock(), returnType);
+                    }
                 }
                 case Tree.ForStatement loop when loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
                         && registeredTraversal(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) -> {
@@ -1257,6 +1281,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (nativeThrowables && (LinkedNativeThrowables.property(member) || LinkedNativeThrowables.suppressionProperty(member))) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (iterableEnumerations && member.getDeclaration() instanceof Value && LinkedIterableCardinality.member(member, correspondenceCompanion) != null) {
                     expression(member.getPrimary());
                     break;
@@ -1339,6 +1367,7 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (nativeThrowables && throwableInvocation(invocation, primary)) break;
                 var search = searchableList ? LinkedSearchableList.call(invocation, searchableListRanges) : null;
                 if (search != null) {
                     var written = search.arguments(invocation);
@@ -1779,6 +1808,10 @@ final class SourceLibrarySymbols {
     }
 
     private ScalarIr.Callable callableSignature(Type type, Unit unit) {
+        if (nativeThrowables) {
+            var writer = LinkedNativeThrowables.writer(type, unit);
+            if (writer != null) return writer;
+        }
         var legacy = LinkedCallable.signature(type, unit, singletonMap, everyPair, iterable.collectDefault);
         return legacy != null || !summary ? legacy : LinkedSummary.callback(type, unit, true);
     }
@@ -1869,6 +1902,38 @@ final class SourceLibrarySymbols {
     static String applied(String type, List<String> arguments) {
         return arguments.isEmpty() ? type : type + "<" + String.join(",", arguments) + ">";
     }
+    private boolean throwableInvocation(Tree.InvocationExpression call, Tree.Term primary) {
+        if (LinkedNativeThrowables.trace(call)) {
+            var model = (Function) ((Tree.BaseMemberExpression) primary).getDeclaration();
+            var supplied = CheckedArguments.written(call, model);
+            if (supplied == null || !supplied.containsKey(model.getFirstParameterList().getParameters().getFirst()))
+                reject(call, "Checked printStackTrace requires Throwable and an optional unary String writer");
+            var saved = iterableLoopArgument;
+            iterableLoopArgument = true;
+            try { supplied.values().forEach(this::expression); }
+            finally { iterableLoopArgument = saved; }
+            return true;
+        }
+        if (primary instanceof Tree.BaseTypeExpression constructor
+                && constructor.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class type
+                && LinkedNativeThrowables.concrete(type, call.getUnit()) != null) {
+            var supplied = CheckedArguments.written(call, type.getParameterList().getParameters());
+            if (supplied == null) reject(call, "Checked throwable constructor requires listed or specified arguments");
+            supplied.values().forEach(this::expression);
+            return true;
+        }
+        if (primary instanceof Tree.QualifiedMemberExpression member
+                && (LinkedNativeThrowables.member(member, "printStackTrace") || LinkedNativeThrowables.member(member, "addSuppressed"))) {
+            expression(member.getPrimary());
+            var method = (Function) member.getDeclaration();
+            var supplied = CheckedArguments.written(call, method);
+            if (supplied == null) reject(call, "Checked Throwable member requires its declared arguments");
+            supplied.values().forEach(this::expression);
+            return true;
+        }
+        return false;
+    }
+
     private boolean inclusionIndex(Tree.Term term) {
         while (term instanceof Tree.Expression expression) term = expression.getTerm();
         if (term instanceof Tree.BaseMemberExpression read) return inclusionResults.contains(read.getDeclaration());

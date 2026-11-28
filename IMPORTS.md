@@ -3328,3 +3328,22 @@ checked generic companion fallback. The Defaulted annotation is qualified in
 the three appended String spans so the already published String iterator
 retains identical bytecode and line numbers. All raw inputs remain unchanged.
 [Contract](specs/r4-checked-searchable-list-inclusion-ranges.md)
+
+## M237.10 native exceptions and stack traces
+
+The registered source build takes whole `language/runtime/ceylon/language/AssertionError.java`
+and `printStackTrace_.java` from pinned upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The original trace source supplies both
+Java anonymous classes. The existing checked source pins identify the constructor,
+default writer and mapped Throwable contracts. The pinned `Throwable.java` serves as
+a mapping reference. JVM throwable values and their cause, suppression and stack
+behavior use `java.lang.Throwable`.
+
+The registered adaptation of upstream `Exception.java` retains the published
+`Exception(java.lang.String)` overload. That overload calls `RuntimeException(String)`
+and preserves nullable Java messages and later cause initialization. The original
+boxed constructors retain their own message and cause behavior. The receipt records
+raw, staged and classfile digests along with exact invoked provider descriptors.
+The generated Anything and Empty descriptor fields and the reference-array
+suppression snapshot reuse existing registered owners.
+[Contract](specs/r4-complete-native-exceptions-and-stack-traces.md)

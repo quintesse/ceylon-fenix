@@ -1479,6 +1479,8 @@ final class JavaEmitter {
         if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
         if (publicFloatCursors && LinkedSingleton.Numeric.FLOAT.cursor.equals(k))
             return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
+        if (LinkedNativeThrowables.SUPPRESSED.equals(k))
+            return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
         if (LinkedSummary.INTEGER_ARRAY.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
         if (LinkedSearchableList.CHARACTERS.equals(k))
@@ -1626,6 +1628,8 @@ final class JavaEmitter {
                 case "assignIntegerCell" -> line(s.binding() + "[0] = " + e + ";", s.location());
                 case "discard" -> line(type(s.expression().type())+" $discard"+line+" = "+e+";",s.location());
                 case "throw" -> line("throw " + e + ";",s.location());
+                case "throwMapped" -> line("if (" + conditionName() + "(true)) { "
+                        + reference("org.eclipse.ceylon.compiler.java.Util") + ".rethrow(" + e + "); }", s.location());
                 case "unreachable" -> line("throw new " + reference("java.lang.AssertionError")
                         + "(\"Unreachable exhaustive switch fallthrough\");", s.location());
                 // Keep the synthetic nonvoid epilogue reachable for javac as with source returns.
@@ -1776,6 +1780,8 @@ final class JavaEmitter {
                 var callee = "(" + expression(x.callable()) + ")";
                 if (!LinkedCallable.nativeSignature(x.callable().type()))
                     yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
+                if (LinkedNativeThrowables.writer(x.callable().type()))
+                    yield mapped(x, callee + ".$call$(" + summaryBox(Kind.STRING, expression(x.arguments().getFirst())) + ")");
                 if (LinkedCallable.binary(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");
                 var input = expression(x.arguments().getFirst());

@@ -104,6 +104,7 @@ final class LinkedCallable {
 
     static String logical(ScalarIr.Kind kind) {
         if (LinkedSummary.callback(kind)) return LinkedSummary.logical((ScalarIr.Callable) kind);
+        if (LinkedNativeThrowables.writer(kind)) return "void(String)";
         if (binary(kind)) {
             var callable = (ScalarIr.Callable) kind;
             return "Boolean(" + predicateName(callable.parameters().getFirst().carrier()) + ","
