@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -66,6 +67,20 @@ final class CheckedRuntimeAllocation {
                         List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}
     record ContributionCall(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration,
                             Reference reference, Slot from, Slot target, Opcode opcode, Slot provider) {}
+    enum Evidence { CHECKED_BODY, FORMAL_CONTRACT, ERASED, NATIVE, DERIVED_HELPER }
+    record Receipt(CheckedDeclarationGraph.Site site, Node syntax, Declaration target, Evidence kind, Slot slot,
+                   Writer writer, String path, String proof, NativeSourceInventory.Entry input) {}
+    record SourceReceipt(String path, NativeSourceInventory.Entry input, String sha256,
+                         List<String> owners, Set<String> anonymous, Map<Slot, String> providers,
+                         Map<Slot, List<Invocation>> invocations) {}
+    record CallReceipt(CheckedDeclarationGraph.Edge occurrence, Declaration target, Slot from,
+                       Invocation invocation, String platform) {
+        boolean matches(CheckedDeclarationGraph.Edge edge) {
+            return occurrence.source() == edge.source() && occurrence.syntax() == edge.syntax()
+                    && occurrence.kind() == edge.kind() && occurrence.target() == edge.target();
+        }
+    }
+    record MissingBody(CheckedDeclarationGraph.Site site, String owner, String reason) {}
     private record Erasure(String owner, String name, String inputs) {}
     record Invocation(Slot slot, Opcode opcode, Slot provider) {
         Invocation(Slot slot, Opcode opcode) { this(slot, opcode, slot); }
@@ -97,6 +112,13 @@ final class CheckedRuntimeAllocation {
     private final Set<String> derivedOwners = new LinkedHashSet<>();
     private final List<Contribution> contributions = new ArrayList<>();
     private final List<ContributionCall> contributionCalls = new ArrayList<>();
+    private final Map<Slot, Receipt> requiredReceipts = new LinkedHashMap<>();
+    private final List<Receipt> localReceipts = new ArrayList<>();
+    private final List<MissingBody> missingBodies = new ArrayList<>();
+    private List<String> stagedSources = List.of();
+    private boolean stagedVerified;
+    private boolean outputsVerified;
+    private boolean dispatchesVerified;
     private final List<String> schedule;
 
     CheckedRuntimeAllocation(VerifiedLanguageSourceSet.Result verified, VerifiedOrderingRuntime ordering,
@@ -366,6 +388,7 @@ final class CheckedRuntimeAllocation {
     }
 
     void verifyDispatches(Path classes) throws IOException {
+        dispatchesVerified = false;
         var models = new HashMap<String, ClassModel>();
         for (var dispatch : dispatches) {
             var provider = dispatch.provider();
@@ -413,6 +436,7 @@ final class CheckedRuntimeAllocation {
             CheckedOrderingRuntimeProduct.verify(classes, models, target.provider());
             requireInvoke(classes, models, entry.getKey(), target, entry.getKey().symbol());
         }
+        dispatchesVerified = true;
     }
 
     private static boolean hasOpcode(java.lang.classfile.MethodModel method, Opcode opcode) {
@@ -555,6 +579,69 @@ final class CheckedRuntimeAllocation {
         unit.requiredSlots.add(slot);
     }
 
+    void requireBody(SourceUnit unit, Node syntax, Slot slot) {
+        requireBody(unit, syntax, slot, "checked lowering and executable slot");
+    }
+
+    void requireBody(SourceUnit unit, Node syntax, Slot slot, String proof) {
+        if (!slot.equals(sites.get(syntax))) throw new IllegalArgumentException("Unlowered checked body: " + slot);
+        requireSlot(unit, slot);
+        receipt(syntax, slot, Evidence.CHECKED_BODY, proof, null);
+    }
+
+    void requireFormal(SourceUnit unit, Node syntax, Slot slot, String signature) {
+        var site = graph.site(syntax);
+        if (!site.declaration().isFormal()) throw new IllegalArgumentException(site.location() + ": expected a checked formal");
+        claimSlot(site, slot);
+        requireSlot(unit, slot);
+        sites.put(syntax, slot);
+        members.put(site.declaration(), slot);
+        receipt(syntax, slot, Evidence.FORMAL_CONTRACT, signature, null);
+    }
+
+    void requireDerived(Node syntax, Slot slot) {
+        receipt(syntax, slot, Evidence.DERIVED_HELPER, "checked origin and executable derived slot", null);
+    }
+
+    void requireNativeSpan(Node syntax, Slot slot, NativeSourceInventory.Entry input, byte[] raw, int first, int last)
+            throws IOException {
+        var site = graph.site(syntax);
+        if (!site.nativeProviders().contains(input.source()) || !input.sha256().equals(NativeNumbers.digest(raw))
+                || first <= 0 || last < first)
+            throw new IOException(site.location() + ": invalid pinned native source span " + input.source());
+        receipt(syntax, slot, Evidence.NATIVE, first + "-" + last, input);
+    }
+
+    private void receipt(Node syntax, Slot slot, Evidence kind, String proof, NativeSourceInventory.Entry input) {
+        var site = graph.site(syntax);
+        var owner = binaryClaims.get(key(slot.owner()));
+        if (owner == null || !slot.equals(erasures.get(erasure(slot)))
+                || requiredReceipts.putIfAbsent(slot, new Receipt(site, syntax, site.declaration(),
+                        kind, slot, owner.writer(), owner.source(), proof, input)) != null)
+            throw new IllegalStateException(site.location() + ": competing or unallocated receipt " + slot);
+    }
+
+    void unsupportedBody(Node syntax, String owner, String reason) {
+        var site = graph.site(syntax);
+        if (!site.executable() || !binaryClaims.containsKey(key(owner)))
+            throw new IllegalArgumentException(site.location() + ": unsupported body requires its selected checked owner");
+        missingBodies.add(new MissingBody(site, owner, reason));
+    }
+
+    void eraseLocal(Node body, Slot provider, CheckedStreamBody.Site lowered) {
+        var site = graph.site(body);
+        if (!provider.equals(sites.get(body)) || lowered.target() == null) return;
+        if (lowered.kind().equals("read")) {
+            var use = graph.expressionSite(lowered.syntax());
+            if (use == null || graph.expressions(use).stream().noneMatch(edge -> edge.syntax() == lowered.syntax()
+                    && edge.kind() == CheckedDeclarationGraph.EdgeKind.LOCAL && edge.target() == lowered.target()))
+                throw new IllegalStateException(site.location() + ": missing checked bound local read");
+        }
+        var owner = binaryClaims.get(key(provider.owner()));
+        localReceipts.add(new Receipt(site, lowered.syntax(), lowered.target(), Evidence.ERASED, provider, owner.writer(),
+                owner.source(), lowered.kind() + " represented in enclosing lowered body", null));
+    }
+
     void sourceAnonymous(SourceUnit unit, String binary) {
         requireUnit(unit);
         if (!derivedOwners.contains(key(binary)) && unit.input == null)
@@ -603,6 +690,7 @@ final class CheckedRuntimeAllocation {
     }
 
     void verifySourceOutputs(Path classes) throws IOException {
+        outputsVerified = false;
         var models = new HashMap<String, ClassModel>();
         for (var owner : binaryClaims.values()) if (owner.unit() != null)
             verifySourceClass(classes, owner.unit(), owner.binary(), false);
@@ -610,6 +698,22 @@ final class CheckedRuntimeAllocation {
             for (var binary : unit.anonymous) verifySourceClass(classes, unit, binary, true);
             for (var provider : unit.providers.keySet()) CheckedOrderingRuntimeProduct.verify(classes, models, provider);
         }
+        for (var receipt : requiredReceipts.values()) {
+            var method = CheckedOrderingRuntimeProduct.verify(classes, models, receipt.slot());
+            boolean formal = receipt.kind() == Evidence.FORMAL_CONTRACT;
+            if (formal ? method.code().isPresent() || !method.flags().has(AccessFlag.ABSTRACT)
+                        || !method.flags().has(AccessFlag.PUBLIC) || method.findAttribute(Attributes.signature()).stream()
+                                .noneMatch(signature -> signature.signature().equalsString(receipt.proof()))
+                    : method.code().isEmpty())
+                throw new IOException(receipt.site().location() + ": invalid verified receipt " + receipt.slot());
+        }
+        for (var missing : missingBodies) {
+            var model = models.get(missing.owner());
+            if (model == null || model.methods().stream().anyMatch(method ->
+                    method.methodName().equalsString(missing.site().declaration().getName())))
+                throw new IOException(missing.site().location() + ": stale unsupported-body receipt");
+        }
+        outputsVerified = true;
     }
 
     private static void verifySourceClass(Path classes, SourceUnit unit, String binary, boolean anonymous) throws IOException {
@@ -716,6 +820,9 @@ final class CheckedRuntimeAllocation {
     }
 
     void verifyStaged(Path sourceRoot, Collection<Path> javaFiles) throws IOException {
+        stagedVerified = false;
+        outputsVerified = false;
+        dispatchesVerified = false;
         var staged = CheckedEmissionRuntimeProduct.stagedOwnerSources(javaFiles);
         var claimedFiles = new HashMap<Path, Owner>();
         for (var claim : binaryClaims.values()) if (claim.writer() != Writer.SHARED || claim.unit() != null)
@@ -735,8 +842,77 @@ final class CheckedRuntimeAllocation {
                     || !matchesSourcePath(sourceRoot, claim.source(), actual.path()))
                 throw new IOException(claim.location() + ": missing checked JVM writer " + claim.binary() + " at " + claim.source());
         }
-        for (var unit : sourceUnits.values()) for (var provider : unit.providers.keySet())
-            verifySourceProvider(unit, provider, sourceRoot, staged);
+        for (var unit : sourceUnits.values()) {
+            if (!Arrays.equals(unit.bytes, Files.readAllBytes(sourceRoot.resolve(unit.path))))
+                throw new IOException("Staged source differs from its checked allocation: " + unit.path);
+            for (var provider : unit.providers.keySet()) verifySourceProvider(unit, provider, sourceRoot, staged);
+        }
+        stagedSources = javaFiles.stream().map(path -> sourceRoot.toAbsolutePath().normalize()
+                .relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/')).sorted().toList();
+        stagedVerified = true;
+    }
+
+    List<Receipt> receipts() {
+        requireVerified();
+        var receipts = new ArrayList<>(requiredReceipts.values());
+        receipts.addAll(localReceipts);
+        return List.copyOf(receipts);
+    }
+
+    List<SourceReceipt> sourceReceipts() {
+        requireVerified();
+        var receipts = new ArrayList<SourceReceipt>();
+        for (var unit : sourceUnits.values()) {
+            var owners = binaryClaims.values().stream().filter(owner -> owner.unit() == unit).map(Owner::binary).toList();
+            var calls = new LinkedHashMap<Slot, List<Invocation>>();
+            for (var entry : derivedInvocations.entrySet())
+                if (owners.contains(entry.getKey().owner()) || unit.anonymous.contains(entry.getKey().owner()))
+                    calls.put(entry.getKey(), entry.getValue());
+            receipts.add(new SourceReceipt(unit.path, unit.input, NativeNumbers.digest(unit.bytes), owners, Set.copyOf(unit.anonymous),
+                    Map.copyOf(unit.providers), Map.copyOf(calls)));
+        }
+        return List.copyOf(receipts);
+    }
+
+    List<CallReceipt> checkedCalls() {
+        requireVerified();
+        var calls = new ArrayList<CallReceipt>();
+        for (var dispatch : dispatches)
+            calls.add(new CallReceipt(checkedOccurrence(dispatch.syntax(), dispatch.declaration()),
+                    dispatch.declaration(), dispatch.from(), new Invocation(dispatch.target().slot(),
+                            dispatch.target().opcode(), dispatch.provider()),
+                    dispatch.module() == null ? "" : dispatch.module().getName()));
+        for (var call : contributionCalls)
+            calls.add(new CallReceipt(checkedOccurrence(call.syntax(), call.declaration()),
+                    call.declaration(), call.from(), new Invocation(call.target(), call.opcode(), call.provider()),
+                    call.provider().owner().equals("java.lang.Object") ? "java.base" : ""));
+        return List.copyOf(calls);
+    }
+
+    private CheckedDeclarationGraph.Edge checkedOccurrence(Node syntax, Declaration resolved) {
+        var source = dispatchSite(syntax, resolved);
+        var candidates = graph.expressions(source).stream().filter(edge -> edge.syntax() == syntax
+                && edge.kind() != CheckedDeclarationGraph.EdgeKind.DEFAULT_ARGUMENT).toList();
+        var exact = candidates.stream().filter(edge -> edge.target() == resolved).toList();
+        if (exact.isEmpty())
+            exact = candidates.stream().filter(edge -> edge.target() != null && edge.target().getRefinedDeclaration() == resolved
+                    || edge.kind() == CheckedDeclarationGraph.EdgeKind.OPERATOR && edge.target() == null).toList();
+        if (exact.size() != 1)
+            throw new IllegalStateException(source.location() + ": ambiguous or missing verified occurrence of " + resolved);
+        return exact.getFirst();
+    }
+
+    List<MissingBody> missingBodies() { requireVerified(); return List.copyOf(missingBodies); }
+    List<String> stagedSources() { requireVerified(); return stagedSources; }
+
+    String providerSource(Slot slot) {
+        var owner = slot == null ? null : binaryClaims.get(key(slot.owner()));
+        return owner == null ? "" : owner.source();
+    }
+
+    private void requireVerified() {
+        if (!stagedVerified || !outputsVerified || !dispatchesVerified)
+            throw new IllegalStateException("Allocation receipts require verified sources, outputs and dispatches");
     }
 
     void verifySourceProvider(SourceUnit unit, Slot provider, Path sourceRoot,

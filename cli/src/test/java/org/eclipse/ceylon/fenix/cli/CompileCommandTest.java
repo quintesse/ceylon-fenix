@@ -7424,7 +7424,17 @@ class CompileCommandTest {
                 Files.copy(fixture, target);
             }
         }
-        assertBatchExit("", buildSelectedLanguage("--module-descriptors", export, inputRuntime));
+        var receiptProbeSource = root + "/AllocationInspectionProbe.java";
+        var receiptProbe = dir.resolve(receiptProbeSource);
+        try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + receiptProbeSource))) {
+            Files.copy(fixture, receiptProbe);
+        }
+        var receiptProbeClasses = dir.resolve("allocation-probe");
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-cp", lib + "/*",
+                "-d", receiptProbeClasses.toString(), receiptProbe.toString())));
+        assertBatchExit("", process("java", List.of("-Duser.home=" + home, "-cp", receiptProbeClasses + File.pathSeparator + lib + "/*",
+                "org.eclipse.ceylon.fenix.jvm.AllocationInspectionProbe", export.toString(), inputRuntime.toString(),
+                dir.resolve("allocation-inventory.tsv").toString(), dir.resolve("allocation-first-missing.tsv").toString())));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
         assertEquals(0, compiled.exit, compiled.err);

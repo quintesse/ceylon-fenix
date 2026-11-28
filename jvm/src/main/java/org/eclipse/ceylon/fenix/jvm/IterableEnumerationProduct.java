@@ -25,6 +25,10 @@ final class IterableEnumerationProduct {
     private static final String TYPE = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
     static final String SPLIT = "(Lceylon/language/Callable;ZZLceylon/language/Integer;)Lceylon/language/Iterable;";
     private static final String STATIC_SPLIT = "(Ljava/lang/String;" + SPLIT.substring(1);
+    private static final int SPLIT_FIRST = 1871;
+    private static final int SPLIT_LAST = 1894;
+    private static final int STATIC_SPLIT_FIRST = 1896;
+    private static final int STATIC_SPLIT_LAST = 1912;
     static final Map<String, String> PINS = Map.of(
             NATIVE + "ConstantIterable.java", "571ec7bddfa2047463f63e982fbb1916e63c7834a61c40bbf56ce56944a8612b",
             NATIVE + "LazyIterable.java", "81436464d818c0e5f3ca7771209ace1b310d6d3d36a346b0a2b9be309ffb01d6",
@@ -57,7 +61,7 @@ final class IterableEnumerationProduct {
         for (var member : List.of("isSeparator", "isRegular"))
             allocation.requireSourceCall(tokens, new Slot(TOKENS + "$TokenIterator", member, "()Z"),
                     separator, "ceylon/language/Callable.java", Opcode.INVOKEINTERFACE);
-        product.split(allocation, generated, rawString, digests);
+        product.split(allocation, generated, inventory.requireEntry(STRING_NATIVE), rawString, digests);
         return product;
     }
 
@@ -75,7 +79,8 @@ final class IterableEnumerationProduct {
         return unit;
     }
 
-    private void split(CheckedRuntimeAllocation allocation, Map<String, String> generated, byte[] rawString, Map<String, String> digests) {
+    private void split(CheckedRuntimeAllocation allocation, Map<String, String> generated,
+            NativeSourceInventory.Entry nativeInput, byte[] rawString, Map<String, String> digests) throws IOException {
         var string = allocation.graph().unit(STRING_SOURCE).unit().compilationUnit().getUnit().getStringDeclaration();
         var declaration = string.getDirectMember("split", null, false);
         var site = allocation.graph().sites(declaration).stream().filter(candidate -> candidate.syntax() instanceof Tree.AnyMethod
@@ -98,11 +103,14 @@ final class IterableEnumerationProduct {
         allocation.claimContributionOwner(string, CheckedRuntimeAllocation.Writer.SHARED, LanguageRuntime.STRING, STRING_PATH);
         var instance = allocation.contribution(syntax, new Slot(LanguageRuntime.STRING, "split", SPLIT), "checked-native-split");
         var staticSlot = allocation.contribution(syntax, new Slot(LanguageRuntime.STRING, "split", STATIC_SPLIT), "derived-static-split");
+        allocation.requireNativeSpan(syntax, instance, nativeInput, rawString, SPLIT_FIRST, SPLIT_LAST);
+        allocation.requireNativeSpan(syntax, staticSlot, nativeInput, rawString, STATIC_SPLIT_FIRST, STATIC_SPLIT_LAST);
         var constructor = new Slot(TOKENS, "<init>", "(Ljava/lang/String;Lceylon/language/Callable;ZZLceylon/language/Integer;)V");
         allocation.checkDerivedInvocation(instance, constructor, Opcode.INVOKESPECIAL);
         allocation.checkDerivedInvocation(staticSlot, constructor, Opcode.INVOKESPECIAL);
         var lines = new String(rawString, StandardCharsets.UTF_8).lines().toList();
-        var java = String.join("\n", lines.subList(1870, 1912)).replace("new StringTokens(", "new " + TOKENS + "(");
+        var java = String.join("\n", lines.subList(SPLIT_FIRST - 1, STATIC_SPLIT_LAST))
+                .replace("new StringTokens(", "new " + TOKENS + "(");
         for (var annotation : List.of("TypeInfo", "Defaulted", "Name", "FunctionalParameter", "Ignore"))
             java = java.replace("@" + annotation, "@org.eclipse.ceylon.compiler.java.metadata." + annotation);
         var bodies = java;
@@ -120,9 +128,9 @@ final class IterableEnumerationProduct {
                 "(" + TYPE + "Ljava/lang/Object;)V", "checked Element substituted with the native String descriptor and boxed payload");
         row("checked", STRING_SOURCE, digests.get(STRING_SOURCE), instance.owner(), instance.member(), instance.descriptor(), site.location());
         row("native-span", STRING_NATIVE, NativeNumbers.digest(rawString), instance.owner(), instance.member(),
-                instance.descriptor(), "1871-1894");
+                instance.descriptor(), SPLIT_FIRST + "-" + SPLIT_LAST);
         row("native-span", STRING_NATIVE, NativeNumbers.digest(rawString), staticSlot.owner(), staticSlot.member(),
-                staticSlot.descriptor(), "1896-1912");
+                staticSlot.descriptor(), STATIC_SPLIT_FIRST + "-" + STATIC_SPLIT_LAST);
     }
 
     void record(Path classes) throws IOException {

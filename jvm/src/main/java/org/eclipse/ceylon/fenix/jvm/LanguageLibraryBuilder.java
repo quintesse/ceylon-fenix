@@ -445,6 +445,14 @@ public final class LanguageLibraryBuilder {
 
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
+        buildRegistered(sourceExport, outputJar, false);
+    }
+
+    static AllocationInspection inspectWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
+        return buildRegistered(sourceExport, outputJar, true);
+    }
+
+    private static AllocationInspection buildRegistered(Path sourceExport, Path outputJar, boolean inspect) throws IOException {
         var mapPath = sourceExport.resolve(InternalMapRuntimeProduct.NATIVE);
         if (!Files.isRegularFile(mapPath)) throw new IOException("Missing pinned language source: " + InternalMapRuntimeProduct.NATIVE);
         var internalMap = Files.readAllBytes(mapPath);
@@ -455,11 +463,11 @@ public final class LanguageLibraryBuilder {
         var selected = selectedNative(sourceExport, selection, catalog);
         var pin = new Pin("", TypeMetamodelProduct.NATIVE, TypeMetamodelProduct.NATIVE_SHA);
         var tuple = new Pin("", EntryTupleMetamodelProduct.TUPLE, EntryTupleMetamodelProduct.TUPLE_SHA);
-        build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, selected,
+        return build(outputJar, LanguageLibraryBuilder::resource, Product.MODULE_DESCRIPTORS, selection, selected,
                 new RegisteredSources(readSelectedNative(sourceExport, selection, pin),
                         readSelectedNative(sourceExport, selection, tuple), internalMap,
                         readSelectedNative(sourceExport, selection, new Pin("", DeclarationContainersProduct.MODULES,
-                                DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport)));
+                                DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport)), inspect);
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -562,6 +570,12 @@ public final class LanguageLibraryBuilder {
 
     private static void build(Path destination, Function<String, InputStream> resources, Product product,
                               VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative, RegisteredSources registeredSources) throws IOException {
+        build(destination, resources, product, selection, selectedNative, registeredSources, false);
+    }
+
+    private static AllocationInspection build(Path destination, Function<String, InputStream> resources, Product product,
+                              VerifiedLanguageSourceSet.Result selection, SelectedNative selectedNative,
+                              RegisteredSources registeredSources, boolean inspect) throws IOException {
         var output = destination.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
@@ -841,7 +855,7 @@ public final class LanguageLibraryBuilder {
         var appliedClass = registeredMixed
                 ? AppliedClassProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var openNominal = registeredMixed ? OpenNominalProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
-        var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, iterableSource, generated,
+        var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, iterableSource, selectedSequence, generated,
                 selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
         var enumerations = registeredMixed ? IterableEnumerationProduct.emit(checkedAllocation, generated, nativeInventory,
                 registeredSources.declarationWrappers(), selectedNative.string(), selection.sourceDigests()) : null;
@@ -1293,7 +1307,10 @@ public final class LanguageLibraryBuilder {
                 LanguageSelectionReport.write(publication.resolve("selection.tsv"), selection, leafBodies, contextual, category,
                         selectedArray, selectedSequence, operatingSystem, primitiveArrayBindings, primitiveViewBindings,
                         ceylonViewBindings, scalarBindings, serialization, checkedEmission, checkedBindings, nativeBindings, checkedOrdering, orderingBindings, checkedNumber, numericBindings, mixedFloatBindings, integerParserBindings, completeIntegerBindings, jar);
+            var inspection = inspect
+                    ? AllocationInspection.inspect(selection, nativeInventory, checkedAllocation, provenance, sources, classes) : null;
             new OutputPublication().publish(report ? publication : jar, output);
+            return inspection;
         } finally {
             try (var paths = Files.walk(stage)) {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);

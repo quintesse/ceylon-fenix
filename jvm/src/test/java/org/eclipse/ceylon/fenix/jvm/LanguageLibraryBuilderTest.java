@@ -6,6 +6,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.charset.StandardCharsets;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -374,6 +375,11 @@ class LanguageLibraryBuilderTest {
         var outsideProvider = assertThrows(IOException.class, () -> allocation.verifyStaged(root, misplaced));
         assertTrue(outsideProvider.getMessage().contains("missing staged JVM provider ceylon.language.Separate"), outsideProvider::getMessage);
         paths.addAll(allocated);
+        var stagedNative = allocated.getLast();
+        Files.writeString(stagedNative, "\n", StandardOpenOption.APPEND);
+        var changed = assertThrows(IOException.class, () -> allocation.verifyStaged(root, paths));
+        assertEquals("Staged source differs from its checked allocation: " + nativeUnit.path(), changed.getMessage());
+        Files.write(stagedNative, raw);
         assertDoesNotThrow(() -> allocation.verifyStaged(root, paths));
     }
 
@@ -390,6 +396,7 @@ class LanguageLibraryBuilderTest {
             }
         }
         var selected = IterableLoopsProduct.defineNativeSources(allocation, inventory, inputs);
+        assertThrows(IllegalStateException.class, allocation::sourceReceipts);
         var iterator = inventory.requireEntry("language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java");
         byte[] raw;
         try (var stream = LanguageLibraryBuilder.resource(iterator.javaPath())) {
@@ -413,6 +420,7 @@ class LanguageLibraryBuilderTest {
         var missing = assertThrows(IOException.class, () -> allocation.verifySourceProvider(selected.abstractArray(), iteratorConstructor,
                 root, CheckedEmissionRuntimeProduct.stagedOwnerSources(staged)));
         assertTrue(missing.getMessage().endsWith(" at " + iterator.javaPath()), missing::getMessage);
+        assertThrows(IllegalStateException.class, allocation::sourceReceipts);
         var wrongPath = Files.write(providerPath.resolveSibling("WrongPath.java"), raw);
         withProvider.set(withProvider.size() - 1, wrongPath);
         var misplaced = assertThrows(IOException.class, () -> allocation.verifySourceProvider(selected.abstractArray(), iteratorConstructor,

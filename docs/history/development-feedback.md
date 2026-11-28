@@ -13732,3 +13732,34 @@ Independent round five approved the exact frozen candidate, the
 strict runtime and predecessor checks, and the measured growth
 disposition.
 [Milestone closure](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-closure)
+
+## 2026-11-28 M239.2 clean validation
+
+Round one passed the same 694 fresh checks in 661.0627533 seconds.
+Independent review requested direct occurrence fixes before further
+replay. The refrozen round-two command passed the same 694 IDs
+(99 CLI, 421 JVM, 174 typechecker) with no failures, errors or
+skips in 643.52561 seconds. All 28 tasks executed and CLI
+finished last. The batch override covers 13.52561 seconds.
+The exact before and after 1,177-input manifest SHA-256 is
+`0f58b5388eace7628ab82b40aa1a9a29de9d6414f3cc1f6d63626e92e9f4aceb`.
+
+The existing registered case now checks complete graph accounting,
+the exact checked-call and operator occurrences, and normal
+allocation receipts without changing the selected archive. Against
+M236.13, wrapper time fell 2.727401 seconds, registered rose
+0.367 and selected fell 0.162. Other unchanged CLI cases fell
+3.080 summed seconds. Cumulative differences from M229 are
++74.3338281 wrapper, +54.376 registered and +12.280 selected.
+
+Three interleaved pairs found a +0.3692572-second increase in the
+sum of medians across 22 shared phases. The registered source build
+including inspection rose 0.486808 seconds. The unchanged selected
+source build fell 0.034848. Compiling the new inspection witness
+took a separate median of 0.5803645 seconds. The expanded case
+keeps all earlier behavior checks.
+[Milestone evidence](milestone-239-2-complete-target-allocation-accounting.md#2026-11-28-round-2-repair)
+
+Independent round two approved the frozen receipts, the exact prior
+registered runtime, the strict replays and the measured growth.
+[Milestone closure](milestone-239-2-complete-target-allocation-accounting.md#2026-11-28-closure)

@@ -1,0 +1,31 @@
+# M239.2 — Account for complete-target allocation
+
+## Outcome and baseline
+
+Make the registered builder's allocation decisions inspectable for the entire selected source set. A receipt says which checked site or native provider the allocator actually bound, why an obligation erases, or which implementation is still missing. The existing selected products remain buildable. This checkpoint supplies the evidence needed to choose the next compiler work inside M239. A complete mixed artifact and the M240 exit witnesses remain outstanding.
+
+The approved M236.13 round-five baseline is
+`e8dfc4b8a4fa0d6636e0c07ff22d3e230c093d18`. Its two isolated
+source exports produced the registered archive SHA-256
+`8c36865cd07efeb3ab105c504c5bee108396e051ddd93d517b41e5f0b1fc18fe`
+with 581 indexed payloads and 493 classes. The clean suite passed
+694 checks in 646.253011 seconds under the approved batch override.
+The first receipt lineage covers verified Iterable contracts and
+lowered defaults, actual inherited helpers, the native reference-array
+and enumeration sources, and the selected String split spans. Inspect
+all graph sites while preserving explicit status for writers without
+site-level instrumentation.
+[M236.13 closure](../docs/history/milestone-236-13-checked-iterable-cardinality.md#2026-11-28-closure)
+
+## One checked graph and one provider registry
+
+1. Start with the verified export, its 223 declaration units, seven descriptors, source digests and the existing 227-row native inventory. Enumerate `Result.graph().sites()`, including nested declarations, header/implementation pairs and shortcut specifiers. Read `signature(site)` and `expressions(site)` with their lexical owners, targets, applied types and references. Use model/node identity during this checker invocation. For reproducible output use export-relative path and digest, token interval, syntax/branch role and qualified lexical declaration. Order edges by source position, kind and stable target identity. Preserve separate occurrences, same-named locals and branch identities. Include units with zero obligations. Record descriptors, generated inputs and required resources in their own inventory with their present verification status.
+2. Extend `CheckedRuntimeAllocation` at its existing decisions. Bind a receipt to the same `Site`, writer, `SourceUnit`, erased `Slot`, dispatch or native inventory entry that the selected build uses. Carry the receipt through `reserveSource/reserveWhole`, `define/whole`, `requireSourceCall/requireSlot`, `stageInto`, `verifyStaged`, `verifySourceOutputs` and `verifyDispatches` as applicable. Bind other genuine checked contributions at their existing claim sites. Use a read-only view of the actual selected native entries, retaining raw pin, selected span or adaptation and verified owner. An existing writer without authenticated site-level attribution remains explicitly unaccounted for. The accounting must neither reread and parse Java to guess authorship nor independently choose what enters javac.
+3. Distinguish decisions per obligation, allowing one site to have several. A **checked body** requires its actual lowering and slot or enclosing lowered body. A **formal contract** requires its published signature when one is needed. An **erased** obligation needs a checked reason and its enclosing provider where relevant. A **native** implementation needs the selected pinned file or span and the matching slot. A **derived helper** needs the originating site/provider and its actual source or classfile evidence (for example a default supplier, bridge or anonymous cursor). Track JDK targets and excluded backend branches explicitly. Preserve an **unsupported** reason for each unresolved lowering, ABI, provider or attribution. A known owner, a reference to a present class, or a catalog disposition alone cannot discharge a body. A helper listed as pending becomes a required missing provider only through a real target dependency.
+4. Finalize the same receipt set for two questions. For the selected build, validate required migrated sites/providers before publication and preserve its existing output and failure behavior. For full-target inspection, walk all selected obligations and their edges, keeping unresolved and uninstrumented writers distinct. Supply a package-private query over this allocation result for the integrated case to render deterministic evidence outside the published JAR. Include all unresolved sites and provider edges; derive a short first-missing list by stable source/edge order. Include source location, checked declaration and edge kind/target where present, writer or missing lowering, and the missing provider slot/path when known. For an unsupported site without a provider edge, report the body itself. Subsequent tranches can resolve rows by adding the actual allocator receipts.
+
+## Acceptance
+
+- Independently checked exports at two relocated paths must produce the same normalized inventory and first-missing evidence. Reconcile every graph site, descriptor and native inventory entry. Show a selected Iterable default, the formal `Iterable.iterator`, a verified erased/local obligation, a native array provider and its anonymous cursor. Prove these receipts against the allocation, staged inputs and classfiles appropriate to each category.
+- Show a missing checked body from the complete inventory even though its enclosing owner exists. At M236.13, `Iterable.partition` at `Iterable.ceylon:1352` returns an anonymous Iterable whose nested iterator calls `Array.ofSize`. Report the missing body and trace that checked edge with its proper lexical owner. Report the catalogued pending `LazyInvokingIterable.java` separately unless a selected site actually requires it.
+- Exercise competing site/slot ownership and a missing selected native provider through production allocation. Verify atomic publication and preservation of a prior output. Reuse the normal registered JAR/directory executions and separate caller, preserve earlier selected profiles, and compare archive bytes against their reviewed baseline for this accounting-only change. Use the existing frozen suite and matched runtime-growth peers. Complete-target inspection must still expose the outstanding requirements after selected replay succeeds.

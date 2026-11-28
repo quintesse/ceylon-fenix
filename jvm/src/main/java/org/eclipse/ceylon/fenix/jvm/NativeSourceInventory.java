@@ -43,6 +43,8 @@ final class NativeSourceInventory {
         String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
         boolean wholeOwner() { return disposition == Disposition.WHOLE_OWNER; }
         boolean adaptedWhole() { return disposition == Disposition.ADAPTED_WHOLE; }
+        String catalogStatus() { return disposition.name(); }
+        String catalogRole() { return role.name(); }
     }
 
     private final List<Entry> entries;
@@ -108,6 +110,7 @@ final class NativeSourceInventory {
     }
 
     List<Entry> admitted() { return admitted; }
+    List<Entry> entries() { return entries; }
     List<Entry> metadata() { return metadata; }
     List<Entry> metamodel() { return metamodel; }
     String record() { return record; }

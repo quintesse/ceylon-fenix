@@ -66,9 +66,29 @@ final class IterableLoopsProduct {
     }
 
     static IterableLoopsProduct emit(CheckedRuntimeAllocation allocation, CheckedRuntimeAllocation.SourceUnit iterableSource,
-            Map<String, String> generated, byte[] array, byte[] string, Map<String, String> digests) {
+            SelectedSequenceRuntimeProduct.Emission sequence, Map<String, String> generated, byte[] array, byte[] string,
+            Map<String, String> digests) {
         var product = new IterableLoopsProduct(iterableSource);
         var owner = iterable(allocation);
+        for (var name : List.of("iterator", "map", "take", "skip", "sequence", "collect")) {
+            var model = owner.getDirectMember(name, null, false);
+            var site = allocation.graph().sites(model).stream().filter(candidate -> sequence.branches().containsKey(candidate.branch()))
+                    .findFirst().orElseThrow();
+            var binding = sequence.branches().get(site.branch());
+            var slot = new Slot(binding.owner(), binding.member(), binding.descriptor());
+            if (model.isFormal()) {
+                allocation.requireFormal(iterableSource, site.syntax(), slot,
+                        "()Lceylon/language/Iterator<+T" + owner.getTypeParameters().getFirst().getName() + ";>;");
+            } else {
+                allocation.contribution(site.syntax(), slot, "checked-selected-iterable-body");
+                allocation.requireBody(iterableSource, site.syntax(), slot, "bounded selected source projection");
+            }
+        }
+        var partition = owner.getDirectMember("partition", null, false);
+        var partitionBody = allocation.graph().sites(partition).stream()
+                .filter(site -> site.syntax() instanceof Tree.MethodDefinition && site.executable()).findFirst().orElseThrow();
+        allocation.unsupportedBody(partitionBody.syntax(), LanguageRuntime.ITERABLE,
+                "checked partition body and anonymous Iterable/Iterator lowering are missing");
         for (var entry : Map.of("map", List.of("Mapped", "Mapped$Cursor"), "skip", List.of("Skipped"),
                 "take", List.of("Taken", "Taken$Cursor")).entrySet()) {
             var model = owner.getDirectMember(entry.getKey(), null, false);
@@ -94,7 +114,7 @@ final class IterableLoopsProduct {
             };
             var lowered = CheckedStreamBody.lowerDefault(SOURCE, syntax, kind, descriptor(name));
             var from = allocation.contribution(syntax, new Slot(LanguageRuntime.ITERABLE, name, lowered.descriptor()), "checked-loop-default");
-            allocation.requireSlot(iterableSource, from);
+            allocation.requireBody(iterableSource, syntax, from);
             var parameter = lowered.function().parameters().getFirst().binding();
             var declaration = switch (name) {
                 case "each" -> "default java.lang.Object each(Callable<? extends java.lang.Object> " + parameter + ")";
@@ -109,6 +129,7 @@ final class IterableLoopsProduct {
             product.row("checked", SOURCE, Integer.toString(syntax.getIdentifier().getToken().getLine()),
                     model.getQualifiedNameString(), from.owner(), from.member(), from.descriptor(), digests.get(SOURCE));
             for (var site : lowered.sites()) {
+                localReceipt(allocation, syntax, from, site);
                 product.row(site.kind(), SOURCE, site.at().line() + ":" + site.at().column(), site.declaration(),
                         site.jvmOwner(), site.member(), site.descriptor(), "");
                 if (site.member().isEmpty()) continue;
@@ -120,7 +141,7 @@ final class IterableLoopsProduct {
                 };
                 if (site.syntax() instanceof Tree.InvocationExpression call
                         && Set.of("iterator", "next", "callback").contains(site.kind()))
-                    allocation.contributionCall(syntax, call.getPrimary(), site.target(), from, target, opcode);
+                    allocation.contributionCall(syntax, call, site.target(), from, target, opcode);
                 else allocation.checkDerivedInvocation(from, target, opcode);
             }
         }
@@ -161,19 +182,24 @@ final class IterableLoopsProduct {
             var descriptor = (length ? "(J)" : "()") + (name.equals("size") ? "J" : "Z");
             var lowered = CheckedStreamBody.lowerCardinality(SOURCE, syntax, member, descriptor);
             var slot = allocation.contribution(syntax, new Slot(LanguageRuntime.ITERABLE, member, descriptor), "checked-cardinality-default");
-            allocation.requireSlot(source, slot);
+            allocation.requireBody(source, syntax, slot);
             var result = name.equals("size") ? "long" : "boolean";
             var parameter = length ? "long " + lowered.function().parameters().getFirst().binding() : "";
             bodies.append(JavaEmitter.emitCheckedDefault(lowered.function(), "default " + result + " " + member + "(" + parameter + ")"));
             for (var callback : lowered.closures()) {
                 allocation.claimAnchoredOwner(syntax, CheckedRuntimeAllocation.Writer.SHARED, "ceylon.language." + callback.binding(), source.path());
                 callbacks.append(JavaEmitter.emitCheckedStandaloneCallback(callback));
+                var callbackSlot = new Slot("ceylon.language." + callback.binding(), "$call$",
+                        "(Ljava/lang/Object;)Lceylon/language/Boolean;");
+                allocation.contribution(syntax, callbackSlot, "derived-cardinality-callback");
+                allocation.requireDerived(syntax, callbackSlot);
                 cardinality.append(String.join("\t", "callback", SOURCE,
                         callback.location().line() + ":" + callback.location().column(), declaration.getQualifiedNameString(),
                         "ceylon.language." + callback.binding(), "$call$", "(Ljava/lang/Object;)Lceylon/language/Boolean;",
                         "Checked Element argument and Boolean result through the public erased unary call")).append('\n');
             }
             var forwarder = allocation.contribution(syntax, new Slot(baseOwner, member, descriptor), "derived-base-forwarder");
+            allocation.requireDerived(syntax, forwarder);
             allocation.checkDerivedInvocation(forwarder, slot, Opcode.INVOKESPECIAL);
             forwards.append("    @Override public ").append(result).append(' ').append(member).append('(').append(parameter)
                     .append(") { return Iterable.super.").append(member).append('(')
@@ -183,6 +209,7 @@ final class IterableLoopsProduct {
             cardinality.append(String.join("\t", "inherited-forwarder", org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSerializationHelpers.BASES,
                     "", base.getQualifiedNameString(), forwarder.owner(), member, descriptor, slot.symbol())).append('\n');
             for (var site : lowered.sites()) {
+                localReceipt(allocation, syntax, slot, site);
                 cardinality.append(String.join("\t", site.kind(), SOURCE, site.at().line() + ":" + site.at().column(),
                         site.declaration(), site.jvmOwner(), site.member(), site.descriptor(), "")).append('\n');
                 if (site.member().isEmpty()) continue;
@@ -192,7 +219,7 @@ final class IterableLoopsProduct {
                     default -> Opcode.INVOKEINTERFACE;
                 };
                 if (site.syntax() instanceof Tree.InvocationExpression call)
-                    allocation.contributionCall(syntax, call.getPrimary(), site.target(), slot, target, opcode);
+                    allocation.contributionCall(syntax, call, site.target(), slot, target, opcode);
                 else allocation.checkDerivedInvocation(slot, target, opcode);
             }
         }
@@ -217,6 +244,12 @@ final class IterableLoopsProduct {
         var sublist = "private final class Sublist implements List<Element>, Iterable<Element, Null> {";
         generated.compute("ceylon/language/List$impl.java", (path, java) -> AppliedInterfaceGraph.replace(java, sublist,
                 sublist + "\n        @Override public " + shorter.formatted("List")));
+    }
+
+    private static void localReceipt(CheckedRuntimeAllocation allocation, Tree.Declaration body, Slot slot,
+            CheckedStreamBody.Site lowered) {
+        if (Set.of("read", "local", "loop-binding", "length-parameter", "callback-parameter").contains(lowered.kind()))
+            allocation.eraseLocal(body, slot, lowered);
     }
 
     private void reifyAbsence(CheckedRuntimeAllocation allocation, Map<String, String> generated,
