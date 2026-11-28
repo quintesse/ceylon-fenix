@@ -2022,3 +2022,32 @@ declaration wrappers. The new recipe covers this top-level application
 and the registered singleton. Applied classes, member models and
 unsimplified composite types remain open.
 [Contract](../../specs/r4-registered-applied-interface.md)
+
+### Registered applied classes
+
+Ordinary `typeLiteral<Character>()` and
+`typeLiteral<Singleton<Character>>()` return the registered applied
+Class model. A checked Class type test includes the initializer tuple.
+Ordinary and separate Ceylon can invoke the unary initializer, use
+positional apply or supply named Entry arguments. The registered
+Singleton initializer retains the supplied Character object when the
+caller supplies that box in the argument sequence or named iterable.
+The registered Class also exposes the inherited Type relations.
+
+`Singleton<Nothing>` has an inspectable applied model and one required
+Nothing parameter. Applying a Character value raises the original
+IncompatibleTypeException. The existing Iterator and bottom Type
+profiles remain available. Member, named, defaulted or variadic
+constructors and constructor enumeration remain open.
+
+For positional calls, `applied.apply(character)` and
+`applied.apply(*[character])` supply the same one Character argument.
+An unspread tuple or Character sequence stays one value. A stored
+Character[] from a listed Character tuple, a genuine Singleton<Character>,
+and a Character[] reached by widening either type keep their native
+runtime values. Storing the sequence does not evaluate its initializer
+again on each call. The original
+validation rejects that incompatible value and also checks missing and
+extra arguments. A checked Class test recognizes the covariant result
+and the contravariant fixed argument tuple, including `[Nothing]`.
+[Contract](../../specs/r4-registered-applied-class.md)

@@ -345,7 +345,36 @@ public final class RegisteredProgram {
             }
         }
         addAppliedInterfaceBindings(entries, provenance, loader, result);
+        addAppliedClassParameters(entries, provenance, loader, result);
         return Map.copyOf(result);
+    }
+
+    private static void addAppliedClassParameters(Map<String, byte[]> entries, Map<String, String> provenance,
+            ArtifactLoader loader, Map<Class<?>, Map<String, String>> result) throws IOException, ClassNotFoundException {
+        var path = "META-INF/ceylon-fenix/runtime-applied-class-parameters.tsv";
+        if (!entries.containsKey(path)) return;
+        var rows = text(entries, path).lines().toList();
+        if (rows.size() != 3 || !rows.getFirst().equals("owner\tsource\tsha256\tparameter\ttype\tdefaulted\tsequenced"))
+            throw new IOException("Invalid registered primary initializer parameter rows");
+        var shapes = List.of(List.of("Character", "character", "Character"), List.of("Singleton", "element", "Element"));
+        for (int index = 0; index < shapes.size(); index++) {
+            var shape = shapes.get(index);
+            var row = rows.get(index + 1).split("\\t", -1);
+            var binary = "ceylon.language." + shape.getFirst();
+            if (row.length != 7 || !row[0].equals(binary) || !row[2].equals(provenance.get(row[1]))
+                    || !row[3].equals(shape.get(1)) || !row[4].equals(shape.get(2))
+                    || !row[5].equals("false") || !row[6].equals("false"))
+                throw new IOException("Invalid registered primary initializer parameter: " + binary);
+            var owner = Class.forName(binary, false, loader);
+            var old = result.get(owner);
+            if (old == null || owner.getClassLoader() != loader || !row[1].equals(old.get("source"))
+                    || !"primary".equals(old.get("initializer")))
+                throw new IOException("Unbound registered primary initializer parameter: " + binary);
+            var fields = new HashMap<>(old);
+            fields.put("initializer-parameter", row[3]);
+            fields.put("initializer-type", row[4]);
+            result.put(owner, Map.copyOf(fields));
+        }
     }
 
     private static String text(Map<String, byte[]> entries, String name) throws IOException {

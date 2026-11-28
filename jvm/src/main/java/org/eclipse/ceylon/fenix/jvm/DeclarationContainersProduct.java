@@ -90,6 +90,7 @@ final class DeclarationContainersProduct {
         var result = nativePins();
         result.putAll(TypeParameterMapsProduct.nativePins());
         result.putAll(AppliedInterfaceProduct.NATIVE_PINS);
+        result.putAll(AppliedClassProduct.NATIVE_PINS);
         return result;
     }
 

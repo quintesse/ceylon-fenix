@@ -1,6 +1,97 @@
 import ceylon.language.meta { literal=typeLiteral, modules }
 import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, InterfaceDeclaration, Variance }
-import ceylon.language.meta.model { Generic, Interface, Type }
+import ceylon.language.meta.model { Class, Generic, Interface, Type }
+
+Singleton<Character> ordinaryConstructSingleton(Character input) {
+    value model = literal<Singleton<Character>>();
+    if (is Class<Singleton<Character>,[Character]> applied = model) {
+        value direct = applied(input);
+        value positional = applied.apply(input);
+        value spread = applied.apply(*[input]);
+        value named = applied.namedApply(["element"->input]);
+        assert (direct.first == input && positional.first == input && spread.first == input && named.first == input);
+        return named;
+    }
+    throw AssertionError("Missing applied Singleton");
+}
+
+Character ordinaryConstructCharacter(Character input) {
+    value model = literal<Character>();
+    if (is Class<Character,[Character]> applied = model) {
+        return applied.apply(input);
+    }
+    throw AssertionError("Missing applied Character");
+}
+
+Singleton<Character> ordinaryPositional(Class<Singleton<Character>,[Character]> model,
+        Character[] sequence, Character input, Integer route) {
+    if (route == 0) { return model.apply(); }
+    if (route == 1) { return model.apply(input,input); }
+    if (route == 2) { return model.apply([input]); }
+    if (route == 3) { return model.apply(sequence); }
+    if (route == 4) { return model.apply(*sequence); }
+    if (route == 5) { return model.apply(input,*sequence); }
+    if (route == 6) { return model.apply([]); }
+    if (route == 9) {
+        model.apply(input,*sequence);
+        return model.apply(input);
+    }
+    return model.apply(null);
+}
+
+Singleton<Character> ordinaryStoredPositional(Class<Singleton<Character>,[Character]> model,
+        Character input, Integer route) {
+    if (route == 0) {
+        Character[] stored = [input];
+        return model.apply(*stored);
+    }
+    if (route == 1) {
+        Character[] stored = [input];
+        return model.apply(stored);
+    }
+    if (route == 2) {
+        value concrete = Singleton(input);
+        return model.apply(*concrete);
+    }
+    if (route == 3) {
+        value concrete = Singleton(input);
+        return model.apply(concrete);
+    }
+    if (route == 4) {
+        Character[] widened = Singleton(input);
+        return model.apply(*widened);
+    }
+    if (route == 5) {
+        value concrete = Singleton(input);
+        Character[] widened = concrete;
+        return model.apply(*widened);
+    }
+    if (route == 6) {
+        value concrete = Singleton(input);
+        Character[] widened = concrete;
+        return model.apply(widened);
+    }
+    if (route == 8) {
+        Character[] emptyArguments = [];
+        return model.apply(*emptyArguments);
+    }
+    if (route == 9) {
+        Character[] emptyArguments = [];
+        return model.apply(emptyArguments);
+    }
+    value exact = [input];
+    return model.apply(*exact);
+}
+
+Boolean ordinaryClassVariance(Type<Singleton<Character>> input, Integer route) {
+    if (route == 0) {
+        if (is Class<Singleton<Character>,[Nothing]> narrowed = input) { return narrowed.typeOf(null) == false; }
+    }
+    else {
+        if (is Class<Singleton<Character>,[Character]> narrowed = input) { return narrowed.typeOf(null) == false; }
+    }
+    return false;
+}
 
 Type<Iterator<Nothing>> ordinaryAppliedInterface() => literal<Iterator<Nothing>>();
 InterfaceDeclaration ordinaryIteratorDeclaration() => `interface Iterator`;

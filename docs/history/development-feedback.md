@@ -13240,3 +13240,170 @@ and predecessor strict replays passed. See
 Independent round two approved the same frozen inputs, eleven strict
 replays and the matched timing disposition. The 12.7891725 seconds
 above the cap remain recorded under the batch override.
+
+## 2026-11-28 M238.9 clean validation
+
+On Windows 11, Temurin 25.0.4.1+1 and Gradle 9.2.1, the frozen
+wrapper exited 0 in 718.3005001 seconds. All 28 tasks executed,
+CLI finished last, and 694 existing test IDs passed freshly. The
+totals were 99 CLI, 421 JVM and 174 typechecker with zero failures,
+errors and skips. The overnight batch timing override covers
+88.3005001 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registration case adds real checked Class model
+construction, actual native Character and Singleton invocation
+through the registered model, named/count/type error handling,
+Nothing incompatibility, two independent compiler routes and same
+loader checks in both verified runtime forms. The final focused gate
+passed in 1m48s. All 1,151 inputs at base
+`0fb0c10569dfce9da3c53b4c2f34702ba6693cf6` match SHA-256
+`a2b736dbb8c9bf429b548ab000b8505ad61478470183b507fb4be757973566c0`.
+
+The wrapper rose 75.5113276 seconds since approved M238.8 and
+149.1087182 seconds cumulatively since M229. The unchanged CLI
+command cases outside the expanded registered and selected witnesses
+rose 56.574 summed seconds. Unchanged CLI, JVM and typechecker
+median case times grew 0.119, 0.4595 and 0.045 seconds. The registered
+and selected cases grew 11.323 and 3.765 seconds. See
+`build/m238-9/completion/timing.json` and
+`build/m238-9/critical-path.log` for suites, task overlap and the
+flagged unchanged cases.
+
+Source-only builds and strict replays reproduced all 556 indexed
+payloads, including 473 classfiles. Existing 456 predecessor
+classfiles stayed byte identical and five changed owners preserved
+prior public and protected descriptors. Both registered runtime
+forms passed current and predecessor witnesses. Refer to the
+[milestone evidence](milestone-238-9-registered-applied-class.md#2026-11-28-source-reproduction-and-strict-registration).
+
+Three alternating matched pairs reproduced each exact registered
+artifact and the byte-identical selected control. The sum of the
+21 phase medians changed +0.068438 seconds (48.039211 to 48.107649).
+The registered build changed +0.028950 seconds, separate Ceylon
++0.053430, typed javac +0.006395, the strict two-loader witness
++0.047253 and selected source building -0.069731. The matched
+runs retain the original coverage. See the
+[milestone timing record](milestone-238-9-registered-applied-class.md#2026-11-28-matched-timing-investigation).
+
+Three further alternating pairs ran only the two unchanged cases
+flagged by the immediate individual threshold. The exact Gradle test
+methods ran freshly on current and predecessor compiler distributions.
+Median Byte separate transport changed from 35.690 to 35.244 seconds
+(-0.446) and common default bodies from 21.814 to 21.658 seconds
+(-0.156). Each profile passed all three repetitions. The paired
+wrapper median fell from 37.455978 to 37.089954 seconds. The control
+logs, test XML and medians live in `build/m238-9/unchanged comparisons/`.
+Both case-level clean increases disappear in the controlled comparison.
+
+## 2026-11-28 M238.9 round 2 clean validation
+
+The refrozen wrapper exited 0 in 776.2136795 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The final focused gate passed
+in 1m30s. All 28 clean tasks executed. CLI was last and all 694
+existing IDs passed, including 99 CLI, 421 JVM and 174 typechecker,
+with zero failures, errors and skips. The batch timing override
+covers 146.2136795 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case now distinguishes listed and explicitly
+spread arguments, executes the actual Class variance guards, and checks
+the exact unary native descriptor. The stricter statement and value
+witnesses preserved both runtime forms and prior cases. Eleven inputs
+changed from round one. At base `0fb0c10569dfce9da3c53b4c2f34702ba6693cf6`,
+the 1,151 final inputs match SHA-256
+`5c060b34425ef527db5e44e4ed840ed5255987337398f5dae7a16a6822247eca`.
+
+The wrapper rose 57.9131794 seconds since round one and 133.4245070
+since approved M238.8. The registered and selected cases increased
+4.123 and 2.221 seconds from round one. Other unchanged CLI command
+cases added 42.128 summed seconds, while the tail after that test
+class grew 7.258 seconds. Unchanged CLI, JVM and typechecker cases
+grew 49.361, 43.056 and 6.955 summed seconds. No individual threshold
+fired versus round one. The cumulative wrapper increase since M229 is
+207.0218976 seconds. The archived controls and final comparisons are in
+`build/m238-9/round-2/completion/timing.json`.
+
+Three alternating controlled pairs reproduced each round's exact
+registered JAR and the same selected control. The 21 phase medians
+totaled 48.397392 seconds in round one and 48.447089 in round two
+(+0.049698). The registered source build changed -0.005025 seconds,
+separate Ceylon +0.118513, typed javac +0.013265, strict two-loader
+execution -0.010451 and selected source building -0.078660. All
+published source/launch and authentication checks ran. The matched
+phase delta is consistent with the broader clean variance. The
+round-one comparison with accepted M238.8 independently measured
++0.068438 seconds. See
+`build/m238-9/round-2/matched phases/comparisons.json`.
+
+The preceding accepted comparison flagged the unchanged plain listed
+variadic rejection, default-body and separate Byte cases. Three
+alternating pairs against the accepted compiler measured +0.016 seconds
+for listed variadic rejection (16.607 to 16.623) and +0.087 for default
+bodies (20.719 to 20.806). The paired wrapper median fell 0.044809
+seconds. All repetitions passed. The separate Byte case uses the
+unchanged Float-aggregates profile and showed +0.396 seconds versus
+round one. Its round-one matched control against the accepted profile
+measured -0.446 seconds. The focused inputs, logs and XML are under
+`build/m238-9/round-2/unchanged comparisons/`. Together with the
+unchanged project groups and the registered phase comparison, the
+controls account for the clean timing flags as run variation.
+
+## 2026-11-28 M238.9 round 3 clean validation
+
+The refrozen wrapper exited 0 in 733.3502989 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The final focused gate passed
+in 1m29s. All 28 clean tasks executed. CLI finished last and all
+694 prior IDs passed freshly, including 99 CLI, 421 JVM and 174
+typechecker, with zero failures, errors and skips. The batch
+override covers 103.3502989 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing case checks stored native Character tuples, concrete
+Singleton<Character>, ordinary widening to Character[], explicit
+spread and unspread rejection through both caller families. Six
+inputs changed from round two. The 1,151 final inputs at base
+`0fb0c10569dfce9da3c53b4c2f34702ba6693cf6` match SHA-256
+`c4f14fcd0fc0b5dfa27452d3fdc6499969085067e52edbb422c8db09a592772c`.
+
+Against round two, the wrapper fell 42.8633806 seconds and the
+registered and selected cases fell 2.501 and 1.126 seconds. Other
+unchanged CLI command cases fell 32.642 summed seconds. No immediate
+threshold fired. The wrapper increased 90.5611264 seconds from
+approved M238.8 and 164.1585170 seconds from M229. The complete
+comparisons are in `build/m238-9/round-3/completion/timing.json`.
+[Round three evidence](milestone-238-9-registered-applied-class.md#2026-11-28-round-3-clean-validation)
+
+Both 274-file source builds reproduce the exact round-two archive
+and index. All 556 indexed payloads, including 473 classfiles,
+verify. The strict stored-carrier matrix, prior JAR and directory
+replays, and authentication refusals passed. See the
+[round-three milestone record](milestone-238-9-registered-applied-class.md#2026-11-28-round-3-clean-validation).
+
+Three alternating round-two and round-three pairs reproduced the
+exact registered artifact and the unchanged selected control.
+The sum of 21 phase medians fell from 48.805462 to 48.473646
+seconds (-0.331816). Registered source building changed -0.163948
+seconds, separate Ceylon -0.047654, typed javac -0.030008, strict
+two-loader execution -0.024131 and selected source building
+-0.102816. The ordinary typed Ceylon compile changed +0.045785.
+No coverage was removed. The preceding Byte and default-body
+growth signals are backed by the matched round-one and round-two
+unchanged controls. See
+`build/m238-9/round-3/matched phases/comparisons.json`.
+
+Independent round three approved the frozen inputs, exact round-two
+artifact reproduction, stored and typed caller probes, private argument
+refusal, strict replays, predecessor ABI and the matched timing
+disposition. The 103.3502989-second excess remains recorded under the
+batch override.
+[Review and closure](milestone-238-9-registered-applied-class.md#2026-11-28-closure)

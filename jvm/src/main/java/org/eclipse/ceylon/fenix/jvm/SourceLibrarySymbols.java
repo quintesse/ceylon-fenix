@@ -114,6 +114,7 @@ final class SourceLibrarySymbols {
     private boolean typeParameterMaps;
     private boolean mapItems;
     private boolean appliedInterface;
+    private boolean appliedClass;
     private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
@@ -159,7 +160,7 @@ final class SourceLibrarySymbols {
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
-            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface) {
+            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -170,6 +171,7 @@ final class SourceLibrarySymbols {
         symbols.typeParameterMaps = typeParameterMaps;
         symbols.mapItems = mapItems;
         symbols.appliedInterface = appliedInterface;
+        symbols.appliedClass = appliedClass;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -221,6 +223,7 @@ final class SourceLibrarySymbols {
                 && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
                         && (LinkedTypeParameterMaps.importable(member.getDeclarationModel(), member.getUnit())
                             || appliedInterface && LinkedAppliedInterface.importable(member.getDeclarationModel(), member.getUnit())
+                            || appliedClass && LinkedAppliedClass.importable(member.getDeclarationModel(), member.getUnit())
                             || name.equals(LinkedTypeParameterMaps.PKG)
                                 && (LinkedDeclarationContainers.importable(member.getDeclarationModel(), member.getUnit())
                                     || member.getDeclarationModel() == EntryTupleMetamodelProduct.model(member.getUnit(), name, "Variance"))))) return;
@@ -233,7 +236,8 @@ final class SourceLibrarySymbols {
                         && (List.of("Type", "TypeArgument").stream().anyMatch(symbol -> member.getDeclarationModel()
                             == EntryTupleMetamodelProduct.model(member.getUnit(), name, symbol))
                             || mapItems && LinkedMapItems.importable(member.getDeclarationModel(), member.getUnit())
-                            || appliedInterface && LinkedAppliedInterface.importable(member.getDeclarationModel(), member.getUnit()))
+                            || appliedInterface && LinkedAppliedInterface.importable(member.getDeclarationModel(), member.getUnit())
+                            || appliedClass && LinkedAppliedClass.importable(member.getDeclarationModel(), member.getUnit()))
                         || name.equals("ceylon.language.meta.declaration") && member.getDeclarationModel()
                             == EntryTupleMetamodelProduct.model(member.getUnit(), name, "Variance")))) return;
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
@@ -540,6 +544,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (appliedClass) {
+            var application = LinkedAppliedClass.signature(type, unit);
+            if (application != null) return application;
+        }
         if (appliedInterface) {
             var application = LinkedAppliedInterface.signature(type, unit);
             if (application != null) return application;
@@ -916,6 +924,7 @@ final class SourceLibrarySymbols {
                                 || iterableMap && projectedStreamLocal(type)
                                 || declarationContainers && LinkedDeclarationContainers.signature(type, unit) != null
                                 || typeParameterMaps && LinkedTypeParameterMaps.signature(type, unit) != null
+                                || appliedClass && LinkedAppliedClass.characterSequence(type, unit) != null
                                 || internalMap && (mapDefault || LinkedMapRuntime.signature(type, unit) != null
                                         || type.isExactly(unit.getOptionalType(unit.getIntegerType()))
                                                 && local.getContainer() instanceof Function function
@@ -1105,6 +1114,11 @@ final class SourceLibrarySymbols {
                 expression(entry.getLeftTerm());
                 expression(entry.getRightTerm());
             }
+            case Tree.Tuple tuple when appliedClass && LinkedAppliedClass.characterTuple(tuple.getTypeModel(), tuple.getUnit()) -> {
+                var values = LinkedAppliedClass.listed(tuple, LinkedAppliedClass.Invocation.POSITIONAL, tuple.getUnit());
+                if (values == null) reject(tuple, "Registered Character tuples require listed Character values");
+                values.forEach(this::expression);
+            }
             case Tree.Tuple tuple when entryTuple && EntryTupleMetamodelProduct.pair(tuple.getTypeModel(), tuple.getUnit()) -> {
                 for (var argument : tuple.getSequencedArgument().getPositionalArguments()) {
                     if (!(argument instanceof Tree.ListedArgument)) reject(argument, "Registered Tuple needs listed values");
@@ -1147,7 +1161,8 @@ final class SourceLibrarySymbols {
             case Tree.QualifiedMemberExpression member -> {
                 if ((typeParameterMaps && LinkedTypeParameterMaps.member(member) != null
                         || mapItems && LinkedMapItems.member(member) != null
-                        || appliedInterface && LinkedAppliedInterface.member(member) != null) && member.getDeclaration() instanceof Value) {
+                        || appliedInterface && LinkedAppliedInterface.member(member) != null
+                        || appliedClass && LinkedAppliedClass.member(member) != null) && member.getDeclaration() instanceof Value) {
                     expression(member.getPrimary());
                     break;
                 }
@@ -1221,8 +1236,29 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
-                if (appliedInterface && primary instanceof Tree.QualifiedMemberExpression access
-                        && LinkedAppliedInterface.typeMethod(access)) {
+                var applied = appliedClass ? LinkedAppliedClass.call(invocation) : null;
+                if (applied != null) {
+                    expression(applied.receiver());
+                    if (applied.invocation() == LinkedAppliedClass.Invocation.POSITIONAL) {
+                        var packing = LinkedAppliedClass.positional(invocation);
+                        if (packing == null)
+                            reject(invocation, "Registered positional arguments require checked Character values, null, or Character sequences");
+                        for (var item : packing.prefix()) {
+                            var tuple = LinkedAppliedClass.listed(item, applied.invocation(), invocation.getUnit());
+                            if (tuple == null) expression(item);
+                            else tuple.forEach(this::expression);
+                        }
+                        if (packing.spread() != null) expression(packing.spread());
+                    } else if (applied.argument() != null) {
+                        var listed = LinkedAppliedClass.listed(applied.argument(), applied.invocation(), invocation.getUnit());
+                        if (listed != null) listed.forEach(this::expression);
+                        else expression(applied.argument());
+                    }
+                    break;
+                }
+                if (primary instanceof Tree.QualifiedMemberExpression access
+                        && (appliedInterface && LinkedAppliedInterface.typeMethod(access)
+                            || appliedClass && LinkedAppliedClass.typeMethod(access))) {
                     expression(access.getPrimary());
                     listedArguments(invocation, 1, "Checked Type operations require one listed operand")
                             .forEach(argument -> expression(argument.getExpression()));

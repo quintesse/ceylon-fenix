@@ -122,7 +122,7 @@ final class NativeSourceInventory {
             var disposition = switch (entry.source()) {
                 case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE,
                         DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODEL_ERROR,
-                        AppliedInterfaceProduct.WHOLE_NATIVE -> Disposition.WHOLE_OWNER;
+                        AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
                 default -> containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();
             };

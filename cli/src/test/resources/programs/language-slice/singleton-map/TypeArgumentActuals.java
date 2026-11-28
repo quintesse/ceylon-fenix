@@ -130,10 +130,12 @@ public final class TypeArgumentActuals {
         var oldReference=RegisteredLanguageModel.resolveAppliedType(old.$getType$());
         check(oldReference.getDeclaration()==classModel && !oldReference.getTypeArguments().get(parameter.declaration).isNothing(),
                 "previous real Singleton<Character> conversion");
-        refuse(() -> Metamodel.getTypeArguments(singleton,oldReference),"supported registered Singleton<Nothing>");
+        check(Metamodel.getTypeArguments(singleton,oldReference).get(parameter).exactly(Metamodel.getAppliedMetamodel(resolvedCharacter)),
+                "registered Singleton<Character> argument model");
         refuse(() -> Metamodel.getTypeArguments(singleton,resolvedCharacter),"matching registered declaration");
         refuse(() -> Metamodel.getOrCreateMetamodel(java.lang.String.class),"Unbound nominal owner");
-        refuse(() -> Metamodel.getAppliedMetamodel(closed),"Declaration type not supported");
+        check(Metamodel.getAppliedMetamodel(closed) instanceof org.eclipse.ceylon.compiler.java.runtime.metamodel.meta.ClassImpl<?,?>,
+                "registered Singleton<Nothing> argument model");
         MapItemsActuals.verify(first, second, other,
                 Metamodel.getTypeArgumentWithVariances(character, resolvedCharacter), parameter);
         return new Object[]{character,singleton,parameter,reference,first,second};

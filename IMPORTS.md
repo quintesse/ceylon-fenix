@@ -3145,3 +3145,34 @@ Existing pinned Metamodel and Tuple inputs supply the original native
 dispatch and Tuple delegation. Checked List supplies structural equality
 and hashing on the existing companion.
 [M238.8 implementation](docs/history/milestone-238-8-registered-applied-interface.md)
+
+## M238.9 registered applied classes and primary initializers
+
+Import the exact native input bytes at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` under
+`language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/`.
+
+| Source | SHA-256 |
+| --- | --- |
+| `meta/ClassImpl.java` | `9dea872adfe3072a9fe0e03a69b778a4bf75f2f941793a121dd2c7b2bfb8af1c` |
+| `ConstructorDispatch.java` | `b45832b2bb316d8d859330e8a23330a5b3e8bae6fcc345427ea544ef597aae4a` |
+| `MethodHandleUtil.java` | `0eee2e62beca7fe2210f404a251b319d658a50bc4435533c865b89cf36916abe` |
+| `DefaultValueProvider.java` | `c77a398bc3fa9f2df681214bcb6f6c6372d95b31db139510d3e1f1cd0321be37` |
+
+The builder compiles DefaultValueProvider whole. The ClassImpl projection
+keeps the original construction, lazy dispatch, Callable and Applicable
+forwarders, equality and reification. ConstructorDispatch and
+MethodHandleUtil retain the selected initializer filtering, descriptor
+binding, Character conversion and invocation on JDK handles. Their
+admissions use authenticated, required unary primary initializers.
+The existing Metamodel and Util owners gain the original positional
+and named validation and the fixed unary invocation branch. The Util
+excerpt derives from original lines 1589–1595, 1642–1645 and 1654.
+Its SHA-256 is
+`9dead0a51cbd0a16d1646f1d0343be8725e9cbcdba6e45d8a800357d71bf71ae`.
+The compiler-generated positional argument adapter uses the original
+native Tuple factory. It packs listed arguments individually and
+accepts the final native Sequential tail only when Ceylon source
+spreads it. Class narrowing checks the registered initializer tuple
+contravariantly and delegates result subtyping to the model.
+[M238.9 implementation](docs/history/milestone-238-9-registered-applied-class.md)

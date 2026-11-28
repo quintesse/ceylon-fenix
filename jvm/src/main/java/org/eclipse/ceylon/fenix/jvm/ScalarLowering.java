@@ -56,7 +56,7 @@ final class ScalarLowering {
         "IndexExpression", "Element", "ElementRange", "ClassLiteral"
     );
     /** Parser diagnostics and syntax-admission errors only; no semantic models escape this pass. */
-    static List<Diagnostic> originalSyntax(List<SourceUnit> sources, boolean appliedInterface) {
+    static List<Diagnostic> originalSyntax(List<SourceUnit> sources, boolean appliedInterface, boolean appliedClass) {
         var diagnostics = new ArrayList<Diagnostic>();
         for (var source : sources) {
             var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
@@ -64,7 +64,7 @@ final class ScalarLowering {
             // Collect diagnostics for every source, but never traverse broken trees.
             if (!parsed.successful()) continue;
             var tree = parsed.compilationUnit();
-            syntax(tree, tree, source.sourceName(), Set.of(), diagnostics, appliedInterface);
+            syntax(tree, tree, source.sourceName(), Set.of(), diagnostics, appliedInterface, appliedClass);
         }
         return diagnostics;
     }
@@ -72,10 +72,10 @@ final class ScalarLowering {
         syntax(tree, tree, sourceName, metadata, diagnostics);
     }
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata, List<Diagnostic> diagnostics) {
-        syntax(selected, tree, sourceName, metadata, diagnostics, false);
+        syntax(selected, tree, sourceName, metadata, diagnostics, false, false);
     }
     private static void syntax(Node selected, Tree.CompilationUnit tree, String sourceName, Set<Node> metadata,
-            List<Diagnostic> diagnostics, boolean appliedInterface) {
+            List<Diagnostic> diagnostics, boolean appliedInterface, boolean appliedClass) {
             selected.visit(new Visitor() {
                 private final Set<Node> finalSpreads = Collections.newSetFromMap(new IdentityHashMap<>());
                 private final Set<Tree.KeyValuePattern> keyedLoops = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -230,7 +230,7 @@ final class ScalarLowering {
                 }
                 @Override public void visit(Tree.InvocationExpression n) {
                     // The parser can admit the shape. The resolved target and operand are checked in lowering.
-                    var spread = finalCallSpread(n);
+                    var spread = finalCallSpread(n, appliedClass);
                     if (spread != null) finalSpreads.add(spread);
                     super.visit(n);
                 }
@@ -367,8 +367,16 @@ final class ScalarLowering {
                 && arguments.subList(0, arguments.size() - 1).stream().allMatch(Tree.ListedArgument.class::isInstance);
     }
     private static Tree.SpreadArgument finalCallSpread(Tree.InvocationExpression call) {
-        if (!(call.getPrimary() instanceof Tree.BaseMemberExpression member)
-                || member.getTypeArguments() instanceof Tree.TypeArgumentList || call.getPositionalArgumentList() == null)
+        return finalCallSpread(call, false);
+    }
+
+    private static Tree.SpreadArgument finalCallSpread(Tree.InvocationExpression call, boolean appliedClass) {
+        var primary = call.getPrimary();
+        boolean direct = primary instanceof Tree.BaseMemberExpression member
+                && !(member.getTypeArguments() instanceof Tree.TypeArgumentList);
+        boolean initializer = appliedClass && primary instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp && member.getIdentifier().getText().equals("apply");
+        if ((!direct && !initializer) || call.getPositionalArgumentList() == null)
             return null;
         var arguments = call.getPositionalArgumentList().getPositionalArguments();
         if (!arguments.isEmpty() && arguments.getLast() instanceof Tree.SpreadArgument spread
@@ -794,6 +802,12 @@ final class ScalarLowering {
         }
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
+        if (linkedAppliedClass) {
+            var target = LinkedAppliedClass.characterSequence(expected, unit);
+            if (target != null && (LinkedAppliedClass.characterSequence(actual, unit) != null
+                    || LinkedAppliedClass.ARGUMENTS.equals(target) && LinkedEmptySequence.literal(expression))
+                    && actual.isSubtypeOf(expected)) return;
+        }
         if ((linkedFloatIndexed && LinkedFloatIndex.receiver(actual, unit) || linkedFloatArray && LinkedFloatArray.exact(actual, unit))
                 && LinkedIterable.FLOAT.equals(linkedIterable.carrier(expected))
                 && actual.isSubtypeOf(expected)) return;
@@ -1055,8 +1069,24 @@ final class ScalarLowering {
         for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             private final Set<Tree.Term> directRanges = Collections.newSetFromMap(new IdentityHashMap<>());
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
+            private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
+                var initializer = linkedAppliedClass ? LinkedAppliedClass.call(call) : null;
+                if (initializer != null) {
+                    if (initializer.invocation() == LinkedAppliedClass.Invocation.POSITIONAL) {
+                        var packing = LinkedAppliedClass.positional(call);
+                        if (packing != null) {
+                            packing.prefix().stream().filter(Tree.Tuple.class::isInstance).forEach(linkedInitializerTuples::add);
+                            for (var item : call.getPositionalArgumentList().getPositionalArguments()) {
+                                if (item instanceof Tree.SpreadArgument spread && ungroup(spread.getExpression().getTerm()) instanceof Tree.Tuple tuple)
+                                    linkedInitializerTuples.add(tuple);
+                            }
+                        }
+                    } else if (initializer.argument() != null
+                            && LinkedAppliedClass.listed(initializer.argument(), initializer.invocation(), call.getUnit()) != null)
+                        linkedInitializerTuples.add(initializer.argument());
+                }
                 if (summaryCalls != null && !sourceLibrary && LinkedSummary.summarize(call)
                         && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && member.getPrimary() instanceof Tree.BaseMemberExpression receiver
@@ -1086,6 +1116,10 @@ final class ScalarLowering {
                 } else super.visit(call);
             }
             @Override public void visitAny(Node n) {
+                if (initializerModelTuples.contains(n) || n instanceof Tree.Term term && linkedInitializerTuples.contains(ungroup(term))) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (summaryCalls != null && sourceLibrary && n instanceof Tree.Term term && term.getTypeModel() != null
                         && LinkedSummary.integerArray(term.getTypeModel(), n.getUnit())) {
                     super.visitAny(n);
@@ -1168,7 +1202,8 @@ final class ScalarLowering {
                             demand[1] = true;
                         }
                     }
-                    if (term instanceof Tree.InvocationExpression call && hasPackedVariadicTail(call))
+                    if (term instanceof Tree.InvocationExpression call && hasPackedVariadicTail(call)
+                            && !(linkedAppliedClass && LinkedAppliedClass.call(call) != null))
                         fixedTuples = true;
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member) {
@@ -1222,6 +1257,10 @@ final class ScalarLowering {
                 }
                 if (linkedEntryTuple && tupleType != null && !libraryUnits.contains(u)
                         && EntryTupleMetamodelProduct.pair(tupleType, n.getUnit())) {
+                    super.visitAny(n);
+                    return;
+                }
+                if (linkedAppliedClass && !libraryUnits.contains(u) && LinkedAppliedClass.characterTuple(tupleType, n.getUnit())) {
                     super.visitAny(n);
                     return;
                 }
@@ -1286,6 +1325,9 @@ final class ScalarLowering {
                 super.visitAny(n);
             }
             @Override public void visit(Tree.BaseType n) {
+                if (linkedAppliedClass && LinkedAppliedClass.face(n.getTypeModel(), n.getUnit()) != null
+                        && n.getTypeArgumentList() != null)
+                    initializerModelTuples.add(n.getTypeArgumentList().getTypes().getLast());
                 if (linkedModulesGetter != null && n.getTypeModel() != null
                         && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedTypeParameterMaps && LinkedTypeParameterMaps.sequenceElement(n.getTypeModel(), n.getUnit()) != null
@@ -1335,7 +1377,8 @@ final class ScalarLowering {
                     pairStreamLengths.add(sequence);
             }
             @Override public void visit(Tree.SequenceType n) {
-                if (linkedModulesGetter != null && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
+                if (linkedAppliedClass && LinkedAppliedClass.ARGUMENTS.equals(LinkedAppliedClass.carrier(n.getTypeModel(), n.getUnit()))
+                        || linkedModulesGetter != null && LinkedDeclarationContainers.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedTypeParameterMaps && LinkedTypeParameterMaps.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedMapItems && LinkedMapItems.sequenceElement(n.getTypeModel(), n.getUnit()) != null
                         || linkedEmptySequence && linkedSequenceCarrier(n.getTypeModel()) != null) {
@@ -1350,12 +1393,13 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.TupleType n) {
-                if ((!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
+                if (!initializerModelTuples.contains(n) && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.Tuple n) {
-                if (!linkedFloatInputs.contains(n) && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
+                if (!linkedInitializerTuples.contains(n) && !linkedFloatInputs.contains(n)
+                        && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
@@ -1603,7 +1647,10 @@ final class ScalarLowering {
             if (fixedTuples) {
                 selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
                 var proof = new SequenceViewUses(tupleUses, sequenceSlots, diagnostics);
-                proof.allowMaterializedFloatTuples(linkedFloatInputs);
+                var materialized = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
+                materialized.addAll(linkedFloatInputs);
+                materialized.addAll(linkedInitializerTuples);
+                proof.allowMaterializedTuples(materialized);
                 proof.check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
@@ -1691,7 +1738,8 @@ final class ScalarLowering {
             var member = tuple.getMember(name, null, false);
             if (member != null) reads.add(sequenceSlots.getOrDefault(member, member));
         }
-        return new SequenceViewUses.TupleUses(type -> fixedTupleTransportType(type, checking),
+        return new SequenceViewUses.TupleUses(type -> fixedTupleTransportType(type, checking)
+                        && !(linkedAppliedClass && LinkedAppliedClass.characterTuple(type, checking)),
                 type -> sequencePair(type, checking) != null,
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
                 sequences.tails().rest(), reads,
@@ -2175,6 +2223,7 @@ final class ScalarLowering {
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
     private boolean linkedAppliedInterface;
+    private boolean linkedAppliedClass;
     private boolean linkedEntryTuple;
     private boolean linkedIntegerParser;
     private boolean linkedCompleteInteger;
@@ -2185,6 +2234,7 @@ final class ScalarLowering {
     private boolean linkedFloatIndexed;
     private boolean linkedFloatArray;
     private final Set<Tree.Term> linkedFloatInputs = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.Term> linkedInitializerTuples = Collections.newSetFromMap(new IdentityHashMap<>());
     private LinkedIterable linkedIterable;
     private LinkedIterableApplication applicationIterable;
     private LinkedFloatStreams floatStreams;
@@ -2447,6 +2497,14 @@ final class ScalarLowering {
         return caseKind(narrowed, site);
     }
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
+        if (linkedAppliedClass && LinkedAppliedClass.classTest(tested, unit)) {
+            var type = LinkedAppliedClass.application(tested.getTypeArgumentList().getFirst(), unit);
+            var call = new RuntimeCall(Kind.BOOLEAN, LinkedTypeParameterMaps.METAMODEL, "isRegisteredAppliedClass",
+                    List.of(value, appliedClassDescriptor(type, site),
+                            initializerTupleDescriptor(LinkedAppliedClass.bottomTuple(tested.getTypeArgumentList().getLast()), site)),
+                    loc(site));
+            return negative ? new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, call, loc(site)) : call;
+        }
         if (linkedAppliedInterface && LinkedAppliedInterface.interfaceTest(tested, unit)) {
             var call = new RuntimeCall(Kind.BOOLEAN, LinkedTypeParameterMaps.METAMODEL, "isRegisteredAppliedInterface",
                     List.of(value, iteratorApplicationDescriptor(site)), loc(site));
@@ -2572,6 +2630,10 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (linkedAppliedClass) {
+            var face = LinkedAppliedClass.carrier(t, unit);
+            if (face != null) return face;
+        }
         if (linkedAppliedInterface) {
             var face = LinkedAppliedInterface.carrier(t, unit);
             if (face != null) return face;
@@ -3538,6 +3600,7 @@ final class ScalarLowering {
     }
 
     private boolean closedMetamodelType(Type type) {
+        if (linkedAppliedClass && LinkedAppliedClass.closedType(type, unit)) return true;
         if (linkedAppliedInterface && LinkedAppliedInterface.closedType(type, unit)) return true;
         var closed = type.resolveAliases();
         if (closed.getDeclaration() != metamodelDeclaration("ceylon.language.meta.model", "Type")
@@ -3547,6 +3610,7 @@ final class ScalarLowering {
     }
 
     private boolean allowedImport(Declaration d) {
+        if (linkedAppliedClass && LinkedAppliedClass.importable(d, unit)) return true;
         if (linkedAppliedInterface && LinkedAppliedInterface.importable(d, unit)) return true;
         if (linkedMapItems && LinkedMapItems.importable(d, unit)) return true;
         if (linkedTypeParameterMaps && LinkedTypeParameterMaps.importable(d, unit)) return true;
@@ -3865,6 +3929,7 @@ final class ScalarLowering {
             linkedFloatFormat = runtime.hasFloatFormat();
             linkedTypeMetamodel = runtime.hasTypeMetamodel();
             linkedAppliedInterface = runtime.hasAppliedInterface();
+            linkedAppliedClass = runtime.hasAppliedClass();
             linkedEntryTuple = runtime.hasEntryTupleMetamodel();
             linkedFloatIndexed = runtime.hasFloatIndexed();
             linkedFloatArray = runtime.hasFloatArrayOperations();
@@ -6681,9 +6746,13 @@ final class ScalarLowering {
                 reject(a, "Entry storage requires an immutable local");
             if (fixedTupleTransportType(d.getType(), unit) && d.isVariable())
                 reject(a, "Fixed Tuple storage requires an immutable local");
-            var init = applicationIterable != null && applicationIterable.callback(d)
-                    ? lambda((Tree.FunctionArgument) initializer.getTerm(), LinkedCallable.OPTIONAL_SIGNATURE, false)
-                    : expr(initializer);
+            Expr init;
+            if (linkedAppliedClass && LinkedAppliedClass.ARGUMENTS.equals(LinkedAppliedClass.characterSequence(d.getType(), unit))
+                    && LinkedEmptySequence.literal(initializer))
+                init = linkedEmptySingleton(LanguageRuntime.EMPTY_SINGLETON, initializer);
+            else if (applicationIterable != null && applicationIterable.callback(d))
+                init = lambda((Tree.FunctionArgument) initializer.getTerm(), LinkedCallable.OPTIONAL_SIGNATURE, false);
+            else init = expr(initializer);
             Kind k = localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
@@ -7376,6 +7445,7 @@ final class ScalarLowering {
         if (value.type() instanceof Callable from && expected instanceof Callable to && rangedPrefix(from, to)) return;
         if (LinkedCallable.widens(value.type(), expected) || keyViews != null && LinkedKeyViews.widens(value.type(), expected)
                 || linkedAppliedInterface && LinkedAppliedInterface.widens(value.type(), expected)
+                || linkedAppliedClass && LinkedAppliedClass.widens(value.type(), expected)
                 || linkedTypeParameterMaps && LinkedTypeParameterMaps.widens(value.type(), expected)) return;
         boolean text = expected == Kind.NULLABLE_STRING && text(value);
         boolean upcast = numeric(value.type()) && expected instanceof Reference ref && nativeProtocol(referenceModels.get(ref));
@@ -8634,6 +8704,10 @@ final class ScalarLowering {
             return new CaseTest(value,nonemptySequenceCarrier(),false,loc(test));
         }
         if (t instanceof Tree.Tuple tuple) {
+            if (linkedAppliedClass && LinkedAppliedClass.characterTuple(tuple.getTypeModel(), unit)) {
+                var listed = LinkedAppliedClass.listed(tuple, LinkedAppliedClass.Invocation.POSITIONAL, unit);
+                if (listed != null) return initializerCharacterTuple(listed, tuple);
+            }
             if (hasTupleOwner(tuple.getTypeModel(), unit)) return tupleValue(tuple);
             if (sequences == null || tuple.getTypeModel().getDeclaration() != sequences.empty().declaration())
                 reject(tuple,"Fixed Tuple values require exact local storage or a direct positional read");
@@ -9898,6 +9972,10 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedAppliedClass) {
+            var invocation = LinkedAppliedClass.call(c);
+            if (invocation != null) return appliedClassCall(c, invocation, statement);
+        }
         if (linkedTypeParameterMaps && c.getPrimary() instanceof Tree.QualifiedMemberExpression access
                 && access.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function) {
             var slot = registeredTypeMember(access);
@@ -10593,6 +10671,10 @@ final class ScalarLowering {
     }
 
     private LinkedTypeParameterMaps.Member registeredTypeMember(Tree.QualifiedMemberExpression member) {
+        if (linkedAppliedClass) {
+            var slot = LinkedAppliedClass.member(member);
+            if (slot != null) return slot;
+        }
         if (linkedAppliedInterface) {
             var slot = LinkedAppliedInterface.member(member);
             if (slot != null) return slot;
@@ -10606,6 +10688,13 @@ final class ScalarLowering {
         var target = member.getDeclaration();
         if (member instanceof Tree.BaseMemberExpression
                 && target == metamodelDeclaration("ceylon.language.meta", "typeLiteral")) {
+            if (linkedAppliedClass && member.getTypeArguments() instanceof Tree.TypeArgumentList arguments
+                    && arguments.getTypes().size() == 1 && LinkedAppliedClass.closedType(call.getTypeModel(), unit)) {
+                var application = LinkedAppliedClass.application(arguments.getTypes().getFirst().getTypeModel(), unit);
+                if (application != null && arguments(call).isEmpty())
+                    return new RuntimeCall(CLOSED_TYPE, "ceylon.language.meta.typeLiteral_", "typeLiteral",
+                            List.of(appliedClassDescriptor(application, member)), loc(call));
+            }
             if (linkedAppliedInterface && member.getTypeArguments() instanceof Tree.TypeArgumentList types
                     && types.getTypes().size() == 1 && LinkedAppliedInterface.iterator(types.getTypes().getFirst().getTypeModel(), unit)
                     && arguments(call).isEmpty() && LinkedAppliedInterface.closedType(call.getTypeModel(), unit))
@@ -10620,7 +10709,8 @@ final class ScalarLowering {
         if (!(member instanceof Tree.QualifiedMemberExpression qualified)
                 || !(qualified.getMemberOperator() instanceof Tree.MemberOp) || qualified.getStaticMethodReference()
                 || !(closedMetamodelType(qualified.getPrimary().getTypeModel())
-                        || linkedAppliedInterface && LinkedAppliedInterface.typeMethod(qualified))
+                        || linkedAppliedInterface && LinkedAppliedInterface.typeMethod(qualified)
+                        || linkedAppliedClass && LinkedAppliedClass.typeMethod(qualified))
                 || !(target instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
                 || method.getContainer() != metamodelDeclaration("ceylon.language.meta.model", "Type"))
             return null;
@@ -10630,7 +10720,9 @@ final class ScalarLowering {
         if (reified) {
             var arguments = member.getTypeArguments() == null ? null : member.getTypeArguments().getTypeModels();
             var argument = arguments != null && arguments.size() == 1 ? arguments.getFirst() : null;
-            if (linkedAppliedInterface && LinkedAppliedInterface.iterator(argument, unit))
+            var application = linkedAppliedClass ? LinkedAppliedClass.application(argument, unit) : null;
+            if (application != null) descriptor = appliedClassDescriptor(application, member);
+            else if (linkedAppliedInterface && LinkedAppliedInterface.iterator(argument, unit))
                 descriptor = iteratorApplicationDescriptor(member);
             else {
                 requireNothingReification(member);
@@ -10642,8 +10734,11 @@ final class ScalarLowering {
         boolean typeOf = methodName.equals("typeOf");
         if (parameters.size() != 1 || !(parameters.getFirst().type().equals(CLOSED_TYPE)
                 || linkedAppliedInterface && LinkedAppliedInterface.widens(parameters.getFirst().type(), CLOSED_TYPE)
+                || linkedAppliedClass && LinkedAppliedClass.widens(parameters.getFirst().type(), CLOSED_TYPE)
                 || typeOf && (parameters.getFirst().type() == Kind.NULL || linkedAppliedInterface
-                    && (parameters.getFirst().type() == Kind.CHARACTER || parameters.getFirst().type().equals(LinkedAppliedInterface.CURSOR)))))
+                    && (parameters.getFirst().type() == Kind.CHARACTER || parameters.getFirst().type().equals(LinkedAppliedInterface.CURSOR))
+                    || linkedAppliedClass && parameters.getFirst().type() instanceof Reference value
+                        && value.binding().equals(LanguageRuntime.SINGLETON_CLASS))))
             reject(call, "Selected Type calls require one checked closed Type or a null typeOf input");
         var argument = typeOf && linkedAppliedInterface ? entryTupleBox(parameters.getFirst(), call) : parameters.getFirst();
         var operands = reified ? List.of(descriptor, argument) : List.of(argument);
@@ -10652,6 +10747,76 @@ final class ScalarLowering {
 
     private NominalDescriptor iteratorApplicationDescriptor(Node site) {
         return new NominalDescriptor(LanguageRuntime.ITERATOR, List.of(nothingMetamodelDescriptor(site)), loc(site));
+    }
+
+    private Expr appliedClassDescriptor(LinkedAppliedClass.Application application, Node site) {
+        var character = new NominalDescriptor(LanguageRuntime.CHARACTER, loc(site));
+        if (application == LinkedAppliedClass.Application.CHARACTER) return character;
+        var element = application == LinkedAppliedClass.Application.SINGLETON_CHARACTER ? character : nothingMetamodelDescriptor(site);
+        return new NominalDescriptor(LanguageRuntime.SINGLETON_CLASS, List.of(element), loc(site));
+    }
+
+    private Expr initializerTupleDescriptor(boolean bottom, Node site) {
+        var element = bottom
+                ? nothingMetamodelDescriptor(site) : new NominalDescriptor(LanguageRuntime.CHARACTER, loc(site));
+        return new NominalDescriptor(LanguageRuntime.TUPLE,
+                List.of(element, element, new NominalDescriptor(LanguageRuntime.EMPTY, loc(site))), loc(site));
+    }
+
+    private Expr appliedClassCall(Tree.InvocationExpression call, LinkedAppliedClass.Call selected, boolean statement) {
+        var receiver = expr(selected.receiver());
+        var argument = selected.argument();
+        var mode = selected.invocation();
+        var at = loc(call);
+        Expr raw;
+        if (mode == LinkedAppliedClass.Invocation.CALLABLE) {
+            raw = new RuntimeMemberCall(Kind.ERASED, new CastExpr(LinkedAppliedClass.CALLABLE, receiver, at),
+                    "$call$", List.of(entryTupleBox(expr(argument), argument)), at);
+        } else {
+            var target = new CastExpr(LinkedAppliedClass.APPLICABLE, receiver, at);
+            if (mode == LinkedAppliedClass.Invocation.POSITIONAL) {
+                var packing = LinkedAppliedClass.positional(call);
+                if (packing == null) {
+                    reject(call, "Registered positional arguments require checked Character values, null, or Character sequences");
+                    return null;
+                }
+                var operands = new ArrayList<Expr>();
+                operands.add(new NominalDescriptor(LanguageRuntime.ANYTHING, at));
+                operands.add(new BooleanLiteral(packing.spread() != null, at));
+                for (var item : packing.prefix()) {
+                    var tuple = LinkedAppliedClass.listed(item, mode, unit);
+                    if (tuple == null) {
+                        var value = entryTupleBox(expr(item), item);
+                        operands.add(value.type() == Kind.NULL ? new CastExpr(Kind.ERASED, value, at) : value);
+                    } else operands.add(initializerCharacterTuple(tuple, item));
+                }
+                if (packing.spread() != null) operands.add(expr(packing.spread()));
+                var packed = new RuntimeCall(LinkedAppliedClass.ARGUMENTS, LinkedTypeParameterMaps.METAMODEL,
+                        "initializerArguments", operands, at);
+                raw = new RuntimeMemberCall(Kind.ERASED, target, "apply", List.of(packed), at);
+            } else {
+                var listed = LinkedAppliedClass.listed(argument, mode, unit);
+                var carrier = LinkedAppliedClass.NAMED;
+                Expr packed;
+                if (listed != null) packed = new RuntimeCall(carrier, LinkedTypeParameterMaps.METAMODEL, "initializerNamedArguments",
+                        listed.stream().map(this::expr).toList(), at);
+                else if (carrier.equals(LinkedAppliedClass.carrier(argument.getTypeModel(), unit))) packed = expr(argument);
+                else { reject(argument, "Registered named arguments require a checked Entry iterable"); return null; }
+                raw = new RuntimeMemberCall(Kind.ERASED, target, "namedApply", List.of(new CastExpr(carrier, packed, at)), at);
+            }
+        }
+        return statement ? raw : linkedBoxedRead(raw, scalar(call.getTypeModel(), call), call);
+    }
+
+    private Expr initializerCharacterTuple(List<Tree.Term> tuple, Node site) {
+        var at = loc(site);
+        var elements = new ArrayList<Expr>();
+        elements.add(new NominalDescriptor(LanguageRuntime.CHARACTER, at));
+        elements.add(new BooleanLiteral(false, at));
+        for (var element : tuple) elements.add(entryTupleBox(expr(element), element));
+        var arguments = new RuntimeCall(LinkedAppliedClass.ARGUMENTS, LinkedTypeParameterMaps.METAMODEL,
+                "initializerArguments", elements, at);
+        return tuple.isEmpty() ? arguments : new CastExpr(LinkedTuple.TUPLE, arguments, at);
     }
 
     private void requireNothingReification(Tree.StaticMemberOrTypeExpression member) {
@@ -13687,6 +13852,7 @@ final class ScalarLowering {
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target) || keyViews != null && LinkedKeyViews.widens(raw.type(), target)
                 || linkedAppliedInterface && LinkedAppliedInterface.widens(raw.type(), target)
+                || linkedAppliedClass && LinkedAppliedClass.widens(raw.type(), target)
                 || linkedTypeParameterMaps && LinkedTypeParameterMaps.widens(raw.type(), target)) return raw;
         if (target == OBJECT) {
             consume(raw, target, n);

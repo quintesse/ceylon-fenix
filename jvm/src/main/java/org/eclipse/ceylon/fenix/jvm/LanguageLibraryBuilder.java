@@ -836,6 +836,8 @@ public final class LanguageLibraryBuilder {
                 ? MapItemsRuntimeProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var appliedInterface = registeredMixed
                 ? AppliedInterfaceProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
+        var appliedClass = registeredMixed
+                ? AppliedClassProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -933,7 +935,12 @@ public final class LanguageLibraryBuilder {
                         throw new IOException("Unexpected pinned Throwable message helper");
                     bytes = appendUtilMember(bytes, parserUtil.substring(from, parserUtil.lastIndexOf('}')).getBytes(StandardCharsets.UTF_8));
                     provenance.put(FLOAT_PARSER_UTIL.upstream(), FLOAT_PARSER_UTIL.digest());
-                    if (registeredMixed) bytes = DeclarationContainersProduct.extendUtil(bytes, resources);
+                    if (registeredMixed) {
+                        bytes = DeclarationContainersProduct.extendUtil(bytes, resources);
+                        var excerpt = AppliedClassProduct.JAVAC_UTIL_EXCERPT;
+                        bytes = AppliedClassSources.util(bytes, readPinned(new Pin(excerpt, RESOURCE_ROOT + "library/" + excerpt,
+                                AppliedClassProduct.JAVAC_UTIL_EXCERPT_SHA), resources));
+                    }
                 }
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
                 else write(classes.resolve(pin.resource()), bytes);
@@ -1029,6 +1036,7 @@ public final class LanguageLibraryBuilder {
             if (typeParameters != null) typeParameters.stage(sources, stage.resolve("type-parameter-inputs"), javaFiles,
                     registeredSources.declarationWrappers(), provenance);
             if (appliedInterface != null) appliedInterface.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
+            if (appliedClass != null) appliedClass.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
@@ -1042,6 +1050,7 @@ public final class LanguageLibraryBuilder {
             if (typeParameters != null) typeParameters.record(classes);
             if (mapItems != null) mapItems.record(classes, provenance);
             if (appliedInterface != null) appliedInterface.record(classes);
+            if (appliedClass != null) appliedClass.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

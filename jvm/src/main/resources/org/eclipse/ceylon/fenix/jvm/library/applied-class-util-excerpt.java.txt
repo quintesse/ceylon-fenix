@@ -1,0 +1,12 @@
+    public static boolean eq(Object a, Object b) {
+        if(a == null)
+            return b == null;
+        if(b == null)
+            return false;
+        return a.equals(b);
+    }
+    public static <Return> Return apply(Callable<? extends Return> function, 
+                                        Sequential<? extends Object> arguments,
+                                        TypeDescriptor variadicElementType) {
+        int variadicParameterIndex = function.$getVariadicParameterIndex$();
+            return function.$call$(arguments.getFromFirst(0));

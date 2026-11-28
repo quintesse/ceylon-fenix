@@ -64,7 +64,7 @@ public final class TypeMetamodelObserver {
         var graphResolve = bridge.getDeclaredMethod("resolveType", descriptor);
         graphResolve.setAccessible(true);
         var nominalType = graphResolve.invoke(null, nominal);
-        failure(nativeCall, nominal, "Declaration type not supported yet");
+        check(nativeCall.invoke(null, nominal).getClass().getName().endsWith(".ClassImpl"), "registered Character applied class");
         check(nominalType == graphResolve.invoke(null, nominal), "nominal semantic conversion retained");
         check(!((Boolean) descriptor.getMethod("containsNull").invoke(nothing)), "upstream Nothing contains no null");
         var nullClass = loader.loadClass("ceylon.language.Null");
@@ -114,11 +114,13 @@ public final class TypeMetamodelObserver {
             var containers = (Object[]) Class.forName("DeclarationContainerActuals", true, application).getMethod("verify").invoke(null);
             var arguments = (Object[]) Class.forName("TypeArgumentActuals", true, application).getMethod("verify").invoke(null);
             var interfaces = (Object[]) Class.forName("AppliedInterfaceActuals", true, application).getMethod("verify").invoke(null);
+            var classes = (Object[]) Class.forName("AppliedClassActuals", true, application).getMethod("verify").invoke(null);
             var values = new java.util.ArrayList<Object>();
             java.util.Collections.addAll(values, object, actual, declaration, unit);
             java.util.Collections.addAll(values, containers);
             java.util.Collections.addAll(values, arguments);
             java.util.Collections.addAll(values, interfaces);
+            java.util.Collections.addAll(values, classes);
             return values.toArray();
         }
     }
