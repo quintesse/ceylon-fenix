@@ -2,12 +2,7 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.IOException;
 import java.lang.classfile.ClassModel;
-import java.lang.classfile.Instruction;
 import java.lang.classfile.Opcode;
-import java.lang.classfile.instruction.FieldInstruction;
-import java.lang.classfile.instruction.InvokeInstruction;
-import java.lang.classfile.instruction.LoadInstruction;
-import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.reflect.AccessFlag;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -23,6 +18,8 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import static org.eclipse.ceylon.fenix.jvm.CheckedOrderingRuntimeProduct.Slot;
+import static org.eclipse.ceylon.fenix.jvm.CompanionDispatchProof.field;
+import static org.eclipse.ceylon.fenix.jvm.CompanionDispatchProof.verifyRoute;
 
 /** Shared checked Correspondence bodies and their original concrete native entry points. */
 final class CorrespondenceCompanionProduct {
@@ -272,7 +269,7 @@ final class CorrespondenceCompanionProduct {
 
     void record(Path classes) throws IOException {
         var models = new HashMap<String, ClassModel>();
-        verifyCode(classes, models, CONSTRUCTOR, List.of("load 0", "INVOKESPECIAL java/lang/Object.<init>()V",
+        verifyRoute(classes, models, CONSTRUCTOR, List.of("load 0", "INVOKESPECIAL java/lang/Object.<init>()V",
                 "load 0", "load 1", field("PUTFIELD", COMPANION, "$reifiedKey", TD),
                 "load 0", "load 2", field("PUTFIELD", COMPANION, "$reifiedItem", TD),
                 "load 0", "load 3", field("PUTFIELD", COMPANION, "$this", RECEIVER_TYPE), "RETURN"));
@@ -287,7 +284,7 @@ final class CorrespondenceCompanionProduct {
             } else code.add(field("GETSTATIC", LanguageRuntime.CHARACTER, "$TypeDescriptor$", TD));
             code.addAll(List.of("load 0", "INVOKESPECIAL ceylon/language/Correspondence$impl.<init>" + CONSTRUCTOR.descriptor(),
                     "ARETURN"));
-            verifyCode(classes, models, accessor, code);
+            verifyRoute(classes, models, accessor, code);
             for (var name : List.of("get", "defines")) {
                 var method = CheckedOrderingRuntimeProduct.verify(classes, models,
                         new Slot(owner, name, "(" + OBJECT + ")" + (name.equals("get") ? OBJECT : "Z")));
@@ -300,25 +297,6 @@ final class CorrespondenceCompanionProduct {
                     Set.of(operation.descriptor()), operation.body(), 0, RECEIVER_TYPE);
         Files.writeString(classes.resolve(RECORD), "kind\tsource\tsha256\towner\tmember\tdescriptor\tevidence\n"
                 + String.join("", rows), StandardCharsets.UTF_8);
-    }
-
-    private static String field(String opcode, String owner, String name, String descriptor) {
-        return opcode + " " + owner.replace('.', '/') + "." + name + ":" + descriptor;
-    }
-
-    private static void verifyCode(Path classes, Map<String, ClassModel> models, Slot slot, List<String> expected) throws IOException {
-        var method = CheckedOrderingRuntimeProduct.verify(classes, models, slot);
-        var actual = method.code().orElseThrow().elementStream().filter(Instruction.class::isInstance)
-                .map(Instruction.class::cast).map(instruction -> switch (instruction) {
-                    case FieldInstruction field -> field(field.opcode().name(), field.owner().asInternalName(),
-                            field.name().stringValue(), field.type().stringValue());
-                    case InvokeInstruction call -> call.opcode() + " " + call.owner().asInternalName() + "."
-                            + call.name().stringValue() + call.type().stringValue();
-                    case LoadInstruction load -> "load " + load.slot();
-                    case NewObjectInstruction created -> "NEW " + created.className().asInternalName();
-                    default -> instruction.opcode().name();
-                }).toList();
-        if (!actual.equals(expected)) throw new IOException("Unexpected native Correspondence route at " + slot.symbol());
     }
 
     private void row(String kind, String source, String sha, Slot slot, String proof) {

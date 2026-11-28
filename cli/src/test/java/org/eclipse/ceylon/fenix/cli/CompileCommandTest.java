@@ -7670,6 +7670,14 @@ class CompileCommandTest {
         var correspondence = new String(jarBytes(jar, records + "checked-correspondence-companion.tsv"), UTF_8);
         assertEquals(3, correspondence.lines().filter(row -> row.startsWith("body-entry\t")).count());
         assertEquals(12, correspondence.lines().filter(row -> row.startsWith("native-span\t")).count());
+        var searchable = new String(jarBytes(jar, records + "checked-searchable-list.tsv"), UTF_8);
+        assertEquals(2, searchable.lines().filter(row -> row.startsWith("body-entry\t")).count());
+        assertEquals(9, searchable.lines().filter(row -> row.startsWith("native-span\t")).count());
+        assertEquals(2, searchable.lines().filter(row -> row.startsWith("unreachable-storage\t")).count());
+        assertTrue(searchable.contains("null-assertion\tlanguage/src/ceylon/language/SearchableList.ceylon"));
+        var searchableFace = ClassFile.of().parse(jarBytes(jar, "ceylon/language/SearchableList.class"));
+        assertEquals(List.of("ceylon/language/List"),
+                searchableFace.interfaces().stream().map(item -> item.asInternalName()).toList());
         var summary = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Summary.class"));
         assertTrue(summary.methods().stream().filter(method -> method.methodName().equalsString("hash"))
                 .flatMap(method -> method.code().orElseThrow().elementStream())
@@ -7895,6 +7903,11 @@ class CompileCommandTest {
                     assertTrue(cardinality.stream().anyMatch(slot -> slot.startsWith("ceylon/language/" + receiver + "." + operation + "(")),
                             cardinality::toString);
             }
+            for (var slot : List.of("ceylon/language/Array.occursAt(JLjava/lang/Object;)Z",
+                    "ceylon/language/Array.includesAt(JLceylon/language/List;)Z",
+                    "ceylon/language/String.occursAt(Ljava/lang/String;JI)Z",
+                    "ceylon/language/String.includesAt(Ljava/lang/String;JLceylon/language/List;)Z"))
+                assertTrue(cardinality.contains(slot), cardinality::toString);
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var target : List.of("ceylon/language/meta/model/Applicable.apply(Lceylon/language/Sequential;)Ljava/lang/Object;",

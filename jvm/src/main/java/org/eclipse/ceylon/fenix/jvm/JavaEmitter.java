@@ -1481,6 +1481,8 @@ final class JavaEmitter {
             return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (LinkedSummary.INTEGER_ARRAY.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
+        if (LinkedSearchableList.CHARACTERS.equals(k))
+            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.CHARACTER) + ">";
         if (LinkedFloatArray.CARRIER.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());

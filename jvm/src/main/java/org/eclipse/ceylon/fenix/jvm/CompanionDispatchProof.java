@@ -19,6 +19,7 @@ import java.lang.classfile.instruction.LookupSwitchInstruction;
 import java.lang.classfile.instruction.NewObjectInstruction;
 import java.lang.classfile.instruction.StoreInstruction;
 import java.lang.classfile.instruction.TableSwitchInstruction;
+import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.constant.DynamicConstantDesc;
 import java.lang.reflect.AccessFlag;
 import java.nio.file.Files;
@@ -62,6 +63,62 @@ final class CompanionDispatchProof {
         this.descriptors = descriptors;
         this.fieldOwner = fieldOwner;
         this.receiverDescriptor = receiverDescriptor;
+    }
+
+    static String field(String opcode, String owner, String name, String descriptor) {
+        return opcode + " " + owner.replace('.', '/') + "." + name + ":" + descriptor;
+    }
+
+    static void verifyRoute(Path classes, Map<String, ClassModel> models, Slot slot, List<String> expected) throws IOException {
+        var method = CheckedOrderingRuntimeProduct.verify(classes, models, slot);
+        var actual = method.code().orElseThrow().elementStream().filter(Instruction.class::isInstance)
+                .map(Instruction.class::cast).map(CompanionDispatchProof::describe).toList();
+        if (!actual.equals(expected)) throw new IOException("Unexpected companion route at " + slot.symbol());
+    }
+
+    private static String describe(Instruction instruction) {
+        return switch (instruction) {
+            case FieldInstruction field -> field(field.opcode().name(), field.owner().asInternalName(),
+                    field.name().stringValue(), field.type().stringValue());
+            case InvokeInstruction call -> call.opcode() + " " + call.owner().asInternalName() + "."
+                    + call.name().stringValue() + call.type().stringValue();
+            case LoadInstruction load -> "load " + load.slot();
+            case NewObjectInstruction created -> "NEW " + created.className().asInternalName();
+            case TypeCheckInstruction test -> test.opcode() + " " + test.type().asInternalName();
+            default -> instruction.opcode().name();
+        };
+    }
+
+    static void verifyBranchTail(Path classes, Map<String, ClassModel> models, Slot slot,
+            List<String> condition, List<String> tail) throws IOException {
+        var code = CheckedOrderingRuntimeProduct.verify(classes, models, slot).code().orElseThrow();
+        var instructions = new ArrayList<Instruction>();
+        var labels = new HashMap<Label, Integer>();
+        for (var element : code.elementList()) {
+            if (element instanceof Instruction instruction) instructions.add(instruction);
+            else if (element instanceof LabelTarget target) labels.put(target.label(), instructions.size());
+        }
+        var names = instructions.stream().map(CompanionDispatchProof::describe).toList();
+        int start = java.util.Collections.indexOfSubList(names, condition);
+        int branch = start + condition.size() - 1;
+        int destination = names.size() - tail.size();
+        if (start < 0 || start != java.util.Collections.lastIndexOfSubList(names, condition)
+                || !(instructions.get(branch) instanceof BranchInstruction jump)
+                || !java.util.Objects.equals(labels.get(jump.target()), destination)
+                || destination <= branch || !names.subList(destination, names.size()).equals(tail))
+            throw new IOException("Unproven companion branch receiver at " + slot.symbol());
+    }
+
+    static void verifyReceiverOperands(Path classes, Map<String, ClassModel> models, Slot from, Slot target,
+            Opcode opcode, int originalLocal, int count) throws IOException {
+        var proof = new CompanionDispatchProof(classes, models, target.member(), Set.of(target.descriptor()), "", "");
+        var body = proof.body(from);
+        var operands = body.calls().stream().filter(call -> call.target().equals(target) && call.instruction().opcode() == opcode)
+                .toList();
+        var incoming = Map.<Integer, Value>of(originalLocal, Origin.SELF);
+        if (operands.size() != count || operands.stream().anyMatch(call ->
+                proof.origin(body, call.index(), call.argumentCount(), incoming) != Origin.SELF))
+            throw new IOException("Unproven companion dispatch receiver at " + from.symbol() + " through " + target.symbol());
     }
 
     static void verify(Path classes, Map<String, ClassModel> models, Slot entry, String member, Set<String> descriptors)

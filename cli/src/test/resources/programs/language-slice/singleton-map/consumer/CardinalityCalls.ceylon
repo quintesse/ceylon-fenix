@@ -143,4 +143,43 @@ shared class CardinalityCalls() {
         print(ch.integer);
         return ch==separator;
     }
+
+    shared Boolean arrayOccursAt(Array<Integer?> source, Integer index, Integer? item)
+        => source.occursAt(index, item);
+
+    shared Boolean arrayIncludesAt(Array<Integer?> source, Integer index, Array<Integer?> sublist)
+        => source.includesAt(index, sublist);
+
+    shared Boolean stringOccursAt(String source, Integer index, Character item)
+        => source.occursAt(index, item);
+
+    shared Boolean stringIncludesAt(String source, Integer index, String sublist)
+        => source.includesAt(index, sublist);
+
+    shared Boolean characterIncludesAt(String source, Integer index, Array<Character> sublist) {
+        value saved = sublist;
+        return source.includesAt { sublist=saved; index=index; };
+    }
+
+    shared Boolean characterFactory(String source, Integer index, Character ch, Integer size)
+        => source.includesAt(index, Array<Character>.ofSize(size, ch));
+
+    shared Boolean arrayEmptyPattern(Integer index, Integer length)
+        => Array<Integer>.ofSize(length, 137).includesAt(index, []);
+
+    shared Boolean searchOrder(String source, Integer index)
+        => splitReceiver(source).includesAt {
+            sublist = Array<Character>.ofSize(mark(1), 'z');
+            index = mark(index);
+        };
+
+    shared Boolean emptyPattern(String source, Integer index, Empty pattern)
+        => source.includesAt(index, pattern);
+
+    shared Boolean savedEmptyPattern(String source, Integer index, Boolean forward) {
+        value pattern = [];
+        value saved = pattern;
+        if (forward) { return emptyPattern(source, index, saved); }
+        return source.includesAt(index, saved);
+    }
 }

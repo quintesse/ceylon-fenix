@@ -189,3 +189,51 @@ Integer ordinaryPrivateArrayTraversal(Integer number, Integer offset) {
     for (item in items) { return item; }
     return -1;
 }
+
+Boolean ordinaryArrayOccursAt(Array<Integer?> source, Integer index, Integer item, Boolean missing) {
+    if (missing) { return source.occursAt(index, null); }
+    return source.occursAt(index, item);
+}
+
+Boolean ordinaryArrayIncludesAt(Array<Integer?> source, Integer index, Array<Integer?> sublist)
+        => source.includesAt(index, sublist);
+
+Boolean ordinaryStringOccursAt(String source, Integer index, Character item)
+        => source.occursAt(index, item);
+
+Boolean ordinaryStringIncludesAt(String source, Integer index, String sublist)
+        => source.includesAt(index, sublist);
+
+Boolean ordinaryCharacterIncludesAt(String source, Integer index, Array<Character> sublist) {
+    value saved = sublist;
+    return source.includesAt(index, saved);
+}
+
+Boolean ordinaryCharacterFactory(String source, Integer index, Character ch, Integer size)
+        => source.includesAt(index, Array<Character>.ofSize(size, ch));
+
+String ordinarySearchReceiver(String source, Boolean trace) {
+    if (trace) { print(81); }
+    return source;
+}
+
+Integer ordinarySearchArgument(Integer tag, Integer item, Boolean trace) {
+    if (trace) { print(tag); }
+    return item;
+}
+
+Boolean ordinarySearchOrder(String source, Integer index)
+    => ordinarySearchReceiver(source,true).includesAt {
+        sublist = Array<Character>.ofSize(ordinarySearchArgument(82, 1, true), 'z');
+        index = ordinarySearchArgument(83, index, true);
+    };
+
+Boolean ordinaryEmptyPattern(String source, Integer index, Empty pattern)
+    => source.includesAt(index, pattern);
+
+Boolean ordinarySavedEmptyPattern(String source, Boolean boundary, Integer index) {
+    value pattern = [];
+    value saved = pattern;
+    if (boundary) { return ordinaryEmptyPattern(source, index, saved); }
+    return source.includesAt(index, saved);
+}

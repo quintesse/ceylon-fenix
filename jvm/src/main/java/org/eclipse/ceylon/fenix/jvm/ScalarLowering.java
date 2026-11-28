@@ -1139,7 +1139,7 @@ final class ScalarLowering {
                     }
                 }
                 if (keyViews != null && !libraryUnits.contains(u) && (LinkedKeyViews.factory(call) || LinkedKeyViews.publicIdentity(call))
-                        || summaryCalls != null && !libraryUnits.contains(u) && LinkedSummary.integerArraySize(call, linkedCorrespondenceCompanion) != null
+                        || summaryCalls != null && !libraryUnits.contains(u) && LinkedSummary.arraySize(call, linkedCorrespondenceCompanion, linkedSearchableList) != null
                         || linkedFloatArray && !libraryUnits.contains(u) && LinkedFloatArray.constructor(call) != null) {
                     if (call.getPositionalArgumentList() != null) call.getPositionalArgumentList().visit(this);
                     if (call.getNamedArgumentList() != null) call.getNamedArgumentList().visit(this);
@@ -1150,11 +1150,14 @@ final class ScalarLowering {
                     super.visitAny(n);
                     return;
                 }
-                if (sourceLibrary && !iterableLoopSlots.isEmpty() && LinkedIterableLoops.array(
-                        n instanceof Tree.Term term ? term.getTypeModel() : n instanceof Tree.Type type ? type.getTypeModel() : null,
-                        n.getUnit())) {
-                    super.visitAny(n);
-                    return;
+                if (sourceLibrary && (!iterableLoopSlots.isEmpty() || linkedSearchableList)) {
+                    var arrayType = n instanceof Tree.Term term ? term.getTypeModel()
+                            : n instanceof Tree.Type type ? type.getTypeModel() : null;
+                    if (LinkedIterableLoops.array(arrayType, n.getUnit())
+                            || linkedSearchableList && LinkedSearchableList.array(arrayType, n.getUnit()) != null) {
+                        super.visitAny(n);
+                        return;
+                    }
                 }
                 if (summaryCalls != null && sourceLibrary && n instanceof Tree.Term term && term.getTypeModel() != null
                         && LinkedSummary.integerArray(term.getTypeModel(), n.getUnit())) {
@@ -1387,7 +1390,8 @@ final class ScalarLowering {
                     super.visit(n);
                     return;
                 }
-                if (sourceLibrary && !iterableLoopSlots.isEmpty() && LinkedIterableLoops.array(n.getTypeModel(), n.getUnit())
+                if (sourceLibrary && (nativeProducerArray(n.getTypeModel(), n.getUnit()) != null
+                            || !iterableLoopSlots.isEmpty() && LinkedIterableLoops.array(n.getTypeModel(), n.getUnit()))
                         || summaryCalls != null && sourceLibrary && n.getTypeModel() != null
                             && LinkedSummary.integerArray(n.getTypeModel(), n.getUnit())
                         || linkedFloatIndexed && LinkedFloatIndex.list(n.getTypeModel(), n.getUnit())
@@ -1786,12 +1790,17 @@ final class ScalarLowering {
 
     private boolean nativeProducerType(Type type, Unit unit) {
         return LinkedIterableCardinality.stream(type, unit, linkedCorrespondenceCompanion) != null
-                || linkedCorrespondenceCompanion && LinkedIterableLoops.array(type, unit);
+                || nativeProducerArray(type, unit) != null;
+    }
+
+    private Reference nativeProducerArray(Type type, Unit unit) {
+        if (linkedSearchableList) return LinkedSearchableList.array(type, unit);
+        return linkedCorrespondenceCompanion && LinkedIterableLoops.array(type, unit) ? LinkedIterableLoops.ARRAY : null;
     }
 
     private Kind nativeProducerCarrier(Type type, Unit unit) {
-        return linkedCorrespondenceCompanion && LinkedIterableLoops.array(type, unit)
-                ? LinkedIterableLoops.ARRAY : LinkedIterableLoops.STREAM;
+        var array = nativeProducerArray(type, unit);
+        return array == null ? LinkedIterableLoops.STREAM : array;
     }
 
     private void selectNativeEnumerations(List<CheckedUnit> units) {
@@ -1821,6 +1830,17 @@ final class ScalarLowering {
                 super.visit(node);
             }
             @Override public void visit(Tree.InvocationExpression node) {
+                var search = linkedSearchableList ? LinkedSearchableList.call(node) : null;
+                if (search != null) {
+                    if (!search.text()) expressions.addLast(search.member().getPrimary());
+                    if (search.includes()) {
+                        var written = CheckedArguments.written(node, search.method());
+                        var last = search.method().getFirstParameterList().getParameters().getLast();
+                        if (written != null && written.containsKey(last)
+                                && nativeProducerArray(written.get(last).getTypeModel(), node.getUnit()) != null)
+                            expressions.addLast(written.get(last));
+                    }
+                }
                 var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(node) : null;
                 if (correspondence != null) {
                     var keys = CheckedArguments.single(node);
@@ -1842,8 +1862,7 @@ final class ScalarLowering {
                         var actual = expression.getTypeModel();
                         var expected = formal.getType();
                         if (LinkedIterableCardinality.transport(actual, expected, node.getUnit(), linkedCorrespondenceCompanion)
-                                || linkedCorrespondenceCompanion && LinkedIterableLoops.array(expected, node.getUnit())
-                                    && actual.isExactly(expected))
+                                || nativeProducerArray(expected, node.getUnit()) != null && actual.isExactly(expected))
                             actuals.computeIfAbsent(formal.getModel(), ignored -> new ArrayList<>()).add(expression);
                     });
                 }
@@ -1881,7 +1900,7 @@ final class ScalarLowering {
                         || term instanceof Tree.InvocationExpression call && (LinkedIterableCardinality.split(call)
                                 || linkedIterableCompanion && LinkedIterableCardinality.stringSlice(call) != null
                                 || linkedCorrespondenceCompanion && (LinkedCorrespondenceCompanion.call(call) != null
-                                    || LinkedSummary.integerArraySize(call, true) != null))) {
+                                    || LinkedSummary.arraySize(call, true, linkedSearchableList) != null))) {
                     results.addLast(result.getKey());
                 } else {
                     var target = directCallTarget(term);
@@ -2396,6 +2415,7 @@ final class ScalarLowering {
     private boolean linkedIterableEnumerations;
     private boolean linkedIterableCompanion;
     private boolean linkedCorrespondenceCompanion;
+    private boolean linkedSearchableList;
     private final Set<Tree.SequenceEnumeration> nativeEnumerations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> splitSeparators = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeIterableResults = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2893,6 +2913,8 @@ final class ScalarLowering {
         }
         if (linkedTypeMetamodel && !sourceLibrary && closedMetamodelType(t)) return CLOSED_TYPE;
         if (linkedCompleteFloat && d == unit.getObjectDeclaration()) return OBJECT;
+        if (linkedSearchableList && nativeProducerArray(t, unit) != null
+                && (sourceLibrary || initializedSummaryArray(n))) return nativeProducerArray(t, unit);
         if (summaryCalls != null && (LinkedSummary.integerArray(t, unit)
                 || linkedCorrespondenceCompanion && LinkedIterableLoops.array(t, unit))
                 && (sourceLibrary || initializedSummaryArray(n)))
@@ -3068,7 +3090,8 @@ final class ScalarLowering {
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
         if (nativeIterableParameters.contains(p.getModel())) {
-            if (LinkedIterableLoops.array(p.getType(), unit)) return LinkedIterableLoops.ARRAY;
+            var array = nativeProducerArray(p.getType(), unit);
+            if (array != null) return array;
             if (LinkedIterableCardinality.stream(p.getType(), unit, linkedCorrespondenceCompanion) != null) return LinkedIterableLoops.STREAM;
         }
         if (iterableLoopParameters.contains(p.getModel())) {
@@ -3108,7 +3131,8 @@ final class ScalarLowering {
     }
     private Kind appliedParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter,Type type,Node site) {
         if (nativeIterableParameters.contains(parameter.getModel())) {
-            if (linkedCorrespondenceCompanion && LinkedIterableLoops.array(type, unit)) return LinkedIterableLoops.ARRAY;
+            var array = nativeProducerArray(type, unit);
+            if (array != null) return array;
             if (LinkedIterableCardinality.stream(type, unit, linkedCorrespondenceCompanion) != null) return LinkedIterableLoops.STREAM;
         }
         var floatView = namedFloatView(parameter.getModel(), type);
@@ -4195,6 +4219,7 @@ final class ScalarLowering {
             linkedIterableEnumerations = runtime.hasIterableEnumerations();
             linkedIterableCompanion = runtime.hasIterableCompanion();
             linkedCorrespondenceCompanion = runtime.hasCorrespondenceCompanion();
+            linkedSearchableList = runtime.hasSearchableList();
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -8712,6 +8737,60 @@ final class ScalarLowering {
                 receiver, target.operation(), arguments, loc(call));
     }
 
+    private Expr nativeSearchableList(Tree.InvocationExpression call, LinkedSearchableList.Call target) {
+        var written = CheckedArguments.written(call, target.method());
+        if (written == null || written.size() != 2) reject(call, "Checked fixed-index search requires both arguments");
+        var formals = target.method().getFirstParameterList().getParameters();
+        var primary = target.member().getPrimary();
+        var receiver = expr(primary);
+        consume(receiver, target.text() ? Kind.STRING : nativeProducerArray(primary.getTypeModel(), unit), primary);
+        var prelude = new ArrayList<Statement>();
+        receiver = snapshotArgument(receiver, prelude);
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : written.entrySet()) {
+            var term = argument.getValue();
+            Expr value;
+            if (argument.getKey() == formals.getFirst()) {
+                value = expr(term);
+                consume(value, Kind.INTEGER, term);
+            } else if (target.includes()) {
+                var type = term.getTypeModel();
+                if (LinkedSearchableList.empty(type)) {
+                    var empty = linkedEmptyOperand(ungroup(term));
+                    consume(empty, LinkedEmptySequence.EMPTY, term);
+                    // Empty's checked element Nothing is covariant. The JVM snapshot uses Void.
+                    value = new CastExpr(new Reference(LanguageRuntime.LIST), empty, loc(term));
+                }
+                else if (LinkedString.exact(type, unit))
+                    value = entryTupleBox(expr(term), term);
+                else {
+                    var carrier = nativeProducerArray(type, unit);
+                    if (carrier == null) reject(term, "Checked includesAt requires a registered String, Array, or Empty pattern");
+                    value = expr(term);
+                    consume(value, carrier, term);
+                }
+            } else {
+                value = expr(term);
+                if (target.text()) consume(value, Kind.CHARACTER, term);
+                else if (value.type() == Kind.NULL)
+                    value = new CastExpr(new Reference(LanguageRuntime.INTEGER), value, loc(term));
+                else value = entryTupleBox(value, term);
+            }
+            supplied.put(argument.getKey(), snapshotArgument(value, prelude));
+        }
+        var inputs = formals.stream().map(supplied::get).toList();
+        Expr invocation;
+        if (target.text()) {
+            var staticInputs = new ArrayList<Expr>();
+            staticInputs.add(receiver);
+            staticInputs.addAll(inputs);
+            invocation = new RuntimeCall(Kind.BOOLEAN, LanguageRuntime.STRING, target.method().getName(), staticInputs, loc(call));
+        } else {
+            invocation = new RuntimeMemberCall(Kind.BOOLEAN, receiver, target.method().getName(), inputs, loc(call));
+        }
+        return region(prelude, invocation, call);
+    }
+
     private Expr linkedMapCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, LinkedMapRuntime.Slot slot) {
         var positional = call.getPositionalArgumentList();
         if (positional == null || positional.getPositionalArguments().size() != slot.arity
@@ -9549,9 +9628,9 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (splitSeparators.contains(declaration)) return value.type();
-        if (linkedCorrespondenceCompanion && value.type().equals(LinkedIterableLoops.ARRAY)
-                && LinkedIterableLoops.array(declaration.getType(), unit)) return LinkedIterableLoops.ARRAY;
-        if (linkedIterableEnumerations && value.type().equals(LinkedIterableLoops.STREAM)
+        var array = nativeProducerArray(declaration.getType(), unit);
+        if (array != null && array.equals(value.type())) return array;
+        if (linkedIterableEnumerations && LinkedIterableLoops.STREAM.equals(value.type())
                 && LinkedIterableCardinality.stream(declaration.getType(), unit, linkedCorrespondenceCompanion) != null) return LinkedIterableLoops.STREAM;
         var floatView = namedFloatView(declaration, declaration.getType());
         if (floatView != null) return floatView;
@@ -10220,7 +10299,7 @@ final class ScalarLowering {
         return site instanceof Tree.AttributeDeclaration attribute
                 && attribute.getSpecifierOrInitializerExpression() != null
                 && ungroup(attribute.getSpecifierOrInitializerExpression().getExpression()) instanceof Tree.InvocationExpression call
-                && LinkedSummary.integerArraySize(call, linkedCorrespondenceCompanion) != null;
+                && LinkedSummary.arraySize(call, linkedCorrespondenceCompanion, linkedSearchableList) != null;
     }
 
     private Expr keyViewMember(Tree.QualifiedMemberExpression member, LinkedKeyViews.Member supported, List<Expr> args, Tree.Term site) {
@@ -10302,15 +10381,18 @@ final class ScalarLowering {
             var value = expr(argument.getValue());
             if (argument.getKey() == formals.getFirst() || element.isExactly(unit.getIntegerType()))
                 consume(value, Kind.INTEGER, argument.getValue());
+            else if (element.isExactly(unit.getCharacterType()))
+                consume(value, Kind.CHARACTER, argument.getValue());
             else value = boundary(value, new OptionalValue(Kind.INTEGER, true), argument.getValue());
             supplied.put(argument.getKey(), value);
         }
         var at = loc(call);
         var owner = FloatArrayRuntimeProduct.OWNER;
+        var carrier = linkedSearchableList ? nativeProducerArray(call.getTypeModel(), unit) : LinkedSummary.INTEGER_ARRAY;
         var marker = new RuntimeField(LinkedFloatArray.SIZE_MARKER, owner, "ofSize_", at);
         return completeCall(call, formals, supplied, (formal, prior) -> {
             throw new IllegalStateException("Unexpected Integer Array constructor default: " + formal.getName());
-        }, args -> new ConstructExpr(LinkedSummary.INTEGER_ARRAY, owner, List.of(
+        }, args -> new ConstructExpr(carrier, owner, List.of(
                 entryTupleDescriptor(element, call), marker, args.getFirst(),
                 entryTupleBox(args.getLast(), call)), at));
     }
@@ -10428,6 +10510,8 @@ final class ScalarLowering {
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedIterableEnumerations && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (LinkedIterableCardinality.split(c)) return nativeStringSplit(c, member);
+            var searchable = linkedSearchableList ? LinkedSearchableList.call(c) : null;
+            if (searchable != null) return nativeSearchableList(c, searchable);
             var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(c) : null;
             if (correspondence != null) return nativeCorrespondence(c, correspondence);
             if (linkedIterableCompanion) {
@@ -10499,7 +10583,7 @@ final class ScalarLowering {
         }
         if (summaryCalls != null) {
             if (LinkedSummary.map(c) || LinkedSummary.summarize(c)) return linkedSummaryCall(c);
-            var constructor = LinkedSummary.integerArraySize(c, linkedCorrespondenceCompanion);
+            var constructor = LinkedSummary.arraySize(c, linkedCorrespondenceCompanion, linkedSearchableList);
             if (constructor != null) return summaryIntegerArray(c, constructor);
         }
         if (linkedInternalMap && c.getPrimary() instanceof Tree.QualifiedMemberExpression member

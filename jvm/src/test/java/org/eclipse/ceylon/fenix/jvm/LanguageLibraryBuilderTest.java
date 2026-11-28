@@ -2,6 +2,8 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.lang.classfile.ClassModel;
+import java.lang.classfile.Opcode;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -372,6 +374,24 @@ class LanguageLibraryBuilderTest {
                     private static Object actualBody(ExactBodyCycle current) { return current.reduce(); }
                     static Object entry(Face current) { return actualBody((ExactBodyCycle) current); }
                 }
+                final class ReceiverOperands {
+                    static Object original(Face current, Face other, boolean left) {
+                        if (left) return current.reduce();
+                        return current.reduce();
+                    }
+                    static Object substituted(Face current, Face other, boolean left) {
+                        if (left) return current.reduce();
+                        return other.reduce();
+                    }
+                    static Object ownFallback(Face current, Face other) {
+                        if (current instanceof Stable) return "stable";
+                        return current.reduce();
+                    }
+                    static Object foreignFallback(Face current, Face other) {
+                        if (current instanceof Stable) return "stable";
+                        return other.reduce();
+                    }
+                }
                 final class Ambiguous {
                     static Object entry(Face current, boolean same) { return (same ? current : new Stable()).reduce(); }
                 }
@@ -395,6 +415,22 @@ class LanguageLibraryBuilderTest {
         assertTrue(cycle.getMessage().contains("ReenteringDefault.reduce through Face.reduce"), cycle::getMessage);
         var ambiguous = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "Ambiguous", "(LFace;Z)"));
         assertTrue(ambiguous.getMessage().contains("Unproven Iterable companion receiver"), ambiguous::getMessage);
+        var original = new CheckedOrderingRuntimeProduct.Slot("ReceiverOperands", "original", "(LFace;LFace;Z)Ljava/lang/Object;");
+        var substituted = new CheckedOrderingRuntimeProduct.Slot("ReceiverOperands", "substituted", original.descriptor());
+        var virtual = new CheckedOrderingRuntimeProduct.Slot("Face", "reduce", "()Ljava/lang/Object;");
+        var models = new java.util.HashMap<String, ClassModel>();
+        CompanionDispatchProof.verifyReceiverOperands(root, models, original, virtual, Opcode.INVOKEINTERFACE, 0, 2);
+        var wrong = assertThrows(IOException.class, () -> CompanionDispatchProof.verifyReceiverOperands(
+                root, models, substituted, virtual, Opcode.INVOKEINTERFACE, 0, 2));
+        assertTrue(wrong.getMessage().contains("Unproven companion dispatch receiver"), wrong::getMessage);
+        var approved = new CheckedOrderingRuntimeProduct.Slot("ReceiverOperands", "ownFallback", "(LFace;LFace;)Ljava/lang/Object;");
+        var rejected = new CheckedOrderingRuntimeProduct.Slot("ReceiverOperands", "foreignFallback", approved.descriptor());
+        var condition = List.of("load 0", "INSTANCEOF Stable", "IFEQ");
+        var fallback = List.of("load 0", "INVOKEINTERFACE Face.reduce()Ljava/lang/Object;", "ARETURN");
+        CompanionDispatchProof.verifyBranchTail(root, models, approved, condition, fallback);
+        var wrongFallback = assertThrows(IOException.class, () -> CompanionDispatchProof.verifyBranchTail(
+                root, models, rejected, condition, fallback));
+        assertTrue(wrongFallback.getMessage().contains("Unproven companion branch receiver"), wrongFallback::getMessage);
     }
 
     private static void verifyCompanionRoute(Path root, String owner, String arguments) throws IOException {

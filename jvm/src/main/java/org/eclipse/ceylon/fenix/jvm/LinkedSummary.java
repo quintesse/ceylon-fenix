@@ -24,13 +24,18 @@ final class LinkedSummary {
     }
 
     static org.eclipse.ceylon.model.typechecker.model.Function integerArraySize(Tree.InvocationExpression site, boolean nullable) {
+        return arraySize(site, nullable, false);
+    }
+
+    static org.eclipse.ceylon.model.typechecker.model.Function arraySize(Tree.InvocationExpression site, boolean nullable, boolean searchable) {
         var unit = site.getUnit();
         var array = unit.getArrayDeclaration();
         if (!(array.getDirectMember("ofSize", null, false) instanceof org.eclipse.ceylon.model.typechecker.model.Function size)
                 || !(site.getPrimary() instanceof Tree.QualifiedMemberExpression member) || member.getDeclaration() != size)
             return null;
         var receiver = site.getTypeModel().getSupertype(array);
-        return receiver != null && (integerArray(receiver, unit) || nullable && LinkedIterableLoops.array(receiver, unit)) ? size : null;
+        return receiver != null && (integerArray(receiver, unit) || nullable && LinkedIterableLoops.array(receiver, unit)
+                || searchable && LinkedSearchableList.array(receiver, unit) != null) ? size : null;
     }
 
     record Calls(Slot summarize, Slot factory, Slot omitted) {}

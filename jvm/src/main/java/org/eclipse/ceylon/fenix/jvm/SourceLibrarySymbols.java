@@ -120,6 +120,7 @@ final class SourceLibrarySymbols {
     private boolean iterableEnumerations;
     private boolean iterableCompanion;
     private boolean correspondenceCompanion;
+    private boolean searchableList;
     private boolean openNominal;
     private boolean iterableLoopArgument;
     private LinkedIterableCardinality.SeparatorBindings splitSeparators;
@@ -169,7 +170,8 @@ final class SourceLibrarySymbols {
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
-            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion) {
+            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
+            boolean searchableList) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -185,6 +187,7 @@ final class SourceLibrarySymbols {
         symbols.iterableEnumerations = iterableEnumerations;
         symbols.iterableCompanion = iterableCompanion;
         symbols.correspondenceCompanion = correspondenceCompanion;
+        symbols.searchableList = searchableList;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -562,6 +565,10 @@ final class SourceLibrarySymbols {
         var unit = site.getUnit();
         if (openNominal) {
             var application = LinkedOpenNominal.signature(type, unit);
+            if (application != null) return application;
+        }
+        if (searchableList) {
+            var application = LinkedSearchableList.signature(type, unit);
             if (application != null) return application;
         }
         if (iterableLoops) {
@@ -945,7 +952,9 @@ final class SourceLibrarySymbols {
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
                                 || completeFloat && type.isExactly(unit.getObjectType())
-                                || correspondenceCompanion && LinkedIterableLoops.array(type, unit);
+                                || correspondenceCompanion && LinkedIterableLoops.array(type, unit)
+                                || searchableList && (LinkedSearchableList.array(type, unit) != null
+                                        || LinkedSearchableList.empty(type));
                         if (correspondenceCompanion && initializer != null
                                 && initializer.getExpression().getTerm() instanceof Tree.InvocationExpression call) {
                             var lookup = LinkedCorrespondenceCompanion.call(call);
@@ -1317,6 +1326,18 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                var search = searchableList ? LinkedSearchableList.call(invocation) : null;
+                if (search != null) {
+                    var written = CheckedArguments.written(invocation, search.method());
+                    if (written == null || written.size() != 2)
+                        reject(invocation, "Checked fixed-index search requires both arguments");
+                    if (search.includes() && !LinkedSearchableList.pattern(written.get(
+                            search.method().getFirstParameterList().getParameters().getLast()).getTypeModel(), invocation.getUnit()))
+                        reject(invocation, "Checked includesAt requires a registered String, Array, or Empty pattern");
+                    expression(search.member().getPrimary());
+                    written.values().forEach(this::expression);
+                    break;
+                }
                 var correspondence = correspondenceCompanion ? LinkedCorrespondenceCompanion.call(invocation) : null;
                 if (correspondence != null) {
                     var keys = CheckedArguments.single(invocation);
@@ -1414,7 +1435,7 @@ final class SourceLibrarySymbols {
                     written.values().forEach(this::expression);
                     break;
                 }
-                var integerArray = summary ? LinkedSummary.integerArraySize(invocation, correspondenceCompanion) : null;
+                var integerArray = summary ? LinkedSummary.arraySize(invocation, correspondenceCompanion, searchableList) : null;
                 if (integerArray != null) {
                     var written = CheckedArguments.written(invocation, integerArray);
                     if (written == null || written.size() != 2)

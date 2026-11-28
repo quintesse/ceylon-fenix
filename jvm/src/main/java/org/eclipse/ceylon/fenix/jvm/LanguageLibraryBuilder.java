@@ -887,6 +887,8 @@ public final class LanguageLibraryBuilder {
                 nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple())) : null;
         var correspondenceCompanion = registeredMixed ? CorrespondenceCompanionProduct.emit(checkedAllocation,
                 correspondenceSource, generated, nativeInventory, selectedNative.array(), selectedNative.string()) : null;
+        var searchableList = registeredMixed ? SearchableListRuntimeProduct.emit(checkedAllocation, generated,
+                nativeInventory, selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         Files.createDirectories(output.getParent());
@@ -1087,6 +1089,7 @@ public final class LanguageLibraryBuilder {
             if (enumerations != null) enumerations.record(classes);
             if (iterableCompanion != null) iterableCompanion.record(classes);
             if (correspondenceCompanion != null) correspondenceCompanion.record(classes);
+            if (searchableList != null) searchableList.record(classes);
             if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",

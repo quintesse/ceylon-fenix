@@ -13834,3 +13834,39 @@ measured -0.0786376 seconds in the summed phase medians.
 Independent round three approved the exact candidate and verified
 the maintained native and prior calls in strict relocated forms.
 [Milestone closure](milestone-236-15-checked-correspondence-companion-dispatch.md#2026-11-28-closure)
+
+## 2026-11-28 M236.16 checked SearchableList fixed-index search
+
+The final frozen clean offline check used Windows 11 and Temurin JDK
+25.0.4.1+1, this exact command from the standalone root and four workers.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Exit 0 in 702.2619326 seconds with 28 freshly executed tasks and CLI finishing
+last. CLI 99, JVM 421 and typechecker 174 made 694 identical passing IDs with
+zero failures, errors and skips. The batch timing authorization applies.
+Coverage adds the checked fixed-index defaults and receiver proof, genuine
+native Array and String fast and fallback dispatch, stored and forwarded
+canonical Empty, nullable and boxed storage, and strict ordinary and
+separately compiled callers inside the existing test IDs.
+
+Against M236.15 the wrapper moved +8.1283322 seconds, expanded registration
++1.394, selected +1.016 and other command cases together +5.702. Against M229,
+the respective cumulative increases are +133.0701507, +64.935, +15.801 and
++47.345. The three 23-phase interleaved pairs moved -0.0308328 in summed
+medians. The source rebuild moved -0.062883, separately compiled callers
++0.041353 and typed observer javac +0.007770. The unchanged selected build
+moved +0.010137 with byte-identical output. Raw timing attribution remains
+in build/m236-16/completion and build/m236-16/matched phases.
+
+Round one had passed 694 at 719.4462506 seconds under the same override.
+Independent review required stored/forwarded Empty and actual staged
+receiver verification. The resulting round two repeats the full clean
+suite and both relocated source exports, preserving archive bytes.
+[Milestone evidence](milestone-236-16-checked-searchable-list-includes-at.md)
+
+Independent round two approved the exact frozen manifest and both retained
+receiver and canonical Empty paths.
+[Closure](milestone-236-16-checked-searchable-list-includes-at.md#2026-11-28-closure)

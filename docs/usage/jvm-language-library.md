@@ -2155,3 +2155,23 @@ Array and String share the checked Correspondence implementations
 with existing public Correspondence callers. Their published List
 hierarchy still uses the selected primitive indexing path.
 [Contract](../../specs/r4-checked-correspondence-companion-dispatch.md)
+
+
+### Fixed-index SearchableList operations
+
+The selected registered mixed runtime links the original
+SearchableList.occursAt and SearchableList.includesAt defaults with actual
+native Array and String entries. Ordinary and separate Ceylon callers can use
+the proven Integer, nullable Integer and Character Array shapes, and String's
+Character lookup. For inclusion, the demonstrated patterns are registered
+Arrays, String values and canonical Empty, including through a stored value or a typed parameter. String uses code-point offsets
+and its native fast path for a String pattern. A Character Array pattern
+reaches the checked companion and real List cursor. The empty literal is the
+same registered singleton as other selected operations.
+
+The checked default reads the receiver once for occursAt. IncludesAt checks
+its bounds and pulls each pattern element once until mismatch or exhaustion.
+On its null arm it checks the receiver's reified Element. An independent JVM
+SearchableList receiver supplies the actual descriptor and companion accessor.
+The range-dependent inclusion operations have their own follow-on scope.
+[Contract](../../specs/r4-checked-searchable-list-includes-at.md)

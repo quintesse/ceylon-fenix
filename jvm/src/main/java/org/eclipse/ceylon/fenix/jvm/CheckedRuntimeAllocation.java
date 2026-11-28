@@ -420,23 +420,30 @@ final class CheckedRuntimeAllocation {
                     throw new IOException(call.site().location() + ": missing checked long remainder instruction");
                 continue;
             }
-            if (call.target().owner().equals(Object.class.getName()) && !models.containsKey(Object.class.getName())) {
-                var path = Object.class.getName().replace('.', '/') + ".class";
-                try (var raw = Object.class.getModule().getResourceAsStream(path)) {
-                    if (raw == null) throw new IOException("Missing platform provider " + path);
-                    models.put(Object.class.getName(), ClassFile.of().parse(raw.readAllBytes()));
-                }
-            }
+            loadPlatformProvider(models, call.provider().owner());
             var provider = CheckedOrderingRuntimeProduct.verify(classes, models, call.provider());
             if (provider.flags().has(AccessFlag.STATIC) != (call.opcode() == Opcode.INVOKESTATIC))
                 throw new IOException(call.site().location() + ": invalid contribution invoke kind " + call.target());
             requireInvoke(classes, models, call.from(), new Invocation(call.target(), call.opcode()), call.site().location());
         }
         for (var entry : derivedInvocations.entrySet()) for (var target : entry.getValue()) {
+            loadPlatformProvider(models, target.provider().owner());
             CheckedOrderingRuntimeProduct.verify(classes, models, target.provider());
             requireInvoke(classes, models, entry.getKey(), target, entry.getKey().symbol());
         }
         dispatchesVerified = true;
+    }
+
+    private static void loadPlatformProvider(Map<String, ClassModel> models, String owner) throws IOException {
+        if (models.containsKey(owner)) return;
+        var module = Object.class.getModule();
+        var separator = owner.lastIndexOf('.');
+        if (separator < 0 || !module.getPackages().contains(owner.substring(0, separator))) return;
+        var path = owner.replace('.', '/') + ".class";
+        try (var raw = module.getResourceAsStream(path)) {
+            if (raw == null) throw new IOException("Missing platform provider " + path);
+            models.put(owner, ClassFile.of().parse(raw.readAllBytes()));
+        }
     }
 
     private static boolean hasOpcode(java.lang.classfile.MethodModel method, Opcode opcode) {

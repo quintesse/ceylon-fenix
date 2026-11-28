@@ -3287,3 +3287,24 @@ with the generated companion. The original lazy lookup cursor now
 holds the internal receiver face with its original Item and Absent
 descriptor behavior. The build retains one cursor implementation.
 [Implementation record](docs/history/milestone-236-15-checked-correspondence-companion-dispatch.md)
+
+
+## M236.16 checked SearchableList fixed-index search
+
+The checked runtime consumes the unchanged upstream
+[SearchableList.ceylon](specs/r4-checked-searchable-list-includes-at.md)
+from revision 060c4faecbcf0f334565832354683b4bb1d31e2c. The original
+Ceylon source remains an authenticated input. The checked default and
+companion entry points share the emitted bodies, with separate evidence for
+the indexed read, equality, virtual matching and reified null assertion.
+
+The mixed build reuses the existing authenticated Array.java and String.java
+inputs. The selected Array projection lacks the original unboxed String field
+and JavaString storage discriminator, so their two unreachable arms are
+omitted. Array's qualified shorterThan call now uses its direct SearchableList
+superinterface, which inherits the same List method. The static native String
+fast path uses the already narrowed String receiver for getEmpty in the
+original exception branch. Both original constructors, Array's primitive and
+Java-boxed storage paths and String's separate code-point and List paths stay
+available. The receipt alongside the artifact records the nine raw source
+spans and two omissions.

@@ -36,6 +36,7 @@ public final class IterableCardinalityActuals {
         var calls = new CardinalityCalls();
         var ordinary = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
         verifyCorrespondence(calls, ordinary);
+        verifySearchableList(calls, ordinary);
         var nativeSlice = method(ordinary, long.class, java.lang.String.class, long.class, boolean.class);
         var points = "\ud83d\ude80a\ud83d\ude80z";
         check((long) nativeSlice.invoke(null, points, 1L, true) == 1 && (long) nativeSlice.invoke(null, points, 1L, false) == 3
@@ -210,6 +211,157 @@ public final class IterableCardinalityActuals {
             }
         }, false, true, null);
         check(boxed instanceof StringTokens && texts(boxed).equals(keptExpected), "actual boxed String bridge");
+    }
+
+
+    private static void verifySearchableList(CardinalityCalls calls, Class<?> ordinary) throws Exception {
+        var first = Integer.instance(137);
+        var nullable = new Array<Integer>(OPTIONAL, 2, null);
+        nullable.set(0, first);
+        var missing = new Array<Integer>(OPTIONAL, 1, null);
+        var empty = new Array<Integer>(OPTIONAL, 0, null);
+        check(nullable.occursAt(0, first) && nullable.occursAt(0, Integer.instance(137))
+                && !nullable.occursAt(0, Integer.instance(138)) && nullable.occursAt(1, null)
+                && !nullable.occursAt(-1, null) && !nullable.occursAt(2, null), "native Array storage equality and index guard");
+        check(nullable.includesAt(1, missing) && !nullable.includesAt(0, missing)
+                && !nullable.includesAt(-1, empty) && nullable.includesAt(0, empty)
+                && nullable.includesAt(2, empty) && !nullable.includesAt(3, empty), "Array checked bounds and nullable matching");
+        var primitive = Array.instanceForIntegers(new long[]{137});
+        check(primitive.occursAt(0, Integer.instance(137)) && !primitive.occursAt(0, Integer.instance(138)),
+                "Ceylon long storage calls the native scalar equality");
+        var javaNumbers = Array.instance(new int[]{137});
+        check(javaNumbers.occursAt(0, java.lang.Integer.valueOf(137)) && !javaNumbers.occursAt(0, null)
+                && !javaNumbers.occursAt(0, java.lang.Integer.valueOf(138)), "native Java int storage dispatch");
+
+        var points = "\ud83d\ude80z";
+        var boxed = String.instance(points);
+        var rocket = Character.instance(0x1f680);
+        var rocketText = String.instance("\ud83d\ude80");
+        var rocketArray = Array.instanceForCodePoints(new int[]{0x1f680});
+        var emptyChars = Array.instanceForCodePoints(new int[0]);
+        check(boxed.occursAt(0, rocket) && String.occursAt(points, 0, 0x1f680)
+                && !boxed.occursAt(-1, rocket) && !String.occursAt(points, 2, 0x1f680),
+                "boxed and static String count code points");
+        for (var pattern : List.<ceylon.language.List<Character>>of(rocketText, rocketArray)) {
+            check(boxed.includesAt(0, pattern) && String.includesAt(points, 0, pattern)
+                    && !boxed.includesAt(1, pattern) && !String.includesAt(points, 1, pattern)
+                    && !boxed.includesAt(-1, pattern) && !String.includesAt(points, -1, pattern),
+                    "both native String paths find actual supplementary elements");
+        }
+        check(boxed.includesAt(2, emptyChars) && String.includesAt(points, 2, emptyChars)
+                && !boxed.includesAt(3, emptyChars) && !String.includesAt(points, 3, emptyChars)
+                && boxed.includesAt(3, String.instance("")) && String.includesAt(points, 3, String.instance(""))
+                && !String.includesAt(points, 4, String.instance("")), "original JVM String and checked List empty boundaries");
+
+        var arrayOccurs = method(ordinary, boolean.class, Array.class, long.class, long.class, boolean.class);
+        var arrayMatches = method(ordinary, boolean.class, Array.class, long.class, Array.class);
+        var stringOccurs = method(ordinary, boolean.class, java.lang.String.class, long.class, int.class);
+        var stringMatches = method(ordinary, boolean.class, java.lang.String.class, long.class, java.lang.String.class);
+        var charMatches = method(ordinary, boolean.class, java.lang.String.class, long.class, Array.class);
+        var factory = method(ordinary, boolean.class, java.lang.String.class, long.class, int.class, long.class);
+        check((boolean) arrayOccurs.invoke(null, nullable, 1L, 371L, true)
+                && (boolean) arrayOccurs.invoke(null, nullable, 0L, 137L, false)
+                && !(boolean) arrayOccurs.invoke(null, nullable, 2L, 371L, true)
+                && (boolean) arrayMatches.invoke(null, nullable, 1L, missing)
+                && !(boolean) arrayMatches.invoke(null, nullable, 0L, missing)
+                && calls.arrayOccursAt(nullable, 1, null) && calls.arrayOccursAt(nullable, 0, Integer.instance(137))
+                && !calls.arrayOccursAt(nullable, 2, null) && calls.arrayIncludesAt(nullable, 1, missing)
+                && !calls.arrayIncludesAt(nullable, 0, missing), "ordinary and separate Ceylon select nullable native Array");
+        check((boolean) stringOccurs.invoke(null, points, 0L, 0x1f680)
+                && (boolean) stringMatches.invoke(null, points, 3L, "")
+                && (boolean) charMatches.invoke(null, points, 0L, rocketArray)
+                && (boolean) factory.invoke(null, points, 0L, 0x1f680, 1L)
+                && calls.stringOccursAt(points, 0, 0x1f680) && calls.stringIncludesAt(points, 3, "")
+                && calls.characterIncludesAt(points, 0, rocketArray) && calls.characterFactory(points, 0, 0x1f680, 1)
+                && !calls.characterIncludesAt(points, 3, emptyChars), "ordinary and separate Ceylon reach native String fast and fallback paths");
+
+        check(calls.arrayEmptyPattern(1, 1) && !calls.arrayEmptyPattern(2, 1),
+                "ordinary Empty pattern uses the actual selected List under a primitive Array");
+        var ordinaryEmpty = method(ordinary, boolean.class, java.lang.String.class, boolean.class, long.class);
+        var actualEmpty = ceylon.language.empty_.get_();
+        for (long index : new long[]{-1, 2, 3}) {
+            boolean expected = index == 2;
+            check((boolean) ordinaryEmpty.invoke(null, points, false, index) == expected
+                    && (boolean) ordinaryEmpty.invoke(null, points, true, index) == expected
+                    && calls.emptyPattern(points, index, actualEmpty) == expected
+                    && calls.savedEmptyPattern(points, index, false) == expected
+                    && calls.savedEmptyPattern(points, index, true) == expected,
+                    "stored, aliased and passed Empty select checked fallback in both modes");
+        }
+        var searchOrder = method(ordinary, boolean.class, java.lang.String.class, long.class);
+        var before = System.out;
+        var output = new ByteArrayOutputStream();
+        try (var capture = new PrintStream(output, true, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            check((boolean) searchOrder.invoke(null, points, 1L)
+                    && calls.searchOrder(points, 1), "named argument patterns use the original fallback");
+        } finally {
+            System.setOut(before);
+        }
+        check(output.toString(StandardCharsets.UTF_8).lines().toList().equals(List.of("81", "82", "83", "91", "1", "1")),
+                "both callers evaluate receiver and written named arguments once in order");
+
+        var checked = new CheckedList(OPTIONAL, first, null);
+        check(checked.occursAt(0, Integer.instance(137)) && checked.reads == 1 && checked.sizes == 0
+                && checked.occursAt(1, null) && checked.reads == 2 && checked.sizes == 1
+                && !checked.occursAt(-1, null) && checked.reads == 3 && checked.sizes == 1,
+                "original indexed read occurs once before any necessary bounds check");
+        check(checked.includesAt(0, new CheckedList(OPTIONAL, first, null)), "independent inherited checked defaults");
+        var receiver = new CheckedList(INTEGER, first, first, first) {
+            @Override public boolean occursAt(long index, Integer item) {
+                compared.add(index);
+                return index != 1;
+            }
+        };
+        var pattern = new CheckedList(INTEGER, first, first, first);
+        check(!receiver.includesAt(0, pattern) && receiver.compared.equals(List.of(0L, 1L))
+                && pattern.opens == 1 && pattern.pulls == 2, "checked default virtually dispatches and stops at first mismatch");
+        check(!receiver.includesAt(-1, pattern) && pattern.opens == 1 && pattern.pulls == 2,
+                "negative bounds skip the iterator");
+        var broken = new CheckedList(OPTIONAL, (Integer) null);
+        try {
+            receiver.includesAt(0, broken);
+            throw new java.lang.AssertionError("Unchecked null reached a definite SearchableList");
+        } catch (ceylon.language.AssertionError expected) {
+            check(expected.getMessage().contains("is Element null") && broken.opens == 1 && broken.pulls == 1
+                    && receiver.compared.equals(List.of(0L, 1L)), "true reified assertion precedes virtual matching");
+        }
+    }
+
+    private static class CheckedList implements ceylon.language.SearchableList<Integer> {
+        private final TypeDescriptor element;
+        private final Integer[] values;
+        final List<Long> compared = new ArrayList<>();
+        int reads;
+        int sizes;
+        int opens;
+        int pulls;
+
+        CheckedList(TypeDescriptor element, Integer... values) {
+            this.element = element;
+            this.values = values;
+        }
+
+        @Override public TypeDescriptor $searchableElement$() { return element; }
+        @Override public ceylon.language.SearchableList$impl<Integer> $ceylon$language$SearchableList$impl() {
+            return new ceylon.language.SearchableList$impl<>(element, this);
+        }
+        @Override public long getSize() { sizes++; return values.length; }
+        @Override public ceylon.language.List<Integer> getRest() { throw new java.lang.AssertionError("Rest was not requested"); }
+        @Override public Integer getFromFirst(long index) {
+            reads++;
+            return index >= 0 && index < values.length ? values[(int) index] : null;
+        }
+        @Override public Iterator<Integer> iterator() {
+            opens++;
+            return new Iterator<Integer>() {
+                private int index;
+                @Override public Object next() {
+                    pulls++;
+                    return index < values.length ? values[index++] : finished_.get_();
+                }
+            };
+        }
     }
 
     @SuppressWarnings("unchecked")
