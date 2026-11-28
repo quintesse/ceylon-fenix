@@ -470,6 +470,15 @@ final class CheckedRuntimeAllocation {
 
     SourceUnit reserveWhole(NativeSourceInventory.Entry input) throws IOException {
         if (!input.wholeOwner()) throw new IOException("Not an admitted whole native source: " + input.source());
+        return reserveNative(input);
+    }
+
+    SourceUnit reserveAdapted(NativeSourceInventory.Entry input) throws IOException {
+        if (!input.adaptedWhole()) throw new IOException("Not an admitted adapted native source: " + input.source());
+        return reserveNative(input);
+    }
+
+    private SourceUnit reserveNative(NativeSourceInventory.Entry input) throws IOException {
         var binary = input.classPath().substring(0, input.classPath().length() - ".class".length()).replace('/', '.');
         if (binaryClaims.containsKey(key(binary)) || derivedOwners.contains(key(binary)))
             throw new IOException("Competing native JVM owner " + binary);
@@ -498,11 +507,24 @@ final class CheckedRuntimeAllocation {
     }
 
     void whole(SourceUnit unit, byte[] bytes) throws IOException {
+        checkNativeSource(unit, bytes);
+        if (!unit.input.wholeOwner()) throw new IllegalArgumentException("Expected a whole native owner: " + unit.path);
+        defineBytes(unit, bytes.clone());
+    }
+
+    byte[] adapt(SourceUnit unit, byte[] bytes, java.util.function.UnaryOperator<String> transform) throws IOException {
+        checkNativeSource(unit, bytes);
+        if (!unit.input.adaptedWhole()) throw new IllegalArgumentException("Expected an adapted native owner: " + unit.path);
+        var projected = transform.apply(new String(bytes, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
+        defineBytes(unit, projected);
+        return projected.clone();
+    }
+
+    private void checkNativeSource(SourceUnit unit, byte[] bytes) throws IOException {
         requireUnit(unit);
         if (unit.input == null) throw new IllegalArgumentException("Expected native source: " + unit.path);
         if (bytes == null || !NativeNumbers.digest(bytes).equals(unit.input.sha256()))
             throw new IOException("Pinned language source mismatch: " + unit.input.source());
-        defineBytes(unit, bytes.clone());
     }
 
     private static void defineBytes(SourceUnit unit, byte[] bytes) throws IOException {
@@ -540,6 +562,14 @@ final class CheckedRuntimeAllocation {
         if (unit.input != null && (binaryClaims.containsKey(key(binary)) || !derivedOwners.add(key(binary))))
             throw new IllegalStateException("Competing native derived owner: " + binary);
         unit.anonymous.add(binary);
+    }
+
+    void sourceNativeMember(SourceUnit unit, String binary) {
+        requireUnit(unit);
+        var outer = unit.input.classPath().substring(0, unit.input.classPath().length() - ".class".length()).replace('/', '.');
+        if (!binary.startsWith(outer + "$") || derivedOwners.contains(key(binary))
+                || binaryClaims.putIfAbsent(key(binary), new Owner(Writer.NATIVE, null, binary, unit.path, unit)) != null)
+            throw new IllegalStateException("Competing native member owner: " + binary);
     }
 
     private void requireUnit(SourceUnit unit) {

@@ -2105,3 +2105,21 @@ open queries raise a scoped error. Open union, intersection,
 declaration-side bottom and function-owned variables remain outside
 this checkpoint.
 [Contract](../../specs/r4-registered-open-nominal-types.md)
+
+
+### Checked cardinality, enumerations and String splitting
+
+The explicitly registered mixed runtime supplies the checked
+Iterable empty, size, longerThan and shorterThan defaults. Size
+uses virtual count, and threshold checks stop once their result is
+known. These calls work from ordinary and separate Ceylon against
+the verified Iterable carrier.
+
+Admitted Integer and Character enumerations use the original
+constant and lazy JVM helpers. A captured expression is evaluated
+when its cursor pulls that position. Separate Ceylon exposes exact
+nonempty and nullable stream signatures. Fully supplied String.split
+uses the original separator and token iterator, including Unicode
+code points, grouping and limit behavior. Omitted split arguments
+and the separate JVM Ceylon StringTokens body remain open.
+[Contract](../../specs/r4-checked-iterable-cardinality-and-native-enumerations.md)

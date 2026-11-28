@@ -20,6 +20,7 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class IterableLoopsProduct {
     static final String BINDINGS = "checked-iterable-loops.tsv";
     static final String RECORD = "META-INF/ceylon-fenix/" + BINDINGS;
+    static final String CARDINALITY_RECORD = "META-INF/ceylon-fenix/checked-iterable-cardinality.tsv";
     private static final String JAVA = "org/eclipse/ceylon/compiler/java/language/";
     private static final String NATIVE = "language/runtime/" + JAVA;
     private static final String ABSTRACT_OWNER = JAVA.replace('/', '.') + "AbstractArrayIterable";
@@ -40,6 +41,7 @@ final class IterableLoopsProduct {
     static final List<String> METHODS = List.of("each", "reduce", "find", "findLast", "count", "every");
 
     private final StringBuilder ledger = new StringBuilder("kind\tsource\tposition\tdeclaration\towner\tmember\tdescriptor\tevidence\n");
+    private final StringBuilder cardinality = new StringBuilder("kind\tsource\tposition\tdeclaration\towner\tmember\tdescriptor\tevidence\n");
     private final java.util.ArrayList<String> absenceOwners = new java.util.ArrayList<>();
     private final CheckedRuntimeAllocation.SourceUnit source;
 
@@ -133,7 +135,88 @@ final class IterableLoopsProduct {
                         "Iterable<? extends E, ?> items"), nativeArray(array)));
         generated.compute("ceylon/language/String.java", (path, source) -> append(source, nativeString(string)));
         product.reifyAbsence(allocation, generated, owner, digests);
+        product.cardinality(allocation, generated, owner, digests);
         return product;
+    }
+
+    private void cardinality(CheckedRuntimeAllocation allocation, Map<String, String> generated,
+            org.eclipse.ceylon.model.typechecker.model.TypeDeclaration iterable, Map<String, String> digests) {
+        var bodies = new StringBuilder();
+        var callbacks = new StringBuilder();
+        var forwards = new StringBuilder();
+        var base = (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration) allocation.graph().sites().stream()
+                .filter(site -> site.declaration().getQualifiedNameString().equals("ceylon.language.impl::BaseIterable"))
+                .findFirst().orElseThrow().declaration();
+        var baseOwner = "ceylon.language.impl.BaseIterable";
+        var basePath = "ceylon/language/impl/BaseIterable.java";
+        allocation.claimContributionOwner(base, CheckedRuntimeAllocation.Writer.SHARED, baseOwner, basePath);
+        for (var name : List.of("empty", "size", "longerThan", "shorterThan")) {
+            var declaration = iterable.getDirectMember(name, null, false);
+            var syntax = (Tree.Declaration) allocation.graph().sites(declaration).stream()
+                    .filter(org.eclipse.ceylon.compiler.typechecker.semantic.CheckedDeclarationGraph.Site::executable)
+                    .findFirst().orElseThrow().syntax();
+            var member = SourceLibrarySymbols.getter(name);
+            boolean length = syntax instanceof Tree.MethodDefinition;
+            if (length) member = name;
+            var descriptor = (length ? "(J)" : "()") + (name.equals("size") ? "J" : "Z");
+            var lowered = CheckedStreamBody.lowerCardinality(SOURCE, syntax, member, descriptor);
+            var slot = allocation.contribution(syntax, new Slot(LanguageRuntime.ITERABLE, member, descriptor), "checked-cardinality-default");
+            allocation.requireSlot(source, slot);
+            var result = name.equals("size") ? "long" : "boolean";
+            var parameter = length ? "long " + lowered.function().parameters().getFirst().binding() : "";
+            bodies.append(JavaEmitter.emitCheckedDefault(lowered.function(), "default " + result + " " + member + "(" + parameter + ")"));
+            for (var callback : lowered.closures()) {
+                allocation.claimAnchoredOwner(syntax, CheckedRuntimeAllocation.Writer.SHARED, "ceylon.language." + callback.binding(), source.path());
+                callbacks.append(JavaEmitter.emitCheckedStandaloneCallback(callback));
+                cardinality.append(String.join("\t", "callback", SOURCE,
+                        callback.location().line() + ":" + callback.location().column(), declaration.getQualifiedNameString(),
+                        "ceylon.language." + callback.binding(), "$call$", "(Ljava/lang/Object;)Lceylon/language/Boolean;",
+                        "Checked Element argument and Boolean result through the public erased unary call")).append('\n');
+            }
+            var forwarder = allocation.contribution(syntax, new Slot(baseOwner, member, descriptor), "derived-base-forwarder");
+            allocation.checkDerivedInvocation(forwarder, slot, Opcode.INVOKESPECIAL);
+            forwards.append("    @Override public ").append(result).append(' ').append(member).append('(').append(parameter)
+                    .append(") { return Iterable.super.").append(member).append('(')
+                    .append(length ? lowered.function().parameters().getFirst().binding() : "").append("); }\n");
+            cardinality.append(String.join("\t", "checked", SOURCE, Integer.toString(syntax.getToken().getLine()),
+                    declaration.getQualifiedNameString(), slot.owner(), member, descriptor, digests.get(SOURCE))).append('\n');
+            cardinality.append(String.join("\t", "inherited-forwarder", org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSerializationHelpers.BASES,
+                    "", base.getQualifiedNameString(), forwarder.owner(), member, descriptor, slot.symbol())).append('\n');
+            for (var site : lowered.sites()) {
+                cardinality.append(String.join("\t", site.kind(), SOURCE, site.at().line() + ":" + site.at().column(),
+                        site.declaration(), site.jvmOwner(), site.member(), site.descriptor(), "")).append('\n');
+                if (site.member().isEmpty()) continue;
+                var target = new Slot(site.jvmOwner(), site.member(), site.descriptor());
+                var opcode = switch (site.kind()) {
+                    case "successor", "finished" -> Opcode.INVOKESTATIC;
+                    default -> Opcode.INVOKEINTERFACE;
+                };
+                if (site.syntax() instanceof Tree.InvocationExpression call)
+                    allocation.contributionCall(syntax, call.getPrimary(), site.target(), slot, target, opcode);
+                else allocation.checkDerivedInvocation(slot, target, opcode);
+            }
+        }
+        generated.compute(source.path(), (path, java) -> AppliedInterfaceGraph.replace(java, "}\n\nfinal class Mapped",
+                bodies + "}\n\n" + callbacks + "\nfinal class Mapped"));
+        generated.compute(basePath, (path, java) -> {
+            int from = java.indexOf("    public boolean getEmpty() {");
+            int to = java.indexOf("    @SuppressWarnings(\"unchecked\")", from);
+            if (from < 0 || to < 0) throw new IllegalStateException("Missing selected BaseIterable cardinality projection");
+            return java.substring(0, from) + forwards + "\n" + java.substring(to);
+        });
+        var list = iterable.getUnit().getListDeclaration();
+        var listShorter = list.getDirectMember("shorterThan", null, false);
+        if (listShorter == null || listShorter.getRefinedDeclaration() != iterable.getDirectMember("shorterThan", null, false))
+            throw new IllegalStateException("Missing checked List refinement of Iterable.shorterThan");
+        var shorter = "boolean shorterThan(long length) { return %s.super.shorterThan(length); }\n";
+        generated.compute("ceylon/language/Array.java", (path, java) -> append(java, "    @Override public " + shorter.formatted("List")));
+        generated.compute("ceylon/language/Singleton.java", (path, java) -> append(java, "    @Override public " + shorter.formatted("Sequence")));
+        generated.compute("ceylon/language/Empty.java", (path, java) -> append(java, "    @Override default " + shorter.formatted("Sequential")));
+        generated.compute("org/eclipse/ceylon/fenix/runtime/SequenceSpans.java",
+                (path, java) -> append(java, "    @Override long getSize();\n    @Override default " + shorter.formatted("Sequence")));
+        var sublist = "private final class Sublist implements List<Element>, Iterable<Element, Null> {";
+        generated.compute("ceylon/language/List$impl.java", (path, java) -> AppliedInterfaceGraph.replace(java, sublist,
+                sublist + "\n        @Override public " + shorter.formatted("List")));
     }
 
     private void reifyAbsence(CheckedRuntimeAllocation allocation, Map<String, String> generated,
@@ -378,6 +461,12 @@ final class IterableLoopsProduct {
                 throw new IOException("Missing checked Collection receiver test");
         }
         Files.writeString(classes.resolve(RECORD), ledger, StandardCharsets.UTF_8);
+        for (var owner : List.of("ceylon/language/Iterable", "ceylon/language/Iterable$SizePredicate", "ceylon/language/impl/BaseIterable")) {
+            var path = owner + ".class";
+            cardinality.append(String.join("\t", "class", "", "", "", owner, "", "",
+                    NativeNumbers.digest(Files.readAllBytes(classes.resolve(path))))).append('\n');
+        }
+        Files.writeString(classes.resolve(CARDINALITY_RECORD), cardinality, StandardCharsets.UTF_8);
     }
 
     private static String genericDescriptor(String name) {

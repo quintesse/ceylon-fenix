@@ -13630,3 +13630,105 @@ The new missing and changed native input refusals took 3.277501 and
 approved this exact candidate, its selected-plan provider checks
 and the matched timing disposition.
 [Milestone closure](milestone-239-1-registered-mixed-source-allocation.md#2026-11-28-closure)
+
+## 2026-11-28 M236.13 clean validation
+
+The offline clean wrapper passed 694 fresh checks (99 CLI, 421 JVM,
+174 typechecker) in 661.807657 seconds with no failures, errors or
+skips. CLI finished last and all 28 tasks executed. The authorized
+batch override covers 31.807657 seconds above the cap. The exact
+1,175-input SHA-256 is
+`6be8f073604aaf9dae7fecc23d587c53d3321537d48f8418d7c85342a8acb683`.
+The existing registered case adds the original cardinality, native
+enumerations and fully supplied String.split witnesses.
+
+The wrapper increased 19.4437562 seconds from M239.1, opening a
+growth investigation. The registered case increased 7.932 seconds
+and the unchanged selected case increased 1.695. The other
+CompileCommandTest cases increased 10.848 summed seconds. The
+cumulative wrapper difference from M229 remains +92.6158751 seconds.
+[Milestone evidence](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-frozen-validation)
+
+## 2026-11-28 M236.13 round 2 clean validation
+
+The refrozen clean offline run passed the same 694 fresh test IDs
+(99 CLI, 421 JVM, 174 typechecker) in 634.9003772 seconds with
+zero failures, errors or skips. All 28 tasks executed and CLI
+finished last. The authorized batch override covers 4.9003772 seconds.
+The identical before and after 1,175-input manifest SHA-256 is
+`c9a9e35c04737b54098042dd3a875f0f55900acb88f6bff6de79235f8b582d3c`.
+The registered test adds named String.split evaluation order, a native
+inferred bound enumeration tail and exact Nothing-to-Null public
+transport. Compared with M239.1, the wrapper fell 7.4635236 seconds,
+registered increased 0.391 and selected increased 0.060. The other
+CLI group fell 6.935 summed seconds. The cumulative M229 screens
+still show +65.7085953 for the wrapper, +51.671 for registered and
++12.610 for selected.
+[Round 2 evidence](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-round-2-repair)
+
+## 2026-11-28 M236.13 round 3 clean validation
+
+The same offline command passed all 694 fresh test IDs (99 CLI,
+421 JVM, 174 typechecker) with no failures, errors or skips in
+657.048942 seconds. All 28 tasks executed and CLI finished last.
+The batch override covers 27.048942 seconds. Before and after
+1,175-input manifest SHA-256 is
+`393c9c0751cf002dab46ea617011baa65769533cf63956cde0d2ad54f3c185b2`.
+
+The existing registered case now covers checked immutable alias
+chains, actual-to-formal carrier propagation, mixed return arms,
+retention of the typed private producer, and a stored exact split
+predicate. Against closed M239.1 the wrapper increased 14.6850412
+seconds, registered 4.574 and selected 1.017. Other unchanged CLI
+cases increased 8.392 summed seconds. Historical M229 comparisons
+show +87.8571601, +55.854 and +13.567 respectively.
+[Round 3 evidence](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-round-3-repair)
+
+## 2026-11-28 M236.13 round 4 clean validation
+
+The same offline command passed the same 694 fresh test IDs
+(99 CLI, 421 JVM, 174 typechecker) with no failures, errors or
+skips in 658.927699 seconds. All 28 tasks executed and CLI was last.
+The authorized batch override covers 28.927699 seconds. The exact
+before and after 1,175-input manifest SHA-256 is
+`18e43a9c92422b18b4708a2101ae6537af944df299715104e69af1145e719a3c`.
+
+The existing registered test now retains the private ordinary helper
+and local map routes and checks the located public/private mixed
+diagnostic. Against M239.1 the wrapper increased 16.5637982 seconds
+(2.58%), registered 2.798 and selected 0.269. Other unchanged CLI
+cases increased 12.063 summed seconds. Compared with round 3, the
+wrapper increased 1.878757 seconds and registered decreased 1.776.
+Historical M229 comparisons show +89.7359171, +54.078 and +12.819
+respectively.
+[Round 4 evidence](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-round-4-repair)
+
+## 2026-11-28 M236.13 round 5 clean validation
+
+The same clean offline command passed the same 694 fresh test IDs
+(99 CLI, 421 JVM, 174 typechecker) with no failures, errors or skips
+in 646.253011 seconds. All 28 tasks executed and CLI finished last.
+The authorized batch override covers 16.253011 seconds. The exact
+before and after 1,175-input manifest SHA-256 is
+`bf23b63261a1dc38c47df0e4fb21e47f4e735382642a1ed0b33b3c72671496a5`.
+
+The existing registered case adds ordinary traversal of split, bound
+spread and already native Integer producers through the actual public
+cursor. It also covers break, exhaustion and a live null element.
+Compared with M239.1, the wrapper increased 3.8891102 seconds,
+registered 2.729 and selected decreased 0.108. The other unchanged
+CLI group rose 2.077 summed seconds. Historical M229 differences
+are +77.0612291, +54.009 and +12.442 respectively.
+
+Three interleaved pairs compared 21 matched phases. Their summed
+medians rose 0.470345 seconds (47.025224 to 47.495568). The separate
+2.705333-second median for the new required located refusal explains
+most of the expanded registered case difference. The matched
+selected source build rose 0.034234 seconds and generated the same
+archive. Coverage stayed active.
+[Round 5 evidence](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-round-5-repair)
+
+Independent round five approved the exact frozen candidate, the
+strict runtime and predecessor checks, and the measured growth
+disposition.
+[Milestone closure](milestone-236-13-checked-iterable-cardinality.md#2026-11-28-closure)

@@ -42,6 +42,7 @@ final class NativeSourceInventory {
         String classPath() { return javaPath().substring(0, javaPath().length() - ".java".length()) + ".class"; }
         String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
         boolean wholeOwner() { return disposition == Disposition.WHOLE_OWNER; }
+        boolean adaptedWhole() { return disposition == Disposition.ADAPTED_WHOLE; }
     }
 
     private final List<Entry> entries;
@@ -124,7 +125,8 @@ final class NativeSourceInventory {
         var containers = DeclarationContainersProduct.allNativePins();
         for (var pin : containers.entrySet())
             requireCandidate(pin.getKey(), pin.getValue(),
-                    IterableLoopsProduct.NATIVE_PINS.containsKey(pin.getKey()) ? Role.RUNTIME_HELPER : Role.METAMODEL);
+                    IterableLoopsProduct.NATIVE_PINS.containsKey(pin.getKey()) || IterableEnumerationProduct.PINS.containsKey(pin.getKey())
+                            ? Role.RUNTIME_HELPER : Role.METAMODEL);
         var combined = new StringBuilder(HEADER).append('\n');
         var selected = new ArrayList<Entry>();
         for (var entry : entries) {
@@ -134,7 +136,8 @@ final class NativeSourceInventory {
                         AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER,
                         IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
-                default -> OpenNominalProduct.NATIVE_PINS.containsKey(entry.source())
+                default -> IterableEnumerationProduct.PINS.containsKey(entry.source()) ? Disposition.ADAPTED_WHOLE
+                        : OpenNominalProduct.NATIVE_PINS.containsKey(entry.source())
                             && (entry.source().endsWith("/OpenClassTypeImpl.java") || entry.source().endsWith("/OpenInterfaceTypeImpl.java"))
                                 ? Disposition.WHOLE_OWNER
                                 : containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();

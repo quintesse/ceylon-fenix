@@ -266,6 +266,13 @@ final class JavaEmitter {
         return emitter.output().source();
     }
 
+    static String emitCheckedStandaloneCallback(Closure closure) {
+        var emitter = new JavaEmitter();
+        emitter.directReturns = true;
+        emitter.summaryClosure(closure, true);
+        return emitter.output().source();
+    }
+
     static String emitCheckedHolder(String pkg, String owner, Function function) {
         var emitter = new JavaEmitter();
         emitter.line("package " + pkg + ";", null);
@@ -364,7 +371,9 @@ final class JavaEmitter {
             var owner = Objects.requireNonNull(library.objects().get(object.type()));
             var emitter = libraryEmitter(library, owner.packageName());
             var closures = app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
-            emitter.libraryObject(object, owner, closures);
+            var enumerations = app.listedProducers().stream().filter(producer -> producer.nativeListing() != null
+                    && object.type().equals(producer.nativeListing().libraryOwner())).toList();
+            emitter.libraryObject(object, owner, closures, enumerations);
             output.put(owner.binaryName(), emitter.output());
             if (object.singleton() instanceof FirstAccessObject) cells.add(owner.packageName());
         }
@@ -394,7 +403,8 @@ final class JavaEmitter {
         return type.javaName();
     }
     private static String visibility(boolean shared) { return shared ? "public " : ""; }
-    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures) {
+    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures,
+            List<ListedProducer> enumerations) {
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
@@ -439,6 +449,7 @@ final class JavaEmitter {
         }
         for (var member : object.members()) libraryMember(member, iface);
         for (var closure : closures) nativeClosure(closure);
+        for (var producer : enumerations) listedProducer(producer);
         if (checkPlatformResult) {
             line("private static <T> T $checkPlatformResult(T result) {", null);
             line("if (result == null) throw new " + reference(LanguageRuntime.ASSERTION_ERROR)
@@ -494,6 +505,10 @@ final class JavaEmitter {
     }
 
     private void summaryClosure(Closure closure) {
+        summaryClosure(closure, false);
+    }
+
+    private void summaryClosure(Closure closure, boolean standalone) {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
@@ -505,11 +520,11 @@ final class JavaEmitter {
         var tail = types.size() == 1 ? empty : descriptor(LanguageRuntime.TUPLE, types.getLast(), types.getLast(), empty);
         var elements = types.size() == 1 ? first : reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + first + "," + types.getLast() + ")";
         var arguments = descriptor(LanguageRuntime.TUPLE, elements, first, tail);
-        line("private static final class " + closure.binding() + " extends "
+        line((standalone ? "final class " : "private static final class ") + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + resultBox + "> {", at);
         for (var capture : closure.captures())
             line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
-        line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
+        line((standalone ? "" : "private ") + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
         line("super(" + summaryDescriptor(result) + ", " + arguments + ", \""
                 + LinkedSummary.logical(signature) + "\", (short)-1);", at);
@@ -540,7 +555,7 @@ final class JavaEmitter {
 
     private String summaryDescriptor(Kind kind) {
         var owner = descriptor(LinkedSummary.box(kind));
-        if (kind == Kind.VOID) return descriptor(LanguageRuntime.ANYTHING);
+        if (kind == Kind.VOID || kind == Kind.ERASED) return descriptor(LanguageRuntime.ANYTHING);
         if (kind instanceof UnionValue union) return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union("
                 + descriptor(LanguageRuntime.STRING) + "," + descriptor(LanguageRuntime.INTEGER)
                 + (union.nullable() ? "," + descriptor(LanguageRuntime.NULL_CLASS) : "") + ")";
@@ -1332,6 +1347,10 @@ final class JavaEmitter {
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
     private void listedProducer(ListedProducer p) {
+        if (p.nativeListing() != null) {
+            nativeListing(p);
+            return;
+        }
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
@@ -1350,6 +1369,35 @@ final class JavaEmitter {
         }
         line("default: return "+singleton(p.finished())+";",p.location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
+    }
+    private void nativeListing(ListedProducer producer) {
+        var listing = producer.nativeListing();
+        var at = producer.location();
+        var name = producer.binding();
+        line("private static final class " + name + " extends " + reference(IterableEnumerationProduct.LAZY)
+                + "<" + reference(listing.box()) + ", " + reference(LanguageRuntime.NULL_CLASS) + "> {", at);
+        for (var capture : producer.captures())
+            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
+        line("private " + name + "(" + String.join(", ", producer.captures().stream()
+                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
+        var absent = listing.nonempty() ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".NothingType"
+                : reference(LanguageRuntime.NULL_CLASS) + ".$TypeDescriptor$";
+        line("super(" + expression(listing.element()) + ", " + absent + ", " + producer.values().size() + ", " + listing.spread() + ");", at);
+        for (var capture : producer.captures())
+            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        line("}", null);
+        line("@Override protected java.lang.Object $evaluate$(int index) {", at);
+        line("switch (index) {", at);
+        instance = producer.ownerCapture() ? name + ".this.$owner" : name + ".this";
+        for (int index = 0; index < producer.values().size(); index++) {
+            var value = producer.values().get(index);
+            line("case " + index + ": {", value.location());
+            line("return " + expression(value) + ";", value.location());
+            line("}", null);
+        }
+        instance = "this";
+        line("default: throw new java.lang.AssertionError(index);", at);
+        line("}", null); line("}", null); line("}", null);
     }
     private void producerConstructor(String binding,Reference iterable,List<Parameter> captures,Location location) {
         line("private static final class "+binding+" implements "+type(iterable)+" {",location);
@@ -1695,7 +1743,7 @@ final class JavaEmitter {
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
             case ConstructExpr x -> mapped(x, "new " + (LinkedFloatArray.CARRIER.equals(x.type()) ? reference(x.binding()) + "<>"
-                    : library != null && !LinkedCallable.nativeSignature(x.type()) ? type(x.type())
+                    : library != null && !LinkedCallable.nativeSignature(x.type()) && !LinkedIterableLoops.STREAM.equals(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, (library == null ? x.binding()

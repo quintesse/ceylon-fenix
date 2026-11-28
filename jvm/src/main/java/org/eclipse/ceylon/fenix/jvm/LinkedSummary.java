@@ -112,7 +112,7 @@ final class LinkedSummary {
     static String box(Kind kind) {
         var scalar = kind instanceof OptionalValue optional ? optional.present() : kind;
         if (scalar == Kind.BOOLEAN) return LanguageRuntime.BOOLEAN;
-        if (scalar == Kind.VOID || scalar instanceof UnionValue) return "java.lang.Object";
+        if (scalar == Kind.VOID || scalar == Kind.ERASED || scalar instanceof UnionValue) return "java.lang.Object";
         if (scalar == Kind.INTEGER) return LanguageRuntime.INTEGER;
         if (scalar == Kind.CHARACTER) return LanguageRuntime.CHARACTER;
         if (scalar == Kind.STRING || scalar == Kind.NULLABLE_STRING) return LanguageRuntime.STRING;
@@ -128,7 +128,7 @@ final class LinkedSummary {
 
     private static String logical(Kind kind) {
         if (kind instanceof UnionValue union) return "String|Integer" + (union.nullable() ? "|Null" : "");
-        if (kind == Kind.VOID) return "Anything";
+        if (kind == Kind.VOID || kind == Kind.ERASED) return "Anything";
         var box = box(kind);
         return box.substring(box.lastIndexOf('.') + 1) + (nullable(kind) ? "?" : "");
     }

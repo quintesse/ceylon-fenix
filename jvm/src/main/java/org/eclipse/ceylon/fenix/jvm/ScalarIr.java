@@ -151,9 +151,14 @@ final class ScalarIr {
                     Logical sourceApplication, Logical resultApplication) {
         Producer { captures=List.copyOf(captures); }
     }
+    record NativeListing(String box, Expr element, boolean nonempty, boolean spread, Reference libraryOwner) {}
     record ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                           Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values,
-                          Location location) {
+                          Location location, NativeListing nativeListing) {
+        ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
+                Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values, Location location) {
+            this(binding, iterable, iterator, iteratorSlot, nextSlot, finished, captures, ownerCapture, values, location, null);
+        }
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}

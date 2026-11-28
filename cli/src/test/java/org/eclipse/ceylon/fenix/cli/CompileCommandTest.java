@@ -7414,7 +7414,8 @@ class CompileCommandTest {
                 Files.copy(fixture, target);
             }
         }
-        for (var name : List.of("AbstractArrayIterable.java", "ObjectArrayIterable.java")) {
+        for (var name : List.of("AbstractArrayIterable.java", "ObjectArrayIterable.java",
+                "ConstantIterable.java", "LazyIterable.java", "StringTokens.java")) {
             var path = "org/eclipse/ceylon/compiler/java/language/" + name;
             var target = export.resolve("language/runtime/" + path);
             Files.createDirectories(target.getParent());
@@ -7715,24 +7716,28 @@ class CompileCommandTest {
         var loopActuals = root + "/IterableLoopActuals.java";
         var openConsumer = root + "/consumer/OpenNominalCalls.ceylon";
         var openActuals = root + "/OpenNominalActuals.java";
+        var cardinalityConsumer = root + "/consumer/CardinalityCalls.ceylon";
+        var cardinalityActuals = root + "/IterableCardinalityActuals.java";
+        var ordinaryCardinality = root + "/ordinary-cardinality.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
                 mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity,
                 keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals,
-                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals, openConsumer, openActuals)) {
+                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals,
+                openConsumer, openActuals, cardinalityConsumer, cardinalityActuals, ordinaryCardinality)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
-        var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(), source);
+        var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(), source, ordinaryCardinality);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
         assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
         var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
-        assertEquals(10, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
+        assertEquals(21, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
                 .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
         var staticCalls = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                 .filter(call -> call.opcode() == Opcode.INVOKESTATIC).map(CompileCommandTest::memberKey).toList();
@@ -7773,7 +7778,8 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                         "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
-                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer));
+                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
+                        cardinalityConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7860,6 +7866,12 @@ class CompileCommandTest {
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var loop : List.of("each", "find", "findLast", "count", "every", "reduce"))
                 assertTrue(loops.stream().anyMatch(slot -> slot.startsWith("ceylon/language/Iterable." + loop + "(")), loops::toString);
+            var cardinality = invocations(jarBytes(artifact, "consumer/CardinalityCalls.class")).stream()
+                    .map(CompileCommandTest::memberKey).toList();
+            for (var slot : List.of("ceylon/language/Iterable.getEmpty()Z", "ceylon/language/Iterable.getSize()J",
+                    "ceylon/language/Iterable.longerThan(J)Z", "ceylon/language/Iterable.shorterThan(J)Z",
+                    "ceylon/language/String.split(Ljava/lang/String;Lceylon/language/Callable;ZZLceylon/language/Integer;)Lceylon/language/Iterable;"))
+                assertTrue(cardinality.contains(slot), cardinality::toString);
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var target : List.of("ceylon/language/meta/model/Applicable.apply(Lceylon/language/Sequential;)Ljava/lang/Object;",
@@ -7897,7 +7909,8 @@ class CompileCommandTest {
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
-                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals, openActuals)));
+                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
+                openActuals, cardinalityActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
@@ -7918,6 +7931,20 @@ class CompileCommandTest {
         assertBatchExit("registered original Nothing metamodel and checked virtual slots\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", jar.toString(),
                         "TypeMetamodelObserver", runtime.toString(), expanded.toString())));
+        var mixedPrivate = dir.resolve("mixed-private-map.ceylon");
+        Files.writeString(mixedPrivate, """
+                shared void run() {
+                    Iterable<Integer,Nothing> items = { 40 };
+                    print(items.size);
+                    value mapped = items.map((Integer item) => item+2);
+                    for (item in mapped) { print(item); }
+                }
+                """);
+        var mixedCall = command("--out", "mixed-private-map", "--entry", "run", "--language-runtime",
+                runtime.toString(), mixedPrivate.toString());
+        assertEquals(1, mixedCall.exit, mixedCall.err);
+        assertTrue(mixedCall.err.contains("mixed-private-map.ceylon:4:"), mixedCall.err);
+        assertTrue(mixedCall.err.contains("Registered Iterable has no checked binding for this map call"), mixedCall.err);
         var hierarchy = "META-INF/ceylon-fenix/runtime-open-hierarchy.tsv";
         var altered = dir.resolve("altered-open-hierarchy.jar");
         try (var runtimeJar = new JarFile(runtime.toFile())) {

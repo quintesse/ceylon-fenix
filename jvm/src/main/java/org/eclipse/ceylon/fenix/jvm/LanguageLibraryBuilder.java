@@ -843,6 +843,8 @@ public final class LanguageLibraryBuilder {
         var openNominal = registeredMixed ? OpenNominalProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, iterableSource, generated,
                 selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
+        var enumerations = registeredMixed ? IterableEnumerationProduct.emit(checkedAllocation, generated, nativeInventory,
+                registeredSources.declarationWrappers(), selectedNative.string(), selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1063,6 +1065,7 @@ public final class LanguageLibraryBuilder {
             if (appliedInterface != null) appliedInterface.record(classes);
             if (appliedClass != null) appliedClass.record(classes);
             if (iterableLoops != null) iterableLoops.record(classes);
+            if (enumerations != null) enumerations.record(classes);
             if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",

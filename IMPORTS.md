@@ -3227,3 +3227,24 @@ model's Java Package import. The closed renderer shares the restored
 type argument helper. The existing reference Array materializer
 accepts the checked OpenType and open argument-tuple descriptors.
 [Implementation and validation](docs/history/milestone-238-10-registered-open-nominal-types.md)
+
+## M236.13 checked Iterable cardinality and native enumeration inputs
+
+The exact upstream ConstantIterable.java, LazyIterable.java and
+StringTokens.java are copied from
+`language/runtime/org/eclipse/ceylon/compiler/java/language/` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c` with their source headers.
+The registered writer pins all three raw inputs in the existing
+native inventory and records their separately digested staged
+adaptations. ConstantIterable and LazyIterable constrain `Absent`
+to the published BaseIterable Java bound, and StringTokens gives
+that same BaseIterable its actual Null carrier. The body algorithms,
+iterator classes and native allocation are retained.
+
+The selected String authorizes both pinned fully supplied split
+spans. The generated owner qualifies the native helper and
+annotation references. Its two original Singleton fast paths
+require accepting the checked String element's actual descriptor
+and boxed payload on the existing registered Singleton constructor.
+The distinct JVM Ceylon StringTokens body stays deferred.
+[Implementation record](docs/history/milestone-236-13-checked-iterable-cardinality.md)

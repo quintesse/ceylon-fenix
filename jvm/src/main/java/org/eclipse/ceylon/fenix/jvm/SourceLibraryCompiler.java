@@ -72,7 +72,8 @@ final class SourceLibraryCompiler {
                 runtime != null && runtime.hasInternalMap(), runtime != null && runtime.hasSummary(), runtime != null && runtime.hasKeyViews(),
                 runtime != null && runtime.hasDeclarationContainers(), runtime != null && runtime.hasTypeParameterMaps(),
                 runtime != null && runtime.hasMapItems(), runtime != null && runtime.hasAppliedInterface(),
-                runtime != null && runtime.hasAppliedClass(), runtime != null && runtime.hasIterableLoops(), runtime != null && runtime.hasOpenNominal());
+                runtime != null && runtime.hasAppliedClass(), runtime != null && runtime.hasIterableLoops(), runtime != null && runtime.hasOpenNominal(),
+                runtime != null && runtime.hasIterableEnumerations());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
@@ -83,7 +84,9 @@ final class SourceLibraryCompiler {
                 || library.closures().stream().anyMatch(closure -> closure.libraryOwner() == null
                         || !LinkedCallable.nativeSignature(closure.signature()))
                 || !library.producers().isEmpty()
-                || !library.listedProducers().isEmpty() || !library.boxes().isEmpty()
+                || library.listedProducers().stream().anyMatch(producer -> producer.nativeListing() == null
+                        || producer.nativeListing().libraryOwner() == null)
+                || !library.boxes().isEmpty()
                 || library.array() != null || library.fixedTuple() != null || library.entry() != null)
             throw new IllegalStateException("Unsupported application machinery reached library lowering");
         Map<String, JavaEmitter.Output> emitted;

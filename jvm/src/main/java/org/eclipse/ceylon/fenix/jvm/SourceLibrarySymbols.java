@@ -117,8 +117,10 @@ final class SourceLibrarySymbols {
     private boolean appliedInterface;
     private boolean appliedClass;
     private boolean iterableLoops;
+    private boolean iterableEnumerations;
     private boolean openNominal;
     private boolean iterableLoopArgument;
+    private LinkedIterableCardinality.SeparatorBindings splitSeparators;
     private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
@@ -164,7 +166,8 @@ final class SourceLibrarySymbols {
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
-            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass, boolean iterableLoops, boolean openNominal) {
+            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
+            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -177,6 +180,8 @@ final class SourceLibrarySymbols {
         symbols.appliedInterface = appliedInterface;
         symbols.appliedClass = appliedClass;
         symbols.iterableLoops = iterableLoops;
+        symbols.iterableEnumerations = iterableEnumerations;
+        if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
@@ -559,6 +564,10 @@ final class SourceLibrarySymbols {
             var application = LinkedIterableLoops.signature(type, unit);
             if (application != null) return application;
         }
+        if (iterableEnumerations) {
+            var application = LinkedIterableCardinality.signature(type, unit);
+            if (application != null) return application;
+        }
         if (appliedClass) {
             var application = LinkedAppliedClass.signature(type, unit);
             if (application != null) return application;
@@ -932,11 +941,14 @@ final class SourceLibrarySymbols {
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
                                 || completeFloat && type.isExactly(unit.getObjectType());
+                        boolean storedSeparator = splitSeparators != null
+                                && (splitSeparators.predicates().contains(local)
+                                    || splitSeparators.characterCaptures().contains(local));
                         boolean mapDefault = internalMap && type.resolveAliases().isUnion() && initializer != null
                                 && initializer.getExpression().getTerm() instanceof Tree.InvocationExpression call
                                 && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                                 && LinkedMapRuntime.slot(member) == LinkedMapRuntime.Slot.DEFAULT;
-                        if (!(integer || !local.isVariable() && (linkedValue || linkedCallable(type, attribute)
+                        if (!(integer || !local.isVariable() && (linkedValue || storedSeparator || linkedCallable(type, attribute)
                                 || iterableMap && projectedStreamLocal(type)
                                 || declarationContainers && LinkedDeclarationContainers.signature(type, unit) != null
                                 || typeParameterMaps && LinkedTypeParameterMaps.signature(type, unit) != null
@@ -955,9 +967,17 @@ final class SourceLibrarySymbols {
                                     : "Source library locals require an initialized Integer or fixed Integer(Integer) value");
                         parameters.add(local);
                     }
-                    if (attribute.getSpecifierOrInitializerExpression() != null)
-                        typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
-                                attribute.getDeclarationModel().getType());
+                    if (attribute.getSpecifierOrInitializerExpression() != null) {
+                        var saved = iterableLoopArgument;
+                        if (splitSeparators != null && splitSeparators.predicates().contains(attribute.getDeclarationModel()))
+                            iterableLoopArgument = true;
+                        try {
+                            typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
+                                    attribute.getDeclarationModel().getType());
+                        } finally {
+                            iterableLoopArgument = saved;
+                        }
+                    }
                 }
                 case Tree.ExpressionStatement effect -> expression(effect.getExpression());
                 case Tree.SpecifierStatement assignment when sharedIteration && !assignment.getRefinement() -> {
@@ -1120,6 +1140,11 @@ final class SourceLibrarySymbols {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
             }
+            case Tree.SequenceEnumeration stream when iterableEnumerations && LinkedIterableCardinality.enumeration(stream) != null -> {
+                var listing = LinkedIterableCardinality.enumeration(stream);
+                listing.elements().forEach(this::expression);
+                if (listing.tail() != null) expression(listing.tail());
+            }
             case Tree.SequenceEnumeration stream when floatArray
                     && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null ->
                 LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()).forEach(this::expression);
@@ -1189,6 +1214,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (iterableEnumerations && member.getDeclaration() instanceof Value && LinkedIterableCardinality.member(member) != null) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if ((openNominal && LinkedOpenNominal.member(member) != null
                         || typeParameterMaps && LinkedTypeParameterMaps.member(member) != null
                         || mapItems && LinkedMapItems.member(member) != null
@@ -1267,6 +1296,27 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableEnumerations && primary instanceof Tree.QualifiedMemberExpression access
+                        && LinkedIterableCardinality.member(access) != null) {
+                    expression(access.getPrimary());
+                    expression(unaryArgument(invocation, "Checked cardinality requires one listed Integer").getExpression());
+                    break;
+                }
+                if (iterableEnumerations && LinkedIterableCardinality.split(invocation)) {
+                    var member = (Tree.QualifiedMemberExpression) primary;
+                    expression(member.getPrimary());
+                    var arguments = LinkedIterableCardinality.splitArguments(invocation);
+                    if (arguments == null)
+                        reject(invocation, "Registered String.split requires four fully supplied arguments");
+                    var separator = ((Function) member.getDeclaration()).getFirstParameterList().getParameters().getFirst();
+                    for (var argument : arguments.entrySet()) {
+                        var saved = iterableLoopArgument;
+                        iterableLoopArgument = argument.getKey() == separator;
+                        try { expression(argument.getValue()); }
+                        finally { iterableLoopArgument = saved; }
+                    }
+                    break;
+                }
                 if (iterableLoops && LinkedIterableLoops.call(invocation) != null) {
                     var member = (Tree.QualifiedMemberExpression) primary;
                     expression(member.getPrimary());
@@ -1681,6 +1731,7 @@ final class SourceLibrarySymbols {
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
         var unit = type.getDeclaration().getUnit();
+        if (iterableEnumerations && LinkedIterableCardinality.stream(type, unit) != null) return true;
         if (floatArray && LinkedFloatArray.exact(type, unit) || floatIndexed && LinkedFloatIndex.list(type, unit)) return true;
         if (formatHelpers && LinkedCharacterSpan.exact(type, unit)) return true;
         if (stringBuilder && LinkedStringBuilder.exact(type, unit)) return true;

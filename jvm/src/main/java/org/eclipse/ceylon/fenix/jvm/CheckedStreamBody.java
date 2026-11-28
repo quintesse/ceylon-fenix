@@ -32,12 +32,17 @@ final class CheckedStreamBody {
 
     record Site(String kind, Location at, String declaration, String jvmOwner, String member, String descriptor,
                 Node syntax, Declaration target) {}
-    record Lowered(Function function, String descriptor, String logical, List<Site> sites) {}
+    record Lowered(Function function, String descriptor, String logical, List<Site> sites, List<Closure> closures) {
+        Lowered(Function function, String descriptor, String logical, List<Site> sites) {
+            this(function, descriptor, logical, sites, List.of());
+        }
+    }
 
     private final String source;
-    private final Tree.MethodDefinition syntax;
+    private final Tree.Declaration syntax;
     private final Map<Declaration, Parameter> locals = new IdentityHashMap<>();
     private final List<Site> sites = new ArrayList<>();
+    private final List<Closure> closures = new ArrayList<>();
     private final java.util.Set<Declaration> assertedNulls = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Kind result;
     private final Declaration receiver;
@@ -45,13 +50,45 @@ final class CheckedStreamBody {
     private int nextSlot;
     private int nextLoop;
 
-    private CheckedStreamBody(String source, Tree.MethodDefinition syntax, Declaration receiver, Kind result,
+    private CheckedStreamBody(String source, Tree.Declaration syntax, Declaration receiver, Kind result,
             Declaration callback) {
         this.source = source;
         this.syntax = syntax;
         this.receiver = receiver;
         this.result = result;
         this.callback = callback;
+    }
+
+    static Lowered lowerCardinality(String source, Tree.Declaration syntax, String name, String descriptor) {
+        var declaration = (TypedDeclaration) syntax.getDeclarationModel();
+        var unit = syntax.getUnit();
+        require(declaration.getContainer() == unit.getIterableDeclaration() && declaration.isDefault()
+                && !declaration.isNative(), syntax, "a checked Iterable cardinality default");
+        var kind = scalar(declaration.getType(), syntax);
+        var lowerer = new CheckedStreamBody(source, syntax, unit.getIterableDeclaration(), kind, null);
+        List<Parameter> parameters = List.of();
+        List<Statement> body;
+        if (syntax instanceof Tree.AttributeDeclaration attribute) {
+            require(attribute.getSpecifierOrInitializerExpression() != null, syntax, "the original cardinality specifier");
+            var term = attribute.getSpecifierOrInitializerExpression().getExpression().getTerm();
+            var value = lowerer.expression(term);
+            require(value.type() == kind, term, "the checked cardinality result");
+            body = List.of(lowerer.statement("return", null, null, value, term));
+        } else if (syntax instanceof Tree.MethodDefinition method) {
+            var parameter = method.getDeclarationModel().getFirstParameterList().getParameters().getFirst();
+            require(parameter.getDeclaration() == declaration && !parameter.isDefaulted() && !parameter.isSequenced()
+                    && parameter.getType().isExactly(unit.getIntegerType())
+                    && method.getDeclarationModel().getFirstParameterList().getParameters().size() == 1,
+                    syntax, "the original required Integer length parameter");
+            parameters = List.of(lowerer.bind(parameter.getModel(), Kind.INTEGER, syntax));
+            lowerer.site("length-parameter", method.getParameterLists().getFirst().getParameters().getFirst(), parameter.getModel());
+            body = lowerer.lowerBlock(method.getBlock());
+        } else {
+            throw failure(syntax, "the original cardinality method or attribute");
+        }
+        var function = new Function(name, kind, parameters, body, lowerer.at(syntax));
+        return new Lowered(new ExpressionRegions().function(function), descriptor, LOGICAL.print(declaration.getType(), null),
+                List.copyOf(lowerer.sites), List.copyOf(lowerer.closures));
     }
 
     static Lowered lower(String source, Tree.MethodDefinition syntax) {
@@ -79,6 +116,7 @@ final class CheckedStreamBody {
     }
 
     private Lowered lower() {
+        var syntax = (Tree.MethodDefinition) this.syntax;
         var model = syntax.getDeclarationModel();
         require(model.isToplevel() && !model.isNative() && !model.isDeclaredVoid() && model.getTypeParameters().isEmpty()
                 && model.getParameterLists().size() == 1 && syntax.getBlock() != null, syntax, "a monomorphic stream function definition");
@@ -301,7 +339,8 @@ final class CheckedStreamBody {
     private Statement effect(Tree.ExpressionStatement statement) {
         if (receiver != null && statement.getExpression().getTerm() instanceof Tree.InvocationExpression call) {
             var value = invoke(call);
-            require(value.type() == Kind.ERASED && syntax.getDeclarationModel().isDeclaredVoid(),
+            require(value.type() == Kind.ERASED && syntax instanceof Tree.MethodDefinition method
+                    && method.getDeclarationModel().isDeclaredVoid(),
                     statement, "the checked void action call");
             return this.statement("eval", null, null, value, statement);
         }
@@ -322,9 +361,14 @@ final class CheckedStreamBody {
 
     private Statement increment(Tree.ExpressionStatement statement) {
         var term = statement.getExpression().getTerm();
-        require(term instanceof Tree.PostfixIncrementOp && ((Tree.PostfixIncrementOp) term).getTerm() instanceof Tree.BaseMemberExpression,
-                term, "a postfix increment on a checked Integer local");
-        var operand = (Tree.BaseMemberExpression) ((Tree.PostfixIncrementOp) term).getTerm();
+        require(term instanceof Tree.PostfixIncrementOp, term, "a postfix increment on a checked Integer local");
+        var region = increment((Tree.UnaryOperatorExpression) term, true);
+        return new Statement("scope", null, null, null, region.region().statements(), List.of(), at(statement));
+    }
+
+    private RegionExpr increment(Tree.UnaryOperatorExpression term, boolean postfix) {
+        require(term.getTerm() instanceof Tree.BaseMemberExpression, term, "an increment on a checked Integer local");
+        var operand = (Tree.BaseMemberExpression) term.getTerm();
         var model = operand.getDeclaration();
         var old = expression(operand);
         require(model instanceof Value value && value.isVariable() && old.type() == Kind.INTEGER
@@ -336,10 +380,10 @@ final class CheckedStreamBody {
         var before = new LocalRead(Kind.INTEGER, "$s" + nextSlot++, at(term));
         var after = new LocalRead(Kind.INTEGER, "$s" + nextSlot++, at(term));
         var update = new RuntimeCall(Kind.INTEGER, LanguageRuntime.INTEGER, SUCCESSOR, List.of(before), at(term));
-        site("postfix-increment", term, model);
+        site(postfix ? "postfix-increment" : "prefix-increment", term, model);
         dependency("successor", term, successor, LanguageRuntime.INTEGER, SUCCESSOR, "(J)J");
-        return new Statement("scope", null, null, null,
-                updateStatements(old, before, update, after, "assign", locals.get(model).binding()), List.of(), at(statement));
+        return new RegionExpr(new Region(updateStatements(old, before, update, after, "assign", locals.get(model).binding()),
+                postfix ? before : after), at(term));
     }
 
     private Expr expression(Tree.Term term) {
@@ -347,6 +391,12 @@ final class CheckedStreamBody {
             case Tree.BaseMemberExpression read -> read(read);
             case Tree.This self when receiver != null -> thisRead(self);
             case Tree.InvocationExpression call when receiver != null -> invoke(call);
+            case Tree.IsOp test when receiver != null -> finished(test);
+            case Tree.PostfixIncrementOp increment when receiver != null -> increment(increment, true);
+            case Tree.IncrementOp increment when receiver != null -> increment(increment, false);
+            case Tree.SmallerOp test when receiver != null -> compare(test, BinaryOperator.LESS);
+            case Tree.SmallAsOp test when receiver != null -> compare(test, BinaryOperator.LESS_EQUAL);
+            case Tree.EqualOp test when receiver != null -> compare(test, BinaryOperator.EQUAL);
             case Tree.NotOp negation -> {
                 var operand = expression(negation.getTerm());
                 require(operand.type() == Kind.BOOLEAN && negation.getTypeModel().isExactly(term.getUnit().getBooleanType()),
@@ -362,6 +412,26 @@ final class CheckedStreamBody {
             }
             default -> throw failure(term, "a supported checked stream expression");
         };
+    }
+
+    private Expr compare(Tree.BinaryOperatorExpression test, BinaryOperator operator) {
+        var left = expression(test.getLeftTerm());
+        var right = expression(test.getRightTerm());
+        require(left.type() == Kind.INTEGER && right.type() == Kind.INTEGER
+                && test.getTypeModel().isExactly(test.getUnit().getBooleanType()), test, "a checked Integer comparison");
+        site("integer-comparison", test, null);
+        return new BinaryExpr(Kind.BOOLEAN, operator, left, right, at(test));
+    }
+
+    private Expr finished(Tree.IsOp test) {
+        var unit = test.getUnit();
+        require(test.getType().getTypeModel().getDeclaration() == unit.getLanguageModuleDeclaration("Finished"),
+                test, "the checked Finished case");
+        var operand = expression(test.getTerm());
+        require(operand.type() == Kind.ERASED, test, "the erased result of one iterator pull");
+        dependency("finished", test, unit.getLanguageModuleDeclaration("finished"), LanguageRuntime.SINGLETON,
+                "get_", "()Lceylon/language/Finished;");
+        return new FinishedTest(operand, FINISHED, false, at(test));
     }
 
     private Expr read(Tree.BaseMemberExpression read) {
@@ -392,6 +462,11 @@ final class CheckedStreamBody {
         require(call.getNamedArgumentList() == null && call.getPositionalArgumentList() != null,
                 call, "an original checked positional stream call");
         var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        var count = unit.getIterableDeclaration().getDirectMember("count", null, false);
+        if (primary instanceof Tree.BaseMemberExpression member && member.getDeclaration() == count
+                && arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument argument
+                && argument.getExpression().getTerm() instanceof Tree.FunctionArgument function)
+            return count(call, function, count);
         if (primary instanceof Tree.BaseMemberExpression member && member.getDeclaration() == callback) {
             require((arguments.size() == 1 || arguments.size() == 2)
                     && arguments.stream().allMatch(Tree.ListedArgument.class::isInstance), call, "an exact checked unary or binary callback");
@@ -418,6 +493,29 @@ final class CheckedStreamBody {
         require(cursor.type().equals(CURSOR), call, "the original acquired iterator");
         dependency("next", call, pull, LanguageRuntime.ITERATOR, pull.getName(), NEXT);
         return new RuntimeMemberCall(Kind.ERASED, cursor, pull.getName(), List.of(), at(call));
+    }
+
+    private Expr count(Tree.InvocationExpression call, Tree.FunctionArgument argument, Declaration count) {
+        var unit = call.getUnit();
+        var model = argument.getDeclarationModel();
+        var parameters = model.getFirstParameterList().getParameters();
+        require(parameters.size() == 1 && parameters.getFirst().getType().getDeclaration()
+                == unit.getIterableDeclaration().getTypeParameters().getFirst()
+                && model.getType().isExactly(unit.getBooleanType()) && argument.getExpression() != null
+                && call.getTypeModel().isExactly(unit.getIntegerType()), argument, "the checked unary size predicate");
+        var parameter = bind(parameters.getFirst().getModel(), Kind.ERASED, argument);
+        var value = expression(argument.getExpression().getTerm());
+        locals.remove(parameters.getFirst().getModel());
+        require(value instanceof BooleanLiteral literal && literal.value(), argument, "the noncapturing always-true predicate");
+        var name = "Iterable$SizePredicate";
+        var body = new Function("$invoke", Kind.BOOLEAN, List.of(parameter),
+                List.of(statement("return", null, null, value, argument)), at(argument));
+        var signature = new Callable(name, new Logical(Kind.BOOLEAN, List.of()), List.of(new Logical(Kind.ERASED, List.of())));
+        closures.add(new Closure(name, signature, List.of(), body, false, at(argument)));
+        site("predicate", argument, model);
+        dependency("count", call, count, LanguageRuntime.ITERABLE, count.getName(), "(Lceylon/language/Callable;)J");
+        return new RuntimeMemberCall(Kind.INTEGER, thisRead(call), count.getName(),
+                List.of(new ConstructExpr(CALLABLE, "ceylon.language." + name, List.of(), at(argument))), at(call));
     }
 
     private static boolean booleanStream(Type type, Node site) {
