@@ -33,6 +33,12 @@ public final class IterableCardinalityActuals {
     public static void verify() throws Exception {
         var calls = new CardinalityCalls();
         var ordinary = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+        var nativeSlice = method(ordinary, long.class, java.lang.String.class, long.class, boolean.class);
+        var points = "\ud83d\ude80a\ud83d\ude80z";
+        check((long) nativeSlice.invoke(null, points, 1L, true) == 1 && (long) nativeSlice.invoke(null, points, 1L, false) == 3
+                && calls.slice(points, 1, true) == 1 && calls.slice(points, 1, false) == 3
+                && calls.sumTailCodePoints(points, 1) == 'a' + 0x1f680 + 'z',
+                "ordinary and separately compiled Ceylon call original native String.take and String.skip");
         var cardinality = method(ordinary, long.class, Iterable.class, long.class, long.class);
         var listing = method(ordinary, Iterable.class, long.class, boolean.class);
         var tokenizer = method(ordinary, Iterable.class, java.lang.String.class, int.class, boolean.class, boolean.class);

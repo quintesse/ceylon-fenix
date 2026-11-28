@@ -124,3 +124,10 @@ void ordinaryNullableTraversal(Iterable<Integer?,Null> items, Character control)
     print(items.size);
     for (item in items) { print(item else -1); }
 }
+
+Integer ordinaryCompanionSlice(String text, Integer count, Boolean prefix) {
+    if (prefix) {
+        return text.take(count).size;
+    }
+    return text.skip(count).size;
+}

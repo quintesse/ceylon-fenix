@@ -134,8 +134,9 @@ final class MapItemsRuntimeProduct {
         verifyFrequencies(syntax(coalesced), syntax(frequencies));
         var coalescedSlot = bind(syntax(coalesced), ITERABLE, "getCoalesced", "()" + STREAM, "checked-default");
         var frequencySlot = bind(syntax(frequencies), ITERABLE, "frequencies", "(" + TD + ")" + MAP_DESC, "checked-concrete");
-        link(syntax(frequencies), coalesced, frequencySlot, coalescedSlot, Opcode.INVOKEINTERFACE);
-        link(syntax(frequencies), member(iterable, "summarize"), frequencySlot, new Slot(ITERABLE, "summarize",
+        var frequencyBody = IterableCompanionProduct.Operation.FREQUENCIES.implementation();
+        link(syntax(frequencies), coalesced, frequencyBody, coalescedSlot, Opcode.INVOKEINTERFACE);
+        link(syntax(frequencies), member(iterable, "summarize"), frequencyBody, new Slot(ITERABLE, "summarize",
                 SummaryRuntimeProduct.SUMMARIZE), Opcode.INVOKEINTERFACE);
         var mapEquals = syntax(member(map, "equals"));
         var mapHash = syntax(member(map, "hash"));

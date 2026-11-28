@@ -7662,7 +7662,11 @@ class CompileCommandTest {
         assertTrue(summaryProof.contains("	ceylon.language::Integer.remainder	ceylon.language.Integer	remainder	(JJ)J	LREM"));
         assertTrue(summaryProof.contains("	ceylon.language::Entry.key	ceylon.language.Entry	getKey	()Ljava/lang/Object;	INVOKEVIRTUAL"));
         assertTrue(summaryProof.lines().anyMatch(row -> row.startsWith("checked-signature-edge	") && row.contains("SATISFIES ceylon.language::Summary")));
-        assertEquals(2, summaryProof.lines().filter(row -> row.startsWith("checked-derived-invoke	")).count());
+        assertEquals(3, summaryProof.lines().filter(row -> row.startsWith("checked-derived-invoke	")).count());
+        var companion = new String(jarBytes(jar, records + "checked-iterable-companion.tsv"), UTF_8);
+        assertEquals(9, companion.lines().filter(row -> row.startsWith("body-entry\t")).count());
+        assertEquals(19, companion.lines().filter(row -> row.startsWith("native-forwarder\t")).count());
+        assertEquals(3, companion.lines().filter(row -> row.startsWith("native-accessor\t")).count());
         var summary = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Summary.class"));
         assertTrue(summary.methods().stream().filter(method -> method.methodName().equalsString("hash"))
                 .flatMap(method -> method.code().orElseThrow().elementStream())
@@ -7880,6 +7884,7 @@ class CompileCommandTest {
                     .map(CompileCommandTest::memberKey).toList();
             for (var slot : List.of("ceylon/language/Iterable.getEmpty()Z", "ceylon/language/Iterable.getSize()J",
                     "ceylon/language/Iterable.longerThan(J)Z", "ceylon/language/Iterable.shorterThan(J)Z",
+                    "ceylon/language/String.take(J)Lceylon/language/Iterable;", "ceylon/language/String.skip(J)Lceylon/language/Iterable;",
                     "ceylon/language/String.split(Ljava/lang/String;Lceylon/language/Callable;ZZLceylon/language/Integer;)Lceylon/language/Iterable;"))
                 assertTrue(cardinality.contains(slot), cardinality::toString);
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()

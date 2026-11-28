@@ -99,6 +99,20 @@ final class LinkedIterableCardinality {
         return member.getDeclaration() == call.getUnit().getStringDeclaration().getDirectMember("split", null, false);
     }
 
+    static String stringSlice(Tree.InvocationExpression call) {
+        if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
+                || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                || !LinkedString.exact(member.getPrimary().getTypeModel(), call.getUnit())) return null;
+        var declaration = member.getDeclaration();
+        if (declaration == null) return null;
+        var name = declaration.getName();
+        if (!name.equals("take") && !name.equals("skip")) return null;
+        var expected = call.getUnit().getIterableDeclaration().getDirectMember(name, null, false);
+        var result = stream(call.getTypeModel(), call.getUnit());
+        return (declaration == expected || declaration.getRefinedDeclaration() == expected)
+                && result != null && result.box().equals(LanguageRuntime.CHARACTER) && !result.nonempty() ? name : null;
+    }
+
     static LinkedHashMap<Parameter, Tree.Expression> splitArguments(Tree.InvocationExpression call) {
         var member = (Tree.QualifiedMemberExpression) call.getPrimary();
         var function = (Function) member.getDeclaration();

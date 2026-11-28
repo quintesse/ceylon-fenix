@@ -13763,3 +13763,40 @@ keeps all earlier behavior checks.
 Independent round two approved the frozen receipts, the exact prior
 registered runtime, the strict replays and the measured growth.
 [Milestone closure](milestone-239-2-complete-target-allocation-accounting.md#2026-11-28-closure)
+
+## 2026-11-28 M236.14 clean validation
+
+The clean offline wrapper on Windows 11 with Temurin 25.0.4.1+1
+and Gradle 9.2.1 passed 694 fresh test IDs (99 CLI, 421 JVM,
+174 typechecker) with no failures, errors or skips in 706.0386753
+seconds. All 28 tasks executed and CLI finished last. The authorized
+batch override covers 76.0386753 seconds. The 1,179 executable
+input records match the working tree and staged blobs at SHA-256
+fca376a9229f3c7b0e977ad49a0ab1e31232d6f8b986f83db27ce7009a31e306.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered CLI case adds the checked Iterable companion,
+19 native forwarding slots, live native witnesses, verified nullable
+Character traversal and the real Tuple Iterable parent. The existing
+JVM case adds receiver-aware dispatch proof and allocation controls.
+No test IDs changed. Rounds one through three passed the full suite,
+and independent proof review required a repair in each round.
+
+Against M239.2, the wrapper rose 62.5130653 seconds, registered
+rose 11.205, selected rose 3.446 and other compile-command tests
+rose 44.828 summed seconds. The unchanged JVM and typechecker
+groups also rose. Cumulative M229 deltas are +136.8468934 seconds
+wrapper, +65.581 registered and +15.726 selected. Three pairs of
+23 isolated phases measured +0.3019771 seconds in summed phase
+medians, including +0.2312748 for the verified registered source
+build, +0.0444583 separate Ceylon compilation and -0.0403368
+for the unchanged selected build. The paired conditions did not
+reproduce the broad clean increase.
+[Milestone evidence](milestone-236-14-checked-iterable-companion-dispatch.md#2026-11-28-round-4-validation)
+
+Independent round four approved the exact frozen candidate, strict
+current and prior replays, and matched timing disposition.
+[Milestone closure](milestone-236-14-checked-iterable-companion-dispatch.md#2026-11-28-closure)

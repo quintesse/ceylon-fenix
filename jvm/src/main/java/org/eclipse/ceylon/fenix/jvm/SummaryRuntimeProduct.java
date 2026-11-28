@@ -147,7 +147,7 @@ final class SummaryRuntimeProduct {
         allocation.contribution(group, new Slot(GROUP, "<type>", "Lceylon/language/GroupEntry;"), "checked-owner");
         allocation.contribution(summary, new Slot(SUMMARY, "<type>", "Lceylon/language/Summary;"), "checked-owner");
         var constructor = allocation.contribution(summary, new Slot(SUMMARY, "<init>", SUMMARY_CONSTRUCTOR), "checked-constructor");
-        var stream = allocation.contribution(summarize, new Slot("ceylon.language.Iterable", summarize.getDeclarationModel().getName(), SUMMARIZE),
+        allocation.contribution(summarize, new Slot("ceylon.language.Iterable", summarize.getDeclarationModel().getName(), SUMMARIZE),
                 "checked-default");
         var cloneSlot = allocation.contribution(clone, new Slot("ceylon.language.Map", "$" + clone.getDeclarationModel().getName(),
                 "()Lceylon/language/Map;"), "checked-default");
@@ -160,7 +160,8 @@ final class SummaryRuntimeProduct {
         var omitted = allocation.staticDefault(model, choosing, new Slot(MAP_HOLDER, defaultName, "(" + TYPES + ")" + CALLABLE),
                 new Slot(MAP_HOLDER, factory.member(), DEFAULT_FACTORY));
         var summaryCall = summarize.getSpecifierExpression().getExpression().getTerm();
-        allocation.contributionCall(summarize, summaryCall, summary(), stream, constructor, Opcode.INVOKESPECIAL);
+        allocation.contributionCall(summarize, summaryCall, summary(), IterableCompanionProduct.Operation.SUMMARIZE.implementation(),
+                constructor, Opcode.INVOKESPECIAL);
         var cloneCall = clone.getSpecifierExpression().getExpression().getTerm();
         allocation.contributionCall(clone, cloneCall, model, cloneSlot, omitted.overload(), Opcode.INVOKESTATIC);
         allocation.checkDerivedInvocation(omitted.overload(), omitted.supplier(), Opcode.INVOKESTATIC);

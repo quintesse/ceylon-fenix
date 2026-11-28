@@ -9,6 +9,7 @@ import ceylon.language.Iterable;
 import ceylon.language.Iterator;
 import ceylon.language.Null;
 import ceylon.language.Singleton;
+import ceylon.language.Tuple;
 import ceylon.language.empty_;
 import ceylon.language.emptyIterator_;
 import ceylon.language.finished_;
@@ -46,6 +47,7 @@ public final class IterableLoopActuals {
         var equal = Integer.instance(177);
         var last = Integer.instance(379);
         check(first != equal && first.equals(equal), "distinct equal elements");
+        verifyCompanions(first, equal, last);
         var source = new Source<>(OPTIONAL, Null.$TypeDescriptor$, first, null, equal, last);
         var log = new ArrayList<Object>();
         var accept = unary(BOOLEAN, OPTIONAL, value -> { log.add(value); return Boolean.instance(true); });
@@ -200,6 +202,87 @@ public final class IterableLoopActuals {
         check(prefix.getSize() == 1 && prefix.getFromFirst(0) == module && imports.getFromFirst(0) instanceof Import,
                 "controlled unavailable-tail prefix and real import");
         return new Object[]{source, snapshot, module, imports};
+    }
+
+    private static void verifyCompanions(Integer first, Integer equal, Integer last) throws Exception {
+        var array = new Array<Integer>(OPTIONAL, 4, null);
+        array.set(0, first);
+        array.set(2, equal);
+        array.set(3, last);
+        var mappedArguments = new ArrayList<Object>();
+        var mapped = array.map(OPTIONAL, unary(OPTIONAL, OPTIONAL, value -> {
+            mappedArguments.add(value);
+            return (Integer) value;
+        }));
+        check(mappedArguments.isEmpty(), "native Array.map remains lazy");
+        var mappedValues = values(mapped);
+        check(mappedArguments.size() == 4 && mappedValues.get(0) == first && mappedValues.get(1) == null
+                && mappedValues.get(2) == equal && mappedValues.get(3) == last && mappedArguments.equals(mappedValues),
+                "native Array.map preserves the null and actual element identities");
+        var head = Integer.instance(997);
+        var followed = values(array.follow(INTEGER, head));
+        check(followed.size() == 5 && followed.getFirst() == head && followed.get(1) == first && followed.get(2) == null
+                && followed.get(3) == equal && followed.getLast() == last, "native Array.follow keeps head and nullable tail");
+        var counts = array.frequencies();
+        check(counts.getSize() == 2 && counts.get(first).longValue() == 2 && counts.get(last).longValue() == 1,
+                "native Array.frequencies filters null and uses structural keys");
+        var grouped = new ArrayList<Object>();
+        var summarized = array.summarize(INTEGER, INTEGER, unary(INTEGER, OPTIONAL, value -> {
+            grouped.add(value);
+            return value == null ? first : (Integer) value;
+        }), binary(INTEGER, OPTIONAL, (prior, value) -> Integer.instance(prior == null ? 1 : ((Integer) prior).longValue() + 1)));
+        check(grouped.equals(Arrays.asList(first, null, equal, last)) && summarized.getSize() == 2
+                && summarized.get(first).longValue() == 3 && summarized.get(last).longValue() == 1,
+                "native Array.summarize calls checked grouping/accumulation in encounter order");
+
+        var rocket = Character.instance(0x1f680);
+        var text = ceylon.language.String.instance("\ud83d\ude80a\ud83d\ude80z");
+        var sequence = text.sequence();
+        check(sequence.getSize() == 4 && rocket.equals(sequence.getFromFirst(0)) && rocket.equals(sequence.getFromFirst(2)),
+                "native String.sequence uses the companion Character descriptor");
+        check(values(text.take(2)).equals(List.of(rocket, Character.instance('a')))
+                && values(text.skip(2)).equals(List.of(rocket, Character.instance('z'))),
+                "native String boundaries count supplementary characters once");
+        var character = TypeDescriptor.klass(Character.class);
+        check(values(text.map(INTEGER, unary(INTEGER, character, value -> Integer.instance(((Character) value).intValue()))))
+                .equals(List.of(Integer.instance(0x1f680), Integer.instance('a'), Integer.instance(0x1f680), Integer.instance('z'))),
+                "native String.map uses genuine Character callback arguments");
+
+        var tuple = new Tuple<Integer, Integer, ceylon.language.Sequential<Integer>>(INTEGER, new Object[]{first, equal, last});
+        Iterable<Integer, Void> inherited = tuple;
+        check(inherited.$iterableAbsentType$() == TypeDescriptor.NothingType && values(inherited).getFirst() == first
+                && !inherited.shorterThan(3) && inherited.shorterThan(4), "Tuple has a real checked nonempty Iterable parent");
+        var order = new ArrayList<Object>();
+        var reducer = binary(INTEGER, INTEGER, (prior, item) -> {
+            order.add(prior);
+            order.add(item);
+            return (Integer) item;
+        });
+        check(tuple.reduce(INTEGER, reducer) == last && order.size() == 4 && order.get(0) == first
+                && order.get(1) == equal && order.get(2) == equal && order.get(3) == last, "native Tuple.reduce retains callback identity");
+        var singleton = new Tuple<Integer, Integer, ceylon.language.Sequential<Integer>>(INTEGER, new Object[]{first});
+        check(singleton.reduce(INTEGER, reducer) == first && order.size() == 4, "native one-cell Tuple.reduce never invokes callback");
+        check(values(tuple.take(2)).get(1) == equal && values(tuple.skip(2)).getFirst() == last
+                && values(tuple.getCoalesced()).getFirst() == first && values(tuple.follow(INTEGER, head)).getFirst() == head,
+                "native Tuple take, skip, coalesced and follow cross the real companion");
+
+        var refined = new Source<Integer>(INTEGER, Null.$TypeDescriptor$, last);
+        var calls = new ArrayList<Object>();
+        Iterable<Integer, Null> virtual = new Iterable<>() {
+            @Override public Iterator<Integer> iterator() { throw new AssertionError("frequencies ignored coalesced refinement"); }
+            @Override public Iterable<Integer, Null> getCoalesced() { calls.add(this); return refined; }
+        };
+        var viaCompanion = new ceylon.language.Iterable$impl<>(INTEGER, Null.$TypeDescriptor$, virtual).frequencies();
+        check(calls.size() == 1 && calls.getFirst() == virtual && refined.requests == 1
+                && viaCompanion.getSize() == 1 && viaCompanion.get(last).longValue() == 1,
+                "companion frequencies preserves the distinct virtual coalesced call");
+    }
+
+    private static List<Object> values(Iterable<?, ?> iterable) {
+        var values = new ArrayList<Object>();
+        var iterator = iterable.iterator();
+        for (Object item; (item = iterator.next()) != finished_.get_();) values.add(item);
+        return values;
     }
 
     @SuppressWarnings("unchecked")

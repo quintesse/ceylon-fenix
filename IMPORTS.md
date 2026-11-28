@@ -3248,3 +3248,24 @@ require accepting the checked String element's actual descriptor
 and boxed payload on the existing registered Singleton constructor.
 The distinct JVM Ceylon StringTokens body stays deferred.
 [Implementation record](docs/history/milestone-236-13-checked-iterable-cardinality.md)
+
+## M236.14 checked Iterable companion and native forwarding
+
+No upstream source files change. From the already pinned Array.java,
+String.java and Tuple.java at 060c4faecbcf0f334565832354683b4bb1d31e2c,
+the registered product restores all 19 selected native return
+statements and three companion constructor calls. The code keeps the
+stored Element and actual Null or Nothing descriptor. The selected
+companion accessor generics express the compatible Java carrier, and
+map, take and skip use the existing published override signatures.
+Selected companion-shaped overloads and accessors retain Ignore and
+omit the upstream Override where the interface has no such Java slot.
+
+The checked compiler shares one generated body per operation between
+the ordinary Iterable default and the new companion. Tuple explicitly
+implements its verified Iterable<Element,Nothing> view with the
+existing native iterator. The selected Tuple resolves the Java
+shorterThan conflict through the existing Sequence default and
+provides its actual Nothing absence. The selected Sequence hierarchy
+continues to publish its prior Java parent interfaces.
+[Implementation record](docs/history/milestone-236-14-checked-iterable-companion-dispatch.md)

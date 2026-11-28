@@ -1670,6 +1670,7 @@ final class LanguageRuntime {
     private static final Pin TYPE_PARAMETER_MAPS_INDEX = new Pin(63306, "165f5a8ca5a84c41e5f0d2cf6c354cbd7c4b257e017951e45100bd4f9253e876");
     private static final Pin MAP_ITEMS_INDEX = new Pin(64371, "84ab6d5c50766e27a1839357b54842efea47d4e549c03d04e5c604ad8442ad48");
     private static final Pin APPLIED_INTERFACE_INDEX = new Pin(65780, "675e943de63b8c7ab1c82f93bf28df662ef9dbfd20d3ffa96365065a6d5bea0a");
+    private static final Pin ITERABLE_COMPANION_INDEX = new Pin(71244, "6d9aa6bc1eb0590ff2f6d037392e5b7702bffc82333cfdfe6994e4a52e4718b1");
     private static final Pin ITERABLE_ENUMERATIONS_INDEX = new Pin(71014, "99aab6943f5de48a4c855073e057887d24a38aca01ff9b4675385affe80733e3");
     private static final Pin OPEN_NOMINAL_INDEX = new Pin(69825, "e1e1770a24bb76b2660d3832e424bfffa61ec4852a63af01e9c127c837234238");
     private static final Pin ITERABLE_LOOPS_INDEX = new Pin(68187, "f771e9fa0aa6a863c10ab31015baac87520eb52fdfbb0d972b8b090f96d1c4ff");
@@ -1725,7 +1726,8 @@ final class LanguageRuntime {
 
     static void verifyInternalMapPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        var pin = Files.isRegularFile(classes.resolve(IterableEnumerationProduct.RECORD)) ? ITERABLE_ENUMERATIONS_INDEX
+        var pin = Files.isRegularFile(classes.resolve(IterableCompanionProduct.RECORD)) ? ITERABLE_COMPANION_INDEX
+                : Files.isRegularFile(classes.resolve(IterableEnumerationProduct.RECORD)) ? ITERABLE_ENUMERATIONS_INDEX
                 : Files.isRegularFile(classes.resolve(OpenNominalProduct.RECORD)) ? OPEN_NOMINAL_INDEX
                 : Files.isRegularFile(classes.resolve(IterableLoopsProduct.RECORD)) ? ITERABLE_LOOPS_INDEX
                 : Files.isRegularFile(classes.resolve(AppliedClassProduct.RECORD)) ? APPLIED_CLASS_INDEX
@@ -1803,7 +1805,9 @@ final class LanguageRuntime {
                 var size = provenance == null ? -1 : provenance.getSize();
                 boolean completeInteger = jar.getJarEntry(COMPLETE_INTEGER) != null;
                 boolean entryTuple = jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null;
-                var pins = jar.getJarEntry(IterableEnumerationProduct.RECORD) != null
+                var pins = jar.getJarEntry(IterableCompanionProduct.RECORD) != null
+                        ? indexedPins(jar, ITERABLE_COMPANION_INDEX, "Registered Iterable companion runtime")
+                        : jar.getJarEntry(IterableEnumerationProduct.RECORD) != null
                         ? indexedPins(jar, ITERABLE_ENUMERATIONS_INDEX, "Registered Iterable enumerations runtime")
                         : jar.getJarEntry(OpenNominalProduct.RECORD) != null
                         ? indexedPins(jar, OPEN_NOMINAL_INDEX, "Registered open nominal runtime")
@@ -2002,6 +2006,7 @@ final class LanguageRuntime {
     boolean hasOpenNominal() { return entries.containsKey(OpenNominalProduct.RECORD); }
     boolean hasIterableLoops() { return entries.containsKey(IterableLoopsProduct.RECORD); }
     boolean hasIterableEnumerations() { return entries.containsKey(IterableEnumerationProduct.RECORD); }
+    boolean hasIterableCompanion() { return entries.containsKey(IterableCompanionProduct.RECORD); }
     boolean hasAppliedClass() { return entries.containsKey(AppliedClassProduct.RECORD); }
     boolean hasDeclarationContainers() { return entries.containsKey(DeclarationContainersProduct.RECORD); }
     boolean hasKeyViews() { return entries.containsKey(KeyViewsRuntimeProduct.RECORD); }

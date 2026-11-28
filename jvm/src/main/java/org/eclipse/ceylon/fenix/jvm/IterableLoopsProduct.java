@@ -115,6 +115,12 @@ final class IterableLoopsProduct {
             var lowered = CheckedStreamBody.lowerDefault(SOURCE, syntax, kind, descriptor(name));
             var from = allocation.contribution(syntax, new Slot(LanguageRuntime.ITERABLE, name, lowered.descriptor()), "checked-loop-default");
             allocation.requireBody(iterableSource, syntax, from);
+            var bodySlot = from;
+            if (name.equals("reduce")) {
+                bodySlot = IterableCompanionProduct.Operation.REDUCE.implementation();
+                allocation.contribution(syntax, bodySlot, "derived-receiver-explicit-body");
+                allocation.requireDerived(syntax, bodySlot);
+            }
             var parameter = lowered.function().parameters().getFirst().binding();
             var declaration = switch (name) {
                 case "each" -> "default java.lang.Object each(Callable<? extends java.lang.Object> " + parameter + ")";
@@ -129,7 +135,7 @@ final class IterableLoopsProduct {
             product.row("checked", SOURCE, Integer.toString(syntax.getIdentifier().getToken().getLine()),
                     model.getQualifiedNameString(), from.owner(), from.member(), from.descriptor(), digests.get(SOURCE));
             for (var site : lowered.sites()) {
-                localReceipt(allocation, syntax, from, site);
+                localReceipt(allocation, syntax, bodySlot, site);
                 product.row(site.kind(), SOURCE, site.at().line() + ":" + site.at().column(), site.declaration(),
                         site.jvmOwner(), site.member(), site.descriptor(), "");
                 if (site.member().isEmpty()) continue;
@@ -141,8 +147,8 @@ final class IterableLoopsProduct {
                 };
                 if (site.syntax() instanceof Tree.InvocationExpression call
                         && Set.of("iterator", "next", "callback").contains(site.kind()))
-                    allocation.contributionCall(syntax, call, site.target(), from, target, opcode);
-                else allocation.checkDerivedInvocation(from, target, opcode);
+                    allocation.contributionCall(syntax, call, site.target(), bodySlot, target, opcode);
+                else allocation.checkDerivedInvocation(bodySlot, target, opcode);
             }
         }
         generated.compute(iterableSource.path(), (path, source) ->
@@ -470,7 +476,12 @@ final class IterableLoopsProduct {
                     throw new IOException("Unexpected Iterable loop signature for " + type.thisClass().asInternalName() + "." + name);
                 var invoke = name.equals("reduce") ? "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
                         : "(Ljava/lang/Object;)Ljava/lang/Object;";
-                if (method.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                var body = type == iterable && name.equals("reduce")
+                        ? type.methods().stream().filter(candidate -> candidate.methodName()
+                                .equalsString(IterableCompanionProduct.Operation.REDUCE.implementation().member()))
+                                .findFirst().orElseThrow()
+                        : method;
+                if (body.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                         .noneMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
                                 && call.owner().asInternalName().equals("ceylon/language/Callable")
                                 && call.name().equalsString("$call$") && call.type().equalsString(invoke)))

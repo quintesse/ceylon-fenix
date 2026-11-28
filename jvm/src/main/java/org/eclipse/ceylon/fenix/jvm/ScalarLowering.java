@@ -1078,6 +1078,12 @@ final class ScalarLowering {
             private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
+                if (linkedIterableCompanion && !libraryUnits.contains(u) && LinkedIterableCardinality.stringSlice(call) != null) {
+                    ((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary().visit(this);
+                    var length = CheckedArguments.single(call);
+                    if (length != null) length.visit(this);
+                    return;
+                }
                 if (!iterableLoopSlots.isEmpty() && LinkedIterableLoops.call(call) != null
                         && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && ungroup(member.getPrimary()) instanceof Tree.BaseMemberExpression receiver
@@ -1838,7 +1844,8 @@ final class ScalarLowering {
                     term = ungroup(initializers.get(read.getDeclaration()));
                 var listing = term instanceof Tree.SequenceEnumeration sequence ? LinkedIterableCardinality.enumeration(sequence) : null;
                 if (listing != null && (listing.tail() != null || sourceLibrary && result.getKey().isShared())
-                        || term instanceof Tree.InvocationExpression call && LinkedIterableCardinality.split(call)) {
+                        || term instanceof Tree.InvocationExpression call && (LinkedIterableCardinality.split(call)
+                                || linkedIterableCompanion && LinkedIterableCardinality.stringSlice(call) != null)) {
                     results.addLast(result.getKey());
                 } else {
                     var target = directCallTarget(term);
@@ -2351,6 +2358,7 @@ final class ScalarLowering {
     private LinkedSummary.Calls summaryCalls;
     private Map<String, CheckedOrderingRuntimeProduct.Slot> iterableLoopSlots = Map.of();
     private boolean linkedIterableEnumerations;
+    private boolean linkedIterableCompanion;
     private final Set<Tree.SequenceEnumeration> nativeEnumerations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> splitSeparators = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeIterableResults = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -4145,6 +4153,7 @@ final class ScalarLowering {
             summaryCalls = LinkedSummary.calls(runtime);
             iterableLoopSlots = LinkedIterableLoops.slots(runtime);
             linkedIterableEnumerations = runtime.hasIterableEnumerations();
+            linkedIterableCompanion = runtime.hasIterableCompanion();
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -10350,6 +10359,19 @@ final class ScalarLowering {
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedIterableEnumerations && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (LinkedIterableCardinality.split(c)) return nativeStringSplit(c, member);
+            if (linkedIterableCompanion) {
+                var slice = LinkedIterableCardinality.stringSlice(c);
+                if (slice != null) {
+                    var length = CheckedArguments.single(c);
+                    if (length == null) reject(c, "Registered String traversal slice requires one checked Integer");
+                    var source = expr(member.getPrimary());
+                    consume(source, Kind.STRING, member);
+                    var size = expr(length);
+                    consume(size, Kind.INTEGER, length);
+                    return new RuntimeMemberCall(LinkedIterableLoops.STREAM, entryTupleBox(source, member),
+                            slice, List.of(size), loc(c));
+                }
+            }
             var slot = LinkedIterableCardinality.member(member);
             if (slot != null) {
                 var length = linkedUnaryArgument(c, "Checked Iterable cardinality");

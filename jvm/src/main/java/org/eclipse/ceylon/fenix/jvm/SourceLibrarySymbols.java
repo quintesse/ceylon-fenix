@@ -118,6 +118,7 @@ final class SourceLibrarySymbols {
     private boolean appliedClass;
     private boolean iterableLoops;
     private boolean iterableEnumerations;
+    private boolean iterableCompanion;
     private boolean openNominal;
     private boolean iterableLoopArgument;
     private LinkedIterableCardinality.SeparatorBindings splitSeparators;
@@ -167,7 +168,7 @@ final class SourceLibrarySymbols {
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
-            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations) {
+            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -181,6 +182,7 @@ final class SourceLibrarySymbols {
         symbols.appliedClass = appliedClass;
         symbols.iterableLoops = iterableLoops;
         symbols.iterableEnumerations = iterableEnumerations;
+        symbols.iterableCompanion = iterableCompanion;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -987,16 +989,8 @@ final class SourceLibrarySymbols {
                 case Tree.Return result -> {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
                 }
-                case Tree.ForStatement loop when internalMap && loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
-                        && (LinkedMapRuntime.face(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit(), typeParameterMaps) != null
-                            || typeParameterMaps && LinkedTypeParameterMaps.sequenceElement(
-                                    iterator.getSpecifierExpression().getExpression().getTypeModel(),loop.getUnit())!=null
-                            || mapItems && LinkedMapItems.traversalElement(
-                                    iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null
-                            || keyViews && LinkedKeyViews.face(iterator.getSpecifierExpression().getExpression().getTypeModel(),
-                                    loop.getUnit()) == LinkedKeyViews.SET
-                            || declarationContainers && LinkedDeclarationContainers.sequenceElement(
-                                    iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) != null) -> {
+                case Tree.ForStatement loop when loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
+                        && registeredTraversal(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) -> {
                     expression(iterator.getSpecifierExpression().getExpression());
                     parameters.add(iterator.getVariable().getDeclarationModel());
                     statements(loop.getForClause().getBlock(), returnType);
@@ -1043,6 +1037,18 @@ final class SourceLibrarySymbols {
         requireJavaApplication(expression.getTypeModel(), expected, expression,
                 "Source library expression requires a Java-compatible applied type");
     }
+    private boolean registeredTraversal(Type type, Unit unit) {
+        if (iterableCompanion) {
+            var stream = LinkedIterableCardinality.stream(type, unit);
+            if (stream != null && stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()) return true;
+        }
+        return internalMap && (LinkedMapRuntime.face(type, unit, typeParameterMaps) != null
+                || typeParameterMaps && LinkedTypeParameterMaps.sequenceElement(type, unit) != null
+                || mapItems && LinkedMapItems.traversalElement(type, unit) != null
+                || keyViews && LinkedKeyViews.face(type, unit) == LinkedKeyViews.SET
+                || declarationContainers && LinkedDeclarationContainers.sequenceElement(type, unit) != null);
+    }
+
     private void expression(Tree.Term term) {
         switch (term) {
             case Tree.Expression expression -> expression(expression.getTerm());
@@ -1296,6 +1302,13 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableCompanion && LinkedIterableCardinality.stringSlice(invocation) != null) {
+                    var length = CheckedArguments.single(invocation);
+                    if (length == null) reject(invocation, "Registered String traversal slice requires one checked Integer");
+                    expression(((Tree.QualifiedMemberExpression) primary).getPrimary());
+                    expression(length);
+                    break;
+                }
                 if (iterableEnumerations && primary instanceof Tree.QualifiedMemberExpression access
                         && LinkedIterableCardinality.member(access) != null) {
                     expression(access.getPrimary());

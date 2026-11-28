@@ -149,8 +149,15 @@ final class SingletonMapObserver {
 
     private static void lazyMap(Consumer consumer, String[] args, boolean sharedEmptyIterable) throws Exception {
         demand(Iterable.class.isAssignableFrom(Singleton.class));
+        boolean nativeCompanion;
+        try {
+            Class.forName("ceylon.language.Iterable$impl", false, Iterable.class.getClassLoader());
+            nativeCompanion = true;
+        } catch (ClassNotFoundException earlierProfile) {
+            nativeCompanion = false;
+        }
         demand(Iterable.class.isAssignableFrom(Empty.class) == sharedEmptyIterable
-                && !Iterable.class.isAssignableFrom(Tuple.class));
+                && Iterable.class.isAssignableFrom(Tuple.class) == nativeCompanion);
         var source = new LazyInput();
         var callback = source.projection();
         descriptor(callback, OPTIONAL);

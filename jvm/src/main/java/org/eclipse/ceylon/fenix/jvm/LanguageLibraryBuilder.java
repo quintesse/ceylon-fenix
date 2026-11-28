@@ -882,6 +882,8 @@ public final class LanguageLibraryBuilder {
                 .filter(protocol -> protocol.declaration().getName().equals(BinaryRuntimeProduct.SOURCE.name())).findFirst().orElseThrow(),
                 selectedString ? new HashMap<>() : generated) : null;
 
+        var iterableCompanion = registeredMixed ? IterableCompanionProduct.emit(checkedAllocation, iterableSource, generated,
+                nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple())) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         Files.createDirectories(output.getParent());
@@ -943,7 +945,7 @@ public final class LanguageLibraryBuilder {
                 if (typeMetamodel && pin == TUPLE_PIN)
                     bytes = EntryTupleMetamodelProduct.tuple(bytes, registeredSources.tuple());
                 if (registeredMixed && pin == TUPLE_PIN)
-                    bytes = AppliedInterfaceSources.tupleMethods(bytes, registeredSources.tuple());
+                    bytes = iterableCompanion.tuple(AppliedInterfaceSources.tupleMethods(bytes, registeredSources.tuple()));
                 if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
                     bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources, typeMetamodel, registeredMixed);
                     provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
@@ -1080,6 +1082,7 @@ public final class LanguageLibraryBuilder {
             if (appliedClass != null) appliedClass.record(classes);
             if (iterableLoops != null) iterableLoops.record(classes);
             if (enumerations != null) enumerations.record(classes);
+            if (iterableCompanion != null) iterableCompanion.record(classes);
             if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",

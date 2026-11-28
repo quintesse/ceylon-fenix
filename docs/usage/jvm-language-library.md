@@ -2123,3 +2123,19 @@ uses the original separator and token iterator, including Unicode
 code points, grouping and limit behavior. Omitted split arguments
 and the separate JVM Ceylon StringTokens body remain open.
 [Contract](../../specs/r4-checked-iterable-cardinality-and-native-enumerations.md)
+
+### Checked Iterable companion dispatch
+
+The explicitly registered mixed runtime links selected native Array,
+String and Tuple methods to the original checked Iterable defaults.
+Native forwarding preserves the receiver and its actual element and
+absence descriptors. Tuple implements the published Iterable interface
+using its existing native iterator and the Nothing descriptor.
+
+Ordinary and separately compiled Ceylon can pass a String and an
+Integer length to take or skip and consume the returned Character
+Iterable. String traversal counts Unicode code points. Existing
+registered caller forms for Array and the checked Iterable defaults
+remain available. The registered Java ABI also exposes the selected
+native Array, String and Tuple companion forwarders.
+[Contract](../../specs/r4-checked-iterable-companion-dispatch.md)

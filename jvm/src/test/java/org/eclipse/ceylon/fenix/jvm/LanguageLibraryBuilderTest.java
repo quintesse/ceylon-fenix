@@ -292,6 +292,7 @@ class LanguageLibraryBuilderTest {
         }
         Files.writeString(comparable, legitimate);
         assertMixedSourceAllocation(allocation, generatedRoot, generatedPaths);
+        assertCompanionDispatchRoutes(staged.resolveSibling("companion-dispatch"));
         assertFinalizedNativeSourceProviders(new CheckedRuntimeAllocation(selection, order, numeric, Set.of()),
                 staged.resolveSibling("registered-reference-source-plan"));
         var binary = graph.unit("language/src/ceylon/language/Binary.ceylon");
@@ -307,6 +308,100 @@ class LanguageLibraryBuilderTest {
             shift.setName("rightLogicalShift");
         }
         assertFalse(Files.exists(staged.resolveSibling("selected-product")));
+    }
+
+    private static void assertCompanionDispatchRoutes(Path root) throws IOException {
+        Files.createDirectories(root);
+        var source = Files.writeString(root.resolve("Routes.java"), """
+                interface Face {
+                    default Object reduce() { return "stable default"; }
+                }
+                final class Stable implements Face {
+                    @Override public Object reduce() { return "other receiver"; }
+                }
+                final class Separate {
+                    static Object entry(Face current) { return helper(current, new Stable()); }
+                    static Object helper(Face current, Face other) { return other.reduce(); }
+                }
+                final class NonVirtual implements Face {
+                    Object entry() { return Face.super.reduce(); }
+                }
+                interface ReenteringDefault extends Face {
+                    @Override default Object reduce() { return ((Face) this).reduce(); }
+                }
+                final class CycleAfterSpecial implements ReenteringDefault {
+                    Object entry() { return ReenteringDefault.super.reduce(); }
+                }
+                final class InstanceRelay implements Face {
+                    @Override public Object reduce() { return entry(this); }
+                    static Object entry(Face current) { return new InstanceRelay().delegate(current); }
+                    private Object delegate(Face current) { return current.reduce(); }
+                }
+                final class StaticRelay implements Face {
+                    @Override public Object reduce() { return entry(this); }
+                    static Object entry(Face current) { return delegate(current); }
+                    private static Object delegate(Face current) { return current.reduce(); }
+                }
+                class OrdinaryRelay {
+                    public Object delegate(Face current) { return current.reduce(); }
+                }
+                final class FreshOrdinary implements Face {
+                    @Override public Object reduce() { return entry(this); }
+                    static Object entry(Face current) { return new OrdinaryRelay().delegate(current); }
+                }
+                final class FreshOrdinarySafe {
+                    static Object entry(Face current) { return forward(new OrdinaryRelay(), new Stable()); }
+                    private static Object forward(OrdinaryRelay relay, Face other) { return relay.delegate(other); }
+                }
+                interface BaseDefaultRelay {
+                    default Object delegate(Face current) { return "base"; }
+                }
+                interface MoreSpecificDefaultRelay extends BaseDefaultRelay {
+                    @Override default Object delegate(Face current) { return current.reduce(); }
+                }
+                class FreshInheritedRelay implements BaseDefaultRelay, MoreSpecificDefaultRelay {}
+                final class SpecificDefaultRelay implements Face {
+                    @Override public Object reduce() { return entry(this); }
+                    static Object entry(Face current) { return new FreshInheritedRelay().delegate(current); }
+                }
+                final class SpecificDefaultSafe {
+                    static Object entry(Face current) { return new FreshInheritedRelay().delegate(new Stable()); }
+                }
+                final class ExactBodyCycle implements Face {
+                    @Override public Object reduce() { return actualBody(this); }
+                    private static Object actualBody(ExactBodyCycle current) { return current.reduce(); }
+                    static Object entry(Face current) { return actualBody((ExactBodyCycle) current); }
+                }
+                final class Ambiguous {
+                    static Object entry(Face current, boolean same) { return (same ? current : new Stable()).reduce(); }
+                }
+                """);
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-d", root.toString(), source.toString()));
+        for (var owner : List.of("Separate", "FreshOrdinarySafe", "SpecificDefaultSafe"))
+            assertDoesNotThrow(() -> verifyCompanionRoute(root, owner, "(LFace;)"));
+        assertDoesNotThrow(() -> verifyCompanionRoute(root, "NonVirtual", "()"));
+        for (var owner : List.of("InstanceRelay", "StaticRelay")) {
+            var cycle = assertThrows(IOException.class, () -> verifyCompanionRoute(root, owner, "(LFace;)"));
+            assertTrue(cycle.getMessage().contains(owner + ".delegate through Face.reduce"), cycle::getMessage);
+        }
+        var fresh = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "FreshOrdinary", "(LFace;)"));
+        assertTrue(fresh.getMessage().contains("OrdinaryRelay.delegate through Face.reduce"), fresh::getMessage);
+        var mostSpecific = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "SpecificDefaultRelay", "(LFace;)"));
+        assertTrue(mostSpecific.getMessage().contains("MoreSpecificDefaultRelay.delegate through Face.reduce"), mostSpecific::getMessage);
+        var exactBody = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "ExactBodyCycle", "(LFace;)"));
+        assertTrue(exactBody.getMessage().contains("ExactBodyCycle.actualBody through ExactBodyCycle.reduce"), exactBody::getMessage);
+        var cycle = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "CycleAfterSpecial", "()"));
+        assertTrue(cycle.getMessage().contains("ReenteringDefault.reduce through Face.reduce"), cycle::getMessage);
+        var ambiguous = assertThrows(IOException.class, () -> verifyCompanionRoute(root, "Ambiguous", "(LFace;Z)"));
+        assertTrue(ambiguous.getMessage().contains("Unproven Iterable companion receiver"), ambiguous::getMessage);
+    }
+
+    private static void verifyCompanionRoute(Path root, String owner, String arguments) throws IOException {
+        var erasedResult = "Ljava/lang/Object;";
+        IterableCompanionProduct.verifyBodyEntry(root, new java.util.HashMap<>(),
+                new CheckedOrderingRuntimeProduct.Slot(owner, "entry", arguments + erasedResult), "reduce",
+                "()" + erasedResult, "()" + erasedResult);
     }
 
     private static void assertMixedSourceAllocation(CheckedRuntimeAllocation allocation, Path root, List<Path> paths)
@@ -335,6 +430,19 @@ class LanguageLibraryBuilderTest {
                 iterable, CheckedRuntimeAllocation.Writer.SHARED, LanguageRuntime.ITERABLE, "ceylon/language/ITERABLE.java"));
         assertTrue(wronglyCasedClaim.getMessage().contains("competing checked source writer"), wronglyCasedClaim::getMessage);
         allocation.claimContributionOwner(iterable, CheckedRuntimeAllocation.Writer.SHARED, LanguageRuntime.ITERABLE, unit.path());
+        var companion = allocation.reserveDerivedSource(iterable, "ceylon.language.Iterable$impl");
+        var duplicateCompanion = assertThrows(IllegalStateException.class,
+                () -> allocation.reserveDerivedSource(iterable, "ceylon.language.Iterable$impl"));
+        assertTrue(duplicateCompanion.getMessage().contains(companion.path()), duplicateCompanion::getMessage);
+        allocation.define(companion, "package ceylon.language; public final class Iterable$impl {}" + "\n");
+        var take = iterable.getDirectMember("take", null, false);
+        var takeSite = allocation.graph().sites(take).getFirst().syntax();
+        var companionSlot = IterableCompanionProduct.Operation.TAKE.companion();
+        allocation.contribution(takeSite, companionSlot, "derived-iterable-companion-method");
+        var invalidSlot = new CheckedOrderingRuntimeProduct.Slot(companionSlot.owner(), companionSlot.member(), "(J)Ljava/lang/Object;");
+        var companionClash = assertThrows(IllegalStateException.class,
+                () -> allocation.contribution(takeSite, invalidSlot, "derived-iterable-companion-method"));
+        assertTrue(companionClash.getMessage().contains("competing checked erased slot"), companionClash::getMessage);
         var java = "package ceylon.language; public interface Iterable<T,A> {}\n";
         allocation.define(unit, java);
         var competingBytes = assertThrows(IOException.class, () -> allocation.define(unit, java));
@@ -367,15 +475,15 @@ class LanguageLibraryBuilderTest {
         var decoy = Files.write(root.resolve("Carrier.java"), Files.readAllBytes(root.resolve(provider)));
         misplaced.add(decoy);
         var allocated = allocation.stageInto(root, paths, provenance);
-        assertEquals(List.of(root.resolve(unit.path()), root.resolve(nativeUnit.path())), allocated);
+        assertEquals(List.of(root.resolve(unit.path()), root.resolve(nativeUnit.path()), root.resolve(companion.path())), allocated);
         assertEquals(java, Files.readString(allocated.getFirst()));
-        assertArrayEquals(raw, Files.readAllBytes(allocated.getLast()));
+        assertArrayEquals(raw, Files.readAllBytes(allocated.get(1)));
         assertEquals(Map.of(nativeEntry.source(), nativeEntry.sha256()), provenance);
         misplaced.addAll(allocated);
         var outsideProvider = assertThrows(IOException.class, () -> allocation.verifyStaged(root, misplaced));
         assertTrue(outsideProvider.getMessage().contains("missing staged JVM provider ceylon.language.Separate"), outsideProvider::getMessage);
         paths.addAll(allocated);
-        var stagedNative = allocated.getLast();
+        var stagedNative = allocated.get(1);
         Files.writeString(stagedNative, "\n", StandardOpenOption.APPEND);
         var changed = assertThrows(IOException.class, () -> allocation.verifyStaged(root, paths));
         assertEquals("Staged source differs from its checked allocation: " + nativeUnit.path(), changed.getMessage());

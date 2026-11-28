@@ -461,6 +461,15 @@ final class CheckedRuntimeAllocation {
         owners.putIfAbsent(declaration, binaryClaims.get(key(binary)));
     }
 
+    void useContributionOwner(Declaration declaration, String binary, String source) {
+        var existing = binaryClaims.get(key(binary));
+        if (existing == null) {
+            claimContributionOwner(declaration, Writer.SHARED, binary, source);
+        } else if (existing.site() != graph.root(declaration) || !existing.source().equals(source)) {
+            throw new IllegalStateException(graph.root(declaration).location() + ": incompatible selected owner " + binary);
+        }
+    }
+
     void claimAnchoredOwner(Node syntax, String binary, String source) {
         claimAnchoredOwner(syntax, Writer.KEYS, binary, source);
     }
@@ -490,6 +499,13 @@ final class CheckedRuntimeAllocation {
     SourceUnit reserveSource(Declaration declaration) {
         var site = graph.root(declaration);
         return reserveSource(javaSource(canonicalBinary(site.declaration())), site, null);
+    }
+
+    SourceUnit reserveDerivedSource(Declaration declaration, String binary) {
+        var site = graph.root(declaration);
+        var unit = reserveSource(javaSource(binary), site, null);
+        claimOwner(site, Writer.SHARED, binary, unit.path());
+        return unit;
     }
 
     SourceUnit reserveWhole(NativeSourceInventory.Entry input) throws IOException {
@@ -523,7 +539,7 @@ final class CheckedRuntimeAllocation {
     void define(SourceUnit unit, String java) throws IOException {
         requireUnit(unit);
         if (unit.site == null || java == null) throw new IOException("Missing finalized checked source: " + unit.path);
-        var binary = canonicalBinary(unit.site.declaration());
+        var binary = unit.path.substring(0, unit.path.length() - ".java".length()).replace('/', '.');
         var owner = binaryClaims.get(key(binary));
         if (owner == null || owner.unit() != unit)
             throw new IOException("Missing checked source owner: " + binary + " at " + unit.path);
@@ -612,6 +628,15 @@ final class CheckedRuntimeAllocation {
         receipt(syntax, slot, Evidence.NATIVE, first + "-" + last, input);
     }
 
+    void requireNativeForwarder(Node syntax, Declaration receiver, Slot slot, NativeSourceInventory.Entry input,
+            byte[] raw, int first, int last) throws IOException {
+        var owner = graph.root(receiver);
+        if (!owner.nativeProviders().contains(input.source()) || !input.sha256().equals(NativeNumbers.digest(raw))
+                || first <= 0 || last < first)
+            throw new IOException(owner.location() + ": invalid pinned native forwarder " + input.source());
+        receipt(syntax, slot, Evidence.NATIVE, first + "-" + last, input);
+    }
+
     private void receipt(Node syntax, Slot slot, Evidence kind, String proof, NativeSourceInventory.Entry input) {
         var site = graph.site(syntax);
         var owner = binaryClaims.get(key(slot.owner()));
@@ -630,7 +655,8 @@ final class CheckedRuntimeAllocation {
 
     void eraseLocal(Node body, Slot provider, CheckedStreamBody.Site lowered) {
         var site = graph.site(body);
-        if (!provider.equals(sites.get(body)) || lowered.target() == null) return;
+        var receipt = requiredReceipts.get(provider);
+        if ((!provider.equals(sites.get(body)) && (receipt == null || receipt.site() != site)) || lowered.target() == null) return;
         if (lowered.kind().equals("read")) {
             var use = graph.expressionSite(lowered.syntax());
             if (use == null || graph.expressions(use).stream().noneMatch(edge -> edge.syntax() == lowered.syntax()

@@ -1,4 +1,20 @@
 shared class CardinalityCalls() {
+    shared Integer slice(String text, Integer count, Boolean prefix) {
+        if (prefix) {
+            return text.take(count).size;
+        }
+        return text.skip(count).size;
+    }
+
+    shared Integer sumTailCodePoints(String text, Integer count) {
+        value tail = text.skip(count);
+        variable Integer sum = 0;
+        for (character in tail) {
+            sum = sum + character.integer;
+        }
+        return sum;
+    }
+
     shared Boolean isEmpty(Iterable<Integer?,Null> source) => source.empty;
     shared Integer measure(Iterable<Integer?,Null> source) => source.size;
     shared Integer measureNonempty(Iterable<Integer,Nothing> source) => source.size;
