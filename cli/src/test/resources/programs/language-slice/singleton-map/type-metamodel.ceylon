@@ -1,6 +1,20 @@
 import ceylon.language.meta { literal=typeLiteral, modules }
-import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, Variance }
-import ceylon.language.meta.model { Generic, Type }
+import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, InterfaceDeclaration, Variance }
+import ceylon.language.meta.model { Generic, Interface, Type }
+
+Type<Iterator<Nothing>> ordinaryAppliedInterface() => literal<Iterator<Nothing>>();
+InterfaceDeclaration ordinaryIteratorDeclaration() => `interface Iterator`;
+
+String ordinaryNarrowInterface(Type<Iterator<Nothing>> input) {
+    if (is Interface<Iterator<Nothing>> applied = input) {
+        return applied.declaration.qualifiedName;
+    }
+    return "missing";
+}
+
+Boolean ordinaryInterfaceContainsEmpty(Type<Iterator<Nothing>> input) => input.typeOf(emptyIterator);
+Boolean ordinaryInterfaceContainsNull() => literal<Iterator<Nothing>>().typeOf(null);
+Type<Iterator<Nothing>> ordinaryInterfaceUnion(Type<Iterator<Nothing>> input) => input.union(input);
 
 Type<Anything>? ordinaryTypeArguments(Generic input) {
     for (item in input.typeArgumentList) { return item; }

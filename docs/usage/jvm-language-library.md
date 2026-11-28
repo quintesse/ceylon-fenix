@@ -2002,3 +2002,23 @@ helpers. A separate Ceylon library can read the selected Generic lists and
 the typed Map.items views. Empty results use the canonical Empty singleton.
 Public applied class or function creation remains open.
 [Contract](../../specs/r4-checked-map-items-and-generic-lists.md)
+
+### Registered applied Iterator interface
+
+With the applied-interface runtime profile, ordinary Ceylon can call
+`typeLiteral<Iterator<Nothing>>()` and obtain the original applied
+InterfaceImpl. The registered object `emptyIterator` satisfies that
+interface and a boxed Character does not. Separate Ceylon code can call
+the four Generic argument getters, the declaration getter through Model,
+and the selected Type relations. The four argument getters also work
+directly on the Interface. Argument maps use the registered
+Iterator.Element declaration, and their lists read the real map items.
+Null is outside this Iterator application. Self-union accepts the
+inferred Iterator application.
+
+The same operations work with explicit JAR and expanded-directory
+registration. Each registration supplies its own semantic types and
+declaration wrappers. The new recipe covers this top-level application
+and the registered singleton. Applied classes, member models and
+unsimplified composite types remain open.
+[Contract](../../specs/r4-registered-applied-interface.md)

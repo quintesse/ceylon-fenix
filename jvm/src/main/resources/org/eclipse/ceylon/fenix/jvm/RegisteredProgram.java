@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -260,6 +261,33 @@ public final class RegisteredProgram {
         return Map.copyOf(result);
     }
 
+    private static void addAppliedInterfaceBindings(Map<String, byte[]> entries, Map<String, String> provenance,
+            ArtifactLoader loader, Map<Class<?>, Map<String, String>> result) throws IOException, ClassNotFoundException {
+        var path = "META-INF/ceylon-fenix/runtime-applied-interface-bindings.tsv";
+        if (!entries.containsKey(path)) return;
+        var rows = text(entries, path).lines().toList();
+        if (rows.size() != 3 || !rows.getFirst().equals("physical\tshape\tsemantic\tsource\tsource_sha256\tclass_sha256\trecipe"))
+            throw new IOException("Invalid registered applied interface binding rows");
+        var specs = List.of(
+                List.of("ceylon.language.Iterator", "interface", "Iterator", "language/src/ceylon/language/Iterator.ceylon", "Element:out:Anything"),
+                List.of("ceylon.language.emptyIterator_", "object", "emptyIterator", "language/src/ceylon/language/Empty.ceylon",
+                        "ceylon.language::Iterator<Nothing>"));
+        for (int index = 0; index < specs.size(); index++) {
+            var spec = specs.get(index);
+            var row = rows.get(index + 1).split("\\t", -1);
+            if (row.length != 7 || !List.of(row[0], row[1], row[2], row[3], row[6]).equals(spec)
+                    || !row[4].equals(provenance.get(row[3])))
+                throw new IOException("Invalid registered applied interface recipe");
+            var bytes = entries.get(classEntry(row[0]));
+            if (bytes == null || !row[5].equals(digest(bytes)))
+                throw new IOException("Invalid registered applied interface class fingerprint: " + row[0]);
+            var owner = Class.forName(row[0], false, loader);
+            if (owner.getClassLoader() != loader || owner.isInterface() != row[1].equals("interface")
+                    || result.putIfAbsent(owner, Map.of("shape", row[1], "name", row[2], "source", row[3], "recipe", row[6])) != null)
+                throw new IOException("Invalid registered applied interface defining owner: " + row[0]);
+        }
+    }
+
     private static void addDescriptorInput(ArtifactLoader loader, Map<Class<?>, byte[]> inputs, String binary, byte[] bytes)
             throws IOException, ClassNotFoundException {
         if (bytes == null) throw new IOException("Missing registered descriptor input: " + binary);
@@ -316,6 +344,7 @@ public final class RegisteredProgram {
                 result.put(owner, Map.copyOf(fields));
             }
         }
+        addAppliedInterfaceBindings(entries, provenance, loader, result);
         return Map.copyOf(result);
     }
 

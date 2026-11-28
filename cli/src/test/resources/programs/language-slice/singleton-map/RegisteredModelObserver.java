@@ -311,6 +311,20 @@ public final class RegisteredModelObserver {
                     "implicit bound uses its authenticated source unit");
             units.add(source);
         }
+        if (pkg.getDirectMember("Iterator", null, false) instanceof org.eclipse.ceylon.model.typechecker.model.Interface face) {
+            var value = (org.eclipse.ceylon.model.typechecker.model.Value) pkg.getDirectMember("emptyIterator", null, false);
+            var anonymous = value.getType().getDeclaration();
+            var interfaceUnit = face.getUnit();
+            var objectUnit = value.getUnit();
+            verifyUnit(interfaceUnit, pkg, "language/src/ceylon/language/Iterator.ceylon");
+            verifyUnit(objectUnit, pkg, "language/src/ceylon/language/Empty.ceylon");
+            check(interfaceUnit.getDeclarations().stream().anyMatch(member -> member == face)
+                    && anonymous.isAnonymous() && anonymous.getUnit() == objectUnit
+                    && objectUnit.getDeclarations().stream().anyMatch(member -> member == value)
+                    && objectUnit.getDeclarations().stream().anyMatch(member -> member == anonymous),
+                    "checked registered interface and object source identity");
+            units.addAll(List.of(interfaceUnit, objectUnit));
+        }
         return units;
     }
 

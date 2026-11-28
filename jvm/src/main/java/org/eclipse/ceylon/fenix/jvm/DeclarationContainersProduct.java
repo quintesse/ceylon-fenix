@@ -89,6 +89,7 @@ final class DeclarationContainersProduct {
     static Map<String, String> allNativePins() {
         var result = nativePins();
         result.putAll(TypeParameterMapsProduct.nativePins());
+        result.putAll(AppliedInterfaceProduct.NATIVE_PINS);
         return result;
     }
 

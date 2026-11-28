@@ -264,6 +264,8 @@ final class TypeParameterMapsProduct {
                         "        Metamodel.checkTypeParameter(declaration);\n        this.declaration = declaration;");
                 selected = replace(selected, at(66,69).read(original),
                         "        Metamodel.checkTypeParameter(declaration);\n        defaultTypeArgument = null;\n");
+                selected = replace(selected, "container = Metamodel.getOrCreateMetamodel(declaration.getDeclaration());",
+                        "container = Metamodel.getOrCreateClassOrInterface(declaration.getDeclaration());");
             }
             return selected;
         }).getFirst();

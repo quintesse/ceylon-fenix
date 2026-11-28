@@ -32,7 +32,7 @@ final class SourceLibraryCompiler {
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Library output overlaps an explicit dependency: " + dependency);
-        var syntax = CeylonJvmCompiler.originalSyntax(sources);
+        var syntax = CeylonJvmCompiler.originalSyntax(sources, runtime);
         if (hasErrors(syntax)) return CeylonJvmCompiler.failure(syntax);
         TypecheckResult checked;
         try (var phase = CompilerPhase.start("frontend.total")) {
@@ -71,7 +71,7 @@ final class SourceLibraryCompiler {
                 runtime != null && runtime.hasCompleteFloatOwner(), runtime != null && runtime.hasEntryTupleMetamodel(),
                 runtime != null && runtime.hasInternalMap(), runtime != null && runtime.hasSummary(), runtime != null && runtime.hasKeyViews(),
                 runtime != null && runtime.hasDeclarationContainers(), runtime != null && runtime.hasTypeParameterMaps(),
-                runtime != null && runtime.hasMapItems());
+                runtime != null && runtime.hasMapItems(), runtime != null && runtime.hasAppliedInterface());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

@@ -113,10 +113,12 @@ public final class TypeMetamodelObserver {
             Class.forName("KeyViewsActuals", true, application).getMethod("verify").invoke(null);
             var containers = (Object[]) Class.forName("DeclarationContainerActuals", true, application).getMethod("verify").invoke(null);
             var arguments = (Object[]) Class.forName("TypeArgumentActuals", true, application).getMethod("verify").invoke(null);
+            var interfaces = (Object[]) Class.forName("AppliedInterfaceActuals", true, application).getMethod("verify").invoke(null);
             var values = new java.util.ArrayList<Object>();
             java.util.Collections.addAll(values, object, actual, declaration, unit);
             java.util.Collections.addAll(values, containers);
             java.util.Collections.addAll(values, arguments);
+            java.util.Collections.addAll(values, interfaces);
             return values.toArray();
         }
     }

@@ -156,7 +156,14 @@ final class LinkedTypeParameterMaps {
         var unit=site.getUnit();
         if (sequenceElement(type,unit)!=null)
             return name.equals("size") || name.equals("empty") ? new Member(SEQUENTIAL.binding(),"getSize",0) : null;
-        if (nominal(type,unit)==null || !(declaration.getContainer() instanceof Declaration root)) return null;
+        return nominal(type,unit)==null ? null : declarationMember(site);
+    }
+
+    static Member declarationMember(Tree.QualifiedMemberExpression site) {
+        var declaration = site.getDeclaration();
+        var unit = site.getUnit();
+        var name = declaration.getName();
+        if (!(declaration.getContainer() instanceof Declaration root)) return null;
         if (root==model(unit,"Declaration") && (name.equals("name") || name.equals("qualifiedName")))
             return new Member(PKG+".Declaration",SourceLibrarySymbols.getter(name),0);
         if (root==unit.getLanguageModuleDeclaration("Annotated") && name.equals("annotated"))

@@ -57,7 +57,7 @@ public final class CeylonJvmCompiler {
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         dependencies.rejectBinaryCollision(MAIN_CLASS);
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        var original = originalSyntax(sources);
+        var original = originalSyntax(sources, runtime);
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
         TypecheckResult checked;
@@ -198,8 +198,10 @@ public final class CeylonJvmCompiler {
             throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
         return List.copyOf(sources);
     }
-    static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
-        try (var phase = CompilerPhase.start("admission.syntax")) { return ScalarLowering.originalSyntax(sources); }
+    static List<Diagnostic> originalSyntax(List<SourceUnit> sources, LanguageRuntime runtime) {
+        try (var phase = CompilerPhase.start("admission.syntax")) {
+            return ScalarLowering.originalSyntax(sources, runtime != null && runtime.hasAppliedInterface());
+        }
     }
     private static IllegalStateException internal(Path stage, DiagnosticCollector<JavaFileObject> listener,
             StringWriter writer, Throwable cause) throws IOException {

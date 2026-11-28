@@ -3123,3 +3123,25 @@ overload. The first reuses the same declared Type descriptor as the native
 map builder. The second retains the declared two-position Tuple descriptor.
 No raw source or license file changes.
 [M236.11 implementation](docs/history/milestone-236-11-checked-map-items-and-generic-lists.md)
+
+## M238.8 registered applied interface and Generic
+
+Read the three complete raw native inputs at revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` from
+`language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/`.
+
+| Native source | SHA-256 |
+| --- | --- |
+| `decl/InterfaceDeclarationImpl.java` | `615e9f1cdfb843381d47b4efcd688b436fab3c8d4bc46e5dc6dfc72fceac03fd` |
+| `meta/ClassOrInterfaceImpl.java` | `69e872063d1b5d6eedb269784fe7911271dc1809c8ae0e7d22c47369527622e9` |
+| `meta/InterfaceImpl.java` | `72b1b60484cc1a7822ba3c34895e7378bb621fb1a26ab065ab80a01914950f2a` |
+
+The mixed source builder compiles the complete InterfaceImpl. The
+ClassOrInterfaceImpl and InterfaceDeclarationImpl projections retain their
+selected original constructor, getters, lazy map initialization, Type
+operations, declaration equality, and rendering. The installed graph
+provides verified owner lookup, a model lock and the canonical bottom.
+Existing pinned Metamodel and Tuple inputs supply the original native
+dispatch and Tuple delegation. Checked List supplies structural equality
+and hashing on the existing companion.
+[M238.8 implementation](docs/history/milestone-238-8-registered-applied-interface.md)

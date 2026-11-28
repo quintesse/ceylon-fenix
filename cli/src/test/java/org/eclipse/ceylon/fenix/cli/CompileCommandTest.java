@@ -7403,7 +7403,8 @@ class CompileCommandTest {
         var declarationRoot = "org/eclipse/ceylon/compiler/java/runtime/metamodel/";
         for (var name : List.of("ModelError.java", "decl/ModuleImpl.java", "decl/PackageImpl.java", "decl/ImportImpl.java",
                 "decl/NestableDeclarationImpl.java", "decl/ClassOrInterfaceDeclarationImpl.java", "decl/ClassDeclarationImpl.java",
-                "decl/ClassWithInitializerDeclarationImpl.java", "decl/TypeParameterImpl.java")) {
+                "decl/ClassWithInitializerDeclarationImpl.java", "decl/TypeParameterImpl.java",
+                "decl/InterfaceDeclarationImpl.java", "meta/ClassOrInterfaceImpl.java", "meta/InterfaceImpl.java")) {
             var target = export.resolve("language/runtime/" + declarationRoot + name);
             Files.createDirectories(target.getParent());
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream(
@@ -7661,11 +7662,14 @@ class CompileCommandTest {
         var typeParameterActuals = root + "/TypeArgumentActuals.java";
         var itemsConsumer = root + "/consumer/MapItemsCalls.ceylon";
         var itemsActuals = root + "/MapItemsActuals.java";
+        var appliedConsumer = root + "/consumer/AppliedInterfaceCalls.ceylon";
+        var appliedActuals = root + "/AppliedInterfaceActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
                 mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity,
-                keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals, itemsConsumer, itemsActuals)) {
+                keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals,
+                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7677,11 +7681,13 @@ class CompileCommandTest {
         assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
         var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
-        assertEquals(4, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
+        assertEquals(8, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
                 .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
-        assertEquals(2, calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
-                .filter(call -> call.opcode() == Opcode.INVOKESTATIC
-                        && memberKey(call).startsWith("ceylon/language/meta/typeLiteral_.typeLiteral(")).count());
+        var staticCalls = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(call -> call.opcode() == Opcode.INVOKESTATIC).map(CompileCommandTest::memberKey).toList();
+        assertEquals(4, staticCalls.stream().filter(call -> call.startsWith("ceylon/language/meta/typeLiteral_.typeLiteral(")).count());
+        assertTrue(staticCalls.stream().anyMatch(call -> call.contains("Metamodel.getInterfaceDeclaration(")));
+        assertTrue(staticCalls.stream().anyMatch(call -> call.contains("Metamodel.isRegisteredAppliedInterface(")));
         var virtual = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                 .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
         for (var name : List.of("union", "intersection", "typeOf", "exactly", "supertypeOf", "subtypeOf"))
@@ -7714,7 +7720,7 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                         "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
-                        containerConsumer, typeParameterConsumer, itemsConsumer));
+                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7777,6 +7783,20 @@ class CompileCommandTest {
                     "ceylon/language/meta/model/Generic.getTypeArgumentList()Lceylon/language/Sequential;",
                     "ceylon/language/meta/model/Generic.getTypeArgumentWithVarianceList()Lceylon/language/Sequential;"))
                 assertTrue(items.contains(target), items::toString);
+            var applied = invocations(jarBytes(artifact, "consumer/AppliedInterfaceCalls.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            for (var target : List.of(
+                    "ceylon/language/meta/model/Declared.getContainer()Ljava/lang/Object;",
+                    "ceylon/language/meta/model/Model.getContainer()Lceylon/language/meta/model/Type;",
+                    "ceylon/language/meta/model/InterfaceModel.getDeclaration()Lceylon/language/meta/declaration/InterfaceDeclaration;",
+                    "ceylon/language/meta/declaration/NestableDeclaration.getContainingPackage()Lceylon/language/meta/declaration/Package;",
+                    "ceylon/language/meta/declaration/GenericDeclaration.getTypeParameterDeclaration(Ljava/lang/String;)Lceylon/language/meta/declaration/TypeParameter;",
+                    "ceylon/language/meta/model/Type.typeOf(Ljava/lang/Object;)Z",
+                    "ceylon/language/meta/model/Type.union(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/meta/model/Type;)Lceylon/language/meta/model/Type;"))
+                assertTrue(applied.contains(target), applied::toString);
+            for (var getter : List.of("getTypeArguments()Lceylon/language/Map;", "getTypeArgumentWithVariances()Lceylon/language/Map;",
+                    "getTypeArgumentList()Lceylon/language/Sequential;", "getTypeArgumentWithVarianceList()Lceylon/language/Sequential;"))
+                assertEquals(2, Collections.frequency(applied, "ceylon/language/meta/model/Generic." + getter), applied::toString);
             var identity = ClassFile.of().parse(jarBytes(artifact, "consumer/OptionalIntegerId.class"));
             var keep = identity.methods().stream().filter(method -> method.methodName().equalsString("keep")).findFirst().orElseThrow();
             assertEquals("(Lceylon/language/Integer;)Lceylon/language/Integer;", keep.methodType().stringValue());
@@ -7803,7 +7823,7 @@ class CompileCommandTest {
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
-                keysActuals, containerActuals, typeParameterActuals, itemsActuals)));
+                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
