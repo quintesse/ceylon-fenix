@@ -9,7 +9,6 @@ import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,6 +22,12 @@ final class IterableLoopsProduct {
     static final String RECORD = "META-INF/ceylon-fenix/" + BINDINGS;
     private static final String JAVA = "org/eclipse/ceylon/compiler/java/language/";
     private static final String NATIVE = "language/runtime/" + JAVA;
+    private static final String ABSTRACT_OWNER = JAVA.replace('/', '.') + "AbstractArrayIterable";
+    private static final String OBJECT_OWNER = JAVA.replace('/', '.') + "ObjectArrayIterable";
+    private static final String ABSTRACT_TYPE = "L" + JAVA + "AbstractArrayIterable;";
+    private static final String OBJECT_TYPE = "L" + JAVA + "ObjectArrayIterable;";
+    private static final Slot ITERATOR_CONSTRUCTOR = new Slot(JAVA.replace('/', '.') + "AbstractArrayIterator", "<init>",
+            "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;III)V");
     static final String ABSTRACT = NATIVE + "AbstractArrayIterable.java";
     static final String OBJECT = NATIVE + "ObjectArrayIterable.java";
     static final Map<String, String> NATIVE_PINS = Map.of(
@@ -36,8 +41,19 @@ final class IterableLoopsProduct {
 
     private final StringBuilder ledger = new StringBuilder("kind\tsource\tposition\tdeclaration\towner\tmember\tdescriptor\tevidence\n");
     private final java.util.ArrayList<String> absenceOwners = new java.util.ArrayList<>();
+    private final CheckedRuntimeAllocation.SourceUnit source;
 
-    private IterableLoopsProduct() {}
+    private IterableLoopsProduct(CheckedRuntimeAllocation.SourceUnit source) { this.source = source; }
+
+    private static org.eclipse.ceylon.model.typechecker.model.TypeDeclaration iterable(CheckedRuntimeAllocation allocation) {
+        return (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration) allocation.graph().sites().stream()
+                .filter(site -> site.declaration().getQualifiedNameString().equals("ceylon.language::Iterable"))
+                .findFirst().orElseThrow().declaration();
+    }
+
+    static CheckedRuntimeAllocation.SourceUnit reserve(CheckedRuntimeAllocation allocation) {
+        return allocation.reserveSource(iterable(allocation));
+    }
 
     static String descriptor(String name) {
         return "(" + (name.equals("reduce") ? TYPE : "") + CALLABLE + ")" + switch (name) {
@@ -47,12 +63,22 @@ final class IterableLoopsProduct {
         };
     }
 
-    static IterableLoopsProduct emit(CheckedRuntimeAllocation allocation, Map<String, String> generated,
-            byte[] array, byte[] string, Map<String, String> digests) {
-        var product = new IterableLoopsProduct();
-        var owner = (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration) allocation.graph().sites().stream()
-                .filter(site -> site.declaration().getQualifiedNameString().equals("ceylon.language::Iterable"))
-                .findFirst().orElseThrow().declaration();
+    static IterableLoopsProduct emit(CheckedRuntimeAllocation allocation, CheckedRuntimeAllocation.SourceUnit iterableSource,
+            Map<String, String> generated, byte[] array, byte[] string, Map<String, String> digests) {
+        var product = new IterableLoopsProduct(iterableSource);
+        var owner = iterable(allocation);
+        for (var entry : Map.of("map", List.of("Mapped", "Mapped$Cursor"), "skip", List.of("Skipped"),
+                "take", List.of("Taken", "Taken$Cursor")).entrySet()) {
+            var model = owner.getDirectMember(entry.getKey(), null, false);
+            var syntax = allocation.graph().sites(model).stream()
+                    .filter(org.eclipse.ceylon.compiler.typechecker.semantic.CheckedDeclarationGraph.Site::executable)
+                    .findFirst().orElseThrow(() -> new IllegalStateException("Missing checked source for " + model)).syntax();
+            for (var binary : entry.getValue())
+                allocation.claimAnchoredOwner(syntax, CheckedRuntimeAllocation.Writer.SHARED,
+                        "ceylon.language." + binary, iterableSource.path());
+        }
+        for (var anonymous : List.of("$1", "$2", "$Coalesced$1"))
+            allocation.sourceAnonymous(iterableSource, LanguageRuntime.ITERABLE + anonymous);
         var bodies = new StringBuilder();
         for (var name : METHODS) {
             var model = owner.getDirectMember(name, null, false);
@@ -66,6 +92,7 @@ final class IterableLoopsProduct {
             };
             var lowered = CheckedStreamBody.lowerDefault(SOURCE, syntax, kind, descriptor(name));
             var from = allocation.contribution(syntax, new Slot(LanguageRuntime.ITERABLE, name, lowered.descriptor()), "checked-loop-default");
+            allocation.requireSlot(iterableSource, from);
             var parameter = lowered.function().parameters().getFirst().binding();
             var declaration = switch (name) {
                 case "each" -> "default java.lang.Object each(Callable<? extends java.lang.Object> " + parameter + ")";
@@ -95,7 +122,7 @@ final class IterableLoopsProduct {
                 else allocation.checkDerivedInvocation(from, target, opcode);
             }
         }
-        generated.compute("ceylon/language/Iterable.java", (path, source) ->
+        generated.compute(iterableSource.path(), (path, source) ->
                 AppliedInterfaceGraph.replace(
                         AppliedInterfaceGraph.replace(source, "var array = new Array<E>(elementType, receiver);",
                                 "if (receiver instanceof org.eclipse.ceylon.compiler.java.language.AbstractArrayIterable<?, ?>) "
@@ -114,7 +141,7 @@ final class IterableLoopsProduct {
         var descriptorType = "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor";
         var absence = "    @Override public " + descriptorType + " " + ABSENCE + "() { return %s; }\n";
         var optional = absence.formatted("ceylon.language.Null.$TypeDescriptor$");
-        var iterablePath = "ceylon/language/Iterable.java";
+        var iterablePath = source.path();
         for (var view : List.of("skip", "take", "coalesced")) {
             var member = (org.eclipse.ceylon.model.typechecker.model.TypedDeclaration) iterable.getDirectMember(view, null, false);
             var result = member.getType().getSupertype(iterable);
@@ -233,17 +260,81 @@ final class IterableLoopsProduct {
         return source.toString();
     }
 
-    void stage(Path sources, List<Path> java, Map<String, byte[]> inputs, Map<String, String> provenance) throws IOException {
-        for (var entry : NATIVE_PINS.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
-            var raw = inputs.get(entry.getKey());
-            if (raw == null || !NativeNumbers.digest(raw).equals(entry.getValue()))
-                throw new IOException("Pinned language source mismatch: " + entry.getKey());
-            var path = sources.resolve(entry.getKey().substring("language/runtime/".length()));
-            Files.createDirectories(path.getParent());
-            java.add(Files.write(path, raw, StandardOpenOption.CREATE_NEW));
-            provenance.put(entry.getKey(), entry.getValue());
-            row("native-whole", entry.getKey(), "", "", "", "", "", entry.getValue());
+    void defineSources(CheckedRuntimeAllocation allocation, Map<String, String> generated, NativeSourceInventory inventory,
+            Map<String, byte[]> inputs) throws IOException {
+        allocation.define(source, generated.remove(source.path()));
+        var nativeSources = defineNativeSources(allocation, inventory, inputs);
+        for (var unit : List.of(nativeSources.abstractArray(), nativeSources.objectArray())) {
+            var entry = unit.nativeInput();
+            row("native-whole", entry.source(), "", "", "", "", "", entry.sha256());
         }
+        allocation.requireSource(source, new Slot(ABSTRACT_OWNER, "<type>", ABSTRACT_TYPE), nativeSources.abstractArray().path());
+        allocation.requireSource(source, new Slot("ceylon.language.Array", "$itemsSnapshot$",
+                "(" + TYPE + "Lceylon/language/Iterable;)Lceylon/language/Sequential;"), "ceylon/language/Array.java");
+        for (var name : METHODS) {
+            allocation.requireSource(source, new Slot("ceylon.language.String", name, descriptor(name)), "ceylon/language/String.java");
+            allocation.requireSource(source, new Slot("ceylon.language.Array", name, descriptor(name)), "ceylon/language/Array.java");
+        }
+    }
+
+    record NativeSources(CheckedRuntimeAllocation.SourceUnit abstractArray, CheckedRuntimeAllocation.SourceUnit objectArray) {}
+
+    static NativeSources defineNativeSources(CheckedRuntimeAllocation allocation, NativeSourceInventory inventory,
+            Map<String, byte[]> inputs) throws IOException {
+        var abstractArray = whole(allocation, inventory, inputs, ABSTRACT);
+        var objectArray = whole(allocation, inventory, inputs, OBJECT);
+        allocation.sourceAnonymous(abstractArray, ABSTRACT_OWNER + "$1");
+        for (var name : METHODS)
+            allocation.requireSource(abstractArray, new Slot(LanguageRuntime.ITERABLE, name, descriptor(name)),
+                    "ceylon/language/Iterable.java");
+        var descriptorFactory = new Slot(LanguageRuntime.TYPE_DESCRIPTOR, "klass", "(Ljava/lang/Class;[" + TYPE + ")" + TYPE);
+        var descriptorPath = LanguageLibraryBuilder.BINARY_CALLABLE_DESCRIPTOR_SOURCE;
+        allocation.requireSourceCall(abstractArray, new Slot(ABSTRACT_OWNER, "$getType$", "()" + TYPE), descriptorFactory,
+                descriptorPath, Opcode.INVOKESTATIC);
+        var fullConstructor = new Slot(ABSTRACT_OWNER, "<init>", "(" + TYPE + "Ljava/lang/Object;III)V");
+        var shortConstructor = new Slot(ABSTRACT_OWNER, "<init>", "(" + TYPE + "Ljava/lang/Object;I)V");
+        var objectShort = new Slot(OBJECT_OWNER, "<init>", "([Ljava/lang/Object;I)V");
+        var objectFull = new Slot(OBJECT_OWNER, "<init>", "([Ljava/lang/Object;III)V");
+        for (var constructor : List.of(objectShort, objectFull))
+            allocation.requireSourceCall(objectArray, constructor, descriptorFactory, descriptorPath, Opcode.INVOKESTATIC);
+        nativeCall(allocation, objectArray, objectShort, shortConstructor, Opcode.INVOKESPECIAL);
+        nativeCall(allocation, objectArray, objectFull, fullConstructor, Opcode.INVOKESPECIAL);
+        nativeCall(allocation, objectArray, new Slot(OBJECT_OWNER, "<init>", "(" + TYPE + "[Ljava/lang/Object;)V"),
+                shortConstructor, Opcode.INVOKESPECIAL);
+        for (var name : List.of("take", "skip", "by"))
+            nativeCall(allocation, objectArray, new Slot(OBJECT_OWNER, name, "(J)" + OBJECT_TYPE),
+                    new Slot(ABSTRACT_OWNER, name, "(J)" + ABSTRACT_TYPE), Opcode.INVOKESPECIAL);
+
+        nativeCall(allocation, abstractArray, fullConstructor, new Slot("ceylon.language.impl.BaseIterable", "<init>",
+                "(" + TYPE + TYPE + ")V"), Opcode.INVOKESPECIAL);
+        nativeCall(allocation, abstractArray, fullConstructor, new Slot(LanguageRuntime.ASSERTION_ERROR, "<init>",
+                "(Ljava/lang/String;)V"), Opcode.INVOKESPECIAL);
+        nativeCall(allocation, abstractArray, new Slot(ABSTRACT_OWNER + "$1", "<init>", "(" + ABSTRACT_TYPE + TYPE + "III)V"),
+                ITERATOR_CONSTRUCTOR, Opcode.INVOKESPECIAL);
+        nativeCall(allocation, abstractArray, new Slot(ABSTRACT_OWNER, "iterator", "()Lceylon/language/Iterator;"),
+                new Slot(LanguageRuntime.EMPTY_ITERATOR, "get_", "()Lceylon/language/Iterator;"), Opcode.INVOKESTATIC);
+        for (var name : METHODS) {
+            var from = new Slot(ABSTRACT_OWNER, name, descriptor(name));
+            var callback = new Slot(LanguageRuntime.CALLABLE, "$call$", "("
+                    + "Ljava/lang/Object;".repeat(name.equals("reduce") ? 2 : 1) + ")Ljava/lang/Object;");
+            nativeCall(allocation, abstractArray, from, callback, Opcode.INVOKEINTERFACE);
+            if (List.of("find", "findLast", "count", "every").contains(name))
+                nativeCall(allocation, abstractArray, from, new Slot(LanguageRuntime.BOOLEAN, "booleanValue", "()Z"), Opcode.INVOKEVIRTUAL);
+        }
+        return new NativeSources(abstractArray, objectArray);
+    }
+
+    private static void nativeCall(CheckedRuntimeAllocation allocation, CheckedRuntimeAllocation.SourceUnit consumer,
+            Slot from, Slot provider, Opcode opcode) {
+        allocation.requireSourceCall(consumer, from, provider, provider.owner().replace('.', '/') + ".java", opcode);
+    }
+
+    private static CheckedRuntimeAllocation.SourceUnit whole(CheckedRuntimeAllocation allocation, NativeSourceInventory inventory,
+            Map<String, byte[]> inputs, String path) throws IOException {
+        var entry = inventory.requireEntry(path);
+        var unit = allocation.reserveWhole(entry);
+        allocation.whole(unit, inputs.get(entry.source()));
+        return unit;
     }
 
     void record(Path classes) throws IOException {

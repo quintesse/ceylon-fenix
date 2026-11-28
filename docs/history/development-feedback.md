@@ -13587,3 +13587,46 @@ reviewer recomputed −0.0342725 seconds from the completed timing
 samples and confirmed 25 successful strict executions and 26
 expected refusals across the repaired and predecessor cases.
 [Milestone closure](milestone-238-10-registered-open-nominal-types.md#2026-11-28-closure)
+
+## 2026-11-28 M239.1 round one clean validation
+
+The offline clean wrapper exited 0 in 644.7342855 seconds on
+Windows 11, Temurin 25.0.4.1+1 and Gradle 9.2.1. All 28 tasks
+executed and CLI finished last. The same 694 IDs passed freshly
+(99 CLI, 421 JVM, 174 typechecker), with no failures, errors or
+skips. The batch override covers the 14.7342855 seconds over the
+cap. The 1,167-input manifest SHA-256 is
+`082fe199f8a781dd5bc502cf571ee4ab2dc8d3cae5b29b4f349fd29384cc24d1`.
+
+The wrapper fell 12.2643849 seconds from M238.10. The expanded
+registered case rose 4.315 after adding two verified-source
+refusals. The unchanged selected case fell 0.730 and the other
+CompileCommandTest cases fell 14.040 summed seconds. The cumulative
+wrapper difference from M229 remains +75.5425036 seconds.
+[Milestone evidence](milestone-239-1-registered-mixed-source-allocation.md#2026-11-28-round-one-frozen-validation)
+
+## 2026-11-28 M239.1 round two clean validation
+
+The same offline clean command and environment executed all 28
+tasks and exited 0 in 642.3639008 seconds. CLI finished last and
+all 694 prior IDs passed freshly (99 CLI, 421 JVM, 174 typechecker),
+with zero failures, errors or skips. The batch override covers the
+12.3639008-second excess. The 1,167-input manifest SHA-256 is
+`9638057d6f0dae68d5bbd7ee488a68b02fd7867a6110a68d865748800b2f9580`.
+
+The wrapper fell 14.6347696 seconds from M238.10 and 2.3703847
+seconds from round one. The expanded registered case ran in
+84.373 seconds and the unchanged selected case ran in 26.371.
+The wrapper remains 73.1721189 seconds above M229. The reused
+JVM case now exercises the native source plan and selected staged
+provider refusals. Three alternating matched pairs preserved both
+archive profiles and showed a −0.098171-second sum of 21 phase
+medians, including −0.067687 on the registered build, +0.011340
+on the selected build and −0.041522 on the pair of authenticated
+typed launches.
+
+The new missing and changed native input refusals took 3.277501 and
+2.595037 seconds in the standalone replay. Independent round two
+approved this exact candidate, its selected-plan provider checks
+and the matched timing disposition.
+[Milestone closure](milestone-239-1-registered-mixed-source-allocation.md#2026-11-28-closure)

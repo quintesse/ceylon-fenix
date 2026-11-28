@@ -290,6 +290,9 @@ class LanguageLibraryBuilderTest {
                     + (contaminant == namedMember ? "Comparable$Unassigned" : "Extra")), unassigned::getMessage);
         }
         Files.writeString(comparable, legitimate);
+        assertMixedSourceAllocation(allocation, generatedRoot, generatedPaths);
+        assertFinalizedNativeSourceProviders(new CheckedRuntimeAllocation(selection, order, numeric, Set.of()),
+                staged.resolveSibling("registered-reference-source-plan"));
         var binary = graph.unit("language/src/ceylon/language/Binary.ceylon");
         var shift = binary.selectedDeclarations().stream().map(site -> site.declaration().getDeclarationModel())
                 .filter(declaration -> declaration.getName().equals("rightLogicalShift")).findFirst().orElseThrow();
@@ -303,6 +306,121 @@ class LanguageLibraryBuilderTest {
             shift.setName("rightLogicalShift");
         }
         assertFalse(Files.exists(staged.resolveSibling("selected-product")));
+    }
+
+    private static void assertMixedSourceAllocation(CheckedRuntimeAllocation allocation, Path root, List<Path> paths)
+            throws IOException {
+        var unit = IterableLoopsProduct.reserve(allocation);
+        var iterable = allocation.graph().unit(IterableLoopsProduct.SOURCE).unit().compilationUnit().getUnit().getIterableDeclaration();
+        NativeSourceInventory inventory;
+        try (var stream = LanguageLibraryBuilder.resource(NativeSourceInventory.SOURCE)) {
+            inventory = NativeSourceInventory.parse(stream.readAllBytes());
+        }
+        var pending = inventory.requireEntry(IterableLoopsProduct.ABSTRACT);
+        var unselected = assertThrows(IOException.class, () -> allocation.reserveWhole(pending));
+        assertTrue(unselected.getMessage().contains("Not an admitted whole native source"), unselected::getMessage);
+        var nativeEntry = inventory.withRegisteredOwners().requireEntry(pending.source());
+        var nativeUnit = allocation.reserveWhole(nativeEntry);
+        var badNative = assertThrows(IOException.class, () -> allocation.whole(nativeUnit, new byte[]{0}));
+        assertEquals("Pinned language source mismatch: " + pending.source(), badNative.getMessage());
+        byte[] raw;
+        try (var stream = LanguageLibraryBuilder.resource(nativeEntry.resource())) {
+            raw = stream.readAllBytes();
+        }
+        allocation.whole(nativeUnit, raw);
+        var competingPlan = assertThrows(IllegalStateException.class, () -> IterableLoopsProduct.reserve(allocation));
+        assertEquals("Competing source writer: ceylon/language/Iterable.java", competingPlan.getMessage());
+        var wronglyCasedClaim = assertThrows(IllegalStateException.class, () -> allocation.claimContributionOwner(
+                iterable, CheckedRuntimeAllocation.Writer.SHARED, LanguageRuntime.ITERABLE, "ceylon/language/ITERABLE.java"));
+        assertTrue(wronglyCasedClaim.getMessage().contains("competing checked source writer"), wronglyCasedClaim::getMessage);
+        allocation.claimContributionOwner(iterable, CheckedRuntimeAllocation.Writer.SHARED, LanguageRuntime.ITERABLE, unit.path());
+        var java = "package ceylon.language; public interface Iterable<T,A> {}\n";
+        allocation.define(unit, java);
+        var competingBytes = assertThrows(IOException.class, () -> allocation.define(unit, java));
+        assertEquals("Competing source writer: ceylon/language/Iterable.java", competingBytes.getMessage());
+
+        var each = iterable.getDirectMember("each", null, false);
+        var syntax = allocation.graph().sites(each).getFirst().syntax();
+        var slot = new CheckedOrderingRuntimeProduct.Slot(LanguageRuntime.ITERABLE, "each", IterableLoopsProduct.descriptor("each"));
+        allocation.requireSlot(unit, slot);
+        var provenance = new TreeMap<String, String>();
+        for (var path : List.of(unit.path(), "ceylon/language/ITERABLE.java")) {
+            var aliased = new ArrayList<>(paths);
+            aliased.add(root.resolve(path));
+            var collision = assertThrows(IOException.class, () -> allocation.stageInto(root, aliased, provenance));
+            assertEquals("Competing staged source path: " + unit.path(), collision.getMessage());
+        }
+        var missing = assertThrows(IOException.class, () -> allocation.stageInto(root, paths, provenance));
+        assertTrue(missing.getMessage().contains("Missing allocated checked erased slot"), missing::getMessage);
+        assertFalse(Files.exists(root.resolve(unit.path())));
+        allocation.contribution(syntax, slot, "checked-loop-default");
+        var other = new CheckedOrderingRuntimeProduct.Slot(slot.owner(), slot.member(), "(Lceylon/language/Callable;)V");
+        var erased = assertThrows(IllegalStateException.class, () -> allocation.contribution(syntax, other, "checked-loop-default"));
+        assertTrue(erased.getMessage().contains("competing checked erased slot"), erased::getMessage);
+
+        var provider = "Separate.java";
+        var providerSlot = new CheckedOrderingRuntimeProduct.Slot("ceylon.language.Separate", "<type>", "Lceylon/language/Separate;");
+        allocation.requireSource(unit, providerSlot, provider);
+        var misplaced = new ArrayList<>(paths);
+        misplaced.remove(root.resolve(provider));
+        var decoy = Files.write(root.resolve("Carrier.java"), Files.readAllBytes(root.resolve(provider)));
+        misplaced.add(decoy);
+        var allocated = allocation.stageInto(root, paths, provenance);
+        assertEquals(List.of(root.resolve(unit.path()), root.resolve(nativeUnit.path())), allocated);
+        assertEquals(java, Files.readString(allocated.getFirst()));
+        assertArrayEquals(raw, Files.readAllBytes(allocated.getLast()));
+        assertEquals(Map.of(nativeEntry.source(), nativeEntry.sha256()), provenance);
+        misplaced.addAll(allocated);
+        var outsideProvider = assertThrows(IOException.class, () -> allocation.verifyStaged(root, misplaced));
+        assertTrue(outsideProvider.getMessage().contains("missing staged JVM provider ceylon.language.Separate"), outsideProvider::getMessage);
+        paths.addAll(allocated);
+        assertDoesNotThrow(() -> allocation.verifyStaged(root, paths));
+    }
+
+    private static void assertFinalizedNativeSourceProviders(CheckedRuntimeAllocation allocation, Path root) throws IOException {
+        NativeSourceInventory inventory;
+        try (var stream = LanguageLibraryBuilder.resource(NativeSourceInventory.SOURCE)) {
+            inventory = NativeSourceInventory.parse(stream.readAllBytes()).withRegisteredOwners();
+        }
+        var inputs = new TreeMap<String, byte[]>();
+        for (var name : List.of(IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT)) {
+            var entry = inventory.requireEntry(name);
+            try (var stream = LanguageLibraryBuilder.resource(entry.resource())) {
+                inputs.put(name, stream.readAllBytes());
+            }
+        }
+        var selected = IterableLoopsProduct.defineNativeSources(allocation, inventory, inputs);
+        var iterator = inventory.requireEntry("language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java");
+        byte[] raw;
+        try (var stream = LanguageLibraryBuilder.resource(iterator.javaPath())) {
+            raw = stream.readAllBytes();
+        }
+        assertEquals(iterator.sha256(), NativeNumbers.digest(raw));
+        var providerPath = root.resolve(iterator.javaPath());
+        Files.createDirectories(providerPath.getParent());
+        Files.write(providerPath, raw);
+        var staged = allocation.stageInto(root, List.of(providerPath), new TreeMap<>());
+        assertEquals(List.of(root.resolve(selected.abstractArray().path()), root.resolve(selected.objectArray().path())), staged);
+        assertArrayEquals(inputs.get(IterableLoopsProduct.ABSTRACT), Files.readAllBytes(staged.getFirst()));
+        assertArrayEquals(inputs.get(IterableLoopsProduct.OBJECT), Files.readAllBytes(staged.getLast()));
+        var iteratorConstructor = new CheckedOrderingRuntimeProduct.Slot("org.eclipse.ceylon.compiler.java.language.AbstractArrayIterator",
+                "<init>", "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;III)V");
+        var withProvider = new ArrayList<>(staged);
+        withProvider.add(providerPath);
+        allocation.verifySourceProvider(selected.abstractArray(), iteratorConstructor, root,
+                CheckedEmissionRuntimeProduct.stagedOwnerSources(withProvider));
+        Files.delete(providerPath);
+        var missing = assertThrows(IOException.class, () -> allocation.verifySourceProvider(selected.abstractArray(), iteratorConstructor,
+                root, CheckedEmissionRuntimeProduct.stagedOwnerSources(staged)));
+        assertTrue(missing.getMessage().endsWith(" at " + iterator.javaPath()), missing::getMessage);
+        var wrongPath = Files.write(providerPath.resolveSibling("WrongPath.java"), raw);
+        withProvider.set(withProvider.size() - 1, wrongPath);
+        var misplaced = assertThrows(IOException.class, () -> allocation.verifySourceProvider(selected.abstractArray(), iteratorConstructor,
+                root, CheckedEmissionRuntimeProduct.stagedOwnerSources(withProvider)));
+        assertEquals(missing.getMessage(), misplaced.getMessage());
+        var competing = assertThrows(IllegalStateException.class, () -> allocation.requireSource(selected.abstractArray(), iteratorConstructor,
+                iterator.javaPath().replace("AbstractArrayIterator", "WrongPath")));
+        assertTrue(competing.getMessage().contains("competing staged provider paths"), competing::getMessage);
     }
     private static void assertLibraryRefusal(Path directory, String key, String pkg, String source,
             String message, int expectedLine) throws Exception {

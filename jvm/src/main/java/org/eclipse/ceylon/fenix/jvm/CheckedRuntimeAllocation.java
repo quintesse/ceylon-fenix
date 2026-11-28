@@ -1,12 +1,16 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.IOException;
+import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.Opcode;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.reflect.AccessFlag;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -15,6 +19,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -36,8 +41,27 @@ import static org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageS
 
 /** Shared symbols for checked families that publish into one mixed source tree. */
 final class CheckedRuntimeAllocation {
-    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, CONTAINERS, TYPE_PARAMETERS, ITEMS, APPLIED_INTERFACE, APPLIED_CLASS, OPEN_NOMINAL, SHARED }
-    private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source) {}
+    enum Writer { ORDERING, NUMERIC, SUMMARY, KEYS, CONTAINERS, TYPE_PARAMETERS, ITEMS, APPLIED_INTERFACE, APPLIED_CLASS, OPEN_NOMINAL, SHARED, NATIVE }
+    private record Owner(Writer writer, CheckedDeclarationGraph.Site site, String binary, String source, SourceUnit unit) {
+        String location() { return site == null ? unit.input.source() : site.location(); }
+    }
+    static final class SourceUnit {
+        private final String path;
+        private final CheckedDeclarationGraph.Site site;
+        private final NativeSourceInventory.Entry input;
+        private final Set<String> anonymous = new LinkedHashSet<>();
+        private final Map<Slot, String> providers = new LinkedHashMap<>();
+        private final Set<Slot> requiredSlots = new LinkedHashSet<>();
+        private byte[] bytes;
+
+        private SourceUnit(String path, CheckedDeclarationGraph.Site site, NativeSourceInventory.Entry input) {
+            this.path = path;
+            this.site = site;
+            this.input = input;
+        }
+        String path() { return path; }
+        NativeSourceInventory.Entry nativeInput() { return input; }
+    }
     record Contribution(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration, Slot slot, String role,
                         List<CheckedDeclarationGraph.Edge> signature, List<CheckedDeclarationGraph.Edge> expressions) {}
     record ContributionCall(CheckedDeclarationGraph.Site site, Node syntax, Declaration declaration,
@@ -59,6 +83,7 @@ final class CheckedRuntimeAllocation {
     private final CheckedDeclarationGraph graph;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<String, Owner> binaryClaims = new LinkedHashMap<>();
+    private final Map<String, SourceUnit> sourceUnits = new LinkedHashMap<>();
     private final Map<Node, Slot> sites = new IdentityHashMap<>();
     private final Map<Declaration, Slot> members = new IdentityHashMap<>();
     private final Map<Erasure, Slot> erasures = new LinkedHashMap<>();
@@ -246,7 +271,7 @@ final class CheckedRuntimeAllocation {
         } catch (IllegalStateException collision) {
             throw new IllegalStateException(site.location() + ": " + collision.getMessage(), collision);
         }
-        var owner = new Owner(writer, site, binary, source);
+        var owner = new Owner(writer, site, binary, source, null);
         binaryClaims.put(key(binary), owner);
         return owner;
     }
@@ -421,7 +446,10 @@ final class CheckedRuntimeAllocation {
     }
 
     private void claimOwner(CheckedDeclarationGraph.Site site, Writer writer, String binary, String source) {
-        var claim = new Owner(writer, site, binary, source);
+        var unit = sourceUnits.get(sourceKey(source));
+        if (unit != null && (!unit.path.equals(source) || unit.input != null))
+            throw new IllegalStateException(site.location() + ": competing checked source writer " + source);
+        var claim = new Owner(writer, site, binary, source, unit);
         if (binaryClaims.putIfAbsent(key(binary), claim) != null || derivedOwners.contains(key(binary)))
             throw new IllegalStateException(site.location() + ": competing contribution owner " + binary);
     }
@@ -433,6 +461,137 @@ final class CheckedRuntimeAllocation {
     void claimAnonymous(Node anchor, String binary) {
         if (binaryClaims.containsKey(key(binary)) || !derivedOwners.add(key(binary)))
             throw new IllegalStateException(graph.site(anchor).location() + ": competing derived owner " + binary);
+    }
+
+    SourceUnit reserveSource(Declaration declaration) {
+        var site = graph.root(declaration);
+        return reserveSource(javaSource(canonicalBinary(site.declaration())), site, null);
+    }
+
+    SourceUnit reserveWhole(NativeSourceInventory.Entry input) throws IOException {
+        if (!input.wholeOwner()) throw new IOException("Not an admitted whole native source: " + input.source());
+        var binary = input.classPath().substring(0, input.classPath().length() - ".class".length()).replace('/', '.');
+        if (binaryClaims.containsKey(key(binary)) || derivedOwners.contains(key(binary)))
+            throw new IOException("Competing native JVM owner " + binary);
+        var unit = reserveSource(input.javaPath(), null, input);
+        binaryClaims.put(key(binary), new Owner(Writer.NATIVE, null, binary, unit.path, unit));
+        return unit;
+    }
+
+    private SourceUnit reserveSource(String path, CheckedDeclarationGraph.Site site, NativeSourceInventory.Entry input) {
+        if (binaryClaims.values().stream().anyMatch(owner -> sourceKey(owner.source()).equals(sourceKey(path))))
+            throw new IllegalStateException("Competing source writer: " + path);
+        var unit = new SourceUnit(path, site, input);
+        if (sourceUnits.putIfAbsent(sourceKey(path), unit) != null)
+            throw new IllegalStateException("Competing source writer: " + path);
+        return unit;
+    }
+
+    void define(SourceUnit unit, String java) throws IOException {
+        requireUnit(unit);
+        if (unit.site == null || java == null) throw new IOException("Missing finalized checked source: " + unit.path);
+        var binary = canonicalBinary(unit.site.declaration());
+        var owner = binaryClaims.get(key(binary));
+        if (owner == null || owner.unit() != unit)
+            throw new IOException("Missing checked source owner: " + binary + " at " + unit.path);
+        defineBytes(unit, java.getBytes(StandardCharsets.UTF_8));
+    }
+
+    void whole(SourceUnit unit, byte[] bytes) throws IOException {
+        requireUnit(unit);
+        if (unit.input == null) throw new IllegalArgumentException("Expected native source: " + unit.path);
+        if (bytes == null || !NativeNumbers.digest(bytes).equals(unit.input.sha256()))
+            throw new IOException("Pinned language source mismatch: " + unit.input.source());
+        defineBytes(unit, bytes.clone());
+    }
+
+    private static void defineBytes(SourceUnit unit, byte[] bytes) throws IOException {
+        if (unit.bytes != null) throw new IOException("Competing source writer: " + unit.path);
+        unit.bytes = bytes;
+    }
+
+    void requireSource(SourceUnit consumer, Slot provider, String providerPath) {
+        requireUnit(consumer);
+        var prior = consumer.providers.putIfAbsent(provider, providerPath);
+        if (prior != null && !prior.equals(providerPath))
+            throw new IllegalStateException(consumer.path + ": competing staged provider paths for " + provider);
+    }
+
+    void requireSourceCall(SourceUnit consumer, Slot from, Slot provider, String providerPath, Opcode opcode) {
+        var caller = binaryClaims.get(key(from.owner()));
+        if ((caller == null || caller.unit() != consumer) && !consumer.anonymous.contains(from.owner()))
+            throw new IllegalArgumentException("Call site is outside its source: " + from);
+        requireSource(consumer, provider, providerPath);
+        checkDerivedInvocation(from, provider, opcode);
+    }
+
+    void requireSlot(SourceUnit unit, Slot slot) {
+        requireUnit(unit);
+        var owner = binaryClaims.get(key(slot.owner()));
+        if (owner == null || owner.unit() != unit)
+            throw new IllegalArgumentException("Required slot is outside its source: " + slot);
+        unit.requiredSlots.add(slot);
+    }
+
+    void sourceAnonymous(SourceUnit unit, String binary) {
+        requireUnit(unit);
+        if (!derivedOwners.contains(key(binary)) && unit.input == null)
+            throw new IllegalArgumentException("Expected checked anonymous owner: " + binary);
+        if (unit.input != null && (binaryClaims.containsKey(key(binary)) || !derivedOwners.add(key(binary))))
+            throw new IllegalStateException("Competing native derived owner: " + binary);
+        unit.anonymous.add(binary);
+    }
+
+    private void requireUnit(SourceUnit unit) {
+        if (sourceUnits.get(sourceKey(unit.path)) != unit)
+            throw new IllegalArgumentException("Source belongs to another allocation: " + unit.path);
+    }
+
+    List<Path> stageInto(Path root, Collection<Path> otherSources, Map<String, String> provenance) throws IOException {
+        var occupied = new java.util.HashSet<String>();
+        var absoluteRoot = root.toAbsolutePath().normalize();
+        for (var path : otherSources) {
+            var source = absoluteRoot.relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/');
+            if (!occupied.add(sourceKey(source))) throw new IOException("Competing staged source path: " + source);
+        }
+        for (var unit : sourceUnits.values()) {
+            if (!occupied.add(sourceKey(unit.path)) || Files.exists(root.resolve(unit.path)))
+                throw new IOException("Competing staged source path: " + unit.path);
+            if (unit.bytes == null) throw new IOException("Missing allocated source bytes: " + unit.path);
+            for (var slot : unit.requiredSlots)
+                if (!slot.equals(erasures.get(erasure(slot))))
+                    throw new IOException("Missing allocated checked erased slot: " + slot);
+        }
+        var paths = new ArrayList<Path>();
+        for (var unit : sourceUnits.values()) {
+            var path = root.resolve(unit.path);
+            Files.createDirectories(path.getParent());
+            paths.add(Files.write(path, unit.bytes, StandardOpenOption.CREATE_NEW));
+            if (unit.input != null) provenance.put(unit.input.source(), unit.input.sha256());
+        }
+        return List.copyOf(paths);
+    }
+
+    void verifySourceOutputs(Path classes) throws IOException {
+        var models = new HashMap<String, ClassModel>();
+        for (var owner : binaryClaims.values()) if (owner.unit() != null)
+            verifySourceClass(classes, owner.unit(), owner.binary(), false);
+        for (var unit : sourceUnits.values()) {
+            for (var binary : unit.anonymous) verifySourceClass(classes, unit, binary, true);
+            for (var provider : unit.providers.keySet()) CheckedOrderingRuntimeProduct.verify(classes, models, provider);
+        }
+    }
+
+    private static void verifySourceClass(Path classes, SourceUnit unit, String binary, boolean anonymous) throws IOException {
+        var internal = binary.replace('.', '/');
+        var model = ClassFile.of().parse(classes.resolve(internal + ".class"));
+        var file = unit.path.substring(unit.path.lastIndexOf('/') + 1);
+        if (!model.thisClass().asInternalName().equals(internal)
+                || model.findAttribute(Attributes.sourceFile()).stream().noneMatch(attribute -> attribute.sourceFile().equalsString(file))
+                || anonymous && (model.findAttribute(Attributes.enclosingMethod()).isEmpty()
+                    || model.findAttribute(Attributes.innerClasses()).stream().flatMap(attribute -> attribute.classes().stream())
+                            .noneMatch(entry -> entry.innerClass().asInternalName().equals(internal) && entry.innerName().isEmpty())))
+            throw new IOException("Invalid allocated source output " + binary + " from " + unit.path);
     }
 
     Slot contribution(Node syntax, Slot slot, String role) {
@@ -508,10 +667,12 @@ final class CheckedRuntimeAllocation {
         if (slot.member().equals("<type>")) return;
         if (!binaryClaims.containsKey(key(slot.owner())) && !derivedOwners.contains(key(slot.owner())))
             throw new IllegalStateException(site.location() + ": missing checked JVM provider " + slot.owner());
-        int close = slot.descriptor().indexOf(')');
-        var erasure = new Erasure(slot.owner(), slot.member(), slot.descriptor().substring(0, close + 1));
-        if (erasures.putIfAbsent(erasure, slot) != null)
+        if (erasures.putIfAbsent(erasure(slot), slot) != null)
             throw new IllegalStateException(site.location() + ": competing checked erased slot " + slot);
+    }
+
+    private static Erasure erasure(Slot slot) {
+        return new Erasure(slot.owner(), slot.member(), slot.descriptor().substring(0, slot.descriptor().indexOf(')') + 1));
     }
 
     void publish(Writer writer, Map<String, String> generated, Map<String, String> output) {
@@ -527,7 +688,7 @@ final class CheckedRuntimeAllocation {
     void verifyStaged(Path sourceRoot, Collection<Path> javaFiles) throws IOException {
         var staged = CheckedEmissionRuntimeProduct.stagedOwnerSources(javaFiles);
         var claimedFiles = new HashMap<Path, Owner>();
-        for (var claim : binaryClaims.values()) if (claim.writer() != Writer.SHARED)
+        for (var claim : binaryClaims.values()) if (claim.writer() != Writer.SHARED || claim.unit() != null)
             claimedFiles.putIfAbsent(sourceRoot.resolve(claim.source()).toAbsolutePath().normalize(), claim);
         for (var entry : staged.entrySet()) {
             var actual = entry.getValue();
@@ -535,18 +696,35 @@ final class CheckedRuntimeAllocation {
             if (source == null) continue;
             var claim = binaryClaims.get(entry.getKey());
             if (claim == null || !source.source().equals(claim.source()) || !actual.binary().equals(claim.binary()))
-                throw new IOException(source.site().location() + ": unassigned checked JVM owner " + actual.binary()
+                throw new IOException(source.location() + ": unassigned checked JVM owner " + actual.binary()
                         + " in " + source.source());
         }
         for (var claim : binaryClaims.values()) {
             var actual = staged.get(key(claim.binary()));
             if (actual == null || !actual.binary().equals(claim.binary())
-                    || !sourceRoot.resolve(claim.source()).toAbsolutePath().normalize().equals(actual.path()))
-                throw new IOException(claim.site().location() + ": missing checked JVM writer " + claim.binary() + " at " + claim.source());
+                    || !matchesSourcePath(sourceRoot, claim.source(), actual.path()))
+                throw new IOException(claim.location() + ": missing checked JVM writer " + claim.binary() + " at " + claim.source());
         }
+        for (var unit : sourceUnits.values()) for (var provider : unit.providers.keySet())
+            verifySourceProvider(unit, provider, sourceRoot, staged);
+    }
+
+    void verifySourceProvider(SourceUnit unit, Slot provider, Path sourceRoot,
+            Map<String, CheckedEmissionRuntimeProduct.StagedOwner> staged) throws IOException {
+        requireUnit(unit);
+        var path = unit.providers.get(provider);
+        if (path == null) throw new IllegalArgumentException(unit.path + ": unallocated source provider " + provider);
+        var binary = provider.owner();
+        var actual = staged.get(key(binary));
+        if (actual == null || !actual.binary().equals(binary) || !matchesSourcePath(sourceRoot, path, actual.path()))
+            throw new IOException(unit.path + ": missing staged JVM provider " + binary + " at " + path);
     }
 
     private static String key(String binary) { return SourceLibrarySymbols.ownerKey(binary, true); }
+    private static String sourceKey(String path) { return path.toLowerCase(Locale.ROOT); }
+    private static boolean matchesSourcePath(Path root, String path, Path actual) {
+        return root.resolve(path).toAbsolutePath().normalize().toString().equals(actual.toString());
+    }
     private static String javaSource(String binary) { return binary.replace('.', '/') + ".java"; }
 
     int order(String source) { return schedule.indexOf(source); }

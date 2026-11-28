@@ -7570,11 +7570,34 @@ class CompileCommandTest {
         assertEquals(2, alteredMap.exit, alteredMap.err);
         assertTrue(alteredMap.err.contains("entry fingerprint mismatch: " + mapRecord), alteredMap.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
+        var mapBytes = Files.readAllBytes(pinnedMap);
         Files.write(pinnedMap, new byte[]{0});
         var untrustedMap = buildSelectedLanguage("--module-descriptors", export, dir.resolve("refused-map.jar"));
         assertEquals(1, untrustedMap.exit, untrustedMap.err);
         assertTrue(untrustedMap.err.contains("Pinned language source mismatch: language/runtime/" + internalMap), untrustedMap.err);
         assertFalse(Files.exists(dir.resolve("refused-map.jar")));
+        Files.write(pinnedMap, mapBytes);
+        var runtimeBytes = Files.readAllBytes(runtime);
+        var nativeRoot = "language/runtime/org/eclipse/ceylon/compiler/java/language/";
+        var abstractIterable = nativeRoot + "AbstractArrayIterable.java";
+        var objectIterable = nativeRoot + "ObjectArrayIterable.java";
+        var missingProvider = export.resolve(abstractIterable);
+        var removed = Files.readAllBytes(missingProvider);
+        Files.delete(missingProvider);
+        var refused = dir.resolve("refused-reference-provider.jar");
+        var absent = buildSelectedLanguage("--module-descriptors", export, refused);
+        assertEquals(1, absent.exit, absent.err);
+        assertTrue(absent.err.contains("Missing pinned language source: " + abstractIterable), absent.err);
+        assertFalse(Files.exists(refused));
+        Files.write(missingProvider, removed);
+        Files.write(export.resolve(objectIterable), new byte[]{0});
+        var altered = buildSelectedLanguage("--module-descriptors", export, runtime);
+        assertEquals(1, altered.exit, altered.err);
+        assertTrue(altered.err.contains("Pinned language source mismatch: " + objectIterable), altered.err);
+        assertArrayEquals(runtimeBytes, Files.readAllBytes(runtime));
+        try (var files = Files.list(dir)) {
+            assertTrue(files.noneMatch(file -> file.getFileName().toString().startsWith(".fenix-library-")));
+        }
         var bad = root + "/unsupported-prefix.ceylon";
         Files.writeString(dir.resolve(bad), "shared void run() { print(\"a\".startsWith(['x','y'])); }");
         var unsupported = command("--out", "refused-combined", "--entry", "run", "--language-runtime",

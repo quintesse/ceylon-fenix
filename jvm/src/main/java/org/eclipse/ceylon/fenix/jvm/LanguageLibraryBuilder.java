@@ -92,7 +92,8 @@ public final class LanguageLibraryBuilder {
             "53e77d9d0a429916e5475f241ef2f88826bbb4f07a53acecb0c30daebb247996");
     private static final Pin CALLABLE_DESCRIPTOR_PIN = new Pin("callable/" + DESCRIPTOR_SOURCE, RESOURCE_ROOT + "library/callable/" + DESCRIPTOR_SOURCE,
             "2fb9b73c39ee8be5884a0b4186dc671b7adefd410f1ce755e62d654310694161");
-    private static final Pin BINARY_CALLABLE_DESCRIPTOR_PIN = new Pin("binary-callable/" + DESCRIPTOR_SOURCE,
+    static final String BINARY_CALLABLE_DESCRIPTOR_SOURCE = "binary-callable/" + DESCRIPTOR_SOURCE;
+    private static final Pin BINARY_CALLABLE_DESCRIPTOR_PIN = new Pin(BINARY_CALLABLE_DESCRIPTOR_SOURCE,
             RESOURCE_ROOT + "library/binary-callable/" + DESCRIPTOR_SOURCE, "5fb2f13014ad8f0bc7695507da4d75b4a05194188897499df0ff1d9f472b0a80");
     private static final Pin FLOAT_EXTREMA_DESCRIPTOR_PIN = new Pin("float-stream-extrema/" + DESCRIPTOR_SOURCE,
             RESOURCE_ROOT + "library/float-stream-extrema/" + DESCRIPTOR_SOURCE, "96512c4ab2725cd298bb5901ad4a57e0f5c5fe66329eaf565193452a1dc097db");
@@ -826,6 +827,7 @@ public final class LanguageLibraryBuilder {
                 .map(source -> VerifiedNumericUnit.verifiedExport(source, selection)).toList() : checked.numericProtocols();
         if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
         var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
+        var iterableSource = registeredMixed ? IterableLoopsProduct.reserve(checkedAllocation) : null;
         var checkedSummary = registeredMixed ? SummaryRuntimeProduct.emit(checkedAllocation, generated) : null;
         var checkedKeys = registeredMixed ? KeyViewsRuntimeProduct.emit(checkedAllocation, generated) : null;
         var declarationContainers = registeredMixed
@@ -839,7 +841,7 @@ public final class LanguageLibraryBuilder {
         var appliedClass = registeredMixed
                 ? AppliedClassProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var openNominal = registeredMixed ? OpenNominalProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
-        var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, generated,
+        var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, iterableSource, generated,
                 selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
@@ -864,6 +866,8 @@ public final class LanguageLibraryBuilder {
                 .filter(protocol -> protocol.declaration().getName().equals(BinaryRuntimeProduct.SOURCE.name())).findFirst().orElseThrow(),
                 selectedString ? new HashMap<>() : generated) : null;
 
+        if (iterableLoops != null)
+            iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {
@@ -1042,13 +1046,14 @@ public final class LanguageLibraryBuilder {
             if (appliedInterface != null) appliedInterface.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (appliedClass != null) appliedClass.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (openNominal != null) openNominal.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
-            if (iterableLoops != null) iterableLoops.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
+            if (iterableLoops != null) javaFiles.addAll(checkedAllocation.stageInto(sources, javaFiles, provenance));
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), listener, writer, manager -> manager))
                 throw new IllegalStateException("Language library javac failed: " + listener.getDiagnostics() + "\n" + writer);
+            if (iterableLoops != null) checkedAllocation.verifySourceOutputs(classes);
             if (checkedAllocation != null) checkedAllocation.verifyDispatches(classes);
             if (checkedSummary != null) checkedSummary.record(classes);
             if (checkedKeys != null) checkedKeys.record(classes);

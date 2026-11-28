@@ -40,7 +40,8 @@ final class NativeSourceInventory {
     record Entry(String source, String sha256, Role role, Disposition disposition) {
         String resource() { return role == Role.METADATA ? javaPath() : DIRECTORY + javaPath(); }
         String classPath() { return javaPath().substring(0, javaPath().length() - ".java".length()) + ".class"; }
-        private String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
+        String javaPath() { return source.substring((role == Role.METADATA ? MODEL : RUNTIME).length()); }
+        boolean wholeOwner() { return disposition == Disposition.WHOLE_OWNER; }
     }
 
     private final List<Entry> entries;
@@ -109,6 +110,12 @@ final class NativeSourceInventory {
     List<Entry> metadata() { return metadata; }
     List<Entry> metamodel() { return metamodel; }
     String record() { return record; }
+
+    Entry requireEntry(String source) throws IOException {
+        var entry = bySource.get(source);
+        if (entry == null) throw new IOException("Missing native inventory binding for " + source);
+        return entry;
+    }
 
     NativeSourceInventory withRegisteredOwners() throws IOException {
         verifyTypeMetamodelPins();
