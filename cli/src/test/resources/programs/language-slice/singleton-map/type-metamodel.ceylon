@@ -2,6 +2,25 @@ import ceylon.language.meta { literal=typeLiteral, modules }
 import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, InterfaceDeclaration, Variance }
 import ceylon.language.meta.model { Class, Generic, Interface, Type }
 
+Boolean ordinaryLoopEvery(Iterable<Integer?,Null> input, Integer limit)
+    => input.every((Integer? item) => (item else 0) >= limit);
+Integer ordinaryLoopFind(Iterable<Integer?,Null> input, Integer limit, Boolean last) {
+    if (last) { return input.findLast((Integer item) => item >= limit) else -1; }
+    return input.find((Integer item) => item >= limit) else -1;
+}
+Integer ordinaryLoopCount(Iterable<Integer?,Null> input, Integer limit)
+    => input.count((Integer? item) => (item else 0) >= limit);
+void ordinaryLoopEach(Iterable<Integer?,Null> input, Integer bias) {
+    input.each(void (Integer? item) { print((item else 0) + bias); });
+}
+String ordinaryLoopReduce(Iterable<Integer?,Null> input, String tag) {
+    if (is String result = input.reduce<String>((String|Integer? prior, Integer? item) =>
+        (if (is String previous = prior) then previous else tag) + (item else 0).string)) {
+        return result;
+    }
+    return "none";
+}
+
 Singleton<Character> ordinaryConstructSingleton(Character input) {
     value model = literal<Singleton<Character>>();
     if (is Class<Singleton<Character>,[Character]> applied = model) {

@@ -3176,3 +3176,25 @@ accepts the final native Sequential tail only when Ceylon source
 spreads it. Class narrowing checks the registered initializer tuple
 contravariantly and delegates result subtyping to the model.
 [M238.9 implementation](docs/history/milestone-238-9-registered-applied-class.md)
+
+## M236.12 reference-array views and checked Iterable loops
+
+Import `AbstractArrayIterable.java` and `ObjectArrayIterable.java`
+whole from `language/runtime/org/eclipse/ceylon/compiler/java/language/`
+at upstream `060c4faecbcf0f334565832354683b4bb1d31e2c`. The two
+raw SHA-256 digests are
+`3aca40c9788affcf0b6711d629f97a733acda4b40954231cb8ab1332929147eb` and
+`74999452b7522d4f60af660e72da100cfbdc816d4f30fbad8c2e0740e7b96b15`.
+The exact sources and licenses are retained. Their required slots are
+six original checked defaults from Iterable.ceylon. The active mixed
+product also restores the six native Array and String refinements as
+pinned Java spans and restores the original ObjectArrayIterable use in
+the two registered module readers. Module lookup retains the explicit
+provider graph and cached dependency identity. The wrapper sequence path
+uses the existing reference materializer to preserve stored boxes and
+the declared type instead of selecting primitive storage.
+The mixed nominal descriptor projection recognizes one language type
+argument on the exact AbstractArrayIterable owner. The second Java
+type parameter describes backing storage and is absent from the
+original wrapper's reified descriptor.
+[M236.12 implementation](docs/history/milestone-236-12-checked-iterable-loops-and-reference-wrappers.md)

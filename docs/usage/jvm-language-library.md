@@ -2051,3 +2051,32 @@ validation rejects that incompatible value and also checks missing and
 extra arguments. A checked Class test recognizes the covariant result
 and the contravariant fixed argument tuple, including `[Nothing]`.
 [Contract](../../specs/r4-registered-applied-class.md)
+
+### Checked Iterable loops and native reference-array views
+
+The registered mixed runtime links the checked each, reduce, find,
+findLast, count and every methods through the real Iterable and
+Callable slots. The ordinary and source-library entry points accept
+inline captured predicates and actions for the selected Integer and
+nullable Integer Iterable receivers. The selected reducer uses a
+String result and the checked union of its result and input element
+as the partial. Its empty branch reads receiver absence evidence.
+Compiled source-library receivers with a closed Null or Nothing
+absence carry that actual checked fact. A Java Iterator-only Iterable
+remains a SAM. An empty reduction requires explicit absence evidence.
+The registered taken, skipped and coalesced views carry their
+checked Null absence. Mapped views carry the source's actual absence
+type. An inconsistent empty Nothing receiver raises the original
+Ceylon assertion, including through a mapped view.
+Registered Collection implementations, including the live Map items
+and keys, supply their checked Null absence when the receiver
+carries no exact Iterable descriptor. The selected StringBuilder
+supplies the same fact from its checked source declaration.
+
+The original native reference wrapper methods alias their backing
+arrays. Calling sequence copies the references and uses the declared
+element descriptor. Direct native Array and String refinements are
+preserved, including reverse short-circuit Array.findLast and forward
+Unicode-code-point String.findLast. The registered module list and
+cached dependency sequence now use the whole original reference
+wrapper. [Contract](../../specs/r4-checked-iterable-loops-and-reference-wrappers.md)

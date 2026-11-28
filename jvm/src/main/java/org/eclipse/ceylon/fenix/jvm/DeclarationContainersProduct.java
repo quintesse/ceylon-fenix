@@ -91,6 +91,7 @@ final class DeclarationContainersProduct {
         result.putAll(TypeParameterMapsProduct.nativePins());
         result.putAll(AppliedInterfaceProduct.NATIVE_PINS);
         result.putAll(AppliedClassProduct.NATIVE_PINS);
+        result.putAll(IterableLoopsProduct.NATIVE_PINS);
         return result;
     }
 
@@ -341,6 +342,8 @@ final class DeclarationContainersProduct {
                     "org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel",
                     "org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType",
                     "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor"));
+            if (input.name().equals("ModuleImpl"))
+                imports.add("org.eclipse.ceylon.compiler.java.language.ObjectArrayIterable");
             for (var name : imports) {
                 if (unit.getImports().stream().noneMatch(value -> value.getQualifiedIdentifier().toString().equals(name)))
                     throw new IllegalStateException("Missing pinned native import " + name);
@@ -350,9 +353,7 @@ final class DeclarationContainersProduct {
             return selected.append("}\n").toString()
                     .replace("declaration.isJava()", "Metamodel.isBootModule(declaration)")
                     .replace("public Sequential<? extends Package> getMembers()", "public synchronized Sequential<? extends Package> getMembers()")
-                    .replace("public Sequential<? extends Import> getDependencies()", "public synchronized Sequential<? extends Import> getDependencies()")
-                    .replace("new ObjectArrayIterable<ImportImpl>(Import.$TypeDescriptor$, array).sequence()",
-                            "Metamodel.snapshot(Import.$TypeDescriptor$, array, array.length)");
+                    .replace("public Sequential<? extends Import> getDependencies()", "public synchronized Sequential<? extends Import> getDependencies()");
         }).getFirst();
     }
 
@@ -454,6 +455,7 @@ final class DeclarationContainersProduct {
                 import java.util.Map;
                 import java.lang.annotation.Annotation;
                 import org.eclipse.ceylon.compiler.java.Util;
+                import org.eclipse.ceylon.compiler.java.language.ObjectArrayIterable;
                 import org.eclipse.ceylon.compiler.java.metadata.Ceylon;
                 import org.eclipse.ceylon.compiler.java.runtime.metamodel.decl.ModuleImpl;
                 import org.eclipse.ceylon.compiler.java.runtime.metamodel.decl.PackageImpl;
@@ -486,7 +488,8 @@ final class DeclarationContainersProduct {
                     public static Sequential<? extends ceylon.language.meta.declaration.Module> getModuleList() {
                         var view = RegisteredLanguageModel.installedModules().toArray(Module[]::new);
                 """ + listBody + """
-                        return snapshot(ceylon.language.meta.declaration.Module.$TypeDescriptor$, array, i);
+                        return new ObjectArrayIterable<ceylon.language.meta.declaration.Module>(
+                                ceylon.language.meta.declaration.Module.$TypeDescriptor$, array).take(i).sequence();
                     }
 
                     public static ceylon.language.meta.declaration.Module findLoadedModule(String name, String version) {
@@ -594,8 +597,15 @@ final class DeclarationContainersProduct {
         }
         checkCall(classes, META + "decl/ModuleImpl", "getMembers", "()" + SEQUENCE,
                 "org/eclipse/ceylon/compiler/java/Util", "sequentialWrapper", "(" + TD + "[Ljava/lang/Object;)" + SEQUENCE);
-        checkCall(classes, META + "decl/ModuleImpl", "getDependencies", "()" + SEQUENCE,
-                META + "Metamodel", "snapshot", "(" + TD + "[Ljava/lang/Object;I)" + SEQUENCE);
+        var wrapper = "org/eclipse/ceylon/compiler/java/language/ObjectArrayIterable";
+        var constructor = "(" + TD + "[Ljava/lang/Object;)V";
+        for (var reader : List.of(new Slot(META + "decl/ModuleImpl", "getDependencies", "()" + SEQUENCE),
+                new Slot(META + "Metamodel", "getModuleList", "()" + SEQUENCE))) {
+            checkCall(classes, reader.owner(), reader.member(), reader.descriptor(), wrapper, "<init>", constructor, Opcode.INVOKESPECIAL);
+            checkCall(classes, reader.owner(), reader.member(), reader.descriptor(), wrapper, "sequence", "()" + SEQUENCE, Opcode.INVOKEVIRTUAL);
+        }
+        checkCall(classes, META + "Metamodel", "getModuleList", "()" + SEQUENCE,
+                wrapper, "take", "(J)L" + wrapper + ";", Opcode.INVOKEVIRTUAL);
         checkCall(classes, META + "Metamodel", "snapshot", "(" + TD + "[Ljava/lang/Object;I)" + SEQUENCE,
                 "ceylon/language/Iterable", "$sequence$default", "(" + TD + "Lceylon/language/Iterable;)" + SEQUENCE);
         Files.writeString(classes.resolve(RECORD), out);
@@ -627,11 +637,16 @@ final class DeclarationContainersProduct {
 
     private static void checkCall(Path classes, String owner, String name, String descriptor,
             String target, String member, String signature) throws IOException {
+        checkCall(classes, owner, name, descriptor, target, member, signature, Opcode.INVOKESTATIC);
+    }
+
+    private static void checkCall(Path classes, String owner, String name, String descriptor,
+            String target, String member, String signature, Opcode opcode) throws IOException {
         var type = ClassFile.of().parse(classes.resolve(owner + ".class"));
         if (type.methods().stream().filter(method -> method.methodName().equalsString(name)
                 && method.methodType().equalsString(descriptor)).flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
-                .noneMatch(call -> call.opcode() == Opcode.INVOKESTATIC && call.owner().asInternalName().equals(target)
+                .noneMatch(call -> call.opcode() == opcode && call.owner().asInternalName().equals(target)
                         && call.name().equalsString(member) && call.type().equalsString(signature)))
             throw new IOException("Missing original declaration-container call " + owner + "." + name);
     }

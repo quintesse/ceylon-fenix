@@ -39,7 +39,8 @@ final class SourceLibrarySymbols {
         String binaryName() { return packageName + "." + name; }
     }
     record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
-                   Map<String, Member> implementations, Map<String, String> slots, boolean sharedIteration) {}
+                   Map<String, Member> implementations, Map<String, String> slots, boolean sharedIteration,
+                   Map<ScalarIr.Reference, Boolean> iterableAbsence) {}
 
     private static final Set<String> CONTEXTUAL = Set.of("exports", "module", "open", "opens", "permits",
             "provides", "record", "requires", "sealed", "to", "transitive", "uses", "var", "when", "with", "yield");
@@ -115,6 +116,8 @@ final class SourceLibrarySymbols {
     private boolean mapItems;
     private boolean appliedInterface;
     private boolean appliedClass;
+    private boolean iterableLoops;
+    private boolean iterableLoopArgument;
     private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
@@ -160,7 +163,7 @@ final class SourceLibrarySymbols {
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
-            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass) {
+            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass, boolean iterableLoops) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -172,6 +175,7 @@ final class SourceLibrarySymbols {
         symbols.mapItems = mapItems;
         symbols.appliedInterface = appliedInterface;
         symbols.appliedClass = appliedClass;
+        symbols.iterableLoops = iterableLoops;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -544,6 +548,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (iterableLoops) {
+            var application = LinkedIterableLoops.signature(type, unit);
+            if (application != null) return application;
+        }
         if (appliedClass) {
             var application = LinkedAppliedClass.signature(type, unit);
             if (application != null) return application;
@@ -1050,7 +1058,7 @@ final class SourceLibrarySymbols {
                 expression(comparison.getLeftTerm());
                 expression(comparison.getRightTerm());
             }
-            case Tree.IfExpression selected when summaryArgument -> {
+            case Tree.IfExpression selected when summaryArgument || iterableLoopArgument -> {
                 for (var condition : selected.getIfClause().getConditionList().getConditions()) {
                     if (condition instanceof Tree.BooleanCondition test) {
                         expression(test.getExpression());
@@ -1058,12 +1066,19 @@ final class SourceLibrarySymbols {
                             && exists.getVariable() instanceof Tree.Variable value && value.getSpecifierExpression() != null) {
                         expression(value.getSpecifierExpression().getExpression());
                         parameters.add(value.getDeclarationModel());
-                    } else reject(condition, "Summary callback conditions require Boolean or a positive exists binding");
+                    } else if (iterableLoopArgument && condition instanceof Tree.IsCondition test && !test.getNot()
+                            && test.getType().getTypeModel().isExactly(test.getUnit().getStringType())
+                            && test.getVariable().getSpecifierExpression() != null
+                            && LinkedIterableLoops.mixed(test.getVariable().getSpecifierExpression().getExpression().getTypeModel(), test.getUnit())) {
+                        var value = test.getVariable();
+                        expression(value.getSpecifierExpression().getExpression());
+                        parameters.add(value.getDeclarationModel());
+                    } else reject(condition, "Callback condition requires an admitted Boolean, exists or type binding");
                 }
                 expression(selected.getIfClause().getExpression());
                 expression(selected.getElseClause().getExpression());
             }
-            case Tree.DefaultOp defaulted when summaryArgument || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm()) -> {
+            case Tree.DefaultOp defaulted when summaryArgument || iterableLoopArgument || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm()) -> {
                 expression(defaulted.getLeftTerm());
                 expression(defaulted.getRightTerm());
             }
@@ -1133,7 +1148,9 @@ final class SourceLibrarySymbols {
             }
             case Tree.Tuple tuple when sharedEmpty && LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(tuple.getTypeModel())) -> {}
             case Tree.AssignOp assignment when sharedIteration -> { expression(assignment.getLeftTerm()); expression(assignment.getRightTerm()); }
-            case Tree.FunctionArgument lambda when linkedCallable(lambda.getTypeModel(), lambda) -> {
+            case Tree.FunctionArgument lambda when linkedCallable(lambda.getTypeModel(), lambda)
+                    || iterableLoopArgument && LinkedIterableLoops.callback(lambda.getTypeModel(), lambda.getUnit(),
+                            lambda.getDeclarationModel().isDeclaredVoid()) != null -> {
                 var list = lambda.getParameterLists().getFirst();
                 for (var parameter : list.getParameters()) parameters.add(parameter.getParameterModel().getModel());
                 var result = lambda.getUnit().getCallableReturnType(lambda.getTypeModel());
@@ -1236,6 +1253,15 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableLoops && LinkedIterableLoops.call(invocation) != null) {
+                    var member = (Tree.QualifiedMemberExpression) primary;
+                    expression(member.getPrimary());
+                    var saved = iterableLoopArgument;
+                    iterableLoopArgument = true;
+                    try { expression(unaryArgument(invocation, "Checked loop requires one listed callback").getExpression()); }
+                    finally { iterableLoopArgument = saved; }
+                    break;
+                }
                 var applied = appliedClass ? LinkedAppliedClass.call(invocation) : null;
                 if (applied != null) {
                     expression(applied.receiver());
@@ -1667,9 +1693,20 @@ final class SourceLibrarySymbols {
     Linkage link(Map<Declaration, ScalarIr.Reference> references, Map<Declaration, String> bindings) {
         var objects = new LinkedHashMap<ScalarIr.Reference, DeclarationShape>();
         var values = new LinkedHashMap<String, DeclarationShape>();
+        var absence = new LinkedHashMap<ScalarIr.Reference, Boolean>();
         declarations.forEach((model, shape) -> {
             if (shape.shape() == Shape.VALUE) values.put(Objects.requireNonNull(bindings.get(model)), shape);
-            else objects.put(Objects.requireNonNull(references.get(model)), shape);
+            else {
+                var reference = Objects.requireNonNull(references.get(model));
+                objects.put(reference, shape);
+                if (sharedIteration && model instanceof ClassOrInterface owner && shape.shape() != Shape.INTERFACE) {
+                    var view = owner.getType().getSupertype(owner.getUnit().getIterableDeclaration());
+                    if (LinkedIterableLoops.receiver(view, owner.getUnit())) {
+                        boolean optional = view.getTypeArgumentList().getLast().isNull();
+                        if (optional || iterableLoops) absence.put(reference, optional);
+                    }
+                }
+            }
         });
         var implementations = new LinkedHashMap<String, Member>();
         var slots = new LinkedHashMap<String, String>();
@@ -1684,7 +1721,7 @@ final class SourceLibrarySymbols {
             if (model instanceof TypedDeclaration member && numericProtocols.memberOwner(model) != null)
                 slots.put(slot, LinkedNumericProtocols.javaName(member));
         });
-        return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots), sharedIteration);
+        return new Linkage(Map.copyOf(objects), Map.copyOf(values), Map.copyOf(implementations), Map.copyOf(slots), sharedIteration, Map.copyOf(absence));
     }
 
     private static Declaration root(Declaration declaration) {

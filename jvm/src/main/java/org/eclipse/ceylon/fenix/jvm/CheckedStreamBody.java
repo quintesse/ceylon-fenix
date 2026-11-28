@@ -21,29 +21,61 @@ final class CheckedStreamBody {
             List.of(BOOLEAN_BOX, new Reference(LanguageRuntime.NULL)));
     private static final Reference CURSOR = new Reference(LanguageRuntime.ITERATOR);
     private static final TypePrinter LOGICAL = new TypePrinter(false, true, false, true, false, true, false, false);
+    private static final Reference CALLABLE = new Reference(LanguageRuntime.CALLABLE);
+    static final Reference ELEMENT = new Reference("Element");
+    private static final Reference FINISHED = new Reference(LanguageRuntime.SINGLETON);
+    private static final String CALL1 = "(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String CALL2 = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String NEXT = "()Ljava/lang/Object;";
     private static final String UNBOX = "booleanValue";
     private static final String SUCCESSOR = "getSuccessor";
 
-    record Site(String kind, Location at, String declaration, String jvmOwner, String member, String descriptor) {}
+    record Site(String kind, Location at, String declaration, String jvmOwner, String member, String descriptor,
+                Node syntax, Declaration target) {}
     record Lowered(Function function, String descriptor, String logical, List<Site> sites) {}
 
     private final String source;
     private final Tree.MethodDefinition syntax;
     private final Map<Declaration, Parameter> locals = new IdentityHashMap<>();
     private final List<Site> sites = new ArrayList<>();
+    private final java.util.Set<Declaration> assertedNulls = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private final Kind result;
+    private final Declaration receiver;
+    private final Declaration callback;
     private int nextSlot;
     private int nextLoop;
 
-    private CheckedStreamBody(String source, Tree.MethodDefinition syntax) {
+    private CheckedStreamBody(String source, Tree.MethodDefinition syntax, Declaration receiver, Kind result,
+            Declaration callback) {
         this.source = source;
         this.syntax = syntax;
-        result = scalar(syntax.getDeclarationModel().getType(), syntax);
+        this.receiver = receiver;
+        this.result = result;
+        this.callback = callback;
     }
 
     static Lowered lower(String source, Tree.MethodDefinition syntax) {
-        return new CheckedStreamBody(source, syntax).lower();
+        return new CheckedStreamBody(source, syntax, null, scalar(syntax.getDeclarationModel().getType(), syntax), null).lower();
+    }
+
+    static Lowered lowerDefault(String source, Tree.MethodDefinition syntax, Kind result, String descriptor) {
+        var method = syntax.getDeclarationModel();
+        var unit = syntax.getUnit();
+        require(method.getContainer() == unit.getIterableDeclaration() && method.isDefault() && !method.isNative()
+                && method.getParameterLists().size() == 1 && method.getFirstParameterList().getParameters().size() == 1
+                && syntax.getBlock() != null, syntax, "an original checked Iterable default with one callback");
+        var parameter = method.getFirstParameterList().getParameters().getFirst();
+        require(parameter.getDeclaration() == method && !parameter.isDefaulted() && !parameter.isSequenced()
+                && parameter.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function,
+                syntax, "the original required functional parameter");
+        var lowerer = new CheckedStreamBody(source, syntax, unit.getIterableDeclaration(), result, parameter.getModel());
+        var binding = lowerer.bind(parameter.getModel(), CALLABLE, syntax);
+        lowerer.site("callback-parameter", syntax.getParameterLists().getFirst().getParameters().getFirst(), parameter.getModel());
+        var body = new ArrayList<>(lowerer.lowerBlock(syntax.getBlock()));
+        if (method.isDeclaredVoid()) body.add(lowerer.statement("return", null, null, new NullLiteral(lowerer.at(syntax)), syntax));
+        var function = new Function(method.getName(), result, List.of(binding), body, lowerer.at(syntax.getIdentifier()));
+        return new Lowered(function, descriptor, LOGICAL.print(parameter.getType(), null) + " -> "
+                + LOGICAL.print(method.getType(), null), List.copyOf(lowerer.sites));
     }
 
     private Lowered lower() {
@@ -64,7 +96,7 @@ final class CheckedStreamBody {
         var descriptor = "(Lceylon/language/Iterable;)" + (result == Kind.BOOLEAN ? "Z" : "J");
         var parameterSite = syntax.getParameterLists().getFirst().getParameters().getFirst();
         sites.addFirst(new Site("parameter", at(parameterSite), parameter.getModel().getQualifiedNameString(),
-                LanguageRuntime.ITERABLE, "", "Lceylon/language/Iterable;"));
+                LanguageRuntime.ITERABLE, "", "Lceylon/language/Iterable;", parameterSite, parameter.getModel()));
         var logical = LOGICAL.print(input, null) + " -> " + LOGICAL.print(model.getType(), null);
         return new Lowered(function, descriptor, logical, List.copyOf(sites));
     }
@@ -81,7 +113,10 @@ final class CheckedStreamBody {
                     declaredHere.add(local.getDeclarationModel());
                     yield local(local);
                 }
-                case Tree.ExpressionStatement update -> increment(update);
+                case Tree.ExpressionStatement effect -> effect(effect);
+                case Tree.SpecifierStatement assignment when receiver != null -> assignment(assignment);
+                case Tree.WhileStatement loop when receiver != null -> whileLoop(loop);
+                case Tree.Assertion assertion when receiver != null -> assertion(assertion);
                 default -> throw failure(statement, "a supported checked stream statement");
             });
         }
@@ -98,9 +133,13 @@ final class CheckedStreamBody {
         var stream = expression(input);
         var variable = iterator.getVariable().getDeclarationModel();
         var unit = loop.getUnit();
-        require(stream.type().equals(STREAM) && booleanStream(input.getTypeModel(), input)
-                && !variable.isVariable() && variable.getType().isExactly(unit.getBooleanType()),
-                iterator, "the checked stream input and immutable Boolean loop variable");
+        var boxed = receiver == null;
+        require(!variable.isVariable() && (boxed ? stream.type().equals(STREAM) && booleanStream(input.getTypeModel(), input)
+                && variable.getType().isExactly(unit.getBooleanType())
+                : input instanceof Tree.This && input.getTypeModel().getDeclaration() == receiver
+                        && variable.getType().getDeclaration() == unit.getIterableDeclaration().getTypeParameters().getFirst()),
+                iterator, boxed ? "the checked stream input and immutable Boolean loop variable"
+                        : "the exact checked stream and loop element binding");
         var iterable = unit.getIterableDeclaration();
         var cursor = unit.getIteratorDeclaration();
         var open = iterable.getDirectMember("iterator", null, false);
@@ -118,15 +157,16 @@ final class CheckedStreamBody {
                 iterator, "the checked native cursor slots and canonical Finished");
         var target = new Loop(nextLoop++);
         target.next = pull.getName();
-        target.finished = new Reference(LanguageRuntime.SINGLETON);
-        target.unboxing = new RuntimeUnboxing(BOOLEAN_BOX, UNBOX);
-        var binding = bind(variable, Kind.BOOLEAN, iterator.getVariable());
+        target.finished = FINISHED;
+        if (boxed) target.unboxing = new RuntimeUnboxing(BOOLEAN_BOX, UNBOX);
+        var binding = bind(variable, boxed ? Kind.BOOLEAN : Kind.ERASED, iterator.getVariable());
         site("loop", loop, variable);
         site("loop-binding", iterator.getVariable().getIdentifier(), variable);
         dependency("iterator", input, open, LanguageRuntime.ITERABLE, open.getName(), "()Lceylon/language/Iterator;");
         dependency("next", loop, pull, LanguageRuntime.ITERATOR, pull.getName(), NEXT);
         dependency("finished", loop, finished, LanguageRuntime.SINGLETON, "get_", "()Lceylon/language/Finished;");
-        dependency("unbox", iterator.getVariable().getIdentifier(), unit.getBooleanDeclaration(), LanguageRuntime.BOOLEAN, UNBOX, "()Z");
+        if (boxed) dependency("unbox", iterator.getVariable().getIdentifier(), unit.getBooleanDeclaration(),
+                LanguageRuntime.BOOLEAN, UNBOX, "()Z");
         var body = lowerBlock(clause.getBlock());
         locals.remove(variable);
         var acquisition = new RuntimeMemberCall(CURSOR, stream, open.getName(), List.of(), at(input));
@@ -136,6 +176,34 @@ final class CheckedStreamBody {
     private Statement branch(Tree.IfStatement branch) {
         var clause = branch.getIfClause();
         var tests = clause.getConditionList().getConditions();
+        if (receiver != null && tests.getFirst() instanceof Tree.IsCondition condition) {
+            require(tests.size() == 1 && branch.getElseClause() != null, branch, "the initial Finished test and empty branch");
+            var initial = finishedBinding(condition);
+            var body = lowerBlock(clause.getBlock());
+            locals.remove(condition.getVariable().getDeclarationModel());
+            var alternative = lowerBlock(branch.getElseClause().getBlock());
+            return new Statement("scope", null, null, null, List.of(initial,
+                    new Statement("if", null, null, notFinished(initial, condition), body, alternative, at(branch))),
+                    List.of(), at(branch));
+        }
+        if (receiver != null && tests.getFirst() instanceof Tree.ExistsCondition exists) {
+            require(tests.size() == 2 && tests.getLast() instanceof Tree.BooleanCondition && branch.getElseClause() == null
+                    && !exists.getNot(), branch, "a positive element guard and checked predicate");
+            require(exists.getVariable() instanceof Tree.Variable, exists, "a checked exists variable");
+            var variable = (Tree.Variable) exists.getVariable();
+            var value = expression(variable.getSpecifierExpression().getExpression().getTerm());
+            require(value instanceof LocalRead, exists, "a guarded existing element");
+            var read = (LocalRead) value;
+            locals.put(variable.getDeclarationModel(), new Parameter(read.type(), read.binding()));
+            var test = expression(((Tree.BooleanCondition) tests.getLast()).getExpression().getTerm());
+            var body = lowerBlock(clause.getBlock());
+            locals.remove(variable.getDeclarationModel());
+            site("exists", exists, variable.getDeclarationModel());
+            var present = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT,
+                    new IdentityExpr(value, new NullLiteral(at(exists)), at(exists)), at(exists));
+            var both = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, present, test, at(exists));
+            return new Statement("if", null, null, both, body, List.of(), at(branch));
+        }
         require(branch.getElseClause() == null && tests.size() == 1 && tests.getFirst() instanceof Tree.BooleanCondition,
                 branch, "one checked Boolean condition without an else clause");
         var condition = ((Tree.BooleanCondition) tests.getFirst()).getExpression().getTerm();
@@ -145,9 +213,70 @@ final class CheckedStreamBody {
         return new Statement("if", null, null, test, lowerBlock(clause.getBlock()), List.of(), at(branch));
     }
 
+    private Statement finishedBinding(Tree.IsCondition condition) {
+        var variable = condition.getVariable();
+        var unit = condition.getUnit();
+        require(condition.getNot() && condition.getType().getTypeModel().getDeclaration() == unit.getLanguageModuleDeclaration("Finished")
+                && variable.getSpecifierExpression() != null, condition, "a checked negative Finished binding");
+        var read = expression(variable.getSpecifierExpression().getExpression().getTerm());
+        require(read.type() == Kind.ERASED, condition, "an erased iterator pull");
+        var binding = bind(variable.getDeclarationModel(), Kind.ERASED, variable);
+        site("finished-binding", condition, variable.getDeclarationModel());
+        return statement("local", binding.binding(), binding.type(), read, variable);
+    }
+
+    private Expr notFinished(Statement bound, Node site) {
+        var finished = site.getUnit().getLanguageModuleDeclaration("finished");
+        dependency("finished", site, finished, LanguageRuntime.SINGLETON, "get_", "()Lceylon/language/Finished;");
+        return new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, new IdentityExpr(
+                new LocalRead(bound.type(), bound.binding(), at(site)),
+                new RuntimeCall(FINISHED, LanguageRuntime.SINGLETON, "get_", List.of(), at(site)), at(site)), at(site));
+    }
+
+    private Statement whileLoop(Tree.WhileStatement loop) {
+        var tests = loop.getWhileClause().getConditionList().getConditions();
+        require(tests.size() == 1 && tests.getFirst() instanceof Tree.IsCondition, loop, "a checked pull and Finished guard");
+        var condition = (Tree.IsCondition) tests.getFirst();
+        var next = finishedBinding(condition);
+        var test = notFinished(next, condition);
+        var body = lowerBlock(loop.getWhileClause().getBlock());
+        locals.remove(condition.getVariable().getDeclarationModel());
+        var target = new Loop(nextLoop++);
+        var stop = new Statement("break", null, null, null, List.of(), List.of(), at(loop), null, target);
+        var block = new ArrayList<Statement>();
+        block.add(next);
+        block.add(new Statement("if", null, null, new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, at(loop)),
+                List.of(stop), List.of(), at(loop)));
+        block.addAll(body);
+        return new Statement("while", null, null, new BooleanLiteral(true, at(loop)), block, List.of(), at(loop), null, target);
+    }
+
+    private Statement assertion(Tree.Assertion assertion) {
+        var tests = assertion.getConditionList().getConditions();
+        require(tests.size() == 1 && tests.getFirst() instanceof Tree.IsCondition, assertion, "the checked empty receiver assertion");
+        var condition = (Tree.IsCondition) tests.getFirst();
+        var variable = condition.getVariable();
+        var unit = assertion.getUnit();
+        require(!condition.getNot() && condition.getType().getTypeModel().getDeclaration() == unit.getIterableDeclaration().getTypeParameters().getLast()
+                && variable.getSpecifierExpression() != null
+                && variable.getSpecifierExpression().getExpression().getTerm() instanceof Tree.BaseMemberExpression read
+                && read.getDeclaration() == unit.getNullValueDeclaration(), condition, "the real Absent test against null");
+        assertedNulls.add(variable.getDeclarationModel());
+        site("absence-assertion", assertion, condition.getType().getTypeModel().getDeclaration());
+        dependency("absence-evidence", condition, condition.getType().getTypeModel().getDeclaration(),
+                LanguageRuntime.ITERABLE, "$allowsEmptyReduction$", "()Z");
+        var check = new RuntimeMemberCall(Kind.BOOLEAN, thisRead(condition), "$allowsEmptyReduction$", List.of(), at(condition));
+        var failure = new ConstructExpr(new Reference("ceylon.language.AssertionError"), "ceylon.language.AssertionError",
+                List.of(new StringLiteral("iterable must be empty", at(assertion))), at(assertion));
+        return new Statement("if", null, null, new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, check, at(assertion)),
+                List.of(statement("throw", null, null, failure, assertion)), List.of(), at(assertion));
+    }
+
     private Statement returned(Tree.Return returned) {
         var value = expression(returned.getExpression().getTerm());
-        require(value.type() == result, returned, "the checked function result carrier");
+        require(value.type() == result || result == ELEMENT && (value.type() == Kind.ERASED || value.type() == Kind.NULL)
+                || result == Kind.ERASED && value.type() == Kind.NULL, returned, "the checked function result carrier");
+        if (result == ELEMENT && value.type() != Kind.NULL) value = new CastExpr(ELEMENT, value, at(returned));
         site("return", returned, syntax.getDeclarationModel());
         return statement("return", null, null, value, returned);
     }
@@ -155,14 +284,40 @@ final class CheckedStreamBody {
     private Statement local(Tree.AttributeDeclaration local) {
         var model = local.getDeclarationModel();
         var initializer = local.getSpecifierOrInitializerExpression();
-        require(model.isVariable() && model.getType().isExactly(local.getUnit().getIntegerType())
-                && initializer != null && !(initializer instanceof Tree.LazySpecifierExpression),
-                local, "a mutable Integer local with eager initialization");
+        require(initializer != null && !(initializer instanceof Tree.LazySpecifierExpression),
+                local, "an eager checked stream initializer");
         var value = expression(initializer.getExpression().getTerm());
-        require(value.type() == Kind.INTEGER, local, "an Integer initializer");
-        var binding = bind(model, Kind.INTEGER, local);
+        var kind = receiver == null || model.getType().isExactly(local.getUnit().getIntegerType()) ? Kind.INTEGER
+                : value.type().equals(CURSOR) ? CURSOR : Kind.ERASED;
+        require(kind == Kind.ERASED ? value.type() == Kind.ERASED || value.type() == Kind.NULL
+                : kind.equals(value.type()), local, "the checked stream local carrier");
+        require(kind == Kind.INTEGER || kind == Kind.ERASED ? model.isVariable() : !model.isVariable(),
+                local, "the original stream local mutability");
+        var binding = bind(model, kind, local);
         site("local", local.getIdentifier(), model);
         return statement("local", binding.binding(), binding.type(), value, local);
+    }
+
+    private Statement effect(Tree.ExpressionStatement statement) {
+        if (receiver != null && statement.getExpression().getTerm() instanceof Tree.InvocationExpression call) {
+            var value = invoke(call);
+            require(value.type() == Kind.ERASED && syntax.getDeclarationModel().isDeclaredVoid(),
+                    statement, "the checked void action call");
+            return this.statement("eval", null, null, value, statement);
+        }
+        return increment(statement);
+    }
+
+    private Statement assignment(Tree.SpecifierStatement statement) {
+        require(statement.getBaseMemberExpression() instanceof Tree.BaseMemberExpression, statement, "an assignment to a checked local");
+        var declaration = ((Tree.BaseMemberExpression) statement.getBaseMemberExpression()).getDeclaration();
+        var binding = locals.get(declaration);
+        require(declaration instanceof Value local && local.isVariable() && binding != null && binding.type() == Kind.ERASED,
+                statement, "the original mutable accumulator or search binding");
+        var value = expression(statement.getSpecifierExpression().getExpression().getTerm());
+        require(value.type() == Kind.ERASED, statement, "the erased checked assignment");
+        site("assignment", statement, declaration);
+        return this.statement("assign", binding.binding(), binding.type(), value, statement);
     }
 
     private Statement increment(Tree.ExpressionStatement statement) {
@@ -190,6 +345,8 @@ final class CheckedStreamBody {
     private Expr expression(Tree.Term term) {
         return switch (term) {
             case Tree.BaseMemberExpression read -> read(read);
+            case Tree.This self when receiver != null -> thisRead(self);
+            case Tree.InvocationExpression call when receiver != null -> invoke(call);
             case Tree.NotOp negation -> {
                 var operand = expression(negation.getTerm());
                 require(operand.type() == Kind.BOOLEAN && negation.getTypeModel().isExactly(term.getUnit().getBooleanType()),
@@ -212,15 +369,55 @@ final class CheckedStreamBody {
         var local = locals.get(model);
         var unit = read.getUnit();
         if (local != null) {
-            require(model instanceof TypedDeclaration typed && read.getTypeModel().isExactly(typed.getType()), read,
+            require(model instanceof TypedDeclaration typed && (read.getTypeModel().isExactly(typed.getType())
+                    || receiver != null && read.getTypeModel().isSubtypeOf(typed.getType())), read,
                     "the exact bound local type");
             site("read", read, model);
             return new LocalRead(local.type(), local.binding(), at(read));
         }
+        if (receiver != null && (model == unit.getNullValueDeclaration() || assertedNulls.contains(model))) return new NullLiteral(at(read));
         require(model == unit.getTrueValueDeclaration() || model == unit.getFalseValueDeclaration(), read,
                 "the original Boolean case declaration");
         site("boolean-literal", read, model);
         return new BooleanLiteral(model == unit.getTrueValueDeclaration(), at(read));
+    }
+
+    private Expr thisRead(Node site) {
+        return new LocalRead(new Reference(LanguageRuntime.ITERABLE), "this", at(site));
+    }
+
+    private Expr invoke(Tree.InvocationExpression call) {
+        var primary = call.getPrimary();
+        var unit = call.getUnit();
+        require(call.getNamedArgumentList() == null && call.getPositionalArgumentList() != null,
+                call, "an original checked positional stream call");
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        if (primary instanceof Tree.BaseMemberExpression member && member.getDeclaration() == callback) {
+            require((arguments.size() == 1 || arguments.size() == 2)
+                    && arguments.stream().allMatch(Tree.ListedArgument.class::isInstance), call, "an exact checked unary or binary callback");
+            var formal = (org.eclipse.ceylon.model.typechecker.model.Function) callback;
+            require(formal.getFirstParameterList().getParameters().size() == arguments.size(), call, "the declared callback arity");
+            var shape = arguments.size() == 1 ? CALL1 : CALL2;
+            var target = new LocalRead(CALLABLE, locals.get(callback).binding(), at(member));
+            var operands = arguments.stream().map(arg -> expression(((Tree.ListedArgument) arg).getExpression().getTerm())).toList();
+            var raw = new RuntimeMemberCall(Kind.ERASED, target, "$call$", operands, at(call));
+            dependency("callback", call, callback, LanguageRuntime.CALLABLE, "$call$", shape);
+            if (!call.getTypeModel().isExactly(unit.getBooleanType())) return raw;
+            dependency("unbox", call, unit.getBooleanDeclaration(), LanguageRuntime.BOOLEAN, UNBOX, "()Z");
+            return new RuntimeMemberCall(Kind.BOOLEAN, new CastExpr(BOOLEAN_BOX, raw, at(call)), UNBOX, List.of(), at(call));
+        }
+        var open = unit.getIterableDeclaration().getDirectMember("iterator", null, false);
+        if (primary instanceof Tree.BaseMemberExpression member && member.getDeclaration() == open && arguments.isEmpty()) {
+            dependency("iterator", call, open, LanguageRuntime.ITERABLE, open.getName(), "()Lceylon/language/Iterator;");
+            return new RuntimeMemberCall(CURSOR, thisRead(call), open.getName(), List.of(), at(call));
+        }
+        var pull = unit.getIteratorDeclaration().getDirectMember("next", null, false);
+        require(primary instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == pull
+                && arguments.isEmpty(), call, "the original checked Iterator.next slot");
+        var cursor = expression(((Tree.QualifiedMemberExpression) primary).getPrimary());
+        require(cursor.type().equals(CURSOR), call, "the original acquired iterator");
+        dependency("next", call, pull, LanguageRuntime.ITERATOR, pull.getName(), NEXT);
+        return new RuntimeMemberCall(Kind.ERASED, cursor, pull.getName(), List.of(), at(call));
     }
 
     private static boolean booleanStream(Type type, Node site) {
@@ -254,7 +451,8 @@ final class CheckedStreamBody {
     }
 
     private void dependency(String kind, Node site, Declaration declaration, String owner, String member, String descriptor) {
-        sites.add(new Site(kind, at(site), declaration == null ? "" : declaration.getQualifiedNameString(), owner, member, descriptor));
+        sites.add(new Site(kind, at(site), declaration == null ? "" : declaration.getQualifiedNameString(), owner, member,
+                descriptor, site, declaration));
     }
 
     private static IllegalStateException failure(Node site, String expected) {

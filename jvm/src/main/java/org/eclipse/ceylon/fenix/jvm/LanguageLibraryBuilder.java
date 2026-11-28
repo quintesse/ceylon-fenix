@@ -838,6 +838,8 @@ public final class LanguageLibraryBuilder {
                 ? AppliedInterfaceProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var appliedClass = registeredMixed
                 ? AppliedClassProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
+        var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, generated,
+                selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
         String numberBindings = null;
         if (numberProtocols) {
             var number = new ScalarLowering(diagnostics).lowerNumber(checked.numericProtocols(), checked.comparable(), checked.comparison());
@@ -1037,6 +1039,7 @@ public final class LanguageLibraryBuilder {
                     registeredSources.declarationWrappers(), provenance);
             if (appliedInterface != null) appliedInterface.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (appliedClass != null) appliedClass.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
+            if (iterableLoops != null) iterableLoops.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
             var listener = new DiagnosticCollector<JavaFileObject>();
@@ -1051,6 +1054,7 @@ public final class LanguageLibraryBuilder {
             if (mapItems != null) mapItems.record(classes, provenance);
             if (appliedInterface != null) appliedInterface.record(classes);
             if (appliedClass != null) appliedClass.record(classes);
+            if (iterableLoops != null) iterableLoops.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

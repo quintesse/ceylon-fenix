@@ -48,7 +48,7 @@ final class LinkedCallable {
 
     static boolean nativeSignature(ScalarIr.Kind kind) {
         return SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind)
-                || LinkedSummary.callback(kind);
+                || LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind);
     }
 
     static ScalarIr.Callable binarySignature(Type input, Unit unit) {
@@ -78,7 +78,7 @@ final class LinkedCallable {
     }
 
     static String javaResult(ScalarIr.Kind kind) {
-        if (LinkedSummary.callback(kind))
+        if (LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind))
             return LinkedSummary.box(((ScalarIr.Callable) kind).result().carrier());
         return binary(kind) ? NominalRuntimeProduct.BOOLEAN : LanguageRuntime.INTEGER;
     }

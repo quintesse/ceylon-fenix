@@ -13407,3 +13407,114 @@ refusal, strict replays, predecessor ABI and the matched timing
 disposition. The 103.3502989-second excess remains recorded under the
 batch override.
 [Review and closure](milestone-238-9-registered-applied-class.md#2026-11-28-closure)
+
+## 2026-11-28 M236.12 clean validation
+
+The frozen wrapper exited 0 in 719.3221604 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The final focused gate passed in
+1m19s. All 28 clean tasks executed. CLI finished last and all 694
+prior IDs passed freshly, including 99 CLI, 421 JVM and 174
+typechecker, with zero failures, errors or skips. The batch override
+covers the 89.3221604-second excess above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case now executes the original checked loops,
+whole reference-array wrappers and restored module and dependency
+reads through the ordinary and separate callers. The 1,157 final
+inputs at base `9777232d69d399b56caa53312507c12dfba879f7` match
+SHA-256 `0fee13e27add856a949e6a0cc28fe15bfeffc73f44354b7b7d438a2bebd001f2`.
+
+Against closed M238.9 the wrapper fell 14.0281385 seconds. The
+registered case fell 1.026 seconds and the unchanged selected case
+fell 0.908 seconds. No immediate threshold fired. The wrapper is
+150.1303785 seconds above M229. The inherited broad growth remains
+visible in `build/m236-12/completion/timing.json`.
+[M236.12 validation](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-frozen-validation-and-runtime-growth)
+
+Two source-only exports reproduce the same 560-payload runtime.
+The strict JAR and directory witnesses and prior replay passed.
+[Source reproduction](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-source-reproduction-and-strict-replay)
+
+Three alternating controlled pairs measured the 21 matched phases
+at 48.206358 seconds for M238.9 and 48.699722 for M236.12
+(+0.493365). The registered builder, ordinary Ceylon compile,
+separate Ceylon compile, typed javac, packaging and strict typed
+execution account for the largest new costs. The unchanged
+selected artifact rebuilt byte-for-byte at +0.014823 seconds.
+See `build/m236-12/matched phases/comparisons.json`.
+
+## 2026-11-28 M236.12 round 2 clean validation
+
+The refrozen wrapper exited 0 in 714.0621667 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The final targeted CLI and JVM
+gates passed in 1m21s. All 28 clean tasks executed. CLI finished
+last and the same 694 IDs passed freshly, including 99 CLI, 421
+JVM and 174 typechecker, with zero failures, errors or skips. The
+batch override covers the 84.0621667 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case now covers empty optional views and the
+original Nothing assertion through mapped receivers and both caller
+families. The 1,157-input manifest at base `9777232d69d399b56caa53312507c12dfba879f7`
+matches SHA-256 `7cdd984363417f4aecbe8977689eb4fd6f619af59f5a633a686ef0a06486a134`.
+Four compiler sources and one existing observer changed from round one.
+
+The wrapper fell 5.2599937 seconds from round one and 19.2881322
+seconds from closed M238.9. The registered case fell 0.679 and
+1.705 seconds, and the unchanged selected case fell 0.135 and
+1.043. No immediate or preceding-closed growth screen fired. The
+wrapper remains 144.8703848 seconds above M229. See
+`build/m236-12/round-2/completion/timing.json`.
+[Round 2 evidence](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-round-2-receiver-absence-repair)
+
+The dual source builds authenticated 560 payloads and reproduced
+the same runtime. Strict JAR and directory replays passed with the
+actual receiver absence repair and prior profiles. Three matched
+pairs moved the sum of 21 medians from 49.250712 to 48.875689
+seconds (-0.375023). The selected archive rebuilt byte-for-byte.
+See `build/m236-12/round-2/matched phases/comparisons.json`.
+
+## 2026-11-28 M236.12 round 3 clean validation
+
+The refrozen wrapper exited 0 in 716.4936865 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The focused CLI and JVM gates
+passed in 1m30s. All 28 tasks ran, CLI finished last, and all 694
+prior IDs passed freshly (99 CLI, 421 JVM and 174 typechecker) with
+zero failures, errors or skips. The batch override covers the
+86.4936865 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case checks actual Map.Items, the Java Map
+and keys, StringBuilder and explicit Nothing precedence through the
+shared checked absence path. The 1,157-input manifest SHA-256 at
+`9777232d69d399b56caa53312507c12dfba879f7` is
+`12d517beac92d06ea701600ba69bf7a31f387f28e6141ae7b4c2abf8e161bab6`.
+
+Against round two and the closed M238.9 predecessor, wrapper
+changes were +2.4315198 and -16.8566124 seconds. The registered
+case changed +0.544 and -1.161 seconds. The unchanged selected
+case changed +0.777 and -0.266. No immediate growth flag fired.
+The cumulative wrapper remains +147.3019046 seconds against M229.
+[Round 3 evidence](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-round-3-collection-absence-repair)
+
+Both fresh source builds reproduced all 560 authenticated payloads.
+The strict registered and predecessor JAR and directory suites passed.
+Across three alternating matched pairs the sum of 21 medians fell
+from 50.757893 to 49.582367 seconds (-1.175526). The selected
+control reproduced the same bytes. See
+`build/m236-12/round-3/matched phases/comparisons.json`.
+
+Independent round three approved the frozen candidate, strict live
+and mapped Map.Items probes, native wrapper provenance, prior ABI and
+growth disposition. The measured cap excess remains recorded under
+the batch override.
+[M236.12 closure](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-closure)

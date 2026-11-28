@@ -71,6 +71,15 @@ final class NominalDescriptorProduct {
                         import org.eclipse.ceylon.model.typechecker.model.Type;
                         import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
                         import org.eclipse.ceylon.model.typechecker.model.TypeParameter;""");
+        if (mixed) {
+            var arity = "int arity = owner == AbstractCallable.class ? 2 : owner.getTypeParameters().length;";
+            if (!base.contains(arity)) throw new IOException("Unexpected nominal descriptor arity check");
+            // The pinned wrapper reifies Element. Its second Java parameter describes backing storage.
+            base = base.replace(arity, """
+                    int arity = owner == AbstractCallable.class ? 2
+                            : owner == org.eclipse.ceylon.compiler.java.language.AbstractArrayIterable.class
+                            ? 1 : owner.getTypeParameters().length;""");
+        }
         var types = """
                     /** The installed graph supplies these services within its verified loader. */
                     public interface Resolver {

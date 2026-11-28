@@ -115,14 +115,17 @@ final class NativeSourceInventory {
         requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
         requireCandidate(DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODULES_SHA, Role.COUNTERPART);
         var containers = DeclarationContainersProduct.allNativePins();
-        for (var pin : containers.entrySet()) requireCandidate(pin.getKey(), pin.getValue(), Role.METAMODEL);
+        for (var pin : containers.entrySet())
+            requireCandidate(pin.getKey(), pin.getValue(),
+                    IterableLoopsProduct.NATIVE_PINS.containsKey(pin.getKey()) ? Role.RUNTIME_HELPER : Role.METAMODEL);
         var combined = new StringBuilder(HEADER).append('\n');
         var selected = new ArrayList<Entry>();
         for (var entry : entries) {
             var disposition = switch (entry.source()) {
                 case TypeMetamodelProduct.NATIVE, InternalMapRuntimeProduct.NATIVE,
                         DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODEL_ERROR,
-                        AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER -> Disposition.WHOLE_OWNER;
+                        AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER,
+                        IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
                 default -> containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();
             };

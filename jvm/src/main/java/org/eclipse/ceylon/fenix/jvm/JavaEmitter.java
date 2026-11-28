@@ -259,6 +259,13 @@ final class JavaEmitter {
         return emitter.output().source();
     }
 
+    static String emitCheckedDefault(Function function, String signature) {
+        var emitter = new JavaEmitter();
+        emitter.directReturns = true;
+        emitter.functionBody(function, signature, false);
+        return emitter.output().source();
+    }
+
     static String emitCheckedHolder(String pkg, String owner, Function function) {
         var emitter = new JavaEmitter();
         emitter.line("package " + pkg + ";", null);
@@ -399,6 +406,8 @@ final class JavaEmitter {
                 object.location());
         emitCondition();
         if (!iface) {
+            var absence = library.iterableAbsence().get(object.type());
+            if (absence != null) emitIterableAbsence(object, absence);
             if (owner.parents().stream().anyMatch(parent -> parent.logical().equals("Iterable<Float,Nothing>")))
                 emitNonemptyMapAbsence(object);
             if (floatList) {
@@ -440,7 +449,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
-        if (LinkedSummary.callback(closure.signature())) {
+        if (LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())) {
             summaryClosure(closure);
             return;
         }
@@ -514,8 +523,13 @@ final class JavaEmitter {
             operands.add(summaryUnbox(inputs.get(i).type(), name));
         }
         line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
-        line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-        line("return " + summaryBox(result, "result") + ";", at);
+        if (result == Kind.VOID) {
+            line("$invoke(" + String.join(", ", operands) + ");", at);
+            line("return null;", at);
+        } else {
+            line("var result = $invoke(" + String.join(", ", operands) + ");", at);
+            line("return " + summaryBox(result, "result") + ";", at);
+        }
         line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
         functionBody(closure.body(), "private " + type(result) + " $invoke(" + String.join(", ", inputs.stream()
@@ -526,11 +540,17 @@ final class JavaEmitter {
 
     private String summaryDescriptor(Kind kind) {
         var owner = descriptor(LinkedSummary.box(kind));
+        if (kind == Kind.VOID) return descriptor(LanguageRuntime.ANYTHING);
+        if (kind instanceof UnionValue union) return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union("
+                + descriptor(LanguageRuntime.STRING) + "," + descriptor(LanguageRuntime.INTEGER)
+                + (union.nullable() ? "," + descriptor(LanguageRuntime.NULL_CLASS) : "") + ")";
         return LinkedSummary.nullable(kind) ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + owner + ", "
                 + descriptor(LanguageRuntime.NULL_CLASS) + ")" : owner;
     }
 
     private String summaryUnbox(Kind kind, String value) {
+        if (kind instanceof UnionValue)
+            return value + " instanceof " + reference(LanguageRuntime.STRING) + " text ? text.toString() : " + value;
         var cast = "((" + reference(LinkedSummary.box(kind)) + ")(" + value + "))";
         if (kind == Kind.INTEGER) return cast + ".longValue()";
         if (kind == Kind.CHARACTER) return cast + ".intValue()";
@@ -544,7 +564,7 @@ final class JavaEmitter {
 
     private String summaryBox(Kind kind, String value) {
         var owner = reference(LinkedSummary.box(kind));
-        if (kind == Kind.INTEGER || kind == Kind.CHARACTER || kind == Kind.STRING)
+        if (kind == Kind.INTEGER || kind == Kind.CHARACTER || kind == Kind.STRING || kind == Kind.BOOLEAN)
             return owner + ".instance(" + value + ")";
         if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + owner + ".instance(" + value + ")";
         if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
@@ -709,6 +729,10 @@ final class JavaEmitter {
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
             if (object.interfaces().contains(LinkedIterable.FLOAT_NONEMPTY)) emitNonemptyMapAbsence(object);
+            if (!object.formal() && object.interfaces().stream().anyMatch(LinkedIterable::integerTransport))
+                emitIterableAbsence(object, true);
+            if (!object.formal() && object.interfaces().contains(LinkedIterable.INTEGER_NONEMPTY))
+                emitIterableAbsence(object, false);
             if (object.streamAbsence() == StreamAbsence.OPEN)
                 line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
             if (object.streamAbsence() == StreamAbsence.NONEMPTY)
@@ -748,6 +772,12 @@ final class JavaEmitter {
         var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
         line("public " + descriptor + " " + LinkedIterable.MAPPED_ABSENCE
                 + "() { return " + descriptor + ".nothing(); }", object.location());
+    }
+
+    private void emitIterableAbsence(ObjectType object, boolean optional) {
+        var type = reference(LanguageRuntime.TYPE_DESCRIPTOR);
+        var value = optional ? descriptor(LanguageRuntime.NULL_CLASS) : type + ".nothing()";
+        line("public " + type + " " + IterableLoopsProduct.ABSENCE + "() { return " + value + "; }", object.location());
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {

@@ -7413,6 +7413,15 @@ class CompileCommandTest {
                 Files.copy(fixture, target);
             }
         }
+        for (var name : List.of("AbstractArrayIterable.java", "ObjectArrayIterable.java")) {
+            var path = "org/eclipse/ceylon/compiler/java/language/" + name;
+            var target = export.resolve("language/runtime/" + path);
+            Files.createDirectories(target.getParent());
+            try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream(
+                    "/org/eclipse/ceylon/fenix/jvm/library/native-inputs/" + path))) {
+                Files.copy(fixture, target);
+            }
+        }
         assertBatchExit("", buildSelectedLanguage("--module-descriptors", export, inputRuntime));
         var compiled = launch("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
@@ -7678,12 +7687,14 @@ class CompileCommandTest {
         var appliedActuals = root + "/AppliedInterfaceActuals.java";
         var classConsumer = root + "/consumer/AppliedClassCalls.ceylon";
         var classActuals = root + "/AppliedClassActuals.java";
+        var loopConsumer = root + "/consumer/LoopCalls.ceylon";
+        var loopActuals = root + "/IterableLoopActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
                 mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity,
                 keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals,
-                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals)) {
+                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7736,7 +7747,7 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                         "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
-                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer));
+                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7813,6 +7824,10 @@ class CompileCommandTest {
             for (var getter : List.of("getTypeArguments()Lceylon/language/Map;", "getTypeArgumentWithVariances()Lceylon/language/Map;",
                     "getTypeArgumentList()Lceylon/language/Sequential;", "getTypeArgumentWithVarianceList()Lceylon/language/Sequential;"))
                 assertEquals(2, Collections.frequency(applied, "ceylon/language/meta/model/Generic." + getter), applied::toString);
+            var loops = invocations(jarBytes(artifact, "consumer/LoopCalls.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            for (var loop : List.of("each", "find", "findLast", "count", "every", "reduce"))
+                assertTrue(loops.stream().anyMatch(slot -> slot.startsWith("ceylon/language/Iterable." + loop + "(")), loops::toString);
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var target : List.of("ceylon/language/meta/model/Applicable.apply(Lceylon/language/Sequential;)Ljava/lang/Object;",
@@ -7850,7 +7865,7 @@ class CompileCommandTest {
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
-                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals)));
+                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

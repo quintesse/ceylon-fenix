@@ -121,6 +121,8 @@ public final class TypeMetamodelObserver {
             java.util.Collections.addAll(values, arguments);
             java.util.Collections.addAll(values, interfaces);
             java.util.Collections.addAll(values, classes);
+            var loops = (Object[]) Class.forName("IterableLoopActuals", true, application).getMethod("verify").invoke(null);
+            java.util.Collections.addAll(values, loops);
             return values.toArray();
         }
     }
