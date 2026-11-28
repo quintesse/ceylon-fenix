@@ -44,7 +44,7 @@ final class RuntimeModelProduct {
     private final byte[] license;
     private final TreeSet<String> outputs;
 
-    private RuntimeModelProduct(Function<String, InputStream> resources, boolean typeMetamodel, boolean containers) throws IOException {
+    private RuntimeModelProduct(Function<String, InputStream> resources, boolean typeMetamodel, boolean containers, String hierarchy) throws IOException {
         manifest = pinned(resources, SOURCES, "96bc43fdc50d522b71a07e1c686787eb270d776e83938c0742e2a9fb6b6910f4");
         outputs = new TreeSet<>(lines(pinned(resources, "classes.txt",
                 "5d0b438735f84cf18255adb61b596bd54b131b28426b3c8f436ee77da6987eae")));
@@ -58,9 +58,19 @@ final class RuntimeModelProduct {
                 if (typeMetamodel) bytes = TypeMetamodelProduct.extendGraph(bytes);
                 if (containers) bytes = AppliedClassSources.graph(AppliedInterfaceGraph.extend(
                         TypeParameterMapsProduct.extendGraph(DeclarationContainersProduct.extendGraph(bytes))));
+                if (hierarchy != null) bytes = OpenNominalProduct.graph(bytes);
             }
             support.put(relative, bytes);
             owners.put(relative, RESOURCE + source);
+        }
+        if (hierarchy != null) {
+            var helper = "OpenNominalGraph.java";
+            var source = new String(read(resources, helper), StandardCharsets.UTF_8);
+            var digest = NativeNumbers.digest(hierarchy.getBytes(StandardCharsets.UTF_8));
+            support.put(pkg + helper, source.replace("__OPEN_HIERARCHY_SHA256__", digest).getBytes(StandardCharsets.UTF_8));
+            owners.put(pkg + helper, RESOURCE + helper);
+            outputs.add(pkg + "OpenNominalGraph.class");
+            outputs.add(pkg + "OpenNominalGraph$Cursor.class");
         }
         if (containers) {
             var relative = NULLABLE;
@@ -88,9 +98,9 @@ final class RuntimeModelProduct {
     }
 
     static RuntimeModelProduct stage(Path sources, List<Path> javaFiles, Function<String, InputStream> resources,
-                                     boolean typeMetamodel, Path sharedNonNull, boolean containers)
+                                     boolean typeMetamodel, Path sharedNonNull, boolean containers, String hierarchy)
             throws IOException {
-        var product = new RuntimeModelProduct(resources, typeMetamodel, containers);
+        var product = new RuntimeModelProduct(resources, typeMetamodel, containers, hierarchy);
         for (var line : lines(product.manifest).stream().skip(1).toList()) {
             var row = line.split("\\t", -1);
             var relative = row[0].substring(LOCAL_ROOT.length());

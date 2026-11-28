@@ -1670,6 +1670,7 @@ final class LanguageRuntime {
     private static final Pin TYPE_PARAMETER_MAPS_INDEX = new Pin(63306, "165f5a8ca5a84c41e5f0d2cf6c354cbd7c4b257e017951e45100bd4f9253e876");
     private static final Pin MAP_ITEMS_INDEX = new Pin(64371, "84ab6d5c50766e27a1839357b54842efea47d4e549c03d04e5c604ad8442ad48");
     private static final Pin APPLIED_INTERFACE_INDEX = new Pin(65780, "675e943de63b8c7ab1c82f93bf28df662ef9dbfd20d3ffa96365065a6d5bea0a");
+    private static final Pin OPEN_NOMINAL_INDEX = new Pin(69825, "e1e1770a24bb76b2660d3832e424bfffa61ec4852a63af01e9c127c837234238");
     private static final Pin ITERABLE_LOOPS_INDEX = new Pin(68187, "f771e9fa0aa6a863c10ab31015baac87520eb52fdfbb0d972b8b090f96d1c4ff");
     private static final Pin APPLIED_CLASS_INDEX = new Pin(67642, "5759578f907de95e80465f7ff8e7bd88eede4aee3e85ac70b93354fb49e5b914");
     private static final Pin DECLARATION_CONTAINERS_INDEX = new Pin(61238, "c4c559fa077d8629d2179f169ea720829065c37434bb141f211f81e4bdcca154");
@@ -1723,7 +1724,8 @@ final class LanguageRuntime {
 
     static void verifyInternalMapPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        var pin = Files.isRegularFile(classes.resolve(IterableLoopsProduct.RECORD)) ? ITERABLE_LOOPS_INDEX
+        var pin = Files.isRegularFile(classes.resolve(OpenNominalProduct.RECORD)) ? OPEN_NOMINAL_INDEX
+                : Files.isRegularFile(classes.resolve(IterableLoopsProduct.RECORD)) ? ITERABLE_LOOPS_INDEX
                 : Files.isRegularFile(classes.resolve(AppliedClassProduct.RECORD)) ? APPLIED_CLASS_INDEX
                 : Files.isRegularFile(classes.resolve(AppliedInterfaceProduct.RECORD)) ? APPLIED_INTERFACE_INDEX
                 : Files.isRegularFile(classes.resolve(MapItemsRuntimeProduct.RECORD)) ? MAP_ITEMS_INDEX
@@ -1799,7 +1801,9 @@ final class LanguageRuntime {
                 var size = provenance == null ? -1 : provenance.getSize();
                 boolean completeInteger = jar.getJarEntry(COMPLETE_INTEGER) != null;
                 boolean entryTuple = jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null;
-                var pins = jar.getJarEntry(IterableLoopsProduct.RECORD) != null
+                var pins = jar.getJarEntry(OpenNominalProduct.RECORD) != null
+                        ? indexedPins(jar, OPEN_NOMINAL_INDEX, "Registered open nominal runtime")
+                        : jar.getJarEntry(IterableLoopsProduct.RECORD) != null
                         ? indexedPins(jar, ITERABLE_LOOPS_INDEX, "Registered Iterable loops runtime")
                         : jar.getJarEntry(AppliedClassProduct.RECORD) != null
                         ? indexedPins(jar, APPLIED_CLASS_INDEX, "Registered applied class runtime")
@@ -1991,6 +1995,7 @@ final class LanguageRuntime {
     boolean hasTypeParameterMaps() { return entries.containsKey(TypeParameterMapsProduct.RECORD); }
     boolean hasMapItems() { return entries.containsKey(MapItemsRuntimeProduct.RECORD); }
     boolean hasAppliedInterface() { return entries.containsKey(AppliedInterfaceProduct.RECORD); }
+    boolean hasOpenNominal() { return entries.containsKey(OpenNominalProduct.RECORD); }
     boolean hasIterableLoops() { return entries.containsKey(IterableLoopsProduct.RECORD); }
     boolean hasAppliedClass() { return entries.containsKey(AppliedClassProduct.RECORD); }
     boolean hasDeclarationContainers() { return entries.containsKey(DeclarationContainersProduct.RECORD); }
@@ -2095,6 +2100,7 @@ final class LanguageRuntime {
                 || KeyViewsRuntimeProduct.SET.equals(binding) || KeyViewsRuntimeProduct.CATEGORY.equals(binding)
                 || LinkedDeclarationContainers.standalone(binding) || LinkedTypeParameterMaps.standalone(binding)
                 || LinkedAppliedInterface.standalone(binding) || LinkedAppliedClass.standalone(binding)
+                || LinkedOpenNominal.standalone(binding)
                 || EntryTupleMetamodelProduct.ENTRY_TYPE.binding().equals(binding)
                 || SUMMABLE.equals(binding) || INVERTIBLE.equals(binding)
                 || BINARY.equals(binding)

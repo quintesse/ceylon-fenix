@@ -92,6 +92,7 @@ final class DeclarationContainersProduct {
         result.putAll(AppliedInterfaceProduct.NATIVE_PINS);
         result.putAll(AppliedClassProduct.NATIVE_PINS);
         result.putAll(IterableLoopsProduct.NATIVE_PINS);
+        result.putAll(OpenNominalProduct.NATIVE_PINS);
         return result;
     }
 

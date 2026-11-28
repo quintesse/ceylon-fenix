@@ -838,6 +838,7 @@ public final class LanguageLibraryBuilder {
                 ? AppliedInterfaceProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var appliedClass = registeredMixed
                 ? AppliedClassProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
+        var openNominal = registeredMixed ? OpenNominalProduct.emit(checkedAllocation, generated, selection.sourceDigests()) : null;
         var iterableLoops = registeredMixed ? IterableLoopsProduct.emit(checkedAllocation, generated,
                 selectedNative.array(), selectedNative.string(), selection.sourceDigests()) : null;
         String numberBindings = null;
@@ -1025,7 +1026,8 @@ public final class LanguageLibraryBuilder {
             }
             var runtimeModel = product == Product.MODULE_DESCRIPTORS
                     ? RuntimeModelProduct.stage(sources.resolve("runtime-model"), javaFiles, resources, typeMetamodel,
-                            registeredMixed ? sources.resolve(PRIMITIVE_ARRAY_NON_NULL.resource()) : null, registeredMixed) : null;
+                            registeredMixed ? sources.resolve(PRIMITIVE_ARRAY_NON_NULL.resource()) : null, registeredMixed,
+                            openNominal == null ? null : openNominal.recipes()) : null;
             var binaryDescriptors = runtimeModel == null ? null
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
@@ -1039,6 +1041,7 @@ public final class LanguageLibraryBuilder {
                     registeredSources.declarationWrappers(), provenance);
             if (appliedInterface != null) appliedInterface.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (appliedClass != null) appliedClass.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
+            if (openNominal != null) openNominal.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (iterableLoops != null) iterableLoops.stage(sources, javaFiles, registeredSources.declarationWrappers(), provenance);
             if (nativeInventory != null) nativeInventory.verifyProvenance(provenance);
             if (checkedAllocation != null) checkedAllocation.verifyStaged(sources, javaFiles);
@@ -1055,6 +1058,7 @@ public final class LanguageLibraryBuilder {
             if (appliedInterface != null) appliedInterface.record(classes);
             if (appliedClass != null) appliedClass.record(classes);
             if (iterableLoops != null) iterableLoops.record(classes);
+            if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

@@ -127,7 +127,10 @@ final class NativeSourceInventory {
                         AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER,
                         IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT -> Disposition.WHOLE_OWNER;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;
-                default -> containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();
+                default -> OpenNominalProduct.NATIVE_PINS.containsKey(entry.source())
+                            && (entry.source().endsWith("/OpenClassTypeImpl.java") || entry.source().endsWith("/OpenInterfaceTypeImpl.java"))
+                                ? Disposition.WHOLE_OWNER
+                                : containers.containsKey(entry.source()) ? Disposition.PARTIAL_OWNER : entry.disposition();
             };
             selected.add(new Entry(entry.source(), entry.sha256(), entry.role(), disposition));
             combined.append(entry.source()).append('\t').append(entry.sha256()).append('\t')

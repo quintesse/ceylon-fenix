@@ -196,6 +196,16 @@ public final class RegisteredProgram {
         for (var pkg : facts.packages().keySet())
             sources.put(pkg, requireSource(provenance.keySet(), descriptorPath(pkg, "package.ceylon")));
         sources.put("module", requireSource(provenance.keySet(), descriptorPath(facts.coordinates().get("name"), "module.ceylon")));
+        var open = "META-INF/ceylon-fenix/runtime-open-hierarchy.tsv";
+        String openRecipes = null;
+        if (entries.containsKey(open)) {
+            var recipes = text(entries, open);
+            for (var row : recipes.lines().skip(1).map(line -> line.split("\t", -1)).toList()) {
+                if (row[0].equals("type") && (row.length != 10 || !row[4].equals(provenance.get(row[3]))))
+                    throw new IOException("Unverified open nominal source");
+            }
+            openRecipes = recipes;
+        }
         var coordinates = new HashMap<>(facts.coordinates());
         coordinates.put("ownerPackage", binding[1]);
         try {
@@ -208,6 +218,7 @@ public final class RegisteredProgram {
                 var nominal = nominalBindings(facts, entries, provenance, loader);
                 if (entries.containsKey(BINARY_BINDING)) {
                     var descriptors = binaryBindings(facts, entries, provenance, sources, loader);
+                    if (openRecipes != null) sources.put("open-hierarchy", openRecipes);
                     var bootstrap = lookup.findStatic(bridge, "bootstrap", MethodType.methodType(void.class,
                             Map.class, Map.class, Map.class, Class.class, Map.class, Map.class, byte[].class));
                     bootstrap.invokeExact(Map.copyOf(coordinates), facts.packages(), Map.copyOf(sources),

@@ -1,6 +1,34 @@
 import ceylon.language.meta { literal=typeLiteral, modules }
-import ceylon.language.meta.declaration { ClassWithInitializerDeclaration, InterfaceDeclaration, Variance }
+import ceylon.language.meta.declaration {
+    ClassWithInitializerDeclaration, InterfaceDeclaration, OpenClassOrInterfaceType,
+    OpenClassType, OpenInterfaceType, OpenTypeVariable, TypeParameter, Variance
+}
 import ceylon.language.meta.model { Class, Generic, Interface, Type }
+
+OpenClassType? ordinaryOpenClass(Class<Singleton<Character>, [Character]> applied) {
+    if (is OpenClassType face = applied.declaration.openType) { return face; }
+    return null;
+}
+
+OpenInterfaceType? ordinaryOpenInterface(Interface<Iterator<Nothing>> applied) {
+    if (is OpenInterfaceType face = applied.declaration.openType) { return face; }
+    return null;
+}
+
+String ordinaryOpenMap(OpenClassOrInterfaceType face, TypeParameter key) {
+    if (is OpenTypeVariable variable = face.typeArguments[key]) { return variable.declaration.qualifiedName; }
+    return "no variable";
+}
+
+String ordinaryOpenList(OpenClassOrInterfaceType face, Integer index) {
+    if (is OpenTypeVariable variable = face.typeArgumentList[index]) { return variable.declaration.qualifiedName; }
+    return "no variable";
+}
+
+String ordinaryOpenDefault(TypeParameter key) {
+    if (is OpenClassType face = key.defaultTypeArgument) { return face.declaration.qualifiedName; }
+    return "no class";
+}
 
 Boolean ordinaryLoopEvery(Iterable<Integer?,Null> input, Integer limit)
     => input.every((Integer? item) => (item else 0) >= limit);

@@ -180,7 +180,8 @@ final class TypeMetamodelProduct {
             if (!mixed) return projected;
             projected = DeclarationContainersProduct.extendMetamodel(projected, owner, unit, positions, lines);
             projected = TypeParameterMapsProduct.extendMetamodel(projected, owner, unit, positions, lines);
-            return AppliedClassSources.metamodel(AppliedInterfaceSources.metamodel(projected, owner, unit, positions, lines), lines);
+            projected = AppliedClassSources.metamodel(AppliedInterfaceSources.metamodel(projected, owner, unit, positions, lines), lines);
+            return OpenNominalProduct.metamodel(projected, owner, unit, positions, lines);
         }).getFirst();
     }
 

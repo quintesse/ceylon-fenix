@@ -13518,3 +13518,72 @@ and mapped Map.Items probes, native wrapper provenance, prior ABI and
 growth disposition. The measured cap excess remains recorded under
 the batch override.
 [M236.12 closure](milestone-236-12-checked-iterable-loops-and-reference-wrappers.md#2026-11-28-closure)
+
+## 2026-11-28 M238.10 clean validation
+
+The frozen wrapper exited 0 in 635.8635426 seconds on Windows 11,
+Temurin 25.0.4.1+1 and Gradle 9.2.1. The final integrated focused
+gate passed in 1m12s. All 28 tasks executed and CLI finished last.
+The same 694 IDs passed freshly (99 CLI, 421 JVM, 174 typechecker)
+with zero failures, errors or skips. The batch override covers the
+5.8635426 seconds above the normal cap.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered case checks both open Ceylon faces and the
+native argument maps, lists and substituted hierarchy. The frozen
+1,167-input manifest SHA-256 is
+`509379b2e7f21539ea9c02838f4b273aa0c57e8c79d90954f338b5afeae535e8`
+at base `f661efa660becdce0fdea3333ff1c83b25036803`.
+
+The wrapper fell 80.6301439 seconds from M236.12, the registered
+case fell 11.750 and the unchanged selected case fell 4.495. The
+cumulative wrapper remains 66.6717607 seconds above M229. See
+`build/m238-10/completion/timing.json`.
+
+Three alternating matched pairs reproduced both profile archives
+and the unchanged selected artifact. The sum of 21 phase medians
+rose 0.443251 seconds. Registered source building accounted for
+0.234392, two authenticated typed launches 0.066284, combined
+expanded launch 0.064140 and typed javac 0.061065. The unchanged
+selected control fell 0.092006. The new Ceylon and Java witnesses
+add open nominal and hierarchy observations to the existing
+profiles and preserve the prior checks. The broader cumulative
+clean increase remains centered in the two expanded CLI cases.
+[Milestone evidence](milestone-238-10-registered-open-nominal-types.md#2026-11-28-frozen-validation-and-runtime-growth)
+
+## 2026-11-28 M238.10 round two clean validation
+
+The same clean offline wrapper exited 0 in 656.9986704 seconds
+on the same JDK and worker configuration. All 28 tasks ran and
+CLI finished last. All 694 prior IDs passed freshly (99 CLI,
+421 JVM, 174 typechecker), with zero failures, errors or skips.
+The batch override covers the 26.9986704 seconds over the cap.
+The 1,167-input manifest SHA-256 is
+`5ae932f732872324298d02d40f19bb66663fef11d5ede66d14ad143f952d2f53`.
+The existing registered case adds ordinary and separate Ceylon
+nullable guards and the direct native variable identity check.
+
+The round-one wrapper comparison increased 21.1351278 seconds
+and triggered the growth review. Other unchanged cases in the
+CLI compile-command class explain 14.441 summed seconds, and the
+registered and selected cases rose 3.719 and 0.963 seconds. The
+wrapper fell 59.4950161 seconds from closed M236.12. The inherited
+cumulative wrapper difference from M229 is +87.8068885 seconds.
+
+The three alternating matched pairs reproduced both round artifacts
+and the unchanged selected archive. The sum of 21 phase medians
+fell 0.034272 seconds. The registered source builder changed
+−0.078377, selected build −0.084632, separate Ceylon compile
+−0.003317, typed javac −0.009037 and paired typed launches
++0.014118. The clean increase did not recur in those matched
+phases. The medians were reconstructed from all completed samples
+after correcting stale round labels in the summary script.
+
+Independent round two approved the exact frozen candidate. The
+reviewer recomputed −0.0342725 seconds from the completed timing
+samples and confirmed 25 successful strict executions and 26
+expected refusals across the repaired and predecessor cases.
+[Milestone closure](milestone-238-10-registered-open-nominal-types.md#2026-11-28-closure)

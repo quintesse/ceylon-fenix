@@ -117,6 +117,7 @@ final class SourceLibrarySymbols {
     private boolean appliedInterface;
     private boolean appliedClass;
     private boolean iterableLoops;
+    private boolean openNominal;
     private boolean iterableLoopArgument;
     private final Set<Declaration> boxedIdentityMethods = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
@@ -163,7 +164,7 @@ final class SourceLibrarySymbols {
             LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
-            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass, boolean iterableLoops) {
+            boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass, boolean iterableLoops, boolean openNominal) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -176,6 +177,7 @@ final class SourceLibrarySymbols {
         symbols.appliedInterface = appliedInterface;
         symbols.appliedClass = appliedClass;
         symbols.iterableLoops = iterableLoops;
+        symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -226,6 +228,7 @@ final class SourceLibrarySymbols {
         if (typeParameterMaps && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
                         && (LinkedTypeParameterMaps.importable(member.getDeclarationModel(), member.getUnit())
+                            || openNominal && LinkedOpenNominal.importable(member.getDeclarationModel(), member.getUnit())
                             || appliedInterface && LinkedAppliedInterface.importable(member.getDeclarationModel(), member.getUnit())
                             || appliedClass && LinkedAppliedClass.importable(member.getDeclarationModel(), member.getUnit())
                             || name.equals(LinkedTypeParameterMaps.PKG)
@@ -548,6 +551,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (openNominal) {
+            var application = LinkedOpenNominal.signature(type, unit);
+            if (application != null) return application;
+        }
         if (iterableLoops) {
             var application = LinkedIterableLoops.signature(type, unit);
             if (application != null) return application;
@@ -832,7 +839,8 @@ final class SourceLibrarySymbols {
         var target = expected.resolveAliases();
         if (internalMap && LinkedMapRuntime.signature(target, site.getUnit()) != null
                 || declarationContainers && LinkedDeclarationContainers.signature(target, site.getUnit()) != null
-                || typeParameterMaps && LinkedTypeParameterMaps.signature(target, site.getUnit()) != null) {
+                || typeParameterMaps && LinkedTypeParameterMaps.signature(target, site.getUnit()) != null
+                || openNominal && LinkedOpenNominal.signature(target, site.getUnit()) != null) {
             if (!source.isSubtypeOf(target)) reject(site, message);
             return;
         }
@@ -932,6 +940,7 @@ final class SourceLibrarySymbols {
                                 || iterableMap && projectedStreamLocal(type)
                                 || declarationContainers && LinkedDeclarationContainers.signature(type, unit) != null
                                 || typeParameterMaps && LinkedTypeParameterMaps.signature(type, unit) != null
+                                || openNominal && LinkedOpenNominal.signature(type, unit) != null
                                 || appliedClass && LinkedAppliedClass.characterSequence(type, unit) != null
                                 || internalMap && (mapDefault || LinkedMapRuntime.signature(type, unit) != null
                                         || type.isExactly(unit.getOptionalType(unit.getIntegerType()))
@@ -1052,6 +1061,9 @@ final class SourceLibrarySymbols {
                 expression(comparison.getLeftTerm());
                 expression(comparison.getRightTerm());
             }
+            case Tree.EqualityOp comparison when openNominal && LinkedOpenNominal.equality(comparison) -> {
+                expression(comparison.getLeftTerm()); expression(comparison.getRightTerm());
+            }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
             case Tree.NotEqualOp comparison when keyViews
                     && LinkedKeyViews.face(comparison.getLeftTerm().getTypeModel(), term.getUnit()) == LinkedKeyViews.SET -> {
@@ -1093,7 +1105,8 @@ final class SourceLibrarySymbols {
             }
             case Tree.ClassLiteral literal when typeParameterMaps && LinkedTypeParameterMaps.literal(literal) != null -> {}
             case Tree.InterfaceLiteral literal when appliedInterface && LinkedAppliedInterface.interfaceLiteral(literal) -> {}
-            case Tree.IndexExpression index when typeParameterMaps && LinkedTypeParameterMaps.sequenceIndex(index)
+            case Tree.IndexExpression index when openNominal && LinkedOpenNominal.index(index)
+                    || typeParameterMaps && LinkedTypeParameterMaps.sequenceIndex(index)
                     || mapItems && LinkedMapItems.sequenceIndex(index) -> {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
@@ -1176,7 +1189,8 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
-                if ((typeParameterMaps && LinkedTypeParameterMaps.member(member) != null
+                if ((openNominal && LinkedOpenNominal.member(member) != null
+                        || typeParameterMaps && LinkedTypeParameterMaps.member(member) != null
                         || mapItems && LinkedMapItems.member(member) != null
                         || appliedInterface && LinkedAppliedInterface.member(member) != null
                         || appliedClass && LinkedAppliedClass.member(member) != null) && member.getDeclaration() instanceof Value) {
@@ -1291,7 +1305,8 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (primary instanceof Tree.QualifiedMemberExpression access && access.getDeclaration() instanceof Function function
-                        && (typeParameterMaps && LinkedTypeParameterMaps.member(access) != null
+                        && (openNominal && LinkedOpenNominal.member(access) != null
+                            || typeParameterMaps && LinkedTypeParameterMaps.member(access) != null
                             || mapItems && LinkedMapItems.member(access) != null
                             || appliedInterface && LinkedAppliedInterface.member(access) != null)) {
                     var written = CheckedArguments.written(invocation, function);

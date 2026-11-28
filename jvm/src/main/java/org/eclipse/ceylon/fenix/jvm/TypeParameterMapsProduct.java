@@ -46,9 +46,9 @@ final class TypeParameterMapsProduct {
                     at(27,30), List.of(at(32,103),at(112,125)),
                     List.of("ceylon.language.meta.declaration.Module", "ceylon.language.meta.declaration.Package")),
             new Wrapper("ClassOrInterfaceDeclarationImpl", "618f4c21b5dcdaca6e898ca2e0e101772a2dee287a6c234d578390fe6b5bd752",
-                    at(57,61), List.of(at(63,64),at(76,76),at(83,85),at(364,374),at(381,385),at(478,482),at(540,563)),
+                    at(57,61), List.of(at(63,64),at(76,76),at(83,85),at(364,374),at(376,385),at(478,482),at(540,563)),
                     List.of("ceylon.language.Sequential", "java.lang.reflect.AnnotatedElement",
-                            "org.eclipse.ceylon.compiler.java.runtime.metamodel.AnnotationBearing", "org.eclipse.ceylon.compiler.java.metadata.Name")),
+                            "org.eclipse.ceylon.compiler.java.runtime.metamodel.AnnotationBearing", "org.eclipse.ceylon.compiler.java.metadata.Name", "ceylon.language.meta.declaration.OpenType")),
             new Wrapper("ClassDeclarationImpl", "628ccdf8266b3a8dcfe548486bcbff2a0540ef3fd93413fa1c4552e9f4ced913",
                     at(55,59), List.of(at(61,62),at(66,68),at(114,117),at(135,153),at(439,464)),List.of()),
             new Wrapper("ClassWithInitializerDeclarationImpl", "b96fe8013a4e3d5abcb682e91ca19a23d8dbf3e9a83ae83abef4aaad2648a114",
@@ -262,8 +262,8 @@ final class TypeParameterMapsProduct {
             if (spec.name().equals("TypeParameterImpl")) {
                 selected = replace(selected, "        this.declaration = declaration;",
                         "        Metamodel.checkTypeParameter(declaration);\n        this.declaration = declaration;");
-                selected = replace(selected, at(66,69).read(original),
-                        "        Metamodel.checkTypeParameter(declaration);\n        defaultTypeArgument = null;\n");
+                selected = replace(selected, "    private void init() {",
+                        "    private void init() {\n        Metamodel.checkTypeParameter(declaration);");
                 selected = replace(selected, "container = Metamodel.getOrCreateMetamodel(declaration.getDeclaration());",
                         "container = Metamodel.getOrCreateClassOrInterface(declaration.getDeclaration());");
             }

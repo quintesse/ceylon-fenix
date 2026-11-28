@@ -7405,7 +7405,8 @@ class CompileCommandTest {
                 "decl/NestableDeclarationImpl.java", "decl/ClassOrInterfaceDeclarationImpl.java", "decl/ClassDeclarationImpl.java",
                 "decl/ClassWithInitializerDeclarationImpl.java", "decl/TypeParameterImpl.java",
                 "decl/InterfaceDeclarationImpl.java", "meta/ClassOrInterfaceImpl.java", "meta/InterfaceImpl.java", "meta/ClassImpl.java",
-                "ConstructorDispatch.java", "MethodHandleUtil.java", "DefaultValueProvider.java")) {
+                "ConstructorDispatch.java", "MethodHandleUtil.java", "DefaultValueProvider.java",
+                "decl/OpenClassOrInterfaceTypeImpl.java", "decl/OpenClassTypeImpl.java", "decl/OpenInterfaceTypeImpl.java", "decl/OpenTypeVariableImpl.java")) {
             var target = export.resolve("language/runtime/" + declarationRoot + name);
             Files.createDirectories(target.getParent());
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream(
@@ -7689,12 +7690,14 @@ class CompileCommandTest {
         var classActuals = root + "/AppliedClassActuals.java";
         var loopConsumer = root + "/consumer/LoopCalls.ceylon";
         var loopActuals = root + "/IterableLoopActuals.java";
+        var openConsumer = root + "/consumer/OpenNominalCalls.ceylon";
+        var openActuals = root + "/OpenNominalActuals.java";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
                 mapProducer, mapConsumer, mapActuals, finiteProducer, summaryConsumer, summaryActuals, keysConsumer, optionalIdentity,
                 keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals,
-                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals)) {
+                itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals, openConsumer, openActuals)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
@@ -7747,7 +7750,7 @@ class CompileCommandTest {
         assertBatchExit("Compiled library to " + mapLibrary + System.lineSeparator(),
                 command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                         "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
-                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer));
+                        containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer));
         try (var artifact = new JarFile(mapLibrary.toFile())) {
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
@@ -7824,6 +7827,12 @@ class CompileCommandTest {
             for (var getter : List.of("getTypeArguments()Lceylon/language/Map;", "getTypeArgumentWithVariances()Lceylon/language/Map;",
                     "getTypeArgumentList()Lceylon/language/Sequential;", "getTypeArgumentWithVarianceList()Lceylon/language/Sequential;"))
                 assertEquals(2, Collections.frequency(applied, "ceylon/language/meta/model/Generic." + getter), applied::toString);
+            var open = invocations(jarBytes(artifact, "consumer/OpenNominalCalls.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            assertEquals(2, Collections.frequency(open,
+                    "ceylon/language/meta/declaration/TypedDeclaration.getOpenType()Lceylon/language/meta/declaration/OpenType;"));
+            for (var method : List.of("getTypeArguments", "getTypeArgumentList", "getTypeArgumentWithVariances", "getTypeArgumentWithVarianceList"))
+                assertTrue(open.stream().anyMatch(slot -> slot.startsWith("ceylon/language/meta/declaration/OpenClassOrInterfaceType." + method + "(")), open::toString);
             var loops = invocations(jarBytes(artifact, "consumer/LoopCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var loop : List.of("each", "find", "findLast", "count", "every", "reduce"))
@@ -7865,7 +7874,7 @@ class CompileCommandTest {
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
-                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals)));
+                keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals, openActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
@@ -7886,6 +7895,14 @@ class CompileCommandTest {
         assertBatchExit("registered original Nothing metamodel and checked virtual slots\n",
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", jar.toString(),
                         "TypeMetamodelObserver", runtime.toString(), expanded.toString())));
+        var hierarchy = "META-INF/ceylon-fenix/runtime-open-hierarchy.tsv";
+        var altered = dir.resolve("altered-open-hierarchy.jar");
+        try (var runtimeJar = new JarFile(runtime.toFile())) {
+            var recipes = new String(jarBytes(runtimeJar, hierarchy), UTF_8);
+            assertTrue(recipes.contains("Object\tSequence(@0)"), recipes);
+            rewriteRuntime(runtime, altered, hierarchy, recipes.replace("Object\tSequence(@0)", "Anything\tSequence(@0)").getBytes(UTF_8));
+        }
+        assertRegistrationRefused(registeredLaunch(jar, altered.toString()), "Language runtime entry fingerprint mismatch: " + hierarchy);
         var unregistered = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                 runtime + File.pathSeparator + jar, "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(1, unregistered.exit, unregistered.err);
@@ -7904,12 +7921,13 @@ class CompileCommandTest {
         var sources = new String(jarBytes(runtime, records + "runtime-model-sources.tsv"), UTF_8).lines().skip(1).toList();
         assertEquals(62, sources.stream().filter(row -> row.endsWith("\tunchanged")).count());
         assertEquals(2, sources.stream().filter(row -> row.endsWith("\tadapted")).count());
-        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
+        boolean openNominal = runtime.getJarEntry(records + "registered-open-nominal.tsv") != null;
+        assertEquals(openNominal ? 3 : 2, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
         assertEquals(2, sources.stream().filter(row -> row.endsWith("\tunchanged-mirror")).count());
         var owners = new String(jarBytes(runtime, records + "runtime-model-classes.tsv"), UTF_8).lines().skip(1).toList();
         boolean declarationContainers = runtime.getJarEntry(records + "registered-declaration-containers.tsv") != null;
         assertEquals(declarationContainers ? 1 : 0, sources.stream().filter(row -> row.endsWith("\tunchanged-native-dependency")).count());
-        assertEquals(declarationContainers ? 104 : 103, owners.size());
+        assertEquals(openNominal ? 106 : declarationContainers ? 104 : 103, owners.size());
         for (var line : owners) {
             var row = line.split("\\t", -1);
             assertEquals(row[1], sha256(jarBytes(runtime, row[0])));

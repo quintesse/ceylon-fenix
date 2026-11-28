@@ -3198,3 +3198,32 @@ argument on the exact AbstractArrayIterable owner. The second Java
 type parameter describes backing storage and is absent from the
 original wrapper's reified descriptor.
 [M236.12 implementation](docs/history/milestone-236-12-checked-iterable-loops-and-reference-wrappers.md)
+
+## M238.10 registered open nominal types
+
+Import the four OpenClassOrInterfaceTypeImpl, OpenClassTypeImpl,
+OpenInterfaceTypeImpl and OpenTypeVariableImpl Java sources from
+`language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/decl/`
+at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. The
+[contract](specs/r4-registered-open-nominal-types.md#checked-exports-and-native-producers)
+records individual raw SHA-256 pins. The two refined class and
+interface owners compile from the complete raw files. The common
+owner retains the original synchronized lazy initialization, direct
+substitution, argument maps, typed sequence packing and structural
+methods. Its registered adaptations select the existing declaration
+cache and check the observed scope before initialization. The
+variable owner retains the original parameter lookup and equality,
+hash and rendering. Lazy initialization verifies the original
+model parameter's graph identity before the name lookup. Its
+function-container branch has a scoped refusal.
+
+The selected existing ClassOrInterfaceDeclarationImpl and
+TypeParameterImpl restore the original getOpenType and defaulted
+parameter branches. The registered Metamodel retains the original
+class, interface and parameter dispatch, open Map.Items list
+overloads, and declaration-side rendering. The package check uses
+the full Ceylon declaration package name to distinguish it from the
+model's Java Package import. The closed renderer shares the restored
+type argument helper. The existing reference Array materializer
+accepts the checked OpenType and open argument-tuple descriptors.
+[Implementation and validation](docs/history/milestone-238-10-registered-open-nominal-types.md)

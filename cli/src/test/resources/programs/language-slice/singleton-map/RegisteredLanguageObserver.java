@@ -149,7 +149,15 @@ final class RegisteredLanguageObserver {
             var observer = Class.forName("RegisteredModelObserver", true, application);
             check(observer.getClassLoader() == application, "typed observer uses the application child");
             var owner = Class.forName("ceylon.language.String", false, registration.definingLoader());
-            return observer.getMethod("verify", Class.class, Class.class, Path.class).invoke(null, owner, foreign, artifact);
+            var resource = registration.resource("META-INF/ceylon-fenix/runtime-open-hierarchy.tsv");
+            String hierarchy = "";
+            if (resource.isPresent()) {
+                try (var input = resource.get()) {
+                    hierarchy = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+            return observer.getMethod("verify", Class.class, Class.class, Path.class, String.class)
+                    .invoke(null, owner, foreign, artifact, hierarchy);
         }
     }
 

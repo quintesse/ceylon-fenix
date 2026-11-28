@@ -40,7 +40,7 @@ public final class RegisteredModelObserver {
             "ceylon.language.meta.declaration", true, "ceylon.language.meta.model", true,
             "ceylon.language.serialization", true);
 
-    public static Object verify(Class<?> owner, Class<?> foreign, Path runtime) throws Exception {
+    public static Object verify(Class<?> owner, Class<?> foreign, Path runtime, String hierarchy) throws Exception {
         var loader = RegisteredModelObserver.class.getClassLoader();
         var registered = owner.getClassLoader();
         var bridge = Class.forName(ADAPTER, false, registered);
@@ -76,7 +76,7 @@ public final class RegisteredModelObserver {
                 "installed JVM provider");
 
         check(module.getPackages().size() == PACKAGES.size() && module.getUnit() != pkg.getUnit(), "package count and distinct descriptors");
-        var declarations = nominalUnits(bridge, resolve, owner, foreign, pkg, runtime);
+        var declarations = nominalUnits(bridge, resolve, owner, foreign, pkg, runtime, hierarchy);
         var paths = new HashSet<String>();
         for (var member : module.getPackages()) {
             var name = member.getNameAsString();
@@ -245,7 +245,7 @@ public final class RegisteredModelObserver {
     }
 
     private static List<Unit> nominalUnits(Class<?> bridge, Method resolvePackage, Class<?> string, Class<?> foreign, Package pkg,
-            Path runtime) throws Exception {
+            Path runtime, String hierarchy) throws Exception {
         Method resolve;
         try {
             resolve = method(bridge, "resolveType", TypeDescriptor.class);
@@ -324,6 +324,16 @@ public final class RegisteredModelObserver {
                     && objectUnit.getDeclarations().stream().anyMatch(member -> member == anonymous),
                     "checked registered interface and object source identity");
             units.addAll(List.of(interfaceUnit, objectUnit));
+        }
+        for (var line : hierarchy.lines().skip(1).toList()) {
+            var row = line.split("\t", -1);
+            if (!row[0].equals("type")) continue;
+            var declared = pkg.getDirectMember(row[1], null, false);
+            var source = declared.getUnit();
+            verifyUnit(source, pkg, row[3]);
+            check(declared.getScope() == pkg && source.getDeclarations().stream().anyMatch(model -> model == declared),
+                    "authenticated hierarchy unit owns " + row[1]);
+            if (units.stream().noneMatch(unit -> unit == source)) units.add(source);
         }
         return units;
     }

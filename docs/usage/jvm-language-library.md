@@ -2080,3 +2080,28 @@ preserved, including reverse short-circuit Array.findLast and forward
 Unicode-code-point String.findLast. The registered module list and
 cached dependency sequence now use the whole original reference
 wrapper. [Contract](../../specs/r4-checked-iterable-loops-and-reference-wrappers.md)
+
+### Registered open nominal types
+
+The selected registered applied Singleton<Character> and
+Iterator<Nothing> declarations supply their original checked
+openType property. Their open applications expose the declared
+Element variable through the two open argument maps and the two
+open argument lists. The declaration and its variable share the
+same graph-local parameter key. The applied models retain their
+closed Character and Nothing arguments.
+
+Checked type tests can narrow an optional open type returned by a
+map lookup, list index or parameter default. A missing key, missing
+index or absent default does not match an open face.
+
+The registered source hierarchy provides the actual Object and
+Anything declarations and Singleton's substituted Sequence view.
+Sequence exposes its own Element key, the source's default Anything
+type, and its original substituted direct edges. The selected
+open producers use loader-local declarations and preserve native
+structural equality, hashing and rendering. Deeper unsupported
+open queries raise a scoped error. Open union, intersection,
+declaration-side bottom and function-owned variables remain outside
+this checkpoint.
+[Contract](../../specs/r4-registered-open-nominal-types.md)
