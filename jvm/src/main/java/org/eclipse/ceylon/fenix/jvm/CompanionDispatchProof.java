@@ -82,6 +82,7 @@ final class CompanionDispatchProof {
                     field.name().stringValue(), field.type().stringValue());
             case InvokeInstruction call -> call.opcode() + " " + call.owner().asInternalName() + "."
                     + call.name().stringValue() + call.type().stringValue();
+            case java.lang.classfile.instruction.InvokeDynamicInstruction call -> "INVOKEDYNAMIC " + call.type().stringValue();
             case LoadInstruction load -> "load " + load.slot();
             case NewObjectInstruction created -> "NEW " + created.className().asInternalName();
             case TypeCheckInstruction test -> test.opcode() + " " + test.type().asInternalName();

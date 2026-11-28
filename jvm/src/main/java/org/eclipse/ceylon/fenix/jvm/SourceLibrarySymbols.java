@@ -123,6 +123,7 @@ final class SourceLibrarySymbols {
     private boolean searchableList;
     private boolean searchableListRanges;
     private boolean nativeThrowables;
+    private boolean predicateStreams;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
     private boolean iterableLoopArgument;
@@ -174,7 +175,7 @@ final class SourceLibrarySymbols {
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
-            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables) {
+            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -193,6 +194,7 @@ final class SourceLibrarySymbols {
         symbols.searchableList = searchableList;
         symbols.searchableListRanges = searchableListRanges;
         symbols.nativeThrowables = nativeThrowables;
+        symbols.predicateStreams = predicateStreams;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -742,6 +744,10 @@ final class SourceLibrarySymbols {
                     : new TypeUse(applied(ownerName, List.of("java.lang.Void")), ownerName,
                             applied(ownerName, List.of("Nothing")), Set.of(ownerName, "java.lang.Void"));
         }
+        if (predicateStreams) {
+            var predicateSequence = LinkedIterablePredicates.sequenceSignature(type, unit);
+            if (predicateSequence != null) return predicateSequence;
+        }
         if (declaration == iterator.owner()) {
             if (!sharedIteration) reject(site, "Iterator source-library linkage requires the Iterator language runtime JAR");
             var element = iterator.application(type);
@@ -970,6 +976,7 @@ final class SourceLibrarySymbols {
                                 || correspondenceCompanion && LinkedIterableLoops.array(type, unit)
                                 || searchableList && (LinkedSearchableList.array(type, unit) != null
                                         || LinkedSearchableList.empty(type))
+                                || predicateStreams && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                                 || nativeThrowables && (LinkedNativeThrowables.concrete(type.getDeclaration(), unit) != null
                                         || LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit)
                                         || LinkedNativeThrowables.suppressed(type, unit));
@@ -1086,6 +1093,7 @@ final class SourceLibrarySymbols {
                 "Source library expression requires a Java-compatible applied type");
     }
     private boolean registeredTraversal(Type type, Unit unit) {
+        if (predicateStreams && LinkedIterablePredicates.sequence(type, unit)) return true;
         if (iterableCompanion) {
             var stream = LinkedIterableCardinality.stream(type, unit, correspondenceCompanion);
             if (stream != null && (stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()
@@ -1141,7 +1149,8 @@ final class SourceLibrarySymbols {
                 expression(comparison.getLeftTerm()); expression(comparison.getRightTerm());
             }
             case Tree.EqualOp comparison when sharedIteration -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
-            case Tree.NotEqualOp comparison when keyViews
+            case Tree.NotEqualOp comparison when predicateStreams && iterableLoopArgument
+                    || keyViews
                     && LinkedKeyViews.face(comparison.getLeftTerm().getTypeModel(), term.getUnit()) == LinkedKeyViews.SET -> {
                 expression(comparison.getLeftTerm());
                 expression(comparison.getRightTerm());
@@ -1259,8 +1268,15 @@ final class SourceLibrarySymbols {
                 var list = lambda.getParameterLists().getFirst();
                 for (var parameter : list.getParameters()) parameters.add(parameter.getParameterModel().getModel());
                 var result = lambda.getUnit().getCallableReturnType(lambda.getTypeModel());
-                if (lambda.getExpression() != null) typedExpression(lambda.getExpression(), result);
-                else statements(lambda.getBlock(), result);
+                var previousLoopArgument = iterableLoopArgument;
+                if (predicateStreams && LinkedIterablePredicates.callback(lambda.getTypeModel(), lambda.getUnit()) != null)
+                    iterableLoopArgument = true;
+                try {
+                    if (lambda.getExpression() != null) typedExpression(lambda.getExpression(), result);
+                    else statements(lambda.getBlock(), result);
+                } finally {
+                    iterableLoopArgument = previousLoopArgument;
+                }
             }
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
@@ -1281,6 +1297,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (predicateStreams && LinkedIterablePredicates.sequenceProperty(member) != null) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (nativeThrowables && (LinkedNativeThrowables.property(member) || LinkedNativeThrowables.suppressionProperty(member))) {
                     expression(member.getPrimary());
                     break;
@@ -1367,6 +1387,18 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                var predicateStream = predicateStreams ? LinkedIterablePredicates.call(invocation) : null;
+                if (predicateStream != null) {
+                    var callback = CheckedArguments.single(invocation);
+                    if (callback == null || !LinkedIterablePredicates.exactCallback(callback.getTypeModel(), predicateStream.element(), invocation.getUnit()))
+                        reject(invocation, "Checked Iterable predicate streams require one exact Boolean(Element) callback");
+                    expression(predicateStream.member().getPrimary());
+                    var saved = iterableLoopArgument;
+                    iterableLoopArgument = true;
+                    try { expression(callback); }
+                    finally { iterableLoopArgument = saved; }
+                    break;
+                }
                 if (nativeThrowables && throwableInvocation(invocation, primary)) break;
                 var search = searchableList ? LinkedSearchableList.call(invocation, searchableListRanges) : null;
                 if (search != null) {
@@ -1808,6 +1840,10 @@ final class SourceLibrarySymbols {
     }
 
     private ScalarIr.Callable callableSignature(Type type, Unit unit) {
+        if (predicateStreams) {
+            var predicate = LinkedIterablePredicates.callback(type, unit);
+            if (predicate != null) return predicate;
+        }
         if (nativeThrowables) {
             var writer = LinkedNativeThrowables.writer(type, unit);
             if (writer != null) return writer;

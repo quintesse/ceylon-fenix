@@ -107,6 +107,7 @@ final class IterableCompanionProduct {
                     method(Operation.SUMMARIZE, 1504), method(Operation.FREQUENCIES, 1522))));
     private final List<String> rows = new ArrayList<>();
     private String tupleMembers;
+    private IterablePredicateProduct predicates;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -143,9 +144,11 @@ final class IterableCompanionProduct {
             allocation.requireSourceCall(companion, slot, body, source.path(), Opcode.INVOKESTATIC);
             product.row("body-entry", site.location(), "", slot, body.symbol() + body.descriptor());
         }
-        allocation.define(companion, COMPANION);
         for (int i = 0; i < NATIVE_OWNERS.size(); i++)
             product.nativeOwner(allocation, generated, inventory, NATIVE_OWNERS.get(i), input.get(i), iterable, sites);
+        product.predicates = IterablePredicateProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.tupleMembers += product.predicates.tuple();
+        allocation.define(companion, product.predicates.companion(COMPANION));
         return product;
     }
 
@@ -273,6 +276,7 @@ final class IterableCompanionProduct {
                     operation == Operation.SEQUENCE ? 1 : 0, STREAM);
         Files.writeString(classes.resolve(RECORD), "kind\tsource\traw_sha256\towner\tmember\tdescriptor\tevidence\n"
                 + String.join("", rows), StandardCharsets.UTF_8);
+        predicates.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

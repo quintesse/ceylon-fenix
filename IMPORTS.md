@@ -3347,3 +3347,22 @@ raw, staged and classfile digests along with exact invoked provider descriptors.
 The generated Anything and Empty descriptor fields and the reference-array
 suppression snapshot reuse existing registered owners.
 [Contract](specs/r4-complete-native-exceptions-and-stack-traces.md)
+
+## M236.18 checked Iterable predicate streams
+
+The checked `language/src/ceylon/language/Iterable.ceylon` filter, select,
+skipWhile and takeWhile bodies use the existing verified source revision.
+The registered companion binds their nonvirtual body entries and the
+checked select body calls filter on the original receiver and sequence on
+its returned stream. Six checked produced classes share the normal
+compiler control-flow representation and retain the original capture,
+acquisition, branching and return behavior.
+
+The eleven pinned forwarding spans come from the existing original
+String, Tuple and Array Java inputs. The existing native Array.filter
+span compiles with its original live storage loop and two anonymous
+classes. The selected Java spelling for the nullable BaseIterable bound
+is applied to the filter return and producer, and its native metadata and
+helper names are qualified. All original exports remain byte-identical.
+The authenticated ledger identifies the checked spans and emitted slots.
+[Contract](specs/r4-checked-iterable-predicate-streams.md)

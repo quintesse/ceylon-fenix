@@ -266,6 +266,37 @@ final class JavaEmitter {
         return emitter.output().source();
     }
 
+    static String emitCheckedProducer(CheckedPredicateBody.ObjectBody producer) {
+        var emitter = new JavaEmitter();
+        emitter.directReturns = true;
+        var name = producer.name().substring(producer.name().lastIndexOf('.') + 1);
+        var base = producer.cursor() ? "ceylon.language.impl.BaseIterator<Element>" : "ceylon.language.impl.BaseIterable<Element,Null>";
+        var at = producer.methods().getFirst().body().location();
+        emitter.line("final class " + name + "<Element> extends " + base + " {", at);
+        emitter.emitCondition();
+        if (!producer.cursor()) emitter.line("private final TypeDescriptor $elementType;", at);
+        for (var capture : producer.captures())
+            emitter.line("private final " + emitter.checkedParameter(capture) + ";", at);
+        for (var field : producer.fields())
+            emitter.line("private " + emitter.checkedParameter(field.binding()) + " = " + emitter.expression(field.initial()) + ";", at);
+        var parameters = producer.captures().stream().map(emitter::checkedParameter).toList();
+        emitter.line(name + "(TypeDescriptor $descriptor" + (parameters.isEmpty() ? "" : ", " + String.join(", ", parameters)) + ") {", at);
+        emitter.line(producer.cursor() ? "super($descriptor);" : "super($descriptor, Null.$TypeDescriptor$);", at);
+        if (!producer.cursor()) emitter.line("this.$elementType = $descriptor;", at);
+        for (var capture : producer.captures())
+            emitter.line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        emitter.line("}", at);
+        if (!producer.cursor())
+            emitter.line("@Override public java.lang.String toString() { return Iterable.$predicateString$($elementType, this); }", at);
+        var regions = new ExpressionRegions();
+        for (var method : producer.methods()) {
+            var function = regions.function(method.body());
+            emitter.functionBody(function, "@Override public " + emitter.type(function.result()) + " " + function.binding() + "()", false);
+        }
+        emitter.line("}", at);
+        return emitter.output().source();
+    }
+
     static String emitCheckedStandaloneCallback(Closure closure) {
         var emitter = new JavaEmitter();
         emitter.directReturns = true;
@@ -1782,6 +1813,10 @@ final class JavaEmitter {
                     yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
                 if (LinkedNativeThrowables.writer(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + summaryBox(Kind.STRING, expression(x.arguments().getFirst())) + ")");
+                if (LinkedIterablePredicates.callback(x.callable().type())) {
+                    var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
+                    yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ").booleanValue()");
+                }
                 if (LinkedCallable.binary(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");
                 var input = expression(x.arguments().getFirst());

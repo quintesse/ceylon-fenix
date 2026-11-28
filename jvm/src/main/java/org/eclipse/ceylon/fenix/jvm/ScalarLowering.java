@@ -9,6 +9,7 @@ import org.eclipse.ceylon.compiler.typechecker.tree.*;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.ConditionScope;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.FunctionOrValue;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
@@ -1210,6 +1211,11 @@ final class ScalarLowering {
                     return;
                 }
                 if (linkedEmptySequence && !libraryUnits.contains(u)) {
+                    if (!iterablePredicateSlots.isEmpty() && n instanceof Tree.QualifiedMemberExpression predicate
+                            && LinkedIterablePredicates.member(predicate) != null && !privatePredicateMembers.contains(predicate)) {
+                        super.visitAny(n);
+                        return;
+                    }
                     boolean privateMember = !sourceLibrary && n instanceof Tree.QualifiedMemberExpression member
                             && demandsPrivateEmptyMember(member);
                     if (privateMember) sequences = sequenceCandidate;
@@ -1295,6 +1301,11 @@ final class ScalarLowering {
                 }
                 var tupleType = n instanceof Tree.Term term ? term.getTypeModel()
                         : n instanceof Tree.Type type ? type.getTypeModel() : null;
+                if (!iterablePredicateSlots.isEmpty() && (n instanceof Tree.Term term && nativePredicateTuples.contains(ungroup(term))
+                        || n instanceof Tree.Type type && nativePredicateTupleTypes.contains(type))) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (linkedTuple && !libraryUnits.contains(u)
                         && (sourceLibrary && publicIntegerSequence(linkedTupleType(tupleType))
                             || n instanceof Tree.InvocationExpression call && (LinkedTuple.constructor(call)
@@ -1434,7 +1445,8 @@ final class ScalarLowering {
                     pairStreamLengths.add(sequence);
             }
             @Override public void visit(Tree.SequenceType n) {
-                if (linkedNativeThrowables && LinkedNativeThrowables.suppressed(n.getTypeModel(), n.getUnit())
+                if (sourceLibrary && !iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.sequence(n.getTypeModel(), n.getUnit())
+                        || linkedNativeThrowables && LinkedNativeThrowables.suppressed(n.getTypeModel(), n.getUnit())
                         || linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.carrier(n.getTypeModel(), n.getUnit()) != null) {
                     super.visit(n);
                     return;
@@ -1455,13 +1467,14 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.TupleType n) {
-                if (!(linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.pair(n.getTypeModel(), n.getUnit()))
+                if (!nativePredicateTupleTypes.contains(n)
+                        && !(linkedOpenNominal && n.getTypeModel() != null && LinkedOpenNominal.pair(n.getTypeModel(), n.getUnit()))
                         && !initializerModelTuples.contains(n) && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.Tuple n) {
-                if (!linkedInitializerTuples.contains(n) && !linkedFloatInputs.contains(n)
+                if (!nativePredicateTuples.contains(n) && !linkedInitializerTuples.contains(n) && !linkedFloatInputs.contains(n)
                         && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
@@ -1713,6 +1726,7 @@ final class ScalarLowering {
                 var materialized = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
                 materialized.addAll(linkedFloatInputs);
                 materialized.addAll(linkedInitializerTuples);
+                materialized.addAll(nativePredicateTuples);
                 proof.allowMaterializedTuples(materialized);
                 proof.check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
                 if (!blockedTupleTerminals.isEmpty()) {
@@ -1795,6 +1809,7 @@ final class ScalarLowering {
 
     private boolean nativeProducerType(Type type, Unit unit) {
         return LinkedIterableCardinality.stream(type, unit, linkedCorrespondenceCompanion) != null
+                || !iterablePredicateSlots.isEmpty() && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                 || nativeProducerArray(type, unit) != null;
     }
 
@@ -1805,6 +1820,10 @@ final class ScalarLowering {
 
     private Kind nativeProducerCarrier(Type type, Unit unit) {
         var array = nativeProducerArray(type, unit);
+        if (!iterablePredicateSlots.isEmpty()) {
+            if (LinkedIterablePredicates.sequence(type, unit)) return LinkedIterablePredicates.SEQUENCE;
+            if (LinkedIterablePredicates.tuple(type)) return LinkedTuple.TUPLE;
+        }
         return array == null ? LinkedIterableLoops.STREAM : array;
     }
 
@@ -1814,20 +1833,66 @@ final class ScalarLowering {
         var returns = new IdentityHashMap<Declaration, List<Tree.Term>>();
         var actuals = new IdentityHashMap<Declaration, List<Tree.Term>>();
         var expressions = new ArrayDeque<Tree.Term>();
+        var predicates = new ArrayDeque<Tree.Term>();
+        var predicateCalls = new LinkedHashMap<Tree.InvocationExpression, LinkedIterablePredicates.Call>();
+        boolean ordinaryPredicates = !sourceLibrary && !iterablePredicateSlots.isEmpty();
+        var ownClasses = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        var ownProcedures = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        var openProcedures = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        var incoming = new IdentityHashMap<Declaration, List<Tree.Term>>();
+        var mutableInitializers = new IdentityHashMap<Declaration, Tree.Term>();
+        var mutableWrites = new IdentityHashMap<Declaration, List<Tree.Term>>();
         for (var unit : units) visitDemand(unit, new Visitor() {
             @Override public void visit(Tree.AnnotationList ignored) {}
+            @Override public void visit(Tree.ClassDefinition node) {
+                if (ordinaryPredicates) ownClasses.add(node.getDeclarationModel());
+                super.visit(node);
+            }
             @Override public void visit(Tree.QualifiedMemberExpression node) {
                 if (LinkedIterableCardinality.member(node, linkedCorrespondenceCompanion) != null) expressions.addLast(node.getPrimary());
+                recordEscapingProcedure(node);
                 super.visit(node);
+            }
+            @Override public void visit(Tree.BaseMemberExpression node) {
+                recordEscapingProcedure(node);
+                super.visit(node);
+            }
+            private void recordEscapingProcedure(Tree.StaticMemberOrTypeExpression node) {
+                if (ordinaryPredicates && !node.getDirectlyInvoked()
+                        && node.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function)
+                    openProcedures.add(function);
             }
             @Override public void visit(Tree.AttributeDeclaration node) {
                 var init = node.getSpecifierOrInitializerExpression();
                 var model = node.getDeclarationModel();
                 if (init instanceof Tree.SpecifierExpression && !(init instanceof Tree.LazySpecifierExpression)
                         && LinkedIterableCardinality.immutableLocal(model)
-                        && nativeProducerType(model.getType(), node.getUnit()))
+                        && (nativeProducerType(model.getType(), node.getUnit()) || !iterablePredicateSlots.isEmpty()
+                                && LinkedIterablePredicates.callback(model.getType(), node.getUnit()) != null))
                     initializers.put(model, init.getExpression());
+                if (init instanceof Tree.SpecifierExpression && !(init instanceof Tree.LazySpecifierExpression)
+                        && predicateLocal(model))
+                    mutableInitializers.put(model, init.getExpression());
                 super.visit(node);
+            }
+            @Override public void visit(Tree.AssignOp node) {
+                recordLocalWrite(node.getLeftTerm(), node.getRightTerm());
+                super.visit(node);
+            }
+            @Override public void visit(Tree.SpecifierStatement node) {
+                if (!(node.getSpecifierExpression() instanceof Tree.LazySpecifierExpression))
+                    recordLocalWrite(node.getBaseMemberExpression(), node.getSpecifierExpression().getExpression());
+                super.visit(node);
+            }
+            private void recordLocalWrite(Tree.Term target, Tree.Term expression) {
+                if (ungroup(target) instanceof Tree.BaseMemberExpression read && read.getDeclaration() instanceof Value local
+                        && predicateLocal(local))
+                    mutableWrites.computeIfAbsent(local, ignored -> new ArrayList<>()).add(expression);
+            }
+            private boolean predicateLocal(Value value) {
+                return ordinaryPredicates && value.isVariable() && !value.isLate()
+                        && !value.isToplevel() && !value.isClassOrInterfaceMember()
+                        && LinkedIterableCardinality.stream(value.getType(), value.getUnit(), linkedCorrespondenceCompanion) != null;
             }
             @Override public void visit(Tree.SequenceEnumeration node) {
                 var listing = LinkedIterableCardinality.enumeration(node);
@@ -1835,6 +1900,8 @@ final class ScalarLowering {
                 super.visit(node);
             }
             @Override public void visit(Tree.InvocationExpression node) {
+                var predicate = iterablePredicateSlots.isEmpty() ? null : LinkedIterablePredicates.call(node);
+                if (predicate != null) predicateCalls.put(node, predicate);
                 var search = linkedSearchableList ? LinkedSearchableList.call(node, linkedSearchableListRanges) : null;
                 if (search != null) {
                     if (!search.text()) expressions.addLast(search.member().getPrimary());
@@ -1860,12 +1927,27 @@ final class ScalarLowering {
                         && primary.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function
                         && function.getParameterLists().size() == 1
                         && function.getFirstParameterList().getParameters().stream()
-                                .anyMatch(formal -> nativeProducerType(formal.getType(), node.getUnit()))) {
+                                .anyMatch(formal -> nativeProducerType(formal.getType(), node.getUnit())
+                                        || !iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.callback(
+                                                parameterType(formal), node.getUnit()) != null)) {
                     var supplied = CheckedArguments.written(node, function);
+                    if (ordinaryPredicates && !function.isShared()
+                            && !function.isClassOrInterfaceMember()) {
+                        if (supplied == null) openProcedures.add(function);
+                        else supplied.forEach((formal, expression) -> {
+                            if (LinkedIterableCardinality.stream(formal.getType(), node.getUnit(), linkedCorrespondenceCompanion) != null)
+                                incoming.computeIfAbsent(formal.getModel(), ignored -> new ArrayList<>()).add(expression);
+                        });
+                    }
                     if (supplied != null) supplied.forEach((formal, expression) -> {
                         var actual = expression.getTypeModel();
                         var expected = formal.getType();
                         if (LinkedIterableCardinality.transport(actual, expected, node.getUnit(), linkedCorrespondenceCompanion)
+                                || !iterablePredicateSlots.isEmpty() && (LinkedIterablePredicates.sequence(expected, node.getUnit())
+                                        || LinkedIterablePredicates.tuple(expected))
+                                        && actual.isExactly(expected)
+                                || !iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.callback(actual, node.getUnit()) != null
+                                        && actual.isExactly(parameterType(formal))
                                 || nativeProducerArray(expected, node.getUnit()) != null && actual.isExactly(expected))
                             actuals.computeIfAbsent(formal.getModel(), ignored -> new ArrayList<>()).add(expression);
                     });
@@ -1873,11 +1955,13 @@ final class ScalarLowering {
                 super.visit(node);
             }
             @Override public void visit(Tree.MethodDeclaration node) {
+                if (ordinaryPredicates) ownProcedures.add(node.getDeclarationModel());
                 if (node.getSpecifierExpression() != null && nativeProducerType(node.getDeclarationModel().getType(), node.getUnit()))
                     returns.put(node.getDeclarationModel(), List.of(node.getSpecifierExpression().getExpression()));
                 super.visit(node);
             }
             @Override public void visit(Tree.MethodDefinition node) {
+                if (ordinaryPredicates) ownProcedures.add(node.getDeclarationModel());
                 if (nativeProducerType(node.getDeclarationModel().getType(), node.getUnit()))
                     returns.put(node.getDeclarationModel(), new ArrayList<>());
                 super.visit(node);
@@ -1891,6 +1975,7 @@ final class ScalarLowering {
         // A published result or an intrinsically native operation has a public
         // carrier. An ordinary pure helper needs a checked use of that carrier.
         var resultDependents = new IdentityHashMap<Declaration, List<Declaration>>();
+        var predicateResults = new IdentityHashMap<Tree.InvocationExpression, List<Declaration>>();
         var results = new ArrayDeque<Declaration>();
         for (var result : returns.entrySet()) {
             for (var value : result.getValue()) {
@@ -1906,6 +1991,8 @@ final class ScalarLowering {
                                 || linkedCorrespondenceCompanion && (LinkedCorrespondenceCompanion.call(call) != null
                                     || LinkedSummary.arraySize(call, true, linkedSearchableList) != null))) {
                     results.addLast(result.getKey());
+                } else if (term instanceof Tree.InvocationExpression call && predicateCalls.containsKey(call)) {
+                    predicateResults.computeIfAbsent(call, ignored -> new ArrayList<>()).add(result.getKey());
                 } else {
                     var target = directCallTarget(term);
                     if (returns.containsKey(target))
@@ -1913,37 +2000,181 @@ final class ScalarLowering {
                 }
             }
         }
+        var publicPredicates = Collections.newSetFromMap(new IdentityHashMap<Tree.InvocationExpression, Boolean>());
+        java.util.function.Consumer<Tree.InvocationExpression> requirePredicate = call -> {
+            if (!publicPredicates.add(call)) return;
+            var receiver = predicateCalls.get(call).member().getPrimary();
+            if (!LinkedString.exact(receiver.getTypeModel(), call.getUnit())) expressions.addLast(receiver);
+            var callback = CheckedArguments.single(call);
+            if (callback != null) predicates.addLast(callback);
+            results.addAll(predicateResults.getOrDefault(call, List.of()));
+        };
         var seenValues = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
-        while (!results.isEmpty() || !expressions.isEmpty()) {
-            if (!results.isEmpty()) {
-                var result = results.removeFirst();
-                if (nativeIterableResults.add(result)) {
-                    expressions.addAll(returns.get(result));
-                    results.addAll(resultDependents.getOrDefault(result, List.of()));
+        Runnable propagate = () -> {
+            while (!results.isEmpty() || !expressions.isEmpty()) {
+                if (!results.isEmpty()) {
+                    var result = results.removeFirst();
+                    if (nativeIterableResults.add(result)) {
+                        expressions.addAll(returns.get(result));
+                        results.addAll(resultDependents.getOrDefault(result, List.of()));
+                    }
+                    continue;
                 }
-                continue;
+                var term = ungroup(expressions.removeFirst());
+                if (!iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.tuple(term.getTypeModel())) nativePredicateTuples.add(term);
+                if (term instanceof Tree.SequenceEnumeration sequence) {
+                    var listing = LinkedIterableCardinality.enumeration(sequence);
+                    if (listing != null && nativeEnumerations.add(sequence) && listing.tail() != null)
+                        expressions.addLast(listing.tail());
+                } else if (term instanceof Tree.BaseMemberExpression read && seenValues.add(read.getDeclaration())) {
+                    var target = read.getDeclaration();
+                    if (target.isParameter()) {
+                        nativeIterableParameters.add(target);
+                        expressions.addAll(actuals.getOrDefault(target, List.of()));
+                    } else if (initializers.containsKey(target)) expressions.addLast(initializers.get(target));
+                } else if (term instanceof Tree.InvocationExpression call && predicateCalls.containsKey(call)) {
+                    requirePredicate.accept(call);
+                } else {
+                    var target = directCallTarget(term);
+                    if (returns.containsKey(target)) results.addLast(target);
+                }
             }
-            var term = ungroup(expressions.removeFirst());
-            if (term instanceof Tree.SequenceEnumeration sequence) {
-                var listing = LinkedIterableCardinality.enumeration(sequence);
-                if (listing != null && nativeEnumerations.add(sequence) && listing.tail() != null)
-                    expressions.addLast(listing.tail());
-            } else if (term instanceof Tree.BaseMemberExpression read && seenValues.add(read.getDeclaration())) {
-                var target = read.getDeclaration();
-                if (target.isParameter()) {
-                    nativeIterableParameters.add(target);
-                    expressions.addAll(actuals.getOrDefault(target, List.of()));
-                } else if (initializers.containsKey(target)) expressions.addLast(initializers.get(target));
-            } else {
-                var target = directCallTarget(term);
-                if (returns.containsKey(target)) results.addLast(target);
+        };
+        // Determine existing public uses before deciding whether filter or select
+        // may retain a closed ordinary carrier. A public result then demands its
+        // receiver through the same worklist.
+        propagate.run();
+        ownProcedures.removeAll(openProcedures);
+        var privateSources = new PrivatePredicateSources(initializers, returns, incoming, mutableInitializers, mutableWrites, ownClasses, ownProcedures,
+                nativeEnumerations, publicPredicates,
+                declaration -> nativeIterableParameters.contains(declaration) || nativeIterableResults.contains(declaration));
+        int previousCount;
+        do {
+            previousCount = publicPredicates.size();
+            predicateCalls.forEach((call, predicate) -> {
+                if (!publicPredicates.contains(call) && (!ordinaryPredicates
+                        || predicate.operation() == IterablePredicateProduct.Operation.SKIP
+                        || predicate.operation() == IterablePredicateProduct.Operation.TAKE
+                        || !privateSources.proves(predicate.member().getPrimary())))
+                    requirePredicate.accept(call);
+            });
+            propagate.run();
+        } while (publicPredicates.size() != previousCount);
+        predicateCalls.forEach((call, predicate) -> {
+            if (!publicPredicates.contains(call)) {
+                privatePredicateCalls.add(call);
+                privatePredicateMembers.add(predicate.member());
+            }
+        });
+        while (!predicates.isEmpty()) {
+            var expression = ungroup(predicates.removeFirst());
+            if (expression instanceof Tree.BaseMemberExpression read
+                    && LinkedIterablePredicates.callback(read.getTypeModel(), read.getUnit()) != null) {
+                var declaration = read.getDeclaration();
+                if ((declaration.isParameter() || initializers.containsKey(declaration)) && nativePredicateCallbacks.add(declaration)) {
+                    if (declaration.isParameter()) predicates.addAll(actuals.getOrDefault(declaration, List.of()));
+                    else predicates.addLast(initializers.get(declaration));
+                }
             }
         }
+        if (!iterablePredicateSlots.isEmpty()) for (var unit : units) visitDemand(unit, new Visitor() {
+            @Override public void visit(Tree.ValueParameterDeclaration parameter) {
+                var model = parameter.getParameterModel().getModel();
+                var type = parameter.getTypedDeclaration().getType();
+                if (nativeIterableParameters.contains(model) && LinkedIterablePredicates.tuple(type.getTypeModel()))
+                    nativePredicateTupleTypes.add(type);
+                super.visit(parameter);
+            }
+            @Override public void visit(Tree.AnyMethod procedure) {
+                if (nativeIterableResults.contains(procedure.getDeclarationModel())
+                        && LinkedIterablePredicates.tuple(procedure.getType().getTypeModel()))
+                    nativePredicateTupleTypes.add(procedure.getType());
+                super.visit(procedure);
+            }
+        });
     }
 
     private static Declaration directCallTarget(Tree.Term term) {
         return term instanceof Tree.InvocationExpression call
                 && call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression target ? target.getDeclaration() : null;
+    }
+
+    /** Evidence of an application-private producer that must still enter the existing private lowering. */
+    private record PrivatePredicateSources(Map<Declaration, Tree.Term> initializers, Map<Declaration, List<Tree.Term>> returns,
+            Map<Declaration, List<Tree.Term>> incoming, Map<Declaration, Tree.Term> mutableInitializers,
+            Map<Declaration, List<Tree.Term>> mutableWrites, Set<Declaration> ownClasses, Set<Declaration> closedProcedures,
+            Set<Tree.SequenceEnumeration> registeredEnumerations, Set<Tree.InvocationExpression> registeredPredicates,
+            java.util.function.Predicate<Declaration> registeredDeclaration) {
+        boolean proves(Tree.Term expression) {
+            return proves(expression, false, new IdentityHashMap<>());
+        }
+
+        private boolean proves(Tree.Term expression, boolean maybeEmptyTransport, Map<Declaration, Boolean> active) {
+            var term = ungroup(expression);
+            if (term instanceof Tree.IfExpression branch)
+                return proves(branch.getIfClause().getExpression(), maybeEmptyTransport, active)
+                        && proves(branch.getElseClause().getExpression(), maybeEmptyTransport, active);
+            if (term instanceof Tree.SequenceEnumeration sequence) {
+                if (registeredEnumerations.contains(sequence)) return false;
+                var comprehension = CheckedProducerSyntax.from(sequence);
+                if (comprehension != null)
+                    return proves(comprehension.iterator().getSpecifierExpression().getExpression(), false, active);
+                var finite = LinkedIterableCardinality.enumeration(sequence);
+                return maybeEmptyTransport && finite != null && finite.tail() == null;
+            }
+            if (term instanceof Tree.InvocationExpression call && registeredPredicates.contains(call)) return false;
+            var unqualifiedSource = privateViewSource(term);
+            if (unqualifiedSource != null) return proves(unqualifiedSource, false, active);
+            var target = term instanceof Tree.BaseMemberExpression read ? read.getDeclaration() : directCallTarget(term);
+            if (target == null || registeredDeclaration.test(target)) return false;
+            var assumption = active.putIfAbsent(target, false);
+            if (assumption != null) return assumption;
+            try {
+                if (term instanceof Tree.InvocationExpression && ownClasses.contains(target)) return true;
+                var application = target instanceof FunctionOrValue typed
+                        ? LinkedIterableCardinality.stream(typed.getType(), term.getUnit(), true) : null;
+                boolean allowsPrivateListing = maybeEmptyTransport || application != null && !application.nonempty();
+                var initializer = initializers.get(target);
+                if (initializer != null) return proves(initializer, allowsPrivateListing, active);
+                var mutable = mutableInitializers.get(target);
+                if (mutable != null) {
+                    if (!proves(mutable, allowsPrivateListing, active)) return false;
+                    // Each write preserves the carrier proved for the initial value.
+                    active.put(target, true);
+                    return mutableWrites.getOrDefault(target, List.of()).stream()
+                            .allMatch(write -> proves(write, allowsPrivateListing, active));
+                }
+                if (term instanceof Tree.BaseMemberExpression && target instanceof FunctionOrValue parameter && target.isParameter()) {
+                    var formal = parameter.getInitializerParameter();
+                    return formal != null && !formal.isDefaulted() && !formal.isSequenced()
+                            && closedProcedures.contains(formal.getDeclaration())
+                            && allPrivate(incoming.get(target), allowsPrivateListing, active);
+                }
+                return allPrivate(returns.get(target), allowsPrivateListing, active);
+            } finally {
+                active.remove(target);
+            }
+        }
+
+        private boolean allPrivate(List<Tree.Term> expressions, boolean maybeEmptyTransport, Map<Declaration, Boolean> active) {
+            return expressions != null && !expressions.isEmpty()
+                    && expressions.stream().allMatch(expression -> proves(expression, maybeEmptyTransport, active));
+        }
+
+        private static Tree.Term privateViewSource(Tree.Term term) {
+            boolean invocation = term instanceof Tree.InvocationExpression;
+            var access = invocation ? ((Tree.InvocationExpression) term).getPrimary() : term;
+            if (!(access instanceof Tree.QualifiedMemberExpression member)) return null;
+            var declaration = member.getDeclaration();
+            var iterable = member.getUnit().getIterableDeclaration();
+            if (declaration == null || declaration.getContainer() != iterable) return null;
+            boolean preservesCarrier = switch (declaration.getName()) {
+                case "filter", "map", "defaultNullElements" -> invocation;
+                case "coalesced" -> !invocation;
+                default -> false;
+            };
+            return preservesCarrier ? member.getPrimary() : null;
+        }
     }
     private SequenceViewUses.TupleUses tupleUses(Declaration listGet) {
         var reads = new HashSet<Declaration>(List.of(listGet));
@@ -2422,6 +2653,12 @@ final class ScalarLowering {
     private boolean linkedSearchableList;
     private boolean linkedSearchableListRanges;
     private boolean linkedNativeThrowables;
+    private Map<IterablePredicateProduct.Operation, CheckedOrderingRuntimeProduct.Slot> iterablePredicateSlots = Map.of();
+    private final Set<Tree.Term> nativePredicateTuples = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.Type> nativePredicateTupleTypes = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> nativePredicateCallbacks = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.InvocationExpression> privatePredicateCalls = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.QualifiedMemberExpression> privatePredicateMembers = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.SequenceEnumeration> nativeEnumerations = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> splitSeparators = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeIterableResults = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3100,10 +3337,9 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (nativePredicateCallbacks.contains(p.getModel())) return required(LinkedIterablePredicates.callback(parameterType(p), unit));
         if (nativeIterableParameters.contains(p.getModel())) {
-            var array = nativeProducerArray(p.getType(), unit);
-            if (array != null) return array;
-            if (LinkedIterableCardinality.stream(p.getType(), unit, linkedCorrespondenceCompanion) != null) return LinkedIterableLoops.STREAM;
+            if (nativeProducerType(p.getType(), unit)) return nativeProducerCarrier(p.getType(), unit);
         }
         if (iterableLoopParameters.contains(p.getModel())) {
             if (LinkedIterableLoops.array(p.getType(), unit)) return LinkedIterableLoops.ARRAY;
@@ -3145,10 +3381,9 @@ final class ScalarLowering {
         return scalar(parameterType(p), n);
     }
     private Kind appliedParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter,Type type,Node site) {
+        if (nativePredicateCallbacks.contains(parameter.getModel())) return required(LinkedIterablePredicates.callback(type, unit));
         if (nativeIterableParameters.contains(parameter.getModel())) {
-            var array = nativeProducerArray(type, unit);
-            if (array != null) return array;
-            if (LinkedIterableCardinality.stream(type, unit, linkedCorrespondenceCompanion) != null) return LinkedIterableLoops.STREAM;
+            if (nativeProducerType(type, unit)) return nativeProducerCarrier(type, unit);
         }
         var floatView = namedFloatView(parameter.getModel(), type);
         if (floatView != null) return floatView;
@@ -3493,9 +3728,9 @@ final class ScalarLowering {
         return new ConstructExpr(references.get(originalIterable),name,captures.values(),loc(n));
     }
     private Expr comprehension(Tree.SequenceEnumeration n,Frame frame) {
-        var comprehension=(Tree.Comprehension)n.getSequencedArgument().getPositionalArguments().getFirst();
-        var generator=(Tree.ForComprehensionClause)comprehension.getInitialComprehensionClause();
-        var iterator=(Tree.ValueIterator)generator.getForIterator();
+        var checked = CheckedProducerSyntax.from(n);
+        if (checked == null) reject(n, "Comprehension requires one checked value generator, optional guard and yield");
+        var iterator = checked.iterator();
         var input=iterator.getSpecifierExpression().getExpression();
         boolean ownedIndexes = selectedSequenceBody() && owner == sequences.list().declaration()
                 && n == sequences.indexesWhere().comprehension();
@@ -3534,18 +3769,17 @@ final class ScalarLowering {
         bindingKinds.put(declaration,payload);
         var element=new Parameter(payload,bind(declaration));
         var recovery=boundary(new LocalRead(ownedIndexes ? Kind.INTEGER : nextResult(payload),"$pulled",loc(variable)),payload,variable);
-        Tree.ComprehensionClause rest=generator.getComprehensionClause();
         Expr guard=null;
         Capture presence=null;
-        if(rest instanceof Tree.IfComprehensionClause conditional) {
+        if (checked.guard() != null) {
+            var conditional = checked.guard();
             var conditions=conditional.getConditionList();
             if(conditions.getConditions().getFirst() instanceof Tree.ExistsCondition exists)
                 presence=existsCapture(exists);
             else guard=condition(conditions);
             if (ownedIndexes) guard = expr(((Tree.BooleanCondition) conditions.getConditions().getLast()).getExpression());
-            rest=conditional.getComprehensionClause();
         }
-        var expression=((Tree.ExpressionComprehensionClause)rest).getExpression();
+        var expression=checked.yield().getExpression();
         if(!expression.getTypeModel().isExactly(resultElement))reject(expression,"Comprehension result requires its exact logical yield type");
         // Admit the final logical element, independently of internal producer expressions.
         var yielded=boundary(expr(expression),nextResult(outputPayload),expression);
@@ -4248,6 +4482,7 @@ final class ScalarLowering {
             linkedSearchableList = runtime.hasSearchableList();
             linkedSearchableListRanges = runtime.hasSearchableListRanges();
             linkedNativeThrowables = runtime.hasNativeThrowables();
+            iterablePredicateSlots = LinkedIterablePredicates.slots(runtime);
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -6417,6 +6652,7 @@ final class ScalarLowering {
             var nativeCallable = sourceLibrary && linkedCallable
                     ? sourceLibraryCallable(parameterType(pm)) : null;
             boolean runtimeCallable = nativeCallable != null
+                    || nativePredicateCallbacks.contains(pm.getModel())
                     || applicationIterable != null && LinkedCallable.nativeSignature(applicationIterable.parameter(pm.getModel()));
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (runtimeCallable || entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
@@ -7112,6 +7348,7 @@ final class ScalarLowering {
             else if (applicationIterable != null && applicationIterable.callback(d))
                 init = lambda((Tree.FunctionArgument) initializer.getTerm(), LinkedCallable.OPTIONAL_SIGNATURE, false);
             else if (splitSeparators.contains(d)) init = splitSeparator(initializer);
+            else if (nativePredicateCallbacks.contains(d)) init = predicateCallback(initializer);
             else init = expr(initializer);
             Kind k = localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
@@ -7237,6 +7474,10 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (!iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.SEQUENCE.equals(source.type())
+                        && LinkedIterablePredicates.sequence(sourceType, unit))
+                    return linkedRuntimeTraversal(f, single, input, new CastExpr(LinkedIterableLoops.STREAM, source, loc(input)),
+                            sourceType.getTypeArgumentList().getFirst());
                 if (linkedIterableEnumerations && source.type() == LinkedIterableLoops.STREAM) {
                     var stream = LinkedIterableCardinality.stream(sourceType, unit, linkedCorrespondenceCompanion);
                     if (stream == null)
@@ -7813,6 +8054,7 @@ final class ScalarLowering {
         if (value.type().equals(RANGE_OR_EMPTY)) reject(n, "An integer Range requires exact Range<Integer>|[] transport");
         if (expected == Kind.ERASED && (value.type() == Kind.ERASED || value.type() instanceof Variable || value.type() instanceof Reference
                 || value.type() == Kind.STRING)) return;
+        if (LinkedIterablePredicates.callback(expected) && expected.equals(value.type())) return;
         if(value.type() instanceof Callable from && expected instanceof Callable to && from.defaultBit() && !to.defaultBit()
                 && from.result().equals(to.result()) && from.parameters().equals(to.parameters())) return;
         if (value.type() instanceof Callable from && expected instanceof Callable to && rangedPrefix(from, to)) return;
@@ -8881,6 +9123,21 @@ final class ScalarLowering {
     }
 
     private Expr expr(Tree.Term t) {
+        if (!iterablePredicateSlots.isEmpty() && t instanceof Tree.QualifiedMemberExpression member) {
+            var property = LinkedIterablePredicates.sequenceProperty(member);
+            if (property != null) {
+                var source = expr(member.getPrimary());
+                if (LinkedIterablePredicates.SEQUENCE.equals(source.type())) {
+                    if (property.equals("first")) {
+                        var head = new RuntimeMemberCall(Kind.ERASED, source, "getFromFirst",
+                                List.of(new IntegerLiteral(0, loc(t))), loc(t));
+                        return linkedBoxedRead(head, scalar(t.getTypeModel(), t), t);
+                    }
+                    return new RuntimeMemberCall(property.equals("size") ? Kind.INTEGER : Kind.BOOLEAN,
+                            source, SourceLibrarySymbols.getter(property), List.of(), loc(t));
+                }
+            }
+        }
         if (linkedIterableEnumerations && t instanceof Tree.QualifiedMemberExpression member
                 && member.getDeclaration() instanceof Value) {
             var slot = LinkedIterableCardinality.member(member, linkedCorrespondenceCompanion);
@@ -9089,7 +9346,8 @@ final class ScalarLowering {
                 if (singleton != null && (sequences == null || sourceLibrary || singleton.equals(LanguageRuntime.EMPTY_ITERATOR)))
                     return linkedEmptySingleton(singleton, t);
             }
-            if (sourceLibrary && t instanceof Tree.Tuple tuple && LinkedTuple.TUPLE.equals(linkedTupleType(t.getTypeModel()))) {
+            if (t instanceof Tree.Tuple tuple && (nativePredicateTuples.contains(t)
+                    || sourceLibrary && LinkedTuple.TUPLE.equals(linkedTupleType(t.getTypeModel())))) {
                 var args = tuple.getSequencedArgument().getPositionalArguments();
                 if (args.size() != 1 || !(args.getFirst() instanceof Tree.ListedArgument))
                     reject(tuple, "Linked Tuple literals require one listed Integer and the canonical empty tail");
@@ -9676,6 +9934,10 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (splitSeparators.contains(declaration)) return value.type();
+        if (nativePredicateCallbacks.contains(declaration)) return required(LinkedIterablePredicates.callback(declaration.getType(), unit));
+        if (!iterablePredicateSlots.isEmpty() && !declaration.isVariable()
+                && (LinkedIterablePredicates.SEQUENCE.equals(value.type()) && LinkedIterablePredicates.sequence(declaration.getType(), unit)
+                    || LinkedTuple.TUPLE.equals(value.type()) && LinkedIterablePredicates.tuple(declaration.getType()))) return value.type();
         if (linkedNativeThrowables && !declaration.isVariable() && LinkedNativeThrowables.writer(value.type())
                 && value.type().equals(LinkedNativeThrowables.writer(declaration.getType(), unit))) return value.type();
         var array = nativeProducerArray(declaration.getType(), unit);
@@ -10253,6 +10515,37 @@ final class ScalarLowering {
         return boundary(value, expected, term);
     }
 
+    private Expr nativePredicateStream(Tree.InvocationExpression call, LinkedIterablePredicates.Call target) {
+        var term = CheckedArguments.single(call);
+        if (term == null || !LinkedIterablePredicates.exactCallback(term.getTypeModel(), target.element(), unit))
+            reject(call, "Checked Iterable predicate streams require one exact Boolean(Element) callback");
+        var source = target.member().getPrimary();
+        var raw = expr(source);
+        if (LinkedString.exact(source.getTypeModel(), unit)) raw = entryTupleBox(raw, source);
+        else if (!(raw.type() instanceof Reference reference)
+                || !Set.of(LanguageRuntime.ITERABLE, FloatArrayRuntimeProduct.OWNER, LanguageRuntime.TUPLE).contains(reference.binding()))
+            reject(source, "Checked Iterable predicate streams require an authenticated receiver");
+        var prelude = new ArrayList<Statement>();
+        var receiver = snapshotArgument(new CastExpr(LinkedIterableLoops.STREAM, raw, loc(source)), prelude);
+        var callback = predicateCallback(term);
+        var slot = iterablePredicateSlots.get(target.operation());
+        Kind result = target.operation() == IterablePredicateProduct.Operation.SELECT
+                ? LinkedIterablePredicates.SEQUENCE : LinkedIterableLoops.STREAM;
+        return region(prelude, new RuntimeCall(result, slot.owner(), slot.member(),
+                List.of(receiver, entryTupleDescriptor(target.element(), call), callback), loc(call)), call);
+    }
+
+    private Expr predicateCallback(Tree.Term term) {
+        var saved = iterableLoopCallback;
+        iterableLoopCallback = true;
+        Expr callback;
+        try { callback = expr(term); }
+        finally { iterableLoopCallback = saved; }
+        if (!callback.type().equals(LinkedIterablePredicates.callback(term.getTypeModel(), unit)))
+            reject(term, "Checked Iterable predicate streams require the registered unary callback carrier");
+        return callback;
+    }
+
     private Expr nativeThrowableProperty(Tree.QualifiedMemberExpression member) {
         var receiver = nativeThrowableValue(member.getPrimary(), ThrowableValue.PRESENT);
         var at = loc(member);
@@ -10659,6 +10952,8 @@ final class ScalarLowering {
                         List.of(nativeThrowableValue(argument, ThrowableValue.PRESENT)), loc(c));
             }
         }
+        var predicate = iterablePredicateSlots.isEmpty() || privatePredicateCalls.contains(c) ? null : LinkedIterablePredicates.call(c);
+        if (predicate != null) return nativePredicateStream(c, predicate);
         if (linkedIterableEnumerations && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             if (LinkedIterableCardinality.split(c)) return nativeStringSplit(c, member);
             var searchable = linkedSearchableList ? LinkedSearchableList.call(c, linkedSearchableListRanges) : null;
@@ -11582,6 +11877,7 @@ final class ScalarLowering {
     }
     private Expr directArgument(Tree.Expression expression, org.eclipse.ceylon.model.typechecker.model.Parameter formal,
             Tree.BaseMemberExpression member) {
+        if (formal != null && nativePredicateCallbacks.contains(formal.getModel())) return predicateCallback(expression);
         if (formal != null && entryConstructorParameter(formal))
             return entryConstructorArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
         if (formal != null && entryMemberParameter(formal))
@@ -13980,6 +14276,10 @@ final class ScalarLowering {
     }
 
     private Callable sourceLibraryCallable(Type type) {
+        if (!iterablePredicateSlots.isEmpty()) {
+            var predicate = LinkedIterablePredicates.callback(type, unit);
+            if (predicate != null) return predicate;
+        }
         if (linkedNativeThrowables) {
             var writer = LinkedNativeThrowables.writer(type, unit);
             if (writer != null) return writer;

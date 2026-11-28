@@ -13929,3 +13929,79 @@ previous output. Raw comparisons are in `build/m237-10/completion` and
 Independent round 1 approved the exact 1,190-input manifest and the
 bounded ordinary and separate writer, cause and suppression paths.
 [Milestone closure](milestone-237-10-complete-native-exceptions-and-stack-traces.md#2026-11-28-closure)
+
+## 2026-11-28 M236.18 checked Iterable predicate streams
+
+Windows 11 and Temurin JDK 25.0.4.1+1 executed the standalone wrapper.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Round two exited successfully in 632.2051459 seconds under the batch
+timing override. All 28 tasks ran, with CLI last. CLI 99, JVM 421 and
+typechecker 174 passed all 694 existing test IDs. Coverage adds the
+four checked predicate streams and the native refinements, typed
+private aliases and helpers, and the separate plain and wider-reified
+callback paths in both verified layouts.
+
+The clean wrapper moved -7.2178805 seconds from M237.10. Registered
+linkage moved -0.718 seconds to 84.388 and selected linkage +0.902 to
+26.246. Remaining command cases took 470.779 seconds together, down
+6.472. Against M229 the wrapper moved +63.0133640, registered
+linkage +51.295, selected linkage +12.425 and the other command cases
+-2.385. The cumulative threshold remains concentrated in the two
+linkage tests. Raw suite and timing evidence is in
+`build/m236-18/round-2/completion`.
+[Milestone evidence](milestone-236-18-checked-iterable-predicate-streams.md)
+
+Round three used the same command and completed on 29 November in
+631.3652144 seconds under the batch timing override. CLI finished
+last. All 28 tasks ran and the same 694 IDs passed. The integrated
+ordinary fixture now executes private filter and map results,
+comprehensions, inherited null-handling views and a closed helper's
+exact private formal, along with the earlier alias and result paths.
+The clean wrapper, registered linkage, selected linkage and remaining
+command cases moved -8.0578120, +0.310, -0.677 and -8.340 seconds
+against M237.10. Their cumulative changes against M229 were
++62.1734325, +52.323, +10.846 and -4.253 seconds.
+Raw suite and timing evidence is in `build/m236-18/completion`.
+
+Round four ran the same clean command on 29 November in 721.714109
+seconds with the batch timing override. CLI finished last and all
+694 IDs passed. The integrated case now exercises finite private
+filter with fold, finite private comprehension with filter, checked
+local assignments, and public finite predicate demand. The wrapper
+grew by 82.2910826 seconds against M237.10. Registered linkage grew
+16.498 seconds, selected linkage 4.285 and other command cases
+55.962 together. The unchanged typechecker and JVM checks also
+completed later than in round three. Fresh raw evidence is in
+`build/m236-18/completion`. Round three is archived under
+`build/m236-18/round-3/completion`.
+
+Three interleaved pairs across 23 matched phases moved +0.5982865
+seconds in summed medians. The exact selected artifact build moved
++0.006257 seconds, the registered source build -0.049564, ordinary
+caller compilation +0.316875 and separate caller compilation
++0.230712. Strict typed launch medians changed by +0.002484
+seconds for the JAR and +0.000427 for the expanded directory.
+The ordinary compile includes the restored private forms and the
+public finite cases, and the separate compile includes all four
+checked predicate entries. The clean-run 16.498-second linkage
+increase did not recur in these paired phases. The clean wrapper's
+cumulative +152.5223271 seconds against M229 includes +68.511 in
+registered linkage, +15.808 in selected linkage and +60.049 in the
+remaining command cases. The unchanged CLI, JVM and typechecker
+cohorts all ran longer in the round-four clean run. Raw matched
+measurements are in `build/m236-18/matched phases`.
+
+The cumulative JVM flags include binary inventory and collision
+coverage. Their respective clean times were 11.516 and 4.551 seconds
+at M229, 12.279 and 8.878 at M237.10, and 16.675 and 12.054 in round
+four. Round three measured 12.091 and 8.542 against the same
+reproduced runtime bytes. The current round retained both tests
+and the same scoped publication checks.
+
+Independent round four approved the exact 1,197-input candidate and
+its current and predecessor controls.
+[Milestone closure](milestone-236-18-checked-iterable-predicate-streams.md#2026-11-29-closure)

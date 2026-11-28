@@ -127,6 +127,7 @@ public final class TypeMetamodelObserver {
             java.util.Collections.addAll(values, open);
             Class.forName("IterableCardinalityActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("NativeThrowableActuals", true, application).getMethod("verify").invoke(null);
+            Class.forName("IterablePredicateActuals", true, application).getMethod("verify").invoke(null);
             return values.toArray();
         }
     }

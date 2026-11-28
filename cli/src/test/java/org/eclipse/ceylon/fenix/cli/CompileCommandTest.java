@@ -7459,6 +7459,11 @@ class CompileCommandTest {
             verifyRuntimeModelInventory(jar);
             verifyTypeMetamodelInventory(jar, metamodelPins);
             verifyInternalMapInventory(jar);
+            var predicateRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/checked-iterable-predicate-streams.tsv"), UTF_8);
+            assertEquals(4, predicateRows.lines().filter(row -> row.startsWith("body-entry\t")).count());
+            assertEquals(6, predicateRows.lines().filter(row -> row.startsWith("producer\t")).count());
+            assertEquals(11, predicateRows.lines().filter(row -> row.startsWith("native-forwarder\t")).count());
+            assertEquals(1, predicateRows.lines().filter(row -> row.startsWith("native-refinement\t")).count());
             var nativeThrowableRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/checked-native-throwables.tsv"), UTF_8);
             assertEquals(5, nativeThrowableRows.lines().filter(row -> row.startsWith("native-source\t")).count());
             assertEquals(4, nativeThrowableRows.lines().filter(row -> row.startsWith("writer-field\t")).count());
@@ -7766,6 +7771,9 @@ class CompileCommandTest {
         var throwableConsumer = root + "/consumer/ThrowableCalls.ceylon";
         var throwableActuals = root + "/NativeThrowableActuals.java";
         var ordinaryThrowables = root + "/ordinary-throwables.ceylon";
+        var predicateConsumer = root + "/consumer/PredicateCalls.ceylon";
+        var predicateActuals = root + "/IterablePredicateActuals.java";
+        var ordinaryPredicates = root + "/ordinary-predicates.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
@@ -7773,20 +7781,21 @@ class CompileCommandTest {
                 keysActuals, containerConsumer, containerActuals, typeParameterConsumer, typeParameterActuals,
                 itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals,
                 openConsumer, openActuals, cardinalityConsumer, cardinalityActuals, ordinaryCardinality,
-                throwableConsumer, throwableActuals, ordinaryThrowables)) {
+                throwableConsumer, throwableActuals, ordinaryThrowables, predicateConsumer, predicateActuals, ordinaryPredicates)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
         var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(),
-                source, ordinaryCardinality, ordinaryThrowables);
+                source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
         assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
         var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
-        assertEquals(24, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
+        // The public finite predicate fixture also reifies its listing as nonempty.
+        assertEquals(25, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
                 .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
         var staticCalls = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                 .filter(call -> call.opcode() == Opcode.INVOKESTATIC).map(CompileCommandTest::memberKey).toList();
@@ -7827,7 +7836,7 @@ class CompileCommandTest {
         var consumerResult = command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                 "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
                 containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
-                cardinalityConsumer, throwableConsumer);
+                cardinalityConsumer, throwableConsumer, predicateConsumer);
         assertEquals(0, consumerResult.exit, consumerResult.err);
         assertEquals("Compiled library to " + mapLibrary + System.lineSeparator(), consumerResult.out);
         assertEquals(1, consumerResult.err.lines().count(), consumerResult.err);
@@ -7980,7 +7989,7 @@ class CompileCommandTest {
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
                 keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
-                openActuals, cardinalityActuals, throwableActuals)));
+                openActuals, cardinalityActuals, throwableActuals, predicateActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

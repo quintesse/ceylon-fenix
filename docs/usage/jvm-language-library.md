@@ -2214,3 +2214,21 @@ concatenate the chunks. Omit the callback to write to standard error with
 the original default writer. The Java `Exception(java.lang.String)` overload
 continues to accept a nullable message and supports subsequent `initCause`.
 [Contract](../../specs/r4-complete-native-exceptions-and-stack-traces.md)
+
+### Iterable predicate streams
+
+The registered runtime links `filter`, `select`, `skipWhile` and
+`takeWhile` for the admitted String, one-Integer Tuple and Array
+receivers and exact scalar Iterable applications. A checked unary
+`Boolean(Element)` predicate can receive a nullable element. At checked
+calls the registered boundary supplies Element to inherited defaults
+on unreified receivers while retaining the original receiver, callable
+and virtual refinements. Native receivers still supply their own
+descriptor through the companion.
+
+`filter` and `takeWhile` call the predicate during pulls. `skipWhile`
+scans when its iterator is acquired and returns the first rejected
+element before delegating further pulls. `select` materializes during
+the call. Native Array filtering reads live storage and each cursor
+starts again at index zero.
+[Contract](../../specs/r4-checked-iterable-predicate-streams.md)
