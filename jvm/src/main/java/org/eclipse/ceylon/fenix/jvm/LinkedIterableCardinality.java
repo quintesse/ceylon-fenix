@@ -53,6 +53,10 @@ final class LinkedIterableCardinality {
     }
 
     static Stream stream(Type raw, Unit unit) {
+        return stream(raw, unit, false);
+    }
+
+    static Stream stream(Type raw, Unit unit, boolean optionalCharacter) {
         if (raw == null) return null;
         var type = raw.resolveAliases();
         if (type.getDeclaration() != unit.getIterableDeclaration() || !type.getVarianceOverrides().isEmpty()) return null;
@@ -60,31 +64,32 @@ final class LinkedIterableCardinality {
         if (parameters.size() != 2 || !parameters.getLast().isNothing() && !parameters.getLast().isNull()) return null;
         var element = parameters.getFirst();
         var box = element.isExactly(unit.getIntegerType()) || element.isExactly(unit.getOptionalType(unit.getIntegerType()))
-                ? LanguageRuntime.INTEGER : element.isExactly(unit.getCharacterType()) ? LanguageRuntime.CHARACTER
+                ? LanguageRuntime.INTEGER : element.isExactly(unit.getCharacterType())
+                    || optionalCharacter && element.isExactly(unit.getOptionalType(unit.getCharacterType())) ? LanguageRuntime.CHARACTER
                 : element.isExactly(unit.getStringType()) ? LanguageRuntime.STRING : null;
         return box == null ? null : new Stream(element, box, parameters.getLast().isNothing());
     }
 
-    static SourceLibrarySymbols.TypeUse signature(Type raw, Unit unit) {
-        var stream = stream(raw, unit);
+    static SourceLibrarySymbols.TypeUse signature(Type raw, Unit unit, boolean optionalCharacter) {
+        var stream = stream(raw, unit, optionalCharacter);
         if (stream == null) return null;
         var absent = stream.nonempty() ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
         return new SourceLibrarySymbols.TypeUse(LanguageRuntime.ITERABLE + "<" + stream.box() + "," + absent + ">",
                 LanguageRuntime.ITERABLE, raw.asString(), Set.of(LanguageRuntime.ITERABLE, stream.box(), absent));
     }
 
-    static boolean transport(Type actual, Type expected, Unit unit) {
-        var from = stream(actual, unit);
-        var to = stream(expected, unit);
+    static boolean transport(Type actual, Type expected, Unit unit, boolean optionalCharacter) {
+        var from = stream(actual, unit, optionalCharacter);
+        var to = stream(expected, unit, optionalCharacter);
         return from != null && to != null && from.element().isExactly(to.element())
                 && (from.nonempty() || !to.nonempty());
     }
 
-    static Slot member(Tree.QualifiedMemberExpression access) {
+    static Slot member(Tree.QualifiedMemberExpression access, boolean optionalCharacter) {
         if (access.getStaticMethodReference() || !(access.getMemberOperator() instanceof Tree.MemberOp)) return null;
         var unit = access.getUnit();
         var receiver = access.getPrimary().getTypeModel();
-        if (stream(receiver, unit) == null && !LinkedIterableLoops.array(receiver, unit)) return null;
+        if (stream(receiver, unit, optionalCharacter) == null && !LinkedIterableLoops.array(receiver, unit)) return null;
         var model = access.getDeclaration();
         if (model == null) return null;
         var slot = slot(model.getName());

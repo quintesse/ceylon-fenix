@@ -1,6 +1,8 @@
+import ceylon.language.Array;
 import ceylon.language.Boolean;
 import ceylon.language.Callable;
 import ceylon.language.Character;
+import ceylon.language.Correspondence;
 import ceylon.language.Integer;
 import ceylon.language.Iterable;
 import ceylon.language.Iterator;
@@ -33,6 +35,7 @@ public final class IterableCardinalityActuals {
     public static void verify() throws Exception {
         var calls = new CardinalityCalls();
         var ordinary = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+        verifyCorrespondence(calls, ordinary);
         var nativeSlice = method(ordinary, long.class, java.lang.String.class, long.class, boolean.class);
         var points = "\ud83d\ude80a\ud83d\ude80z";
         check((long) nativeSlice.invoke(null, points, 1L, true) == 1 && (long) nativeSlice.invoke(null, points, 1L, false) == 3
@@ -207,6 +210,125 @@ public final class IterableCardinalityActuals {
             }
         }, false, true, null);
         check(boxed instanceof StringTokens && texts(boxed).equals(keptExpected), "actual boxed String bridge");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void verifyCorrespondence(CardinalityCalls calls, Class<?> ordinary) throws Exception {
+        var zero = Integer.instance(0);
+        var one = Integer.instance(1);
+        var negative = Integer.instance(-1);
+        var past = Integer.instance(2);
+        var first = Integer.instance(137);
+        var later = Integer.instance(271);
+        var nullable = new Array<Integer>(OPTIONAL, 2, null);
+        nullable.set(0, first);
+        var sample = "\ud83d\ude80z";
+        var boxed = String.instance(sample);
+        var arrayPredicate = method(ordinary, boolean.class, Array.class, Iterable.class, boolean.class);
+        var stringPredicate = method(ordinary, boolean.class, java.lang.String.class, Iterable.class, boolean.class);
+        var arrayLookup = method(ordinary, Iterable.class, Array.class, Iterable.class);
+        var stringLookup = method(ordinary, Iterable.class, java.lang.String.class, Iterable.class);
+        check(nullable.defines(one) && nullable.get(one) == null && nullable.get(0L) == first
+                && !nullable.defines(negative) && !nullable.defines(past), "native nullable Array index and old primitive List access");
+        check(boxed.defines(one) && !boxed.defines(past) && !boxed.defines(negative)
+                && boxed.get(zero).intValue() == 0x1f680 && boxed.get(one).intValue() == 'z', "native String code-point indexing");
+        check(!Correspondence.class.isAssignableFrom(Array.class) && !Correspondence.class.isAssignableFrom(String.class),
+                "native receivers retain their public List keys hierarchy");
+        for (var owner : List.<Class<?>>of(Array.class, String.class)) {
+            var access = owner.getMethod("$ceylon$language$Correspondence$impl");
+            Object instance = owner == Array.class ? nullable : boxed;
+            check(access.invoke(instance).getClass() == ceylon.language.Correspondence$impl.class,
+                    "native accessor returns the genuine checked companion");
+            for (var name : List.of("get", "defines")) {
+                var bridge = owner.getMethod(name, Object.class);
+                check(bridge.isBridge() && bridge.isSynthetic(), "native carrier publishes the erased javac bridge");
+                var result = bridge.invoke(instance, one);
+                check(name.equals("defines") ? java.lang.Boolean.TRUE.equals(result)
+                        : owner == Array.class ? result == null : Character.instance('z').equals(result), "native erased bridge result");
+            }
+            var lookup = owner.getMethod("getAll", TypeDescriptor.class, Iterable.class);
+            check(lookup.getTypeParameters().length == 1 && lookup.getGenericReturnType().getTypeName().endsWith("? extends Absent>")
+                    && lookup.getGenericParameterTypes()[1].getTypeName().endsWith("? extends Absent>"),
+                    "original concrete lookup generic signature");
+        }
+        check(!calls.arrayEvery(nullable, new CursorProbe(1, negative, one))
+                && calls.arrayAny(nullable, new CursorProbe(1, one, negative))
+                && !(boolean) arrayPredicate.invoke(null, nullable, new CursorProbe(1, negative, one), true)
+                && (boolean) arrayPredicate.invoke(null, nullable, new CursorProbe(1, one, negative), false),
+                "Array predicates stop on the first decisive key in both Ceylon modes");
+        check(!calls.stringEvery(sample, new CursorProbe(1, past, zero))
+                && calls.stringAny(sample, new CursorProbe(1, one, negative))
+                && !(boolean) stringPredicate.invoke(null, sample, new CursorProbe(1, past, zero), true)
+                && (boolean) stringPredicate.invoke(null, sample, new CursorProbe(1, one, past), false),
+                "String predicates stop on the first decisive code-point key");
+        check(calls.arrayEvery(nullable, new CursorProbe(1)) && !calls.arrayAny(nullable, new CursorProbe(1))
+                && calls.stringEvery(sample, new CursorProbe(1)) && !calls.stringAny(sample, new CursorProbe(1)),
+                "original predicates retain their empty answers");
+        check(calls.stringEmptyKeys(sample) && calls.buildNullableArray(2) && calls.observeArrayAlias(nullable)
+                && (boolean) method(ordinary, boolean.class, long.class).invoke(null, 2L),
+                "empty source literals and native nullable size construction in both checked entry modes");
+        var stdout = System.out;
+        var effects = new ByteArrayOutputStream();
+        try (var capture = new PrintStream(effects, false, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            var factory = method(ordinary, long.class, long.class, java.lang.String.class);
+            var empty = new Array<Integer>(OPTIONAL, 0, null);
+            check((long) factory.invoke(null, 2L, "lookup") == 3
+                    && (long) factory.invoke(null, 2L, "direct") == 3
+                    && calls.arrayFromFactory(empty, true) && !calls.arrayFromFactory(empty, false)
+                    && trace(effects).equals(List.of("31", "31", "32")),
+                    "exact returned Array and mixed arms keep native receiver identity and run each factory once");
+        } finally {
+            System.setOut(stdout);
+        }
+        check((long) method(ordinary, long.class, long.class, long.class).invoke(null, 39L, 1L) == 40,
+                "disjoint private Array constructor and traversal stay executable in the same program");
+
+        var keys = new CursorProbe(12, zero, one, zero, past);
+        var live = calls.arrayAll(nullable, keys);
+        check(keys.opens == 0 && keys.pulls == 0 && reified(live).equals(List.of(OPTIONAL, Null.$TypeDescriptor$)),
+                "separate getAll retains exact nullable item and absence without pulling keys");
+        nullable.set(0, later);
+        var cursor = live.iterator();
+        check(keys.opens == 1 && keys.pulls == 0 && cursor.next() == later && cursor.next() == null,
+                "first pulls read live native nullable Array values");
+        nullable.set(0, first);
+        check(cursor.next() == first && cursor.next() == null && cursor.next() == finished_.get_()
+                && cursor.next() == finished_.get_() && keys.pulls == 5, "repeat key and miss preserve order and stable exhaustion");
+        check(values(live).equals(Arrays.asList(first, null, first, null)) && keys.opens == 2 && keys.pulls == 10,
+                "fresh lookup cursor replays the true native receiver");
+        var ordinaryArray = (Iterable<?, ?>) arrayLookup.invoke(null, nullable, new CursorProbe(5, zero, one, past));
+        check(values(ordinaryArray).equals(Arrays.asList(first, null, null)) && reified(ordinaryArray).equals(reified(live)),
+                "ordinary null-aware Array lookup");
+
+        var nonemptyKeys = new CursorProbe(12, zero, past, one, zero);
+        Iterable<Integer, Void> nonempty = nonemptyKeys::iterator;
+        var expected = Arrays.asList(Character.instance(0x1f680), null, Character.instance('z'), Character.instance(0x1f680));
+        var stringResult = calls.stringAll(sample, nonempty);
+        var ordinaryString = (Iterable<?, ?>) stringLookup.invoke(null, sample, nonempty);
+        var resultArguments = List.of(TypeDescriptor.union(CHARACTER, Null.$TypeDescriptor$), TypeDescriptor.NothingType);
+        check(values(stringResult).equals(expected) && values(ordinaryString).equals(expected)
+                && reified(stringResult).equals(resultArguments) && reified(ordinaryString).equals(resultArguments)
+                && calls.stringCount(sample) == 3, "both Ceylon modes keep optional supplementary Character and Nothing");
+        Iterable<Integer, Void> characterKeys = new CursorProbe(5, zero, past, one)::iterator;
+        check(calls.observedStringCodePoint(sample, characterKeys) == 0x1f680 - 1 + 'z',
+                "separate traverses optional Character result and keeps missing positions");
+
+        var observed = new ArrayList<Object>();
+        Correspondence<Integer,Integer> custom = new Correspondence<>() {
+            @Override public boolean defines(Integer key) { observed.add(key); return key.longValue() == 0; }
+            @Override public Integer get(Integer key) { observed.add(key); return key.longValue() == 0 ? first : null; }
+            @Override public TypeDescriptor $correspondenceItem$() { return INTEGER; }
+        };
+        check(custom.definesAny(new CursorProbe(1, zero, past)) && observed.equals(List.of(zero)),
+                "existing public Correspondence default invokes the virtual predicate");
+        observed.clear();
+        check(!custom.definesEvery(new CursorProbe(1, past, zero)) && observed.equals(List.of(past)),
+                "public Correspondence uses the same short-circuiting checked body");
+        observed.clear();
+        var deferred = custom.getAll(Null.$TypeDescriptor$, new CursorProbe(3, past, zero));
+        check(observed.isEmpty() && values(deferred).equals(Arrays.asList(null, first)) && observed.equals(List.of(past, zero)),
+                "public lookup retains original virtual get and deferred order");
     }
 
     private static List<Object> values(Iterable<?, ?> iterable) {

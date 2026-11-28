@@ -49,24 +49,30 @@ final class CompanionDispatchProof {
     private final Map<String, ClassModel> models;
     private final String member;
     private final Set<String> descriptors;
+    private final String fieldOwner;
+    private final String receiverDescriptor;
     private final Map<Slot, Body> bodies = new HashMap<>();
     private final Set<String> platformOwners = new HashSet<>();
 
-    private CompanionDispatchProof(Path classes, Map<String, ClassModel> models, String member, Set<String> descriptors) {
+    private CompanionDispatchProof(Path classes, Map<String, ClassModel> models, String member, Set<String> descriptors,
+            String fieldOwner, String receiverDescriptor) {
         this.classes = classes;
         this.models = models;
         this.member = member;
         this.descriptors = descriptors;
+        this.fieldOwner = fieldOwner;
+        this.receiverDescriptor = receiverDescriptor;
     }
 
     static void verify(Path classes, Map<String, ClassModel> models, Slot entry, String member, Set<String> descriptors)
             throws IOException {
-        new CompanionDispatchProof(classes, models, member, descriptors).verify(entry, null, 0);
+        new CompanionDispatchProof(classes, models, member, descriptors, "", "").verify(entry, null, 0);
     }
 
     static void verifyBound(Path classes, Map<String, ClassModel> models, Slot entry, String member, Set<String> descriptors,
-            Slot implementation, int receiverArgument) throws IOException {
-        new CompanionDispatchProof(classes, models, member, descriptors).verify(entry, implementation, receiverArgument);
+            Slot implementation, int receiverArgument, String receiverDescriptor) throws IOException {
+        new CompanionDispatchProof(classes, models, member, descriptors, entry.owner().replace('.', '/'), receiverDescriptor)
+                .verify(entry, implementation, receiverArgument);
     }
 
     private void verify(Slot entry, Slot implementation, int receiverArgument) throws IOException {
@@ -105,7 +111,7 @@ final class CompanionDispatchProof {
         }
     }
 
-    private static Map<Integer, Value> helperInputs(Body body, Route route, Call call, Value receiver) {
+    private Map<Integer, Value> helperInputs(Body body, Route route, Call call, Value receiver) {
         var locals = new HashMap<Integer, Value>();
         if (call.instance()) locals.put(0, receiver);
         int local = call.instance() ? 1 : 0;
@@ -136,7 +142,7 @@ final class CompanionDispatchProof {
                 reference.member(), reference.descriptor());
     }
 
-    private static void verifyBoundReceiver(Body body, Route entry, Slot implementation, int receiverArgument)
+    private void verifyBoundReceiver(Body body, Route entry, Slot implementation, int receiverArgument)
             throws IOException {
         var exact = body.calls().stream().filter(call -> call.target().equals(implementation)
                 && call.instruction().opcode() == Opcode.INVOKESTATIC).toList();
@@ -263,7 +269,7 @@ final class CompanionDispatchProof {
 
     // Walk only operand expressions feeding a verified helper or potential cycle.
     // An unproved producer must not be mistaken for a distinct receiver.
-    private static Value origin(Body body, int from, int depth, Map<Integer, Value> inputs) {
+    private Value origin(Body body, int from, int depth, Map<Integer, Value> inputs) {
         var code = body.code();
         for (int index = from - 1; index >= 0; index--) {
             var element = code.get(index);
@@ -274,7 +280,7 @@ final class CompanionDispatchProof {
                     if (depth-- == 0) return local(body, index, load.slot(), inputs);
                 }
                 case NewObjectInstruction created -> {
-                    if (depth-- == 0) return created.className().asInternalName().equals("ceylon/language/Iterable$impl")
+                    if (depth-- == 0) return created.className().asInternalName().equals(fieldOwner)
                             ? Origin.UNKNOWN : new Fresh(created.className().asInternalName().replace('/', '.'));
                 }
                 case ConstantInstruction constant -> {
@@ -286,8 +292,8 @@ final class CompanionDispatchProof {
                 }
                 case FieldInstruction field when field.opcode() == Opcode.GETFIELD -> {
                     if (depth == 0) {
-                        if (field.owner().asInternalName().equals("ceylon/language/Iterable$impl")
-                                && field.name().equalsString("$this") && field.type().equalsString("Lceylon/language/Iterable;"))
+                        if (field.owner().asInternalName().equals(fieldOwner)
+                                && field.name().equalsString("$this") && field.type().equalsString(receiverDescriptor))
                             return origin(body, index, depth, inputs) == Origin.SELF ? Origin.SELF : Origin.UNKNOWN;
                         return Origin.UNKNOWN;
                     }
@@ -305,7 +311,7 @@ final class CompanionDispatchProof {
         return Origin.UNKNOWN;
     }
 
-    private static Value local(Body body, int load, int slot, Map<Integer, Value> inputs) {
+    private Value local(Body body, int load, int slot, Map<Integer, Value> inputs) {
         var code = body.code();
         boolean sharedControl = !body.joins().isEmpty();
         for (int index = sharedControl ? code.size() - 1 : load - 1; index >= 0; index--) {

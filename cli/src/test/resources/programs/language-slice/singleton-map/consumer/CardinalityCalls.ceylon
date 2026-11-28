@@ -1,4 +1,49 @@
 shared class CardinalityCalls() {
+    shared Boolean arrayAny(Array<Integer?> source, Iterable<Integer,Null> keys) => source.definesAny(keys);
+    shared Boolean arrayEvery(Array<Integer?> source, Iterable<Integer,Null> keys) => source.definesEvery(keys);
+    shared Iterable<Integer?,Null> arrayAll(Array<Integer?> source, Iterable<Integer,Null> keys) => source.getAll(keys);
+    shared Boolean stringAny(String source, Iterable<Integer,Null> keys) => source.definesAny(keys);
+    shared Boolean stringEvery(String source, Iterable<Integer,Null> keys) => source.definesEvery(keys);
+    shared Iterable<Character?,Nothing> stringAll(String source, Iterable<Integer,Nothing> keys) => source.getAll(keys);
+    shared Integer stringCount(String source) => source.getAll { keys={0,2,4}; }.size;
+    shared Boolean stringEmptyKeys(String source) {
+        if (source.definesEvery({})) {
+            if (source.definesAny([])) { return false; }
+            return source.getAll { keys={}; }.empty;
+        }
+        return false;
+    }
+    shared Boolean buildNullableArray(Integer size) {
+        value source = Array<Integer?>.ofSize(size, null);
+        if (source.definesAny({0})) { return source.getAll({0,4}).size == 2; }
+        return false;
+    }
+    shared Boolean observeArrayAlias(Array<Integer?> source) {
+        value saved = source;
+        value aliasOfSaved = saved;
+        value keys = {1,0,2};
+        return aliasOfSaved.definesAny(keys) && aliasOfSaved.getAll(keys).size == 3;
+    }
+    Array<Integer?> chooseArray(Array<Integer?> source, Boolean replace) {
+        if (replace) {
+            print(32);
+            return Array<Integer?>.ofSize(2, null);
+        }
+        value saved = source;
+        return saved;
+    }
+    shared Boolean arrayFromFactory(Array<Integer?> previous, Boolean replace)
+            => chooseArray(previous, replace).definesEvery({0,1});
+    shared Integer observedStringCodePoint(String source, Iterable<Integer,Nothing> keys) {
+        value results = source.getAll(keys);
+        variable Integer valueOrMissing = 0;
+        for (item in results) {
+            if (exists character = item) { valueOrMissing = valueOrMissing + character.integer; }
+            else { valueOrMissing = valueOrMissing - 1; }
+        }
+        return valueOrMissing;
+    }
+
     shared Integer slice(String text, Integer count, Boolean prefix) {
         if (prefix) {
             return text.take(count).size;

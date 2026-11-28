@@ -842,6 +842,7 @@ public final class LanguageLibraryBuilder {
         if (additive && !selectedString) AdditiveRuntimeProduct.emit(checkedNumeric, generated);
         var checkedNumber = selectedString ? CheckedNumericRuntimeProduct.emit(selection, ordering, checkedAllocation, generated, diagnostics) : null;
         var iterableSource = registeredMixed ? IterableLoopsProduct.reserve(checkedAllocation) : null;
+        var correspondenceSource = registeredMixed ? CorrespondenceCompanionProduct.reserve(checkedAllocation) : null;
         var checkedSummary = registeredMixed ? SummaryRuntimeProduct.emit(checkedAllocation, generated) : null;
         var checkedKeys = registeredMixed ? KeyViewsRuntimeProduct.emit(checkedAllocation, generated) : null;
         var declarationContainers = registeredMixed
@@ -884,6 +885,8 @@ public final class LanguageLibraryBuilder {
 
         var iterableCompanion = registeredMixed ? IterableCompanionProduct.emit(checkedAllocation, iterableSource, generated,
                 nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple())) : null;
+        var correspondenceCompanion = registeredMixed ? CorrespondenceCompanionProduct.emit(checkedAllocation,
+                correspondenceSource, generated, nativeInventory, selectedNative.array(), selectedNative.string()) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         Files.createDirectories(output.getParent());
@@ -1054,7 +1057,7 @@ public final class LanguageLibraryBuilder {
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
                 InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance,
-                        checkedSummary, checkedKeys, mapItems);
+                        checkedSummary, checkedKeys, mapItems, correspondenceCompanion);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (declarationContainers != null) declarationContainers.stage(sources, stage.resolve("declaration-inputs"), javaFiles,
@@ -1083,6 +1086,7 @@ public final class LanguageLibraryBuilder {
             if (iterableLoops != null) iterableLoops.record(classes);
             if (enumerations != null) enumerations.record(classes);
             if (iterableCompanion != null) iterableCompanion.record(classes);
+            if (correspondenceCompanion != null) correspondenceCompanion.record(classes);
             if (openNominal != null) openNominal.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",

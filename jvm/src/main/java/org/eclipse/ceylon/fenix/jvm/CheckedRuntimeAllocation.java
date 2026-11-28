@@ -619,6 +619,16 @@ final class CheckedRuntimeAllocation {
         receipt(syntax, slot, Evidence.DERIVED_HELPER, "checked origin and executable derived slot", null);
     }
 
+    void requireAnonymousBody(SourceUnit unit, Node syntax, Slot slot) {
+        requireUnit(unit);
+        var site = graph.site(syntax);
+        if (!unit.anonymous.contains(slot.owner()) || !slot.equals(erasures.get(erasure(slot)))
+                || requiredReceipts.putIfAbsent(slot, new Receipt(site, syntax, site.declaration(),
+                        Evidence.DERIVED_HELPER, slot, Writer.SHARED, unit.path,
+                        "checked origin and executable anonymous slot", null)) != null)
+            throw new IllegalStateException(site.location() + ": invalid checked anonymous slot " + slot);
+    }
+
     void requireNativeSpan(Node syntax, Slot slot, NativeSourceInventory.Entry input, byte[] raw, int first, int last)
             throws IOException {
         var site = graph.site(syntax);

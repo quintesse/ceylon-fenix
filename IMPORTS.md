@@ -3269,3 +3269,21 @@ shorterThan conflict through the existing Sequence default and
 provides its actual Nothing absence. The selected Sequence hierarchy
 continues to publish its prior Java parent interfaces.
 [Implementation record](docs/history/milestone-236-14-checked-iterable-companion-dispatch.md)
+
+## M236.15 checked Correspondence companion and native forwarding
+
+The build keeps the original pinned Correspondence, List, Array and
+String files. Selected native Array and String restore their two
+boxed index methods, concrete reified accessor and three companion
+forwarders from exact original source spans. The accessors pass
+the original descriptors and actual receiver. The selected public
+List hierarchy is preserved through a package-private generated
+receiver above those two formal operations. Accessors and concrete
+forwarders omit Override where that internal interface does not
+declare the method and retain the original Ignore annotations.
+
+The checked defaults share their receiver-explicit implementations
+with the generated companion. The original lazy lookup cursor now
+holds the internal receiver face with its original Item and Absent
+descriptor behavior. The build retains one cursor implementation.
+[Implementation record](docs/history/milestone-236-15-checked-correspondence-companion-dispatch.md)

@@ -7667,6 +7667,9 @@ class CompileCommandTest {
         assertEquals(9, companion.lines().filter(row -> row.startsWith("body-entry\t")).count());
         assertEquals(19, companion.lines().filter(row -> row.startsWith("native-forwarder\t")).count());
         assertEquals(3, companion.lines().filter(row -> row.startsWith("native-accessor\t")).count());
+        var correspondence = new String(jarBytes(jar, records + "checked-correspondence-companion.tsv"), UTF_8);
+        assertEquals(3, correspondence.lines().filter(row -> row.startsWith("body-entry\t")).count());
+        assertEquals(12, correspondence.lines().filter(row -> row.startsWith("native-span\t")).count());
         var summary = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Summary.class"));
         assertTrue(summary.methods().stream().filter(method -> method.methodName().equalsString("hash"))
                 .flatMap(method -> method.code().orElseThrow().elementStream())
@@ -7751,7 +7754,7 @@ class CompileCommandTest {
         assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
         var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
-        assertEquals(21, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
+        assertEquals(24, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
                 .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
         var staticCalls = calls.stream().filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
                 .filter(call -> call.opcode() == Opcode.INVOKESTATIC).map(CompileCommandTest::memberKey).toList();
@@ -7887,6 +7890,11 @@ class CompileCommandTest {
                     "ceylon/language/String.take(J)Lceylon/language/Iterable;", "ceylon/language/String.skip(J)Lceylon/language/Iterable;",
                     "ceylon/language/String.split(Ljava/lang/String;Lceylon/language/Callable;ZZLceylon/language/Integer;)Lceylon/language/Iterable;"))
                 assertTrue(cardinality.contains(slot), cardinality::toString);
+            for (var receiver : List.of("Array", "String")) {
+                for (var operation : List.of("definesAny", "definesEvery", "getAll"))
+                    assertTrue(cardinality.stream().anyMatch(slot -> slot.startsWith("ceylon/language/" + receiver + "." + operation + "(")),
+                            cardinality::toString);
+            }
             var initializers = invocations(jarBytes(artifact, "consumer/AppliedClassCalls.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var target : List.of("ceylon/language/meta/model/Applicable.apply(Lceylon/language/Sequential;)Ljava/lang/Object;",

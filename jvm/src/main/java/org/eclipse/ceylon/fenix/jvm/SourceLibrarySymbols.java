@@ -119,6 +119,7 @@ final class SourceLibrarySymbols {
     private boolean iterableLoops;
     private boolean iterableEnumerations;
     private boolean iterableCompanion;
+    private boolean correspondenceCompanion;
     private boolean openNominal;
     private boolean iterableLoopArgument;
     private LinkedIterableCardinality.SeparatorBindings splitSeparators;
@@ -168,7 +169,7 @@ final class SourceLibrarySymbols {
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
-            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion) {
+            boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -183,6 +184,7 @@ final class SourceLibrarySymbols {
         symbols.iterableLoops = iterableLoops;
         symbols.iterableEnumerations = iterableEnumerations;
         symbols.iterableCompanion = iterableCompanion;
+        symbols.correspondenceCompanion = correspondenceCompanion;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -567,7 +569,7 @@ final class SourceLibrarySymbols {
             if (application != null) return application;
         }
         if (iterableEnumerations) {
-            var application = LinkedIterableCardinality.signature(type, unit);
+            var application = LinkedIterableCardinality.signature(type, unit, correspondenceCompanion);
             if (application != null) return application;
         }
         if (appliedClass) {
@@ -942,7 +944,13 @@ final class SourceLibrarySymbols {
                         var unit = attribute.getUnit();
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
-                                || completeFloat && type.isExactly(unit.getObjectType());
+                                || completeFloat && type.isExactly(unit.getObjectType())
+                                || correspondenceCompanion && LinkedIterableLoops.array(type, unit);
+                        if (correspondenceCompanion && initializer != null
+                                && initializer.getExpression().getTerm() instanceof Tree.InvocationExpression call) {
+                            var lookup = LinkedCorrespondenceCompanion.call(call);
+                            linkedValue |= lookup != null && lookup.lookup();
+                        }
                         boolean storedSeparator = splitSeparators != null
                                 && (splitSeparators.predicates().contains(local)
                                     || splitSeparators.characterCaptures().contains(local));
@@ -1039,8 +1047,10 @@ final class SourceLibrarySymbols {
     }
     private boolean registeredTraversal(Type type, Unit unit) {
         if (iterableCompanion) {
-            var stream = LinkedIterableCardinality.stream(type, unit);
-            if (stream != null && stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()) return true;
+            var stream = LinkedIterableCardinality.stream(type, unit, correspondenceCompanion);
+            if (stream != null && (stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()
+                    || correspondenceCompanion && (stream.element().isExactly(unit.getOptionalType(unit.getCharacterType()))
+                        || stream.element().isExactly(unit.getOptionalType(unit.getIntegerType()))))) return true;
         }
         return internalMap && (LinkedMapRuntime.face(type, unit, typeParameterMaps) != null
                 || typeParameterMaps && LinkedTypeParameterMaps.sequenceElement(type, unit) != null
@@ -1121,7 +1131,12 @@ final class SourceLibrarySymbols {
                 expression(defaulted.getRightTerm());
             }
             case Tree.IdenticalOp comparison when sharedEmpty -> { expression(comparison.getLeftTerm()); expression(comparison.getRightTerm()); }
-            case Tree.AndOp and when sharedEmpty -> { expression(and.getLeftTerm()); expression(and.getRightTerm()); }
+            case Tree.AndOp and when sharedEmpty || correspondenceCompanion
+                    && (LinkedCorrespondenceCompanion.predicate(and.getLeftTerm())
+                        || LinkedCorrespondenceCompanion.predicate(and.getRightTerm())) -> {
+                expression(and.getLeftTerm());
+                expression(and.getRightTerm());
+            }
             case Tree.IsOp test when sharedEmpty && LinkedEmptySequence.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     || sharedSingleton && LinkedEmptyOrSingleton.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     -> expression(test.getTerm());
@@ -1220,7 +1235,7 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
-                if (iterableEnumerations && member.getDeclaration() instanceof Value && LinkedIterableCardinality.member(member) != null) {
+                if (iterableEnumerations && member.getDeclaration() instanceof Value && LinkedIterableCardinality.member(member, correspondenceCompanion) != null) {
                     expression(member.getPrimary());
                     break;
                 }
@@ -1302,6 +1317,16 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                var correspondence = correspondenceCompanion ? LinkedCorrespondenceCompanion.call(invocation) : null;
+                if (correspondence != null) {
+                    var keys = CheckedArguments.single(invocation);
+                    if (keys == null || !LinkedCorrespondenceCompanion.emptyKeys(keys)
+                            && !LinkedCorrespondenceCompanion.keys(keys.getTypeModel(), invocation.getUnit()))
+                        reject(invocation, "Registered native Correspondence requires checked Integer keys");
+                    expression(correspondence.member().getPrimary());
+                    if (!LinkedCorrespondenceCompanion.emptyKeys(keys)) expression(keys);
+                    break;
+                }
                 if (iterableCompanion && LinkedIterableCardinality.stringSlice(invocation) != null) {
                     var length = CheckedArguments.single(invocation);
                     if (length == null) reject(invocation, "Registered String traversal slice requires one checked Integer");
@@ -1310,7 +1335,7 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (iterableEnumerations && primary instanceof Tree.QualifiedMemberExpression access
-                        && LinkedIterableCardinality.member(access) != null) {
+                        && LinkedIterableCardinality.member(access, correspondenceCompanion) != null) {
                     expression(access.getPrimary());
                     expression(unaryArgument(invocation, "Checked cardinality requires one listed Integer").getExpression());
                     break;
@@ -1389,7 +1414,7 @@ final class SourceLibrarySymbols {
                     written.values().forEach(this::expression);
                     break;
                 }
-                var integerArray = summary ? LinkedSummary.integerArraySize(invocation) : null;
+                var integerArray = summary ? LinkedSummary.integerArraySize(invocation, correspondenceCompanion) : null;
                 if (integerArray != null) {
                     var written = CheckedArguments.written(invocation, integerArray);
                     if (written == null || written.size() != 2)
@@ -1744,7 +1769,7 @@ final class SourceLibrarySymbols {
     private boolean projectedStreamLocal(Type type) {
         if (iterable.carrier(type) != null) return true;
         var unit = type.getDeclaration().getUnit();
-        if (iterableEnumerations && LinkedIterableCardinality.stream(type, unit) != null) return true;
+        if (iterableEnumerations && LinkedIterableCardinality.stream(type, unit, correspondenceCompanion) != null) return true;
         if (floatArray && LinkedFloatArray.exact(type, unit) || floatIndexed && LinkedFloatIndex.list(type, unit)) return true;
         if (formatHelpers && LinkedCharacterSpan.exact(type, unit)) return true;
         if (stringBuilder && LinkedStringBuilder.exact(type, unit)) return true;

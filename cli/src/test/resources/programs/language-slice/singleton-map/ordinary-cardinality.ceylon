@@ -131,3 +131,61 @@ Integer ordinaryCompanionSlice(String text, Integer count, Boolean prefix) {
     }
     return text.skip(count).size;
 }
+
+Boolean ordinaryArrayCorrespondence(Array<Integer?> source, Iterable<Integer,Null> keys, Boolean every) {
+    if (every) { return source.definesEvery(keys); }
+    return source.definesAny(keys);
+}
+
+Boolean ordinaryStringCorrespondence(String source, Iterable<Integer,Null> keys, Boolean every) {
+    if (every) { return source.definesEvery { keys=keys; }; }
+    return source.definesAny(keys);
+}
+
+Iterable<Integer?,Null> ordinaryArrayLookups(Array<Integer?> source, Iterable<Integer,Null> keys)
+        => source.getAll(keys);
+
+Iterable<Character?,Nothing> ordinaryStringLookups(String source, Iterable<Integer,Nothing> keys)
+        => source.getAll(keys);
+
+Boolean ordinaryNullableArrayEmpty(Integer size) {
+    value source = Array<Integer?>.ofSize(size, null);
+    return source.definesEvery({}) && !source.definesAny([])
+            && source.getAll { keys={}; }.empty && source.definesAny({0});
+}
+
+Integer ordinaryNativeArrayHelper(Array<Integer?> source) {
+    value saved = source;
+    value aliasOfSaved = saved;
+    value keys = {1,0,2};
+    if (aliasOfSaved.definesAny(keys)) { return aliasOfSaved.getAll(keys).size; }
+    return -1;
+}
+
+Array<Integer?> ordinaryNativeArrayFactory(Integer size) {
+    print(31);
+    return Array<Integer?>.ofSize(size, null);
+}
+
+Array<Integer?> ordinaryChooseArray(Array<Integer?> source, Boolean replace) {
+    if (replace) { return ordinaryNativeArrayFactory(0); }
+    value saved = source;
+    return saved;
+}
+
+Integer ordinaryNativeArrayCaller(Integer size, String operation) {
+    if (operation == "lookup") {
+        return ordinaryNativeArrayHelper(ordinaryChooseArray(ordinaryNativeArrayFactory(size), false));
+    }
+    if (operation == "direct") {
+        return ordinaryNativeArrayFactory(size).getAll({0,-1,0}).size;
+    }
+    return -1;
+}
+
+Integer ordinaryPrivateArrayTraversal(Integer number, Integer offset) {
+    value stream = { number + offset };
+    value items = Array(stream);
+    for (item in items) { return item; }
+    return -1;
+}

@@ -2139,3 +2139,19 @@ registered caller forms for Array and the checked Iterable defaults
 remain available. The registered Java ABI also exposes the selected
 native Array, String and Tuple companion forwarders.
 [Contract](../../specs/r4-checked-iterable-companion-dispatch.md)
+
+### Native Array and String key lookups
+
+In the registered mixed runtime, ordinary and separate Ceylon can
+call definesEvery, definesAny and getAll on the admitted Integer
+Array and String receivers with a checked Integer stream.
+The predicates short-circuit. The getAll cursor reads the actual
+receiver when it pulls a key. A nullable Array defines an in-range
+index even when it stores null, and String indexes by Unicode code
+point. The result preserves the key stream's Null or Nothing
+absence and returns an optional item for every key.
+
+Array and String share the checked Correspondence implementations
+with existing public Correspondence callers. Their published List
+hierarchy still uses the selected primitive indexing path.
+[Contract](../../specs/r4-checked-correspondence-companion-dispatch.md)

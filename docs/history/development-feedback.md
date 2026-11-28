@@ -13800,3 +13800,37 @@ reproduce the broad clean increase.
 Independent round four approved the exact frozen candidate, strict
 current and prior replays, and matched timing disposition.
 [Milestone closure](milestone-236-14-checked-iterable-companion-dispatch.md#2026-11-28-closure)
+
+## 2026-11-28 M236.15 clean validation
+
+On Windows 11 with Temurin 25.0.4.1+1 and Gradle 9.2.1, the
+offline clean wrapper ran all 28 tasks and passed 694 fresh
+test IDs (99 CLI, 421 JVM, 174 typechecker) with no failures,
+errors or skips in 694.1336004 seconds. CLI finished last.
+The authorized batch override covers 64.1336004 seconds.
+The 1,181 executable input records match working and staged
+SHA-256 a88e99273ec416e0f6a70f74683bb919f47cd09991fe6c13c5d360ae036c491f.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The existing registered CLI case now checks three real native
+Correspondence operations on each of Array and String, their
+two reified accessors, live optional lookups and ordinary and
+separate caller boundaries. Existing Map, Iterable, private
+Array and registered metamodel cases stay active. There are
+no test ID changes. Independent review requested Array carrier
+repairs following the first two clean runs.
+
+Against M236.14, the wrapper fell 11.9050749 seconds, registered
+fell 2.040, the unchanged selected case fell 0.941 and other
+compile-command cases fell 7.536 summed seconds. Cumulative M229
+deltas are +124.9418185 wrapper, +63.541 registered and +14.785
+selected. Three interleaved pairs across 23 isolated matched phases
+measured -0.0786376 seconds in the summed phase medians.
+[Milestone evidence](milestone-236-15-checked-correspondence-companion-dispatch.md#round-3-validation)
+
+Independent round three approved the exact candidate and verified
+the maintained native and prior calls in strict relocated forms.
+[Milestone closure](milestone-236-15-checked-correspondence-companion-dispatch.md#2026-11-28-closure)

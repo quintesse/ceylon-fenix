@@ -42,7 +42,7 @@ final class InternalMapRuntimeProduct {
 
     static void stage(Path sources, Collection<Path> javaFiles, VerifiedLanguageSourceSet.Result selection,
                       byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary, KeyViewsRuntimeProduct keys,
-                      MapItemsRuntimeProduct items) throws IOException {
+                      MapItemsRuntimeProduct items, CorrespondenceCompanionProduct companion) throws IOException {
         for (var pin : PINS.entrySet()) {
             if (!pin.getValue().equals(selection.sourceDigests().get(pin.getKey())))
                 throw new IOException("Unexpected checked Map source fingerprint: " + pin.getKey());
@@ -61,8 +61,7 @@ final class InternalMapRuntimeProduct {
         verifyCollection((Tree.InterfaceDefinition) collection);
         var mapSource = MAP.formatted(metadata(map)).replace("    @Override Map<? extends Key, ? extends Item> $clone();", summary.mapClone());
         write(sources, javaFiles, "ceylon/language/Map.java", addMember(mapSource, keys.mapGetter() + items.mapMembers()));
-        write(sources, javaFiles, "ceylon/language/Correspondence.java",
-                addMember(CORRESPONDENCE.formatted(metadata(correspondence)), keys.correspondenceGetter()));
+        companion.defineCorrespondence(addMember(CORRESPONDENCE.formatted(metadata(correspondence)), keys.correspondenceGetter()));
         write(sources, javaFiles, "ceylon/language/Collection.java", COLLECTION.formatted(metadata(collection)));
         var baseSource = BASE.formatted(metadata(base))
                 .replace("    private final TypeDescriptor item;", "    private final TypeDescriptor key;\n    private final TypeDescriptor item;")
@@ -247,7 +246,7 @@ final class InternalMapRuntimeProduct {
                 && reference(((Tree.Variable) exists.getVariable()).getSpecifierExpression().getExpression().getTerm(), declaration);
     }
 
-    private static void verifyCorrespondence(Tree.InterfaceDefinition face) {
+    static void verifyCorrespondence(Tree.InterfaceDefinition face) {
         var defines = member(face, "defines").getDeclarationModel();
         for (boolean every : List.of(false, true)) {
             var method = (Tree.MethodDefinition) member(face, every ? "definesEvery" : "definesAny");
@@ -480,41 +479,54 @@ final class InternalMapRuntimeProduct {
             import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
             %s
-            public interface Correspondence<Key, Item> {
+            public interface Correspondence<Key, Item> extends CorrespondenceReceiver<Key, Item> {
                 Item get(Key key);
                 boolean defines(Key key);
 
                 TypeDescriptor $correspondenceItem$();
 
                 default boolean definesEvery(Iterable<? extends Key, ?> keys) {
+                    return $definesEvery$body$(this, keys);
+                }
+
+                static <Key> boolean $definesEvery$body$(CorrespondenceReceiver<Key, ?> receiver, Iterable<? extends Key, ?> keys) {
                     var cursor = keys.iterator();
                     for (java.lang.Object key; (key = cursor.next()) != finished_.get_();) {
                         @SuppressWarnings("unchecked") Key checked = (Key) key;
-                        if (!defines(checked)) return false;
+                        if (!receiver.defines(checked)) return false;
                     }
                     return true;
                 }
 
                 default boolean definesAny(Iterable<? extends Key, ?> keys) {
+                    return $definesAny$body$(this, keys);
+                }
+
+                static <Key> boolean $definesAny$body$(CorrespondenceReceiver<Key, ?> receiver, Iterable<? extends Key, ?> keys) {
                     var cursor = keys.iterator();
                     for (java.lang.Object key; (key = cursor.next()) != finished_.get_();) {
                         @SuppressWarnings("unchecked") Key checked = (Key) key;
-                        if (defines(checked)) return true;
+                        if (receiver.defines(checked)) return true;
                     }
                     return false;
                 }
 
                 default <Absent> Iterable<Item, Absent> getAll(TypeDescriptor absent, Iterable<? extends Key, Absent> keys) {
-                    return new Lookups<>(this, keys, $correspondenceItem$(), absent);
+                    return $getAll$body$(this, keys, $correspondenceItem$(), absent);
+                }
+
+                static <Key,Item,Absent> Iterable<Item,Absent> $getAll$body$(CorrespondenceReceiver<Key,Item> receiver,
+                        Iterable<? extends Key,? extends Absent> keys, TypeDescriptor item, TypeDescriptor absent) {
+                    return new Lookups<>(receiver, keys, item, absent);
                 }
 
                 final class Lookups<Key,Item,Absent> implements Iterable<Item,Absent>, ReifiedType {
-                    private final Correspondence<Key,Item> owner;
-                    private final Iterable<? extends Key,Absent> keys;
+                    private final CorrespondenceReceiver<Key,Item> owner;
+                    private final Iterable<? extends Key,? extends Absent> keys;
                     private final TypeDescriptor item;
                     private final TypeDescriptor absent;
 
-                    private Lookups(Correspondence<Key,Item> owner, Iterable<? extends Key,Absent> keys,
+                    private Lookups(CorrespondenceReceiver<Key,Item> owner, Iterable<? extends Key,? extends Absent> keys,
                                     TypeDescriptor item, TypeDescriptor absent) {
                         this.owner = owner;
                         this.keys = keys;

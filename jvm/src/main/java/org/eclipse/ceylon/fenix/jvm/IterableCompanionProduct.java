@@ -270,7 +270,7 @@ final class IterableCompanionProduct {
         for (var operation : Operation.values())
             CompanionDispatchProof.verifyBound(classes, models, operation.companion(), operation.member,
                     Set.copyOf(List.of(operation.publicDescriptor, operation.descriptor)), operation.implementation(),
-                    operation == Operation.SEQUENCE ? 1 : 0);
+                    operation == Operation.SEQUENCE ? 1 : 0, STREAM);
         Files.writeString(classes.resolve(RECORD), "kind\tsource\traw_sha256\towner\tmember\tdescriptor\tevidence\n"
                 + String.join("", rows), StandardCharsets.UTF_8);
     }
