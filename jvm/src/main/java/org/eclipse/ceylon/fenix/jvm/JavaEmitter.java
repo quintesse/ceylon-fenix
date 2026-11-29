@@ -500,7 +500,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
-        if (LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
+        if (LinkedArgumentSequences.fixed(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
                 || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
             summaryClosure(closure);
             return;
@@ -553,14 +553,11 @@ final class JavaEmitter {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
-        var resultBox = reference(LinkedIterableNested.callback(signature) ? LanguageRuntime.ITERABLE : LinkedSummary.box(result));
+        boolean fixed = LinkedArgumentSequences.fixed(signature);
+        var resultBox = reference(fixed ? LinkedArgumentSequences.box(result)
+                : LinkedIterableNested.callback(signature) ? LanguageRuntime.ITERABLE : LinkedSummary.box(result));
         var inputs = closure.body().parameters();
-        var types = inputs.stream().map(input -> summaryDescriptor(input.type())).toList();
-        var empty = descriptor(LanguageRuntime.EMPTY);
-        var first = types.getFirst();
-        var tail = types.size() == 1 ? empty : descriptor(LanguageRuntime.TUPLE, types.getLast(), types.getLast(), empty);
-        var elements = types.size() == 1 ? first : reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + first + "," + types.getLast() + ")";
-        var arguments = descriptor(LanguageRuntime.TUPLE, elements, first, tail);
+        var arguments = fixed ? expression(closure.nativeArgumentsDescriptor()) : summaryArguments(inputs);
         line((standalone ? "final class " : "private static final class ") + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + resultBox + "> {", at);
         for (var capture : closure.captures())
@@ -569,24 +566,29 @@ final class JavaEmitter {
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
         var nativeResult = closure.nativeResultDescriptor();
         var resultDescriptor = nativeResult == null ? summaryDescriptor(result) : expression(nativeResult);
-        var logical = nativeResult == null ? LinkedSummary.logical(signature) : "Iterable collecting callback";
+        var logical = fixed ? "Fixed argument sequence callable"
+                : nativeResult == null ? LinkedSummary.logical(signature) : "Iterable collecting callback";
         line("super(" + resultDescriptor + ", " + arguments + ", \"" + logical + "\", (short)-1);", at);
         for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
         var formals = new ArrayList<String>();
         var operands = new ArrayList<String>();
+        boolean variadicSlot = fixed && inputs.size() > 3;
         for (int i = 0; i < inputs.size(); i++) {
-            var name = "argument" + i;
-            formals.add(reference("java.lang.Object") + " " + name);
-            operands.add(summaryUnbox(inputs.get(i).type(), name));
+            var name = variadicSlot ? "arguments[" + i + "]" : "argument" + i;
+            if (!variadicSlot) formals.add(reference("java.lang.Object") + " " + name);
+            operands.add(fixed ? argumentSequenceUnbox(inputs.get(i).type(), name) : summaryUnbox(inputs.get(i).type(), name));
         }
+        if (variadicSlot) formals.add(reference("java.lang.Object") + "... arguments");
         line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
+        if (variadicSlot) line("if (arguments.length != " + inputs.size() + ") throw new UnsupportedOperationException();", at);
         if (result == Kind.VOID) {
             line("$invoke(" + String.join(", ", operands) + ");", at);
             line("return null;", at);
         } else {
             line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-            line("return " + (nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
+            line("return " + (fixed ? argumentSequenceBox(result, "result")
+                    : nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
         }
         line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
@@ -594,6 +596,27 @@ final class JavaEmitter {
                 .map(input -> type(input.type()) + " " + input.binding()).toList()) + ")", false);
         instance = "this";
         line("}", null);
+    }
+
+    private String summaryArguments(List<Parameter> inputs) {
+        var types = inputs.stream().map(input -> summaryDescriptor(input.type())).toList();
+        var empty = descriptor(LanguageRuntime.EMPTY);
+        var first = types.getFirst();
+        var tail = types.size() == 1 ? empty : descriptor(LanguageRuntime.TUPLE, types.getLast(), types.getLast(), empty);
+        var elements = types.size() == 1 ? first : reference(LanguageRuntime.TYPE_DESCRIPTOR)
+                + ".union(" + first + "," + types.getLast() + ")";
+        return descriptor(LanguageRuntime.TUPLE, elements, first, tail);
+    }
+
+    private String argumentSequenceUnbox(Kind kind, String value) {
+        if (kind == Kind.BOOLEAN) return "((" + reference(LanguageRuntime.BOOLEAN) + ")(" + value + ")).booleanValue()";
+        if (LinkedArgumentSequences.SEQUENCE.equals(kind)) return "(" + type(kind) + ")(" + value + ")";
+        if (kind == Kind.NULL) return value;
+        return summaryUnbox(kind, value);
+    }
+
+    private String argumentSequenceBox(Kind kind, String value) {
+        return kind == Kind.NULL || LinkedArgumentSequences.SEQUENCE.equals(kind) ? value : summaryBox(kind, value);
     }
 
     private String summaryDescriptor(Kind kind) {
@@ -1749,6 +1772,7 @@ final class JavaEmitter {
             }
             case FinishedTest x -> "("+expression(x.operand())+(x.negative()?" != ":" == ")+singleton(x.singleton())+")";
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
+            case ObjectArray x -> "new " + reference("java.lang.Object") + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
             case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?LanguageRuntime.BYTE:LanguageRuntime.FLOAT)+"."+x.method()+"("+arguments(x.arguments())+")");
             case ClassNameCall x -> {

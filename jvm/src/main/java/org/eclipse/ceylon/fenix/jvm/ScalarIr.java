@@ -134,7 +134,13 @@ final class ScalarIr {
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                    boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
-                   Expr nativeResultDescriptor) {
+                   Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor) {
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
+                Expr nativeResultDescriptor) {
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, shorterBodies,
+                    nativeResultDescriptor, null);
+        }
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location) {
             this(binding, signature, captures, body, ownerCapture, location, null);
@@ -285,6 +291,10 @@ final class ScalarIr {
         public Kind type() { return TYPE; }
     }
     record RuntimeField(Kind type, String owner, String field, Location location) implements Expr {}
+    record ObjectArray(List<Expr> elements, Location location) implements Expr {
+        ObjectArray { elements = List.copyOf(elements); }
+        public Kind type() { return Kind.ERASED; }
+    }
     record DeferredFloat(Region body, Location location) implements Expr {
         static final Reference TYPE = new Reference("java.util.function.DoubleSupplier");
         public Kind type() { return TYPE; }

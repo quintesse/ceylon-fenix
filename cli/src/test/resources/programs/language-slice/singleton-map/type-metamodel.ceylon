@@ -266,6 +266,7 @@ shared void run() {
     if (exists item = missing) { print(item); } else { print("absent"); }
     declarationContainers();
     typeParameterDeclarations();
+    ordinaryArgumentSequences();
 }
 
 void declarationContainers() {

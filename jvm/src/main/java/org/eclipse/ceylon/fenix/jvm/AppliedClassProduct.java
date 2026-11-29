@@ -20,8 +20,6 @@ final class AppliedClassProduct {
     static final String PARAMETERS = DIRECTORY + "runtime-applied-class-parameters.tsv";
     static final String NATIVE = "org/eclipse/ceylon/compiler/java/runtime/metamodel/";
     static final String DEFAULT_PROVIDER = "language/runtime/" + NATIVE + "DefaultValueProvider.java";
-    static final String JAVAC_UTIL_EXCERPT = "applied-class-util-excerpt.java.txt";
-    static final String JAVAC_UTIL_EXCERPT_SHA = "9dead0a51cbd0a16d1646f1d0343be8725e9cbcdba6e45d8a800357d71bf71ae";
     static final Map<String, String> NATIVE_PINS = Map.of(
             "language/runtime/" + NATIVE + "meta/ClassImpl.java", "9dea872adfe3072a9fe0e03a69b778a4bf75f2f941793a121dd2c7b2bfb8af1c",
             "language/runtime/" + NATIVE + "ConstructorDispatch.java", "b45832b2bb316d8d859330e8a23330a5b3e8bae6fcc345427ea544ef597aae4a",
@@ -168,7 +166,8 @@ final class AppliedClassProduct {
         invocation(classes, HANDLE, "unboxArguments", "java/lang/invoke/MethodHandles$Lookup", "findVirtual", Opcode.INVOKEVIRTUAL);
         invocation(classes, META, "namedApply", "ceylon/language/Array", "sequence", Opcode.INVOKEVIRTUAL);
         invocation(classes, META, "apply", "org/eclipse/ceylon/compiler/java/Util", "apply", Opcode.INVOKESTATIC);
-        invocation(classes, "org/eclipse/ceylon/compiler/java/Util", "apply", "ceylon/language/Callable", "$call$", Opcode.INVOKEINTERFACE);
+        invocation(classes, "org/eclipse/ceylon/compiler/java/Util", "apply", CallableSequenceProduct.INVOKE.descriptor(),
+                "ceylon/language/Callable", "$call$", unary, Opcode.INVOKEINTERFACE);
         for (var owner : List.of(CLASS, DISPATCH, HANDLE, NATIVE + "DefaultValueProvider", META,
                 "ceylon/language/meta/model/Class", "ceylon/language/meta/model/ClassModel", "ceylon/language/Singleton",
                 "ceylon/language/meta/model/InvocationException", "ceylon/language/meta/model/IncompatibleTypeException")) {

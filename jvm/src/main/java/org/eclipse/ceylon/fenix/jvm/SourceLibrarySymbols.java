@@ -131,6 +131,8 @@ final class SourceLibrarySymbols {
     private boolean iterableTables;
     private boolean iterableMaterialization;
     private boolean publicRanges;
+    private boolean callableSequences;
+    private final LinkedArgumentSequences.Demand argumentSequences = new LinkedArgumentSequences.Demand();
     private final Set<Declaration> groupedSequenceValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean nestedCollectingBody;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -186,7 +188,7 @@ final class SourceLibrarySymbols {
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
             boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams,
             boolean iterableViews, boolean iterableNested, boolean iterableAccumulators, boolean iterableTables,
-            boolean iterableMaterialization, boolean publicRanges) {
+            boolean iterableMaterialization, boolean publicRanges, boolean callableSequences) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -212,6 +214,9 @@ final class SourceLibrarySymbols {
         symbols.iterableTables = iterableTables;
         symbols.iterableMaterialization = iterableMaterialization;
         symbols.publicRanges = publicRanges;
+        symbols.callableSequences = callableSequences;
+        if (callableSequences)
+            symbols.argumentSequences.select(checked.units().stream().map(unit -> unit.compilationUnit()).toList(), true);
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -574,6 +579,11 @@ final class SourceLibrarySymbols {
     private TypeUse type(Type input, Owner owner, ClassOrInterface model, boolean exported, Node site) {
         if (input.resolveAliases().getDeclaration() == site.getUnit().getCallableDeclaration()) {
             var signature = callableSignature(input, site.getUnit());
+            if (LinkedArgumentSequences.fixed(signature)) {
+                var result = LinkedCallable.javaResult(signature);
+                return new TypeUse(applied(LanguageRuntime.CALLABLE, List.of(result)), LanguageRuntime.CALLABLE,
+                        input.asString(), Set.of(LanguageRuntime.CALLABLE, result));
+            }
             if (signature == null)
                 reject(site, iterable.collectDefault ? "Source libraries require a fixed unary callable with Integer or Integer? input and result"
                         : everyPair ? "Source libraries require a fixed unary Integer callable or an admitted fixed binary Boolean predicate"
@@ -587,6 +597,8 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (LinkedArgumentSequences.SEQUENCE.equals(argumentSequences.carrier(type, site)))
+            return new TypeUse(LanguageRuntime.SEQUENTIAL, LanguageRuntime.SEQUENTIAL, type.asString(), Set.of(LanguageRuntime.SEQUENTIAL));
         if (publicRanges) {
             var range = LinkedPublicRanges.signature(type, unit);
             if (range != null) return range;
@@ -1059,6 +1071,8 @@ final class SourceLibrarySymbols {
                                 && groupedOptionalRead(initializer.getExpression());
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
+                                || argumentSequences.value(local) && (LinkedArgumentSequences.sequence(type, unit)
+                                        || LinkedArgumentSequences.optionalInteger(type, unit))
                                 || completeFloat && type.isExactly(unit.getObjectType())
                                 || correspondenceCompanion && LinkedIterableLoops.array(type, unit)
                                 || searchableList && (LinkedSearchableList.array(type, unit) != null
@@ -1366,6 +1380,11 @@ final class SourceLibrarySymbols {
                 expression(measure.getLeftTerm());
                 expression(measure.getRightTerm());
             }
+            case Tree.IndexExpression index when callableSequences && argumentSequences.sequenceValue(index.getPrimary())
+                    && LinkedArgumentSequences.index(index) -> {
+                expression(index.getPrimary());
+                expression(((Tree.Element) index.getElementOrRange()).getExpression());
+            }
             case Tree.IndexExpression index when publicRanges && LinkedPublicRanges.indexed(index) -> {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
@@ -1428,6 +1447,12 @@ final class SourceLibrarySymbols {
                 expression(entry.getLeftTerm());
                 expression(entry.getRightTerm());
             }
+            case Tree.Tuple tuple when argumentSequences.selected(tuple) -> {
+                if (tuple.getSequencedArgument() != null) for (var input : tuple.getSequencedArgument().getPositionalArguments()) {
+                    if (!(input instanceof Tree.ListedArgument)) reject(input, "Checked fixed argument tuples require listed elements");
+                    expression(((Tree.ListedArgument) input).getExpression());
+                }
+            }
             case Tree.Tuple tuple when appliedClass && LinkedAppliedClass.characterTuple(tuple.getTypeModel(), tuple.getUnit()) -> {
                 var values = LinkedAppliedClass.listed(tuple, LinkedAppliedClass.Invocation.POSITIONAL, tuple.getUnit());
                 if (values == null) reject(tuple, "Registered Character tuples require listed Character values");
@@ -1479,6 +1504,7 @@ final class SourceLibrarySymbols {
                         && (LinkedIterableNested.localCollector(declaration) || iterableLoopArgument && members.containsKey(declaration));
                 collecting |= iterableAccumulators && summaryArgument && members.containsKey(declaration)
                         && LinkedIterableAccumulators.callback(member.getTypeModel(), term.getUnit(), true) != null;
+                collecting |= argumentSequences.selected(member) && members.containsKey(declaration);
                 if (declaration instanceof Function && !(sharedCallable && parameters.contains(declaration)
                         && linkedCallable(member.getTypeModel(), term))
                         && !collecting)
@@ -1610,6 +1636,24 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (callableSequences) {
+                    var selected = LinkedArgumentSequences.call(invocation);
+                    if (selected != null) {
+                        if (LinkedArgumentSequences.signature(selected.function().getTypeModel(), invocation.getUnit()) == null)
+                            reject(invocation, "Fixed argument invocation requires a checked required Callable tuple");
+                        expression(selected.function());
+                        if (selected.arguments() != null) expression(selected.arguments());
+                        break;
+                    }
+                    if (argumentSequences.callable(primary) && invocation.getPositionalArgumentList() != null
+                            && LinkedArgumentSequences.signature(primary.getTypeModel(), invocation.getUnit()) != null
+                            && invocation.getPositionalArgumentList().getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance)) {
+                        expression(primary);
+                        invocation.getPositionalArgumentList().getPositionalArguments().forEach(argument ->
+                                expression(((Tree.ListedArgument) argument).getExpression()));
+                        break;
+                    }
+                }
                 if (publicRanges) {
                     var factory = LinkedPublicRanges.factory(invocation);
                     if (factory != null) {
@@ -2149,7 +2193,9 @@ final class SourceLibrarySymbols {
     }
 
     private boolean linkedCallable(Type type, Node site) {
-        return sharedCallable && callableSignature(type, site.getUnit()) != null;
+        var signature = callableSignature(type, site.getUnit());
+        return sharedCallable && signature != null
+                && (!(site instanceof Tree.Term term) || !LinkedArgumentSequences.fixed(signature) || argumentSequences.selected(term));
     }
 
     private ScalarIr.Callable callableSignature(Type type, Unit unit) {
@@ -2170,7 +2216,9 @@ final class SourceLibrarySymbols {
             if (writer != null) return writer;
         }
         var legacy = LinkedCallable.signature(type, unit, singletonMap, everyPair, iterable.collectDefault);
-        return legacy != null || !summary ? legacy : LinkedSummary.callback(type, unit, true);
+        if (legacy != null) return legacy;
+        var summarizing = summary ? LinkedSummary.callback(type, unit, true) : null;
+        return summarizing != null || !callableSequences ? summarizing : LinkedArgumentSequences.signature(type, unit);
     }
 
     private boolean linkedByteProperty(Tree.QualifiedMemberExpression member) {

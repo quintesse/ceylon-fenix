@@ -125,6 +125,7 @@ final class NativeSourceInventory {
         verifyTypeMetamodelPins();
         requireCandidate(InternalMapRuntimeProduct.NATIVE, InternalMapRuntimeProduct.SHA, Role.RUNTIME_HELPER);
         requireCandidate(DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODULES_SHA, Role.COUNTERPART);
+        requireCandidate(CallableSequenceProduct.NATIVE, CallableSequenceProduct.NATIVE_SHA, Role.COUNTERPART);
         for (var pin : NativeThrowableProduct.PINS.entrySet()) requireCandidate(pin.getKey(), pin.getValue(), Role.COUNTERPART);
         var containers = DeclarationContainersProduct.allNativePins();
         for (var pin : containers.entrySet())
@@ -139,7 +140,8 @@ final class NativeSourceInventory {
                         DeclarationContainersProduct.MODULES, DeclarationContainersProduct.MODEL_ERROR,
                         AppliedInterfaceProduct.WHOLE_NATIVE, AppliedClassProduct.DEFAULT_PROVIDER,
                         IterableLoopsProduct.ABSTRACT, IterableLoopsProduct.OBJECT,
-                        NativeThrowableProduct.ASSERTION, NativeThrowableProduct.TRACE -> Disposition.WHOLE_OWNER;
+                        NativeThrowableProduct.ASSERTION, NativeThrowableProduct.TRACE,
+                        CallableSequenceProduct.NATIVE -> Disposition.WHOLE_OWNER;
                 case NativeThrowableProduct.EXCEPTION -> Disposition.ADAPTED_WHOLE;
                 case NativeThrowableProduct.MAPPED -> Disposition.JDK_MAPPED;
                 case TypeMetamodelProduct.METAMODEL -> Disposition.PARTIAL_OWNER;

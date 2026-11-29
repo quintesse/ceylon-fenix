@@ -14372,3 +14372,40 @@ separate Ceylon compilation +0.0956859 and +0.0811089 seconds.
 Matched coverage includes both native layouts and the prior selected
 profile. No benchmark phase was added. The raw series and comparisons
 are in `build/m236-24/round-2/matched phases`.
+
+### 2026-11-29 M236.25 fixed callable argument sequences
+
+The final round ran on Windows 11 build 26200 with Temurin JDK
+25.0.4.1+1 LTS. The focused invocation
+passed all 18 selected cases. The complete gate ran
+`.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4`.
+It exited 0 in 663.1305766 seconds. All 28 tasks executed. The CLI
+finished last and passed 99 tests. The JVM and typechecker passed 421
+and 174. The 694 identifiers matched the accepted M236.24 run, with
+zero failures, errors or skips. The authorized batch timing override
+applied above 630 seconds. Frozen working inputs matched on both sides
+of the wrapper at SHA-256
+`2fa17bfd4acb158e0d2fb8b649b7c437acb80893aada11b65934e6c2702aba99`.
+
+Compared with M236.24, the wrapper moved -42.2072464 seconds and the
+registered case moved -12.869. The selected String linkage peer moved
+-2.158. The other 97 CLI cases used 27.115 fewer summed JUnit seconds,
+and the other JVM cases and typechecker were also faster. These
+concurrent controls preclude attributing the wrapper reduction to the
+callable change. No immediate growth screen fired. The cumulative
+M229 difference was +93.9387947 seconds for the wrapper, +60.029
+for the registered case and +13.289 for the selected case.
+
+Round one failed 13 cases with one null-site stack, and the subsequent
+three candidates passed their fresh cleans before independent review
+identified transport gaps. The exact dispositions and repairs are
+recorded with the milestone. [M236.25 record](milestone-236-25-checked-callable-argument-sequences.md)
+
+Three alternating matched pairs covered 23 phases. Summed medians
+moved from 55.1769498 to 55.4756318 seconds (+0.2986820). The typed
+Ceylon compile added 0.2598877 seconds, its independent caller added
+0.0944564, and explicit source build used 0.2255110 fewer seconds.
+The strict current typed JAR and directory launches added 0.0055587
+and 0.0173637. Both predecessor and current phases retain the prior
+selected profile and diagnostic controls. Raw samples and comparisons
+are in `build/m236-25/round-5/matched phases`.

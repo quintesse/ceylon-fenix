@@ -2353,3 +2353,20 @@ indexed reads on the actual result. The complete Range-family traversal
 and serialization surface remains open, including the original Span.By
 views and their two cursor cases.
 [Contract](../../specs/r4-checked-public-index-ranges.md)
+
+### Fixed callable argument sequences
+
+The registered runtime accepts checked fixed Callable argument tuples
+through `f(*args)`, `apply(f,args)` and `unflatten(f)(args)`. Ceylon
+checks the tuple arity and positional types. The registered JVM paths use
+the actual Callable and Sequential values, including mixed positions,
+nullable elements and nested sequence references. Supported immutable
+bindings and separately compiled providers can carry both values.
+
+The dispatch checks the callable's actual variadic index before reading the
+sequence. It uses the matching physical Callable entry, copies four or
+more arguments through the original iterator path and preserves callback
+exceptions. The native unflatten factory accepts one outer Sequential
+argument, including canonical Empty for an inner zero-argument call.
+General variadic dispatch and flatten remain open.
+[Contract](../../specs/r4-checked-callable-argument-sequences.md)

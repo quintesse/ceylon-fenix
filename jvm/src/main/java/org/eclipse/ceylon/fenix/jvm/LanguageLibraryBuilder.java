@@ -441,7 +441,7 @@ public final class LanguageLibraryBuilder {
     }
 
     private record RegisteredSources(byte[] typeLiteral, byte[] tuple, byte[] internalMap, byte[] modules,
-            Map<String, byte[]> declarationWrappers, Map<String, byte[]> throwables) {}
+            Map<String, byte[]> declarationWrappers, Map<String, byte[]> throwables, byte[] unflatten) {}
 
     /** Builds the descriptor and checked type metamodel runtime from an explicit pinned source export. */
     public static void buildWithModuleDescriptors(Path sourceExport, Path outputJar) throws IOException {
@@ -468,7 +468,9 @@ public final class LanguageLibraryBuilder {
                         readSelectedNative(sourceExport, selection, tuple), internalMap,
                         readSelectedNative(sourceExport, selection, new Pin("", DeclarationContainersProduct.MODULES,
                                 DeclarationContainersProduct.MODULES_SHA)), DeclarationContainersProduct.readInputs(sourceExport),
-                        NativeThrowableProduct.readInputs(sourceExport)), inspect);
+                        NativeThrowableProduct.readInputs(sourceExport),
+                        readSelectedNative(sourceExport, selection, new Pin("", CallableSequenceProduct.NATIVE,
+                                CallableSequenceProduct.NATIVE_SHA))), inspect);
     }
 
     static void buildWithModuleDescriptors(Path outputJar, Function<String, InputStream> resources) throws IOException {
@@ -896,6 +898,8 @@ public final class LanguageLibraryBuilder {
         var nativeThrowables = registeredMixed ? NativeThrowableProduct.emit(checkedAllocation, selection, nativeInventory,
                 registeredSources.throwables(), generated) : null;
         if (iterableCompanion != null) iterableCompanion.finalizeRangeInterfaces(generated);
+        var callableSequences = registeredMixed
+                ? new CallableSequenceProduct(checkedAllocation, nativeInventory, registeredSources.unflatten()) : null;
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {
@@ -973,9 +977,11 @@ public final class LanguageLibraryBuilder {
                     provenance.put(FLOAT_PARSER_UTIL.upstream(), FLOAT_PARSER_UTIL.digest());
                     if (registeredMixed) {
                         bytes = DeclarationContainersProduct.extendUtil(bytes, resources);
-                        var excerpt = AppliedClassProduct.JAVAC_UTIL_EXCERPT;
-                        bytes = AppliedClassSources.util(bytes, readPinned(new Pin(excerpt, RESOURCE_ROOT + "library/" + excerpt,
-                                AppliedClassProduct.JAVAC_UTIL_EXCERPT_SHA), resources));
+                        var excerpt = CallableSequenceProduct.UTIL_INPUT;
+                        var pinning = new Pin(excerpt, RESOURCE_ROOT + "library/" + excerpt, CallableSequenceProduct.UTIL_INPUT_SHA);
+                        callableSequences.util(bytes, readPinned(pinning, resources));
+                        provenance.put(pinning.upstream(), pinning.digest());
+                        continue;
                     }
                 }
                 if (pin.resource().endsWith(".java")) javaFiles.add(write(sources.resolve(pin.resource()), bytes));
@@ -1099,6 +1105,7 @@ public final class LanguageLibraryBuilder {
             if (searchableList != null) searchableList.record(classes);
             if (nativeThrowables != null) nativeThrowables.record(classes);
             if (openNominal != null) openNominal.record(classes);
+            if (callableSequences != null) callableSequences.record(classes);
             if (boxedOrdering && !jvmLeaves)
                 LanguageRuntime.verifyComparisonPayload(classes, Set.of("ceylon/language/Comparable.class",
                         "ceylon/language/smallest_.class", "ceylon/language/largest_.class"));

@@ -357,19 +357,6 @@ final class AppliedClassSources {
         return source.getBytes(StandardCharsets.UTF_8);
     }
 
-    static byte[] util(byte[] base, byte[] raw) {
-        var lines = new String(raw, StandardCharsets.UTF_8).lines().toList();
-        var source = new String(base, StandardCharsets.UTF_8);
-        int close = source.lastIndexOf('}');
-        var helpers = span(lines, 8, 11).replace("apply(Callable<", "apply(ceylon.language.Callable<")
-                .replace("Sequential<?", "ceylon.language.Sequential<?")
-                .replace("TypeDescriptor variadic", "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor variadic");
-        return (source.substring(0, close) + helpers + """
-                            if (variadicParameterIndex != -1 || arguments.getSize() != 1 || variadicElementType != null)
-                                throw new IllegalArgumentException("Expected required unary registered invocation");
-                """ + span(lines, 12, 12) + "    }\n}\n").getBytes(StandardCharsets.UTF_8);
-    }
-
     static String span(List<String> lines, int first, int last) {
         return String.join("\n", lines.subList(first - 1, last)) + "\n";
     }

@@ -3481,3 +3481,24 @@ the original Unicode code-point count and distinct Span construction.
 The JVM erases the common Range-or-Empty call result to Object and the
 checked separate caller uses the common Sequential carrier.
 [Contract](specs/r4-checked-public-index-ranges.md)
+
+## M236.25 fixed-arity argument sequences
+
+The registered product binds the original checked apply and native unflatten
+declarations from revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+It compiles the exact whole native `language/runtime/ceylon/language/unflatten_.java`
+from the local verified export, including its original anonymous Callable,
+and gives the checked apply holder and the shared Util source distinct
+allocations. The existing native AbstractCallable and its two reified
+descriptor arguments remain in place.
+
+The maintained Util excerpt retains the upstream license and exact file
+lines 1–9, 945–965, and 1642–1726. The original file has SHA-256
+`f795b90ec1fbc1b5e48b3568d0f64dc7af5d68d6911173ce721add594dab1319`.
+The excerpt has SHA-256
+`c00397966ad12d500ea43c06a5909a2a0f02b57a9d9c320a367be35db53ce0d4`.
+The combined source selects its original List copy and fixed branches,
+qualifies dependencies for the isolated input, and checks the runtime
+variadic index and optional variadic descriptor before inspecting the
+sequence. The archived class initializer profile retains its own pinned
+artifact. [Contract](specs/r4-checked-callable-argument-sequences.md)
