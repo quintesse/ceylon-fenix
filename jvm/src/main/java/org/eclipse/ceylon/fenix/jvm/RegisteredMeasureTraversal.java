@@ -20,8 +20,7 @@ final class RegisteredMeasureTraversal {
 
     record Binding(CheckedRuntimeAllocation.SourceUnit source, VerifiedMeasure measure, VerifiedSequences.Reversal reversal) {}
 
-    static Binding emit(CheckedRuntimeAllocation allocation, VerifiedLanguageSourceSet.Result selection) throws IOException {
-        var measure = VerifiedMeasure.verifiedExport(selection);
+    static Binding emit(CheckedRuntimeAllocation allocation, VerifiedLanguageSourceSet.Result selection, VerifiedMeasure measure) throws IOException {
         var reversal = VerifiedSequences.verifiedExportReversal(selection);
         var source = allocation.reserveDerivedSource(measure.owner().getDeclarationModel(), OWNER);
         var indexing = (Tree.SpecifierStatement) measure.collectionBody("getFromFirst");

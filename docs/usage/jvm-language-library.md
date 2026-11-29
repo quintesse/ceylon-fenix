@@ -2331,3 +2331,25 @@ descriptors. A saved partition view keeps its virtual size and empty
 properties. A saved sorted sequence exposes its actual first, index, size
 and empty values and can be narrowed with an explicit nonempty binding.
 [Contract](../../specs/r4-checked-partition-sort-materialization.md)
+
+### Public index ranges
+
+Registered Iterable indexes call virtual size once and return a native
+language Measure or the canonical Empty. Registered Sequence indexes
+use virtual lastIndex and return a Span. Sequence keys delegates to
+virtual indexes, including a refinement on an independently implemented
+Sequence. The selected native String boxed indexes takes the Iterable
+route. The String static indexes and keys use code-point length and
+return Span or the canonical Empty. Native Array continues to use the
+Iterable indexes route. Its separate List keys contract remains a live
+view in the original API.
+
+Ordinary and separate Ceylon calls accept the checked Integer and Character
+range applications in this slice. The JVM factories keep the generic
+Enumerable bound and call the original virtual slots, including for
+recursive Byte and Character. A caller can guard an indexes result
+against Range or Empty and iterate, inspect endpoints and perform checked
+indexed reads on the actual result. The complete Range-family traversal
+and serialization surface remains open, including the original Span.By
+views and their two cursor cases.
+[Contract](../../specs/r4-checked-public-index-ranges.md)

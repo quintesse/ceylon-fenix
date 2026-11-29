@@ -60,7 +60,7 @@ final class IterableMaterializationProduct {
 
     static IterableMaterializationProduct emit(CheckedRuntimeAllocation allocation, CheckedRuntimeAllocation.SourceUnit source,
             CheckedRuntimeAllocation.SourceUnit companion, Map<String, String> generated, NativeSourceInventory inventory,
-            List<byte[]> inputs, TypeDeclaration iterable) throws IOException {
+            List<byte[]> inputs, TypeDeclaration iterable, PublicRangeProduct ranges) throws IOException {
         var product = new IterableMaterializationProduct();
         var partition = (Tree.MethodDefinition) checked(allocation, iterable, "partition");
         product.partition(allocation, source, companion, generated, partition);
@@ -68,7 +68,7 @@ final class IterableMaterializationProduct {
         product.iterableSort(allocation, source, companion, generated, sort);
         var sequence = model(allocation, "Sequence");
         var sequenceSort = (Tree.MethodDefinition) checked(allocation, sequence, "sort");
-        product.sequenceSort(allocation, generated, sequence, sequenceSort);
+        product.sequenceSort(allocation, generated, sequence, sequenceSort, ranges);
         for (int index = 0; index < NATIVE_OWNERS.size(); index++) {
             var name = NATIVE_OWNERS.get(index);
             var nativeSource = inventory.requireEntry(NATIVE + name + ".java");
@@ -102,14 +102,6 @@ final class IterableMaterializationProduct {
                 });
             }
         }
-        var indexes = (Tree.MethodDeclaration) checked(allocation, iterable, "indexes");
-        var range = (TypeDeclaration) indexes.getUnit().getLanguageModuleDeclaration("Range");
-        var integerRange = range.appliedType(null, List.of(indexes.getUnit().getIntegerType()));
-        if (!(indexes.getSpecifierExpression().getExpression().getTerm() instanceof Tree.SegmentOp segment)
-                || !segment.getTypeModel().isSubtypeOf(indexes.getDeclarationModel().getType())
-                || !integerRange.isSubtypeOf(indexes.getDeclarationModel().getType()))
-            throw new IllegalStateException("Missing original checked indexes Range segment");
-        allocation.unsupportedBody(indexes, OWNER, "checked public Range/Measure segment result and native factory are unavailable");
         return product;
     }
 
@@ -143,7 +135,7 @@ final class IterableMaterializationProduct {
     }
 
     private void sequenceSort(CheckedRuntimeAllocation allocation, Map<String, String> generated,
-            TypeDeclaration owner, Tree.MethodDefinition syntax) throws IOException {
+            TypeDeclaration owner, Tree.MethodDefinition syntax, PublicRangeProduct ranges) throws IOException {
         var source = allocation.adoptSource(owner);
         var root = allocation.graph().root(owner).syntax();
         for (var inner : List.of("Subsequence", "Reverse", "Reverse$Cursor"))
@@ -172,8 +164,9 @@ final class IterableMaterializationProduct {
                         return new Sequence$impl<>(this.$getType$().arguments().getFirst(), this);
                     }
                 """;
-        allocation.define(source, IterableViewProduct.append(generated.remove(source.path()), members + body));
-        allocation.define(companion, """
+        var indexMembers = ranges.sequence(source, companion, generated, owner);
+        allocation.define(source, IterableViewProduct.append(generated.remove(source.path()), members + body + indexMembers));
+        allocation.define(companion, ranges.sequenceCompanion("""
                 package ceylon.language;
 
                 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
@@ -192,7 +185,7 @@ final class IterableMaterializationProduct {
                         return Sequence.$sort$sequenceBody$((Iterable<Element,?>) $this, $reifiedElement, comparing);
                     }
                 }
-                """);
+                """));
         var spans = "org/eclipse/ceylon/fenix/runtime/SequenceSpans.java";
         var explicit = """
                     @Override public Sequence<? extends Element> sort(ceylon.language.Callable<? extends ceylon.language.Comparison> comparing) {
@@ -380,8 +373,6 @@ final class IterableMaterializationProduct {
                             && method.type().equalsString(IN_PLACE.descriptor())))
                 throw new IOException("Native array sort helper is outside the original method " + owner);
         }
-        for (var owner : List.of("Range", "Measure", "measure_")) if (Files.exists(classes.resolve("ceylon/language/" + owner + ".class")))
-            throw new IOException("Reassess the first missing indexes obligation against staged " + owner);
         Files.writeString(classes.resolve(RECORD), "kind\tsource\tposition\towner\tmember\tdescriptor\tevidence\n" + String.join("", receipts));
     }
 }

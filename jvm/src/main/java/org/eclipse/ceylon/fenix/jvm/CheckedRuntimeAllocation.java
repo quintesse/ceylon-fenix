@@ -803,8 +803,9 @@ final class CheckedRuntimeAllocation {
             var method = CheckedOrderingRuntimeProduct.verify(classes, models, receipt.slot());
             boolean formal = receipt.kind() == Evidence.FORMAL_CONTRACT;
             if (formal ? method.code().isPresent() || !method.flags().has(AccessFlag.ABSTRACT)
-                        || !method.flags().has(AccessFlag.PUBLIC) || method.findAttribute(Attributes.signature()).stream()
-                                .noneMatch(signature -> signature.signature().equalsString(receipt.proof()))
+                        || !method.flags().has(AccessFlag.PUBLIC) || !method.findAttribute(Attributes.signature())
+                                .map(signature -> signature.signature().stringValue())
+                                .orElse(receipt.slot().descriptor()).equals(receipt.proof())
                     : method.code().isEmpty())
                 throw new IOException(receipt.site().location() + ": invalid verified receipt " + receipt.slot());
         }

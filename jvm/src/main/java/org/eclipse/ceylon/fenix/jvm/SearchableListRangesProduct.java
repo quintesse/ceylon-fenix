@@ -71,9 +71,10 @@ final class SearchableListRangesProduct {
         this.indexed = indexed;
     }
 
-    void allocate(VerifiedLanguageSourceSet.Result selection, CheckedRuntimeAllocation.SourceUnit source,
+    void allocate(VerifiedLanguageSourceSet.Result selection, org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedMeasure checkedMeasure,
+            CheckedRuntimeAllocation.SourceUnit source,
             CheckedRuntimeAllocation.SourceUnit companion) throws IOException {
-        var traversal = RegisteredMeasureTraversal.emit(allocation, selection);
+        var traversal = RegisteredMeasureTraversal.emit(allocation, selection, checkedMeasure);
         var measure = traversal.measure();
         var reverse = traversal.reversal();
         row("measure-factory", allocation.graph().site(measure.factory()).location(), "", RegisteredMeasureTraversal.OPEN, "nonpositive Empty");

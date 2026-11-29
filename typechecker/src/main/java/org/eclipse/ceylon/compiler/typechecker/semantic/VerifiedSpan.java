@@ -28,6 +28,13 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
         return integerApplication(type, range);
     }
 
+    public static VerifiedSpan verifiedExport(VerifiedLanguageSourceSet.Result selection) {
+        var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
+        var source = selection.graph().unit("language/src/ceylon/language/Span.ceylon").unit();
+        var module = source.compilationUnit().getUnit().getPackage().getModule();
+        return verified(units, VerifiedNativeNumbers.verified(units, module));
+    }
+
     private boolean integerApplication(Type type, Class declaration) {
         if (type == null) return false;
         var resolved = type.resolveAliases();

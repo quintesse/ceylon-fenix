@@ -7694,8 +7694,13 @@ class CompileCommandTest {
         assertEquals(18, ranges.lines().filter(row -> row.startsWith("native-span\t")).count());
         assertEquals(6, ranges.lines().filter(row -> row.startsWith("native-default\t")).count());
         assertEquals(3, ranges.lines().filter(row -> row.startsWith("measure-")).count());
-        assertNull(jar.getJarEntry("ceylon/language/Range.class"));
-        assertNull(jar.getJarEntry("ceylon/language/Measure.class"));
+        var publicRanges = new String(jarBytes(jar, records + "checked-public-ranges.tsv"), UTF_8);
+        assertEquals(7, publicRanges.lines().filter(row -> row.startsWith("native\t")).count());
+        for (var owner : List.of("Range", "Measure", "Span", "span_", "measure_", "Span$Cursor", "Measure$Cursor"))
+            assertNotNull(jar.getJarEntry("ceylon/language/" + owner + ".class"), owner);
+        for (var owner : List.of("List", "Array"))
+            assertTrue(ClassFile.of().parse(jarBytes(jar, "ceylon/language/" + owner + ".class")).methods().stream()
+                    .noneMatch(method -> method.methodName().equalsString("getKeys")), "no substituted List/Array keys on " + owner);
         assertTrue(invocations(jarBytes(jar, "ceylon/language/IntegerMeasureCursor$.class")).stream()
                 .map(CompileCommandTest::memberKey).toList().containsAll(List.of(
                         "ceylon/language/Integer.getSuccessor(J)J", "ceylon/language/Integer.neighbour(JJ)J")));
@@ -7789,6 +7794,9 @@ class CompileCommandTest {
         var materializationConsumer = root + "/consumer/MaterializationCalls.ceylon";
         var materializationActuals = root + "/MaterializationActuals.java";
         var ordinaryMaterialization = root + "/ordinary-materialization.ceylon";
+        var rangeConsumer = root + "/consumer/IndexRangeCalls.ceylon";
+        var rangeActuals = root + "/IndexRangeActuals.java";
+        var ordinaryRanges = root + "/ordinary-index-ranges.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
@@ -7799,14 +7807,14 @@ class CompileCommandTest {
                 throwableConsumer, throwableActuals, ordinaryThrowables, predicateConsumer, predicateActuals, ordinaryPredicates,
                 viewConsumer, viewActuals, ordinaryViews, nestedConsumer, nestedActuals, ordinaryNested,
                 accumulatorConsumer, accumulatorActuals, ordinaryAccumulators, tableConsumer, tableActuals, ordinaryTables,
-                materializationConsumer, materializationActuals, ordinaryMaterialization)) {
+                materializationConsumer, materializationActuals, ordinaryMaterialization, rangeConsumer, rangeActuals, ordinaryRanges)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
         var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(),
                 source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews, ordinaryNested, ordinaryAccumulators,
-                ordinaryTables, ordinaryMaterialization);
+                ordinaryTables, ordinaryMaterialization, ordinaryRanges);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
@@ -7885,7 +7893,7 @@ class CompileCommandTest {
                 "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
                 containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
                 cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer, accumulatorConsumer, tableConsumer,
-                materializationConsumer);
+                materializationConsumer, rangeConsumer);
         assertEquals(0, consumerResult.exit, consumerResult.err);
         assertEquals("Compiled library to " + mapLibrary + System.lineSeparator(), consumerResult.out);
         assertEquals(1, consumerResult.err.lines().count(), consumerResult.err);
@@ -8044,7 +8052,7 @@ class CompileCommandTest {
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
                 keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
                 openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals, nestedActuals, accumulatorActuals,
-                tableActuals, materializationActuals)));
+                tableActuals, materializationActuals, rangeActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

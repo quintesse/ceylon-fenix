@@ -994,7 +994,7 @@ final class ScalarLowering {
         var projectedPairs = new ArrayList<Tree.Term>();
         var projectedFixedPairs = new ArrayList<Tree.Term>();
         var singletons = new ArrayList<Tree.Term>();
-        var rangeCandidate = checked.executableSpan();
+        var rangeCandidate = linkedPublicRanges ? null : checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
         var arrayCandidate = checked.executableArray();
@@ -1187,6 +1187,11 @@ final class ScalarLowering {
                     }
                 }
                 if (keyViews != null && n instanceof Tree.QualifiedMemberExpression access && LinkedKeyViews.member(access) != null) {
+                    super.visitAny(n);
+                    return;
+                }
+                if (linkedPublicRanges && !libraryUnits.contains(u) && n instanceof Tree.QualifiedMemberExpression access
+                        && (LinkedPublicRanges.member(access) || LinkedPublicRanges.keys(access) != null)) {
                     super.visitAny(n);
                     return;
                 }
@@ -1518,7 +1523,8 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.IndexExpression n) {
-                if (linkedIterableMaterialization && LinkedIterableMaterialization.sortedIndex(n) && registeredSortedProducer(n.getPrimary())
+                if (linkedPublicRanges && (LinkedPublicRanges.indexed(n) || LinkedPublicRanges.slice(n) != null)
+                        || linkedIterableMaterialization && LinkedIterableMaterialization.sortedIndex(n) && registeredSortedProducer(n.getPrimary())
                         || linkedIterableTables && (LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
                             || LinkedIterableTables.sequenceIndex(n))
                         || linkedOpenNominal && LinkedOpenNominal.index(n) || linkedModulesGetter != null && LinkedDeclarationContainers.index(n)
@@ -1988,6 +1994,9 @@ final class ScalarLowering {
                 }
                 var accumulator = linkedIterableAccumulators ? LinkedIterableAccumulators.call(node) : null;
                 var materialization = linkedIterableMaterialization ? LinkedIterableMaterialization.call(node) : null;
+                if (linkedPublicRanges && LinkedPublicRanges.indexes(node) == LinkedPublicRanges.Indexes.STREAM
+                        && node.getPrimary() instanceof Tree.QualifiedMemberExpression indexed)
+                    expressions.addLast(indexed.getPrimary());
                 if (materialization != null) {
                     materializations.put(node, materialization);
                     expressions.addLast(node);
@@ -2466,6 +2475,7 @@ final class ScalarLowering {
         if (!linkedIterableMaterialization) return false;
         var term = ungroup(expression);
         if (term.getTypeModel() == null) return false;
+        if (linkedPublicRanges && LinkedPublicRanges.sequentialProducer(term)) return true;
         if (nativeMaterializedEmpty.contains(term) || nativeMaterializationChoices.containsKey(term)
                 && !LinkedIterableLoops.STREAM.equals(nativeMaterializationChoices.get(term))) return true;
         var materialized = nativeMaterializations.get(term);
@@ -3055,6 +3065,7 @@ final class ScalarLowering {
     private boolean accumulatorCallback;
     private final Map<Tree.Term, LinkedIterableAccumulators.Call> nativeAccumulatorCalls = new IdentityHashMap<>();
     private boolean linkedIterableMaterialization;
+    private boolean linkedPublicRanges;
     private final Map<Tree.Term, LinkedIterableMaterialization.Call> nativeMaterializations = new IdentityHashMap<>();
     private final Set<Tree.QualifiedMemberExpression> nativeMaterializationMembers = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nativeSortedValues = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3365,6 +3376,13 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
+        if (linkedPublicRanges && test instanceof CaseTest check
+                && (check.tested().equals(LinkedPublicRanges.NONEMPTY)
+                        || check.tested().equals(LinkedPublicRanges.EMPTY) && check.operand().type().equals(LinkedPublicRanges.RESULT))) {
+            if (narrowed.isEmpty()) return LinkedPublicRanges.EMPTY;
+            var carrier = LinkedPublicRanges.carrier(narrowed, unit);
+            if (carrier != null) return carrier;
+        }
         if (linkedOpenNominal && test instanceof CaseTest check && LinkedOpenNominal.openView(check.tested())) {
             var carrier = LinkedOpenNominal.carrier(narrowed, unit);
             return carrier == null ? check.operand().type() : carrier;
@@ -3391,6 +3409,16 @@ final class ScalarLowering {
         return kind;
     }
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
+        if (linkedPublicRanges && (value.type().equals(LinkedPublicRanges.RESULT) || value.type().equals(LinkedPublicRanges.NONEMPTY))) {
+            var range = LinkedPublicRanges.test(input, tested, unit);
+            if (range == LinkedPublicRanges.NONEMPTY) {
+                var slot = PublicRangeProduct.TEST_RANGE;
+                var test = new RuntimeCall(Kind.BOOLEAN, slot.owner(), slot.member(),
+                        List.of(value, entryTupleDescriptor(LinkedPublicRanges.element(tested, unit), site)), loc(site));
+                return negative ? new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, test, loc(site)) : test;
+            }
+            if (range != null) return new CaseTest(value, range, negative, loc(site));
+        }
         var openFace = linkedOpenNominal ? LinkedOpenNominal.test(input, tested, unit) : null;
         if (openFace != null) return new CaseTest(value, openFace, negative, loc(site));
         if (linkedAppliedClass && LinkedAppliedClass.classTest(tested, unit)) {
@@ -3568,6 +3596,11 @@ final class ScalarLowering {
         if (linkedIterableTables) {
             var sequence = LinkedIterableTables.sequence(t, unit);
             if (sequence != null) return sequence;
+        }
+        if (linkedPublicRanges) {
+            var range = LinkedPublicRanges.carrier(t, unit);
+            if (range != null) return range;
+            if (sourceLibrary && LinkedPublicRanges.integerSequence(t, unit)) return LinkedPublicRanges.RESULT;
         }
         if (linkedIterableMaterialization) {
             if (LinkedIterableMaterialization.chunk(t, unit) != null) return LinkedIterableLoops.STREAM;
@@ -4969,6 +5002,8 @@ final class ScalarLowering {
             if (linkedIterableTables) LinkedIterableTables.verify(runtime);
             linkedIterableMaterialization = runtime.hasIterableMaterialization();
             if (linkedIterableMaterialization) LinkedIterableMaterialization.verify(runtime);
+            linkedPublicRanges = runtime.hasPublicRanges();
+            if (linkedPublicRanges) LinkedPublicRanges.verify(runtime);
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -7989,6 +8024,10 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedPublicRanges && (source.type().equals(LinkedPublicRanges.NONEMPTY) || source.type().equals(LinkedPublicRanges.RESULT))) {
+                    var rangeElement = LinkedPublicRanges.element(sourceType, unit);
+                    if (rangeElement != null) return linkedRuntimeTraversal(f, single, input, source, rangeElement);
+                }
                 if (linkedIterableTables) {
                     var element = LinkedIterableTables.sequenceElement(sourceType, unit);
                     if (element != null && source.type().equals(LinkedIterableTables.sequence(sourceType, unit)))
@@ -8454,6 +8493,11 @@ final class ScalarLowering {
             boolean range = integerSpan.integerRange(tested);
             matching = range ? IntegerSpanLowering.RANGE : SEQUENTIAL;
             complement = range ? SEQUENTIAL : IntegerSpanLowering.RANGE;
+        } else if (linkedPublicRanges && (value.type().equals(LinkedPublicRanges.NONEMPTY) || value.type().equals(LinkedPublicRanges.RESULT))
+                && LinkedPublicRanges.test(expression.getTypeModel(), tested, unit) == LinkedPublicRanges.NONEMPTY) {
+            matching = LinkedPublicRanges.NONEMPTY;
+            var remainder = expression.getTypeModel().minus(tested);
+            complement = remainder.isEmpty() ? LinkedPublicRanges.EMPTY : value.type();
         } else {
             matching = guardViewKind(tested, test, is);
             complement = value.type() instanceof NextResult next ? next.element()
@@ -8539,6 +8583,7 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if (linkedPublicRanges && LinkedPublicRanges.widens(value.type(), expected)) return;
         if (accumulatorCallback && LinkedIterableAccumulators.COMPARISON.equals(expected) && LinkedIterableAccumulators.comparison(value.type())) return;
         if (n instanceof Tree.AttributeDeclaration local && nativeAccumulatorCallbacks.contains(local.getDeclarationModel())
                 && expected.equals(value.type()) && (LinkedIterableAccumulators.callback(expected) || LinkedSummary.callback(expected))) return;
@@ -9669,6 +9714,32 @@ final class ScalarLowering {
 
     private Expr expr(Tree.Term t) {
         if (nativeMaterializedEmpty.contains(t)) return linkedEmptySingleton(LanguageRuntime.EMPTY_SINGLETON, t);
+        if (linkedPublicRanges) {
+            if (t instanceof Tree.QualifiedMemberExpression member) {
+                var keys = LinkedPublicRanges.keys(member);
+                if (keys != null) return publicIndexes(member, keys, true);
+                if (LinkedPublicRanges.member(member) && member.getDeclaration() instanceof Value)
+                    return publicRangeMember(member, expr(member.getPrimary()), member.getTypeModel(), List.of(), member);
+            }
+            if (t instanceof Tree.IndexExpression index && LinkedPublicRanges.indexed(index)) {
+                var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+                return publicRangeRead(expr(index.getPrimary()), expr(key), index.getTypeModel(), index);
+            }
+            if (t instanceof Tree.IndexExpression index) {
+                var slice = LinkedPublicRanges.slice(index);
+                if (slice != null) {
+                    var receiver = expr(index.getPrimary());
+                    return new RuntimeMemberCall(LinkedPublicRanges.RESULT, receiver, slice.member(),
+                            slice.bounds().stream().map(this::expr).toList(), loc(index));
+                }
+            }
+            if (t instanceof Tree.RangeOp range && LinkedPublicRanges.element(range.getTypeModel(), unit) != null)
+                return publicRangeFactory(false, LinkedPublicRanges.element(range.getTypeModel(), unit),
+                        expr(range.getLeftTerm()), expr(range.getRightTerm()), range);
+            if (t instanceof Tree.SegmentOp segment && LinkedPublicRanges.element(segment.getTypeModel(), unit) != null)
+                return publicRangeFactory(true, LinkedPublicRanges.element(segment.getTypeModel(), unit),
+                        expr(segment.getLeftTerm()), expr(segment.getRightTerm()), segment);
+        }
         var table = nativeTableCalls.get(t);
         if (table != null && table.operation() == IterableTableProduct.Operation.DISTINCT)
             return nativeTable(t, table);
@@ -11249,6 +11320,77 @@ final class ScalarLowering {
         return new CastExpr(LinkedIterableLoops.STREAM, value, loc(site));
     }
 
+    private Expr publicIndexes(Tree.QualifiedMemberExpression member, LinkedPublicRanges.Indexes route, boolean keys) {
+        var input = member.getPrimary();
+        if (route == LinkedPublicRanges.Indexes.STRING) {
+            var slot = keys ? PublicRangeProduct.STRING_KEYS : PublicRangeProduct.STRING_INDEXES;
+            var call = new RuntimeCall(keys ? LinkedPublicRanges.RESULT : Kind.ERASED,
+                    slot.owner(), slot.member(), List.of(expr(input)), loc(member));
+            return keys ? call : new CastExpr(LinkedPublicRanges.RESULT, call, loc(member));
+        }
+        var receiver = LinkedEmptySequence.literal(input) ? linkedEmptySingleton(LanguageRuntime.EMPTY_SINGLETON, input) : expr(input);
+        var name = keys ? "getKeys" : "indexes";
+        if (route == LinkedPublicRanges.Indexes.EMPTY) {
+            if (!receiver.type().equals(LinkedPublicRanges.EMPTY))
+                reject(input, "Checked indexes requires the canonical registered Empty carrier");
+            return new RuntimeMemberCall(LinkedPublicRanges.EMPTY, receiver, name, List.of(), loc(member));
+        }
+        if (route == LinkedPublicRanges.Indexes.SEQUENCE) {
+            if (!(receiver.type() instanceof Reference reference)
+                    || !Set.of(LanguageRuntime.TUPLE, LanguageRuntime.SEQUENCE, LanguageRuntime.SINGLETON_CLASS,
+                            PublicRangeProduct.RANGE).contains(reference.binding()))
+                reject(input, "Checked Sequence indexes requires an actual registered Sequence");
+            return new RuntimeMemberCall(LinkedPublicRanges.NONEMPTY,
+                    new CastExpr(LinkedIterableMaterialization.SEQUENCE, receiver, loc(input)), name, List.of(), loc(member));
+        }
+        if (route == LinkedPublicRanges.Indexes.SEQUENTIAL) {
+            if (!receiver.type().equals(LinkedPublicRanges.RESULT) && !receiver.type().equals(LinkedIterableMaterialization.SEQUENCE)
+                    && !receiver.type().equals(LinkedPublicRanges.EMPTY) && !receiver.type().equals(LinkedPublicRanges.NONEMPTY))
+                reject(input, "Checked Sequential keys requires an actual registered Sequential");
+            return new RuntimeMemberCall(LinkedPublicRanges.RESULT,
+                    new CastExpr(LinkedPublicRanges.RESULT, receiver, loc(input)), name, List.of(), loc(member));
+        }
+        return new CastExpr(LinkedPublicRanges.RESULT,
+                new RuntimeMemberCall(Kind.ERASED, nativeNestedValue(input, receiver), name, List.of(), loc(member)), loc(member));
+    }
+
+    private Expr publicRangeFactory(boolean measure, Type element, Expr first, Expr last, Node site) {
+        var slot = measure ? PublicRangeProduct.MEASURE_FACTORY : PublicRangeProduct.SPAN_FACTORY;
+        var args = List.of(entryTupleDescriptor(element, site), entryTupleBox(first, site), measure ? last : entryTupleBox(last, site));
+        var answer = new RuntimeCall(measure ? Kind.ERASED : LinkedPublicRanges.NONEMPTY, slot.owner(), slot.member(), args, loc(site));
+        return measure ? new CastExpr(LinkedPublicRanges.RESULT, answer, loc(site)) : answer;
+    }
+
+    private Expr publicRangeRead(Expr receiver, Expr key, Type checkedResult, Node site) {
+        return linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, receiver, "getFromFirst", List.of(key), loc(site)),
+                scalar(checkedResult, site), site);
+    }
+
+    private Expr publicRangeMember(Tree.QualifiedMemberExpression access, Expr receiver, Type checkedResult, List<Expr> arguments, Node site) {
+        if (!receiver.type().equals(LinkedPublicRanges.NONEMPTY))
+            reject(access, "Checked range operation requires the actual registered Range carrier");
+        var name = access.getDeclaration().getName();
+        if (name.equals("get") || name.equals("getFromFirst"))
+            return publicRangeRead(receiver, arguments.getFirst(), checkedResult, site);
+        var member = access.getDeclaration() instanceof Value ? SourceLibrarySymbols.getter(name) : name;
+        return switch (name) {
+            case "first", "last" -> linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, receiver, member, List.of(), loc(site)),
+                    scalar(checkedResult, site), site);
+            case "size", "lastIndex", "hash" -> new RuntimeMemberCall(Kind.INTEGER, receiver, member, List.of(), loc(site));
+            case "string" -> new RuntimeMemberCall(Kind.STRING, receiver, member, List.of(), loc(site));
+            case "empty", "increasing", "decreasing", "longerThan", "shorterThan", "includesRange" ->
+                    new RuntimeMemberCall(Kind.BOOLEAN, receiver, member, arguments, loc(site));
+            case "contains", "containsElement", "equals" -> new RuntimeMemberCall(Kind.BOOLEAN, receiver, member,
+                    List.of(entryTupleBox(arguments.getFirst(), site)), loc(site));
+            case "shifted", "distinct", "coalesced" -> new RuntimeMemberCall(LinkedPublicRanges.NONEMPTY, receiver, member, arguments, loc(site));
+            case "rest" -> new RuntimeMemberCall(LinkedPublicRanges.RESULT, receiver, member, List.of(), loc(site));
+            case "reversed" -> new RuntimeMemberCall(LinkedIterableMaterialization.SEQUENCE, receiver, member, List.of(), loc(site));
+            case "span", "spanFrom", "spanTo", "measure" ->
+                    new RuntimeMemberCall(LinkedPublicRanges.RESULT, receiver, member, arguments, loc(site));
+            default -> throw new IllegalStateException("Unexpected checked range slot " + member);
+        };
+    }
+
     private Expr nativeNested(Tree.Term site, LinkedIterableNested.Call target) {
         var input = target.member().getPrimary();
         var prefix = new ArrayList<Statement>();
@@ -11381,7 +11523,8 @@ final class ScalarLowering {
         var target = LinkedIterableMaterialization.SEQUENTIAL;
         if (value.type().equals(target)) return value;
         if (value.type() instanceof Reference reference && (reference.binding().equals(target.binding())
-                || reference.binding().equals(LanguageRuntime.SEQUENCE) || reference.binding().equals(LanguageRuntime.EMPTY)))
+                || reference.binding().equals(LanguageRuntime.SEQUENCE) || reference.binding().equals(LanguageRuntime.EMPTY)
+                || linkedPublicRanges && reference.equals(LinkedPublicRanges.NONEMPTY)))
             return new CastExpr(target, value, loc(input));
         reject(input, "Checked sorted properties require the actual registered Sequential carrier");
         throw new AssertionError();
@@ -11828,6 +11971,20 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (linkedPublicRanges) {
+            var factory = LinkedPublicRanges.factory(c);
+            if (factory != null) return requiredLinkedCall(c, factory.declaration().getFirstParameterList().getParameters(),
+                    operands -> publicRangeFactory(factory.measure(), factory.element(), operands.getFirst(), operands.getLast(), c));
+            var indexes = LinkedPublicRanges.indexes(c);
+            if (indexes != null) return publicIndexes((Tree.QualifiedMemberExpression) c.getPrimary(), indexes, false);
+            if (c.getPrimary() instanceof Tree.QualifiedMemberExpression access && LinkedPublicRanges.member(access)) {
+                var method = (org.eclipse.ceylon.model.typechecker.model.Function) access.getDeclaration();
+                var prelude = new ArrayList<Statement>();
+                var receiver = snapshotArgument(expr(access.getPrimary()), prelude);
+                return region(prelude, requiredLinkedCall(c, method.getFirstParameterList().getParameters(),
+                        operands -> publicRangeMember(access, receiver, c.getTypeModel(), operands, c)), c);
+            }
+        }
         var materialization = nativeMaterializations.get(c);
         if (materialization != null) return nativeMaterialization(c, materialization);
         var table = nativeTableCalls.get(c);
@@ -15840,6 +15997,7 @@ final class ScalarLowering {
     }
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement) {
         if (raw.type().equals(target) || keyViews != null && LinkedKeyViews.widens(raw.type(), target)
+                || linkedPublicRanges && LinkedPublicRanges.widens(raw.type(), target)
                 || linkedAppliedInterface && LinkedAppliedInterface.widens(raw.type(), target)
                 || linkedAppliedClass && LinkedAppliedClass.widens(raw.type(), target)
                 || linkedTypeParameterMaps && LinkedTypeParameterMaps.widens(raw.type(), target)

@@ -3461,3 +3461,23 @@ checked Sequence companion. The shared Sequence projection coordinates
 the JVM defaults without changing the existing Sequence or Iterable parent
 signatures.
 [Contract](specs/r4-checked-partition-sort-materialization.md)
+
+## M236.24 public indexes and range bodies
+
+The verified Ceylon export supplies the original Range, Measure and Span
+declarations, both factories, cursor bodies, and the Iterable, Sequence,
+Sequential and Empty indexes and keys refinements. The JVM selection
+preserves their checked Enumerable self-bound and uses the installed
+virtual Enumerable methods. The public generic range owners are distinct
+from the existing primitive-only search cursor. Class metadata and
+descriptors retain the sealed Range cases and applied element.
+
+The product copies Array.java 2971–2975, String.java 396–419 and
+3246–3249, and Tuple.java 1444–1452 from the existing pinned native
+inputs. String's instance keys keeps its runtime Transient annotation.
+Its Java Override annotation is omitted because the selected String
+class has no physical List keys parent. The String static path preserves
+the original Unicode code-point count and distinct Span construction.
+The JVM erases the common Range-or-Empty call result to Object and the
+checked separate caller uses the common Sequential carrier.
+[Contract](specs/r4-checked-public-index-ranges.md)

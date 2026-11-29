@@ -884,16 +884,18 @@ public final class LanguageLibraryBuilder {
                 .filter(protocol -> protocol.declaration().getName().equals(BinaryRuntimeProduct.SOURCE.name())).findFirst().orElseThrow(),
                 selectedString ? new HashMap<>() : generated) : null;
 
+        var checkedRanges = registeredMixed ? org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSpan.verifiedExport(selection) : null;
         var iterableCompanion = registeredMixed ? IterableCompanionProduct.emit(checkedAllocation, iterableSource, generated,
-                nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple())) : null;
+                nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple()), checkedRanges) : null;
         var correspondenceCompanion = registeredMixed ? CorrespondenceCompanionProduct.emit(checkedAllocation,
                 correspondenceSource, generated, nativeInventory, selectedNative.array(), selectedNative.string()) : null;
         var searchableList = registeredMixed ? SearchableListRuntimeProduct.emit(checkedAllocation, generated,
-                nativeInventory, selectedNative.array(), selectedNative.string(), selection) : null;
+                nativeInventory, selectedNative.array(), selectedNative.string(), selection, checkedRanges.measure()) : null;
         if (iterableLoops != null)
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         var nativeThrowables = registeredMixed ? NativeThrowableProduct.emit(checkedAllocation, selection, nativeInventory,
                 registeredSources.throwables(), generated) : null;
+        if (iterableCompanion != null) iterableCompanion.finalizeRangeInterfaces(generated);
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {

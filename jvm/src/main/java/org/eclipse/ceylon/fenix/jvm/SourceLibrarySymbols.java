@@ -130,6 +130,7 @@ final class SourceLibrarySymbols {
     private boolean iterableAccumulators;
     private boolean iterableTables;
     private boolean iterableMaterialization;
+    private boolean publicRanges;
     private final Set<Declaration> groupedSequenceValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean nestedCollectingBody;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -184,7 +185,8 @@ final class SourceLibrarySymbols {
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
             boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams,
-            boolean iterableViews, boolean iterableNested, boolean iterableAccumulators, boolean iterableTables, boolean iterableMaterialization) {
+            boolean iterableViews, boolean iterableNested, boolean iterableAccumulators, boolean iterableTables,
+            boolean iterableMaterialization, boolean publicRanges) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -209,6 +211,7 @@ final class SourceLibrarySymbols {
         symbols.iterableAccumulators = iterableAccumulators;
         symbols.iterableTables = iterableTables;
         symbols.iterableMaterialization = iterableMaterialization;
+        symbols.publicRanges = publicRanges;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -584,6 +587,10 @@ final class SourceLibrarySymbols {
         var type = input.resolveAliases();
         var declaration = type.getDeclaration();
         var unit = site.getUnit();
+        if (publicRanges) {
+            var range = LinkedPublicRanges.signature(type, unit);
+            if (range != null) return range;
+        }
         if (nativeThrowables) {
             var failure = LinkedNativeThrowables.concrete(declaration, unit);
             if (failure != null) return new TypeUse(failure.owner, failure.owner, type.asString(), Set.of(failure.owner));
@@ -908,6 +915,10 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (publicRanges && LinkedPublicRanges.carrier(target, site.getUnit()) != null) {
+            if (!LinkedPublicRanges.transport(source, target, site.getUnit())) reject(site, message);
+            return;
+        }
         if (iterableMaterialization && (LinkedIterableMaterialization.chunk(target, site.getUnit()) != null
                 || LinkedIterableMaterialization.sortedElement(target, site.getUnit()) != null
                     && LinkedIterableMaterialization.sortedElement(source, site.getUnit()) != null)) {
@@ -1056,6 +1067,7 @@ final class SourceLibrarySymbols {
                                 || iterableNested && LinkedIterableNested.streamResult(type, unit) != null
                                 || iterableTables && LinkedIterableTables.signature(type, unit) != null
                                 || iterableMaterialization && LinkedIterableMaterialization.signature(type, unit) != null
+                                || publicRanges && LinkedPublicRanges.signature(type, unit) != null
                                 || iterableTables && EntryTupleMetamodelProduct.pair(type, unit)
                                 || storedGroupedValue
                                 || predicateStreams && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
@@ -1200,6 +1212,7 @@ final class SourceLibrarySymbols {
                 "Source library expression requires a Java-compatible applied type");
     }
     private boolean registeredTraversal(Type type, Unit unit) {
+        if (publicRanges && LinkedPublicRanges.carrier(type, unit) != null) return true;
         if (iterableMaterialization && (LinkedIterableMaterialization.chunk(type, unit) != null
                 || LinkedIterableMaterialization.sortedElement(type, unit) != null)) return true;
         if (predicateStreams && LinkedIterablePredicates.sequence(type, unit)) return true;
@@ -1228,6 +1241,11 @@ final class SourceLibrarySymbols {
                 || term instanceof Tree.IndexExpression index && (LinkedIterableTables.sequenceIndex(index)
                         || iterableMaterialization && LinkedIterableMaterialization.sortedIndex(index))
                 || term instanceof Tree.BaseMemberExpression read && groupedSequenceValues.contains(read.getDeclaration());
+    }
+
+    private static boolean rangeIndexed(Tree.Term term) {
+        while (term instanceof Tree.Expression expression) term = expression.getTerm();
+        return term instanceof Tree.IndexExpression index && LinkedPublicRanges.indexed(index);
     }
 
     private void expression(Tree.Term term) {
@@ -1320,6 +1338,7 @@ final class SourceLibrarySymbols {
             }
             case Tree.DefaultOp defaulted when summaryArgument || iterableLoopArgument
                     || iterableTables && groupedOptionalRead(defaulted.getLeftTerm())
+                    || publicRanges && rangeIndexed(defaulted.getLeftTerm())
                     || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm())
                     || searchableListRanges && inclusionIndex(defaulted.getLeftTerm()) -> {
                 expression(defaulted.getLeftTerm());
@@ -1337,7 +1356,24 @@ final class SourceLibrarySymbols {
             }
             case Tree.IsOp test when sharedEmpty && LinkedEmptySequence.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
                     || sharedSingleton && LinkedEmptyOrSingleton.emptyTest(test.getTerm().getTypeModel(), test.getType().getTypeModel())
+                    || publicRanges && LinkedPublicRanges.test(test.getTerm().getTypeModel(), test.getType().getTypeModel(), test.getUnit()) != null
                     -> expression(test.getTerm());
+            case Tree.RangeOp span when publicRanges && LinkedPublicRanges.element(span.getTypeModel(), span.getUnit()) != null -> {
+                expression(span.getLeftTerm());
+                expression(span.getRightTerm());
+            }
+            case Tree.SegmentOp measure when publicRanges && LinkedPublicRanges.element(measure.getTypeModel(), measure.getUnit()) != null -> {
+                expression(measure.getLeftTerm());
+                expression(measure.getRightTerm());
+            }
+            case Tree.IndexExpression index when publicRanges && LinkedPublicRanges.indexed(index) -> {
+                expression(index.getPrimary());
+                expression(((Tree.Element) index.getElementOrRange()).getExpression());
+            }
+            case Tree.IndexExpression index when publicRanges && LinkedPublicRanges.slice(index) != null -> {
+                expression(index.getPrimary());
+                LinkedPublicRanges.slice(index).bounds().forEach(this::expression);
+            }
             case Tree.IndexExpression index when declarationContainers && LinkedDeclarationContainers.index(index) -> {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
@@ -1461,6 +1497,11 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (publicRanges && (LinkedPublicRanges.keys(member) != null
+                        || member.getDeclaration() instanceof Value && LinkedPublicRanges.member(member))) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (iterableMaterialization && (LinkedIterableMaterialization.partitionProperty(member) != null
                         || LinkedIterableMaterialization.sortedProperty(member) != null)) {
                     expression(member.getPrimary());
@@ -1569,6 +1610,25 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (publicRanges) {
+                    var factory = LinkedPublicRanges.factory(invocation);
+                    if (factory != null) {
+                        CheckedArguments.written(invocation, factory.declaration()).values().forEach(this::expression);
+                        break;
+                    }
+                    if (LinkedPublicRanges.indexes(invocation) != null) {
+                        expression(((Tree.QualifiedMemberExpression) primary).getPrimary());
+                        break;
+                    }
+                    if (primary instanceof Tree.QualifiedMemberExpression member && LinkedPublicRanges.member(member)
+                            && member.getDeclaration() instanceof Function method) {
+                        expression(member.getPrimary());
+                        var supplied = CheckedArguments.written(invocation, method);
+                        if (supplied == null) reject(invocation, "Checked range call requires listed or named arguments");
+                        supplied.values().forEach(this::expression);
+                        break;
+                    }
+                }
                 var materialization = iterableMaterialization ? LinkedIterableMaterialization.call(invocation) : null;
                 if (materialization != null) {
                     expression(materialization.member().getPrimary());

@@ -64,9 +64,19 @@ public final class AllocationInspectionProbe {
         check(partitionEdges.size() == 21 && partitionEdges.stream().filter(row -> row[6].equals("CALL")).count() == 7
                 && partitionEdges.stream().allMatch(row -> row[10].equals("VERIFIED_DISPATCH") || row[10].equals("ERASED")),
                 "all earlier missing partition calls and reads have scoped evidence");
-        check(!missing.isEmpty() && missing.getFirst()[5].equals("ceylon.language::Iterable.indexes")
-                && missing.getFirst()[10].equals("UNSUPPORTED") && missing.getFirst()[14].contains("Range/Measure")
-                && missing.stream().noneMatch(row -> row[5].contains("Iterable.partition")), "first actual absent public segment provider");
+        check(has(rows, row -> row[0].equals("site") && row[5].equals("ceylon.language::Iterable.indexes")
+                && row[10].equals("RECEIPTED")), "old missing indexes body has an actual implementation");
+        check(has(rows, row -> row[0].equals("edge") && row[5].equals("ceylon.language::Iterable.indexes")
+                && row[6].equals("READ") && row[8].contains("Iterable.size@") && row[10].equals("VERIFIED_DISPATCH")),
+                "old missing indexes size read dispatches virtually");
+        check(has(rows, row -> row[0].equals("edge") && row[5].equals("ceylon.language::Iterable.indexes")
+                && row[6].equals("OPERATOR") && row[10].equals("VERIFIED_OPERATOR"))
+                && has(rows, row -> row[0].equals("dispatch") && row[5].equals("ceylon.language::Sequence.indexes")
+                        && row[13].startsWith("ceylon.language.span_.span(")), "actual checked operator factories");
+        check(!missing.isEmpty() && missing.getFirst()[5].equals("ceylon.language::Span.by")
+                && missing.getFirst()[10].equals("UNSUPPORTED") && missing.getFirst()[14].contains("Span.By")
+                && missing.stream().noneMatch(row -> row[5].contains("Iterable.partition") || row[5].contains("Iterable.indexes")),
+                "the next original missing body needs both checked Span.By cursor cases");
         check(has(rows, row -> row[0].equals("native") && row[1].endsWith("LazyInvokingIterable.java")
                 && row[10].equals("PENDING")) && missing.stream().noneMatch(row -> Arrays.toString(row).contains("LazyInvokingIterable")),
                 "pending Java helper has no checked dependency");
@@ -76,8 +86,9 @@ public final class AllocationInspectionProbe {
                 && has(rows, row -> row[0].equals("resource") && row[2].length() == 64), "actual staged and resource digests");
         try (var jar = new JarFile(output.toFile())) {
             check(jar.stream().noneMatch(entry -> entry.getName().contains("allocation-inspection")), "evidence stays outside the archive");
-            check(List.of("Range", "Measure", "measure_").stream().noneMatch(owner -> jar.getJarEntry("ceylon/language/" + owner + ".class") != null),
-                    "bounded internal traversal leaves public Range/Measure owners absent");
+            check(List.of("Range", "Span", "Measure", "span_", "measure_", "Span$Cursor", "Measure$Cursor",
+                    "IntegerMeasureCursor$").stream().allMatch(owner -> jar.getJarEntry("ceylon/language/" + owner + ".class") != null)
+                    && jar.getJarEntry("ceylon/language/Span$By.class") == null, "genuine public range and independent internal search cursor outputs");
         }
         Files.writeString(Path.of(args[2]), receipts.inventory());
         Files.writeString(Path.of(args[3]), receipts.firstMissing());

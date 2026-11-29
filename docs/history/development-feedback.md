@@ -14338,3 +14338,37 @@ The paired check did not reproduce the clean suite's +8.124-second
 increase across the 97 unchanged CLI cases. Raw observations are in
 `build/m236-23/round-5/matched phases`. The matched run retains prior
 selected sources, strict launches and refusal controls.
+
+### 2026-11-29 M236.24 public index ranges
+
+Round one's clean offline suite passed 694 unchanged IDs in
+708.7522047 seconds under the batch timing override on Windows 11 and
+Temurin 25.0.4.1. All 28 tasks ran and CLI finished last. The 1,234
+inputs match SHA-256
+`4b3d236f840da27b23b0cdbede18d3b1cb32fd0f75c09e8015fe48f7d786d15a`.
+The run and raw comparisons are in `build/m236-24/round-1/completion`.
+Relative to M236.23, the wrapper moved +2.4352369 seconds, registered
+linkage +3.256, selected linkage +0.468 and the other 97 CLI cases
+-0.555 summed JUnit seconds. No immediate growth screen fired. Compared
+with M229, the wrapper is +139.5604228 seconds, registered linkage +73.727
+and selected linkage +15.514.
+
+Round two passed all 694 unchanged IDs in 705.337823 seconds, under
+the same timing override and environment. All 28 tasks ran with CLI last.
+The exact 1,234 inputs matched on both sides of the wrapper at SHA-256
+`7414d094cd7fe6eadacfc3830f284bca3b6206b266156052c5bcda768e9ec2a2`.
+Compared with M236.23, the wrapper moved -0.9791448 seconds,
+the registered case +2.427, the selected case +0.401, and the other
+97 CLI cases -3.306 summed JUnit seconds. The wrapper moved -3.4143817
+seconds from round one. Both immediate comparisons had no timing flags.
+The accumulated M229 wrapper difference is +136.1460411 seconds. The
+raw timings and peer details are in `build/m236-24/round-2/completion`.
+
+The three M236.23/M236.24 pairs completed all 23 matched phases per
+side. Their summed medians moved 57.6557405 to 58.0005120 seconds
+(+0.3447715). The explicit source build contributed +0.2112480,
+the combined expanded-directory launch +0.1056515, and ordinary and
+separate Ceylon compilation +0.0956859 and +0.0811089 seconds.
+Matched coverage includes both native layouts and the prior selected
+profile. No benchmark phase was added. The raw series and comparisons
+are in `build/m236-24/round-2/matched phases`.

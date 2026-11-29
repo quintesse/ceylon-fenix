@@ -65,11 +65,12 @@ final class SearchableListRuntimeProduct {
     }
 
     static SearchableListRuntimeProduct emit(CheckedRuntimeAllocation allocation, Map<String, String> generated,
-            NativeSourceInventory inventory, byte[] array, byte[] string, VerifiedLanguageSourceSet.Result selection) throws IOException {
+            NativeSourceInventory inventory, byte[] array, byte[] string, VerifiedLanguageSourceSet.Result selection,
+            org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedMeasure checkedMeasure) throws IOException {
         if (!"71bd7c804b6b014347b682ada6cb8986312e94a254ccc67e9354c93fa2ced874".equals(selection.sourceDigests().get(SOURCE)))
             throw new IOException("Pinned language source mismatch: " + SOURCE);
         var result = new SearchableListRuntimeProduct(allocation);
-        result.allocateChecked(selection);
+        result.allocateChecked(selection, checkedMeasure);
         result.nativeArray(generated, inventory, array);
         result.nativeString(generated, inventory, string);
         result.ranges.nativeOwners(generated, inventory, array, string);
@@ -82,7 +83,8 @@ final class SearchableListRuntimeProduct {
                 .map(Tree.Declaration.class::cast).filter(member -> member.getDeclarationModel() == model).findFirst().orElseThrow();
     }
 
-    private void allocateChecked(VerifiedLanguageSourceSet.Result selection) throws IOException {
+    private void allocateChecked(VerifiedLanguageSourceSet.Result selection,
+            org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedMeasure checkedMeasure) throws IOException {
         var unit = checked.getUnit();
         var model = checked.getDeclarationModel();
         var element = model.getTypeParameters().getFirst().getType();
@@ -141,7 +143,7 @@ final class SearchableListRuntimeProduct {
         allocation.checkDerivedInvocation(INCLUDES_BODY, new Slot(LanguageRuntime.TYPE_DESCRIPTOR, "containsNull", "()Z"), Opcode.INVOKEVIRTUAL);
         allocation.checkDerivedInvocation(INCLUDES_BODY, new Slot("ceylon.language.AssertionError", "<init>", "(" + TEXT + ")V"), Opcode.INVOKESPECIAL);
         row("null-assertion", SOURCE, "", INCLUDES_BODY, Integer.toString(assertion.getToken().getLine()));
-        ranges.allocate(selection, source, companion);
+        ranges.allocate(selection, checkedMeasure, source, companion);
         allocation.define(source, ranges.face(FACE));
         allocation.define(companion, ranges.companion(IMPLEMENTATION));
     }

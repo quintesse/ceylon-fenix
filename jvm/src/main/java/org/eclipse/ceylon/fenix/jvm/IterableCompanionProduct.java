@@ -113,11 +113,13 @@ final class IterableCompanionProduct {
     private IterableAccumulatorProduct accumulators;
     private IterableTableProduct tables;
     private IterableMaterializationProduct materialization;
+    private PublicRangeProduct ranges;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
     static IterableCompanionProduct emit(CheckedRuntimeAllocation allocation, CheckedRuntimeAllocation.SourceUnit source,
-            Map<String, String> generated, NativeSourceInventory inventory, List<byte[]> input) throws IOException {
+            Map<String, String> generated, NativeSourceInventory inventory, List<byte[]> input,
+            org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSpan checkedRanges) throws IOException {
         var product = new IterableCompanionProduct();
         var iterable = sourceModel(allocation, "Iterable");
         var root = allocation.graph().root(iterable).syntax();
@@ -156,11 +158,14 @@ final class IterableCompanionProduct {
         product.nested = IterableNestedProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.accumulators = IterableAccumulatorProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.tables = IterableTableProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
-        product.materialization = IterableMaterializationProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.ranges = new PublicRangeProduct(allocation, checkedRanges);
+        product.ranges.iterable(source, companion, generated, iterable);
+        product.materialization = IterableMaterializationProduct.emit(allocation, source, companion, generated, inventory, input, iterable, product.ranges);
+        product.ranges.nativeOwners(generated, inventory, input);
         product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple()
-                + product.accumulators.tuple() + product.tables.tuple() + product.materialization.tuple();
-        allocation.define(companion, product.materialization.companion(product.tables.companion(product.accumulators.companion(
-                product.nested.companion(product.views.companion(product.predicates.companion(COMPANION)))))));
+                + product.accumulators.tuple() + product.tables.tuple() + product.materialization.tuple() + product.ranges.tuple();
+        allocation.define(companion, product.ranges.iterableCompanion(product.materialization.companion(product.tables.companion(product.accumulators.companion(
+                product.nested.companion(product.views.companion(product.predicates.companion(COMPANION))))))));
         return product;
     }
 
@@ -268,6 +273,10 @@ final class IterableCompanionProduct {
 
     String mappedItems(String map) { return tables.map(map); }
 
+    void finalizeRangeInterfaces(Map<String,String> generated) throws IOException {
+        ranges.sequential(generated);
+    }
+
     private static String append(String java, CharSequence members) {
         return java.substring(0, java.lastIndexOf('}')) + "\n" + members + "}\n";
     }
@@ -296,6 +305,7 @@ final class IterableCompanionProduct {
         accumulators.record(classes);
         tables.record(classes);
         materialization.record(classes);
+        ranges.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,
