@@ -80,6 +80,7 @@ final class CheckedPredicateBody {
     private int next;
     private final IterableViewProduct.Operation view;
     private final CheckedAccumulatorSignature scan;
+    private final boolean partition;
 
     private CheckedPredicateBody(Tree.MethodDeclaration root, Slot method) {
         this.root = root;
@@ -88,6 +89,7 @@ final class CheckedPredicateBody {
         element = unit.getIterableDeclaration().getTypeParameters().getFirst();
         view = null;
         scan = null;
+        partition = false;
         var model = root.getDeclarationModel();
         require(model.getContainer() == unit.getIterableDeclaration() && model.isDefault() && !model.isNative()
                 && model.getParameterLists().size() == 1 && model.getFirstParameterList().getParameters().size() == 1
@@ -104,9 +106,15 @@ final class CheckedPredicateBody {
 
     private CheckedPredicateBody(Tree.Declaration root, Slot method, IterableViewProduct.Operation view,
             List<Parameter> parameters) {
+        this(root, method, view, parameters, false);
+    }
+
+    private CheckedPredicateBody(Tree.Declaration root, Slot method, IterableViewProduct.Operation view,
+            List<Parameter> parameters, boolean partition) {
         this.root = root;
         this.method = method;
         this.view = view;
+        this.partition = partition;
         scan = null;
         callback = null;
         unit = root.getUnit();
@@ -125,6 +133,7 @@ final class CheckedPredicateBody {
         this.root = root;
         this.method = method;
         this.scan = scan;
+        partition = false;
         view = null;
         unit = root.getUnit();
         element = unit.getIterableDeclaration().getTypeParameters().getFirst();
@@ -142,7 +151,15 @@ final class CheckedPredicateBody {
         return new Result(new ExpressionRegions().function(function), List.copyOf(lowerer.objects), List.copyOf(lowerer.calls));
     }
 
-    private boolean generalView() { return view != null || scan != null; }
+    private boolean generalView() { return view != null || scan != null || partition; }
+
+    static Result lowerPartition(Tree.MethodDefinition syntax, Slot entry) {
+        var length = new Parameter(Kind.INTEGER, "$length");
+        var lowerer = new CheckedPredicateBody(syntax, entry, null, List.of(length), true);
+        var function = new Function(entry.member(), CHECKED_VIEW, List.of(RECEIVER, REIFIED, ABSENT, length),
+                lowerer.block(syntax.getBlock()), at(syntax));
+        return new Result(new ExpressionRegions().function(function), List.copyOf(lowerer.objects), List.copyOf(lowerer.calls));
+    }
 
     static Result lower(Tree.MethodDeclaration syntax, Slot entry) {
         var lowerer = new CheckedPredicateBody(syntax, entry);
@@ -179,6 +196,7 @@ final class CheckedPredicateBody {
             case Tree.BaseMemberExpression read -> read(read);
             case Tree.QualifiedMemberExpression read -> property(read);
             case Tree.InvocationExpression invocation -> invocation(invocation);
+            case Tree.IndexExpression index -> arrayPrefix(index);
             case Tree.NotOp negated -> not(expression(negated.getTerm()), term);
             case Tree.AndOp conjunction -> new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, expression(conjunction.getLeftTerm()),
                     expression(conjunction.getRightTerm()), at(conjunction));
@@ -294,6 +312,8 @@ final class CheckedPredicateBody {
         require(call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression, call, "one resolved checked call");
         var primary = (Tree.StaticMemberOrTypeExpression) call.getPrimary();
         var target = primary.getDeclaration();
+        if (partition && !(target instanceof org.eclipse.ceylon.model.typechecker.model.Function function &&
+                function.getContainer() != unit.getArrayDeclaration())) return partitionConstructor(call, target);
         var arguments = CheckedArguments.written(call, (org.eclipse.ceylon.model.typechecker.model.Function) target);
         require(arguments != null, call, "exact checked positional arguments");
         var inputs = arguments.values().stream().map(this::expression).toList();
@@ -316,7 +336,7 @@ final class CheckedPredicateBody {
         var receiver = primary instanceof Tree.QualifiedMemberExpression member
                 ? expression(member.getPrimary()) : read(RECEIVER, call);
         var iterable = unit.getIterableDeclaration();
-        if (view != null && target == unit.getIntegerDeclaration().getDirectMember("divides", null, false)) {
+        if ((view != null || partition) && target == unit.getIntegerDeclaration().getDirectMember("divides", null, false)) {
             require(inputs.size() == 1 && receiver.type() == Kind.INTEGER && inputs.getFirst().type() == Kind.INTEGER,
                     call, "the exact checked Integer divides call");
             return linkedStatic(Kind.BOOLEAN, call, target, new Slot(LanguageRuntime.INTEGER, "divides", "(JJ)Z"),
@@ -331,6 +351,63 @@ final class CheckedPredicateBody {
         if (target == iterable.getDirectMember("sequence", null, false) && inputs.isEmpty())
             return linkedVirtual(SEQUENCE, call, target, receiver, new Slot(LanguageRuntime.ITERABLE, "sequence", "()" + SEQUENTIAL));
         throw failure(call, "an original resolved Iterable, Iterator or predicate call");
+    }
+
+    private static final String ARRAY = "ceylon.language.Array";
+    private static final String ARRAY_TYPE = "Lceylon/language/Array;";
+    private static final String ARRAY_SEQUENCE = "ceylon.language.ArraySequence";
+    private static final Reference ELEMENT_ARRAY = new Reference(ARRAY, List.of(ELEMENT));
+    private static final Reference ELEMENT_ARRAY_SEQUENCE = new Reference(ARRAY_SEQUENCE, List.of(ELEMENT));
+
+    private Expr partitionConstructor(Tree.InvocationExpression call, Declaration target) {
+        var array = unit.getArrayDeclaration();
+        var allocated = array.getDirectMember("ofSize", null, false);
+        var sequence = unit.getLanguageModuleDeclaration("ArraySequence");
+        boolean sized = target == allocated || target != null && target.getContainer() == array
+                && target.getName().equals("ofSize");
+        require((sized || target == sequence) && call.getPositionalArgumentList() != null,
+                call, "the checked Array.ofSize or ArraySequence constructor");
+        var inputs = new ArrayList<Expr>();
+        inputs.add(read(REIFIED, call));
+        if (sized) inputs.add(new NullLiteral(at(call)));
+        var arguments = call.getPositionalArgumentList().getPositionalArguments();
+        require(arguments.size() == (sized ? 2 : 1), call, "the checked constructor operands");
+        for (var argument : arguments) {
+            require(argument instanceof Tree.ListedArgument, argument, "an unspread checked constructor operand");
+            var value = expression(((Tree.ListedArgument) argument).getExpression());
+            inputs.add(sized && inputs.size() == 3 ? new CastExpr(ELEMENT, value, at(argument)) : value);
+        }
+        var owner = sized ? ARRAY : ARRAY_SEQUENCE;
+        var slot = new Slot(owner, "<init>", "(" + TYPE + (sized ? "Lceylon/language/Array$ofSize_;J" + OBJECT : ARRAY_TYPE) + ")V");
+        calls.add(new Call(call, target, method, slot, java.lang.classfile.Opcode.INVOKESPECIAL));
+        return new ConstructExpr(sized ? ELEMENT_ARRAY : ELEMENT_ARRAY_SEQUENCE, owner + "<>", inputs, at(call));
+    }
+
+    private Expr arrayPrefix(Tree.IndexExpression syntax) {
+        require(partition && syntax.getElementOrRange() instanceof Tree.ElementRange range
+                && range.getLowerBound() == null && range.getLength() == null && range.getUpperBound() != null
+                && syntax.getPrimary().getTypeModel().getDeclaration() == unit.getArrayDeclaration(),
+                syntax, "the checked native Array prefix span");
+        var upper = ((Tree.ElementRange) syntax.getElementOrRange()).getUpperBound();
+        var bound = linkedStatic(new Reference(LanguageRuntime.INTEGER), upper, unit.getIntegerDeclaration(),
+                new Slot(LanguageRuntime.INTEGER, "instance", "(J)Lceylon/language/Integer;"), expression(upper));
+        return linkedVirtual(ELEMENT_ARRAY, syntax, unit.getArrayDeclaration().getDirectMember("spanTo", null, false),
+                expression(syntax.getPrimary()), new Slot(ARRAY, "spanTo", "(Lceylon/language/Integer;)" + ARRAY_TYPE), bound);
+    }
+
+    private Statement arrayAssign(Tree.ExpressionStatement syntax) {
+        require(partition && syntax.getExpression().getTerm() instanceof Tree.AssignOp assign
+                && assign.getLeftTerm() instanceof Tree.IndexExpression index
+                && index.getPrimary().getTypeModel().getDeclaration() == unit.getArrayDeclaration()
+                && index.getElementOrRange() instanceof Tree.Element, syntax, "the checked native Array element assignment");
+        var assign = (Tree.AssignOp) syntax.getExpression().getTerm();
+        var index = (Tree.IndexExpression) assign.getLeftTerm();
+        var item = ((Tree.Element) index.getElementOrRange()).getExpression();
+        var set = unit.getArrayDeclaration().getDirectMember("set", null, false);
+        var call = linkedVirtual(Kind.ERASED, assign, set, expression(index.getPrimary()),
+                new Slot(ARRAY, "set", "(J" + OBJECT + ")" + OBJECT), expression(item),
+                new CastExpr(ELEMENT, expression(assign.getRightTerm()), at(assign)));
+        return stmt("eval", null, call, syntax);
     }
 
     private Expr open(Node site, Expr receiver) {
@@ -358,17 +435,23 @@ final class CheckedPredicateBody {
 
     private Expr let(Tree.LetExpression let) {
         var clause = let.getLetClause();
-        require(clause.getVariables().size() == 1 && clause.getVariables().getFirst() instanceof Tree.Variable,
-                let, "one immutable lexical cursor");
-        var variable = (Tree.Variable) clause.getVariables().getFirst();
-        var declaration = variable.getDeclarationModel();
-        var value = expression(variable.getSpecifierExpression().getExpression());
-        require(!declaration.isVariable() && (value.type().equals(CURSOR) || view != null && value.type() == Kind.INTEGER),
-                variable, "a checked cursor or Integer initializer");
-        var binding = bind(declaration, value.type(), variable);
+        require(partition ? !clause.getVariables().isEmpty() : clause.getVariables().size() == 1,
+                let, "checked immutable lexical values");
+        var locals = new ArrayList<Statement>();
+        var declarations = new ArrayList<Declaration>();
+        for (var candidate : clause.getVariables()) {
+            require(candidate instanceof Tree.Variable, candidate, "an immutable lexical value");
+            var variable = (Tree.Variable) candidate;
+            var declaration = variable.getDeclarationModel();
+            var value = expression(variable.getSpecifierExpression().getExpression());
+            require(!declaration.isVariable() && (value.type().equals(CURSOR) || (view != null || partition) && value.type() == Kind.INTEGER),
+                    variable, "a checked cursor or Integer initializer");
+            declarations.add(declaration);
+            locals.add(stmt("local", bind(declaration, value.type(), variable), value, variable));
+        }
         var result = expression(clause.getExpression());
-        bindings.remove(declaration);
-        return new RegionExpr(new Region(List.of(stmt("local", binding, value, variable)), result), at(let));
+        declarations.forEach(bindings::remove);
+        return new RegionExpr(new Region(locals, result), at(let));
     }
 
     private Expr integerBinary(Tree.BinaryOperatorExpression binary, BinaryOperator operator, Kind result) {
@@ -379,7 +462,7 @@ final class CheckedPredicateBody {
     }
 
     private Expr increment(Tree.UnaryOperatorExpression syntax, boolean postfix) {
-        require(view != null && syntax.getTerm() instanceof Tree.BaseMemberExpression, syntax, "the checked local increment");
+        require((view != null || partition) && syntax.getTerm() instanceof Tree.BaseMemberExpression, syntax, "the checked local increment");
         var declaration = ((Tree.BaseMemberExpression) syntax.getTerm()).getDeclaration();
         var state = bindings.get(declaration);
         require(state != null && state.type() == Kind.INTEGER && origins.get(state) == scope
@@ -407,7 +490,7 @@ final class CheckedPredicateBody {
 
     private Expr conditional(Tree.IfExpression syntax) {
         var list = syntax.getIfClause().getConditionList().getConditions();
-        require(view != null && list.size() == 1 && list.getFirst() instanceof Tree.BooleanCondition,
+        require((view != null || partition) && list.size() == 1 && list.getFirst() instanceof Tree.BooleanCondition,
                 syntax, "one checked Boolean view condition");
         var test = expression(((Tree.BooleanCondition) list.getFirst()).getExpression());
         var yes = expression(syntax.getIfClause().getExpression());
@@ -503,6 +586,12 @@ final class CheckedPredicateBody {
         var candidate = type.getSupertype(iterator ? unit.getIteratorDeclaration() : unit.getIterableDeclaration());
         if (candidate == null || candidate.getTypeArgumentList().isEmpty()) return false;
         var shape = candidate.getTypeArgumentList().getFirst();
+        if (partition) {
+            var chunk = shape.getSupertype(unit.getSequenceDeclaration());
+            return chunk != null && chunk.getTypeArgumentList().getFirst().getDeclaration() == element
+                    && (iterator || candidate.getTypeArgumentList().getLast().getDeclaration()
+                            == unit.getIterableDeclaration().getTypeParameters().getLast());
+        }
         if (scan != null) return shape.isExactly(scan.result())
                 && (iterator || candidate.getTypeArgumentList().getLast().isNothing());
         return switch (view) {
@@ -576,6 +665,9 @@ final class CheckedPredicateBody {
         if (scan != null) {
             arguments.add(read(REIFIED, syntax));
             if (!cursor) arguments.add(new RuntimeField(DESCRIPTOR, LanguageRuntime.TYPE_DESCRIPTOR, "NothingType", at(syntax)));
+        } else if (partition) {
+            arguments.add(new NominalDescriptor(LanguageRuntime.SEQUENCE, List.of(read(REIFIED, syntax)), at(syntax)));
+            if (!cursor) arguments.add(read(ABSENT, syntax));
         } else if (view == null) arguments.add(new LocalRead(REIFIED.type(), REIFIED.binding(), at(syntax)));
         else {
             var argument = read(REIFIED, syntax);
@@ -630,7 +722,7 @@ final class CheckedPredicateBody {
                 case Tree.AttributeDeclaration local -> {
                     var declaration = local.getDeclarationModel();
                     var value = expression(local.getSpecifierOrInitializerExpression().getExpression());
-                    require(view != null || !declaration.isVariable() && value.type().equals(CURSOR), local, "a checked producer local");
+                    require(view != null || partition || !declaration.isVariable() && value.type().equals(CURSOR), local, "a checked producer local");
                     lexical.add(declaration);
                     var kind = view == IterableViewProduct.Operation.LAST && declaration.isVariable() ? Kind.ERASED : value.type();
                     statements.add(stmt("local", bind(declaration, kind, local), value, local));
@@ -644,6 +736,7 @@ final class CheckedPredicateBody {
                     statements.add(stmt("assign", target, expression(assignment.getSpecifierExpression().getExpression()), assignment));
                 }
                 case Tree.WhileStatement loop -> statements.add(loop(loop));
+                case Tree.ExpressionStatement assignment -> statements.add(arrayAssign(assignment));
                 case Tree.IfStatement branch -> statements.add(branch(branch));
                 case Tree.Assertion assertion -> statements.add(assertion(assertion));
                 case Tree.ForStatement forStatement -> statements.addAll(forLoop(forStatement));
@@ -656,7 +749,7 @@ final class CheckedPredicateBody {
 
     private Statement loop(Tree.WhileStatement loop) {
         var tests = loop.getWhileClause().getConditionList().getConditions();
-        if (view != null) {
+        if (view != null || partition) {
             var stop = new Loop(next++);
             var body = new ArrayList<Statement>();
             for (var test : tests) {
@@ -694,7 +787,7 @@ final class CheckedPredicateBody {
 
     private Statement assertion(Tree.Assertion syntax) {
         var tests = syntax.getConditionList().getConditions();
-        require(view != null && tests.size() == 1 && syntax.getAnnotationList().getAnonymousAnnotation() != null,
+        require((view != null || partition) && tests.size() == 1 && syntax.getAnnotationList().getAnonymousAnnotation() != null,
                 syntax, "the original documented checked assertion");
         var test = tests.getFirst();
         Expr holds;
@@ -797,7 +890,7 @@ final class CheckedPredicateBody {
     }
 
     private Expr linkedVirtual(Kind type, Node syntax, Declaration target, Expr receiver, Slot callee, Expr... arguments) {
-        var opcode = callee.owner().equals(LanguageRuntime.BOOLEAN) || callee.member().equals("toString")
+        var opcode = callee.owner().equals(LanguageRuntime.BOOLEAN) || callee.owner().equals(ARRAY) || callee.member().equals("toString")
                 ? java.lang.classfile.Opcode.INVOKEVIRTUAL : java.lang.classfile.Opcode.INVOKEINTERFACE;
         calls.add(new Call(syntax, target, method, callee, opcode));
         return new RuntimeMemberCall(type, receiver, callee.member(), List.of(arguments), at(syntax));

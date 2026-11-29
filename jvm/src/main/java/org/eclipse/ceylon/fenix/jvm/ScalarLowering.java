@@ -1201,6 +1201,16 @@ final class ScalarLowering {
                         return;
                     }
                 }
+                if (linkedIterableMaterialization && !libraryUnits.contains(u)
+                        && (n instanceof Tree.QualifiedMemberExpression access && (nativeMaterializationMembers.contains(access)
+                                || LinkedIterableMaterialization.partitionProperty(access) != null && registeredViewProducer(access.getPrimary())
+                                || LinkedIterableMaterialization.sortedProperty(access) != null && registeredSortedProducer(access.getPrimary()))
+                        || n instanceof Tree.IndexExpression index && LinkedIterableMaterialization.sortedIndex(index)
+                                && registeredSortedProducer(index.getPrimary())
+                        || n instanceof Tree.Term term && nativeMaterializations.containsKey(term))) {
+                    super.visitAny(n);
+                    return;
+                }
                 if (linkedInternalMap && n instanceof Tree.QualifiedMemberExpression member
                         && LinkedMapRuntime.slot(member, linkedTypeParameterMaps, linkedIterableTables) != null) {
                     super.visitAny(n);
@@ -1501,13 +1511,15 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.Tuple n) {
-                if (!nativePredicateTuples.contains(n) && !linkedInitializerTuples.contains(n) && !linkedFloatInputs.contains(n)
+                if (!nativeMaterializedEmpty.contains(n) && !nativePredicateTuples.contains(n)
+                        && !linkedInitializerTuples.contains(n) && !linkedFloatInputs.contains(n)
                         && (!linkedEmptySequence || linkedSequenceCarrier(n.getTypeModel()) == null)
                         && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.IndexExpression n) {
-                if (linkedIterableTables && (LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
+                if (linkedIterableMaterialization && LinkedIterableMaterialization.sortedIndex(n) && registeredSortedProducer(n.getPrimary())
+                        || linkedIterableTables && (LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
                             || LinkedIterableTables.sequenceIndex(n))
                         || linkedOpenNominal && LinkedOpenNominal.index(n) || linkedModulesGetter != null && LinkedDeclarationContainers.index(n)
                         || linkedTypeParameterMaps && (LinkedTypeParameterMaps.sequenceIndex(n)
@@ -1838,6 +1850,7 @@ final class ScalarLowering {
 
     private boolean nativeProducerType(Type type, Unit unit) {
         return LinkedIterableCardinality.stream(type, unit, linkedCorrespondenceCompanion) != null
+                || linkedIterableMaterialization && LinkedIterableMaterialization.chunk(type, unit) != null
                 || !iterablePredicateSlots.isEmpty() && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                 || !iterableViewSlots.isEmpty() && LinkedIterableViews.stream(type, unit) != null
                 || linkedIterableNested && LinkedIterableNested.streamResult(type, unit) != null
@@ -1851,6 +1864,10 @@ final class ScalarLowering {
 
     private Kind nativeProducerCarrier(Type type, Unit unit) {
         var array = nativeProducerArray(type, unit);
+        if (linkedIterableMaterialization) {
+            var materialization = materializationCarrier(type, unit);
+            if (materialization != null) return materialization;
+        }
         if (!iterablePredicateSlots.isEmpty()) {
             if (LinkedIterablePredicates.sequence(type, unit)) return LinkedIterablePredicates.SEQUENCE;
             if (LinkedIterablePredicates.tuple(type)) return LinkedTuple.TUPLE;
@@ -1863,6 +1880,7 @@ final class ScalarLowering {
         var initializers = new IdentityHashMap<Declaration, Tree.Term>();
         var returns = new IdentityHashMap<Declaration, List<Tree.Term>>();
         var actuals = new IdentityHashMap<Declaration, List<Tree.Term>>();
+        var materializationActuals = new IdentityHashMap<Declaration, List<Tree.Term>>();
         var expressions = new ArrayDeque<Tree.Term>();
         var predicates = new ArrayDeque<Tree.Term>();
         var collectors = new ArrayDeque<Tree.Term>();
@@ -1872,6 +1890,7 @@ final class ScalarLowering {
         var nestedInputs = new IdentityHashMap<Tree.Term, List<Tree.Term>>();
         var nestedCollecting = new IdentityHashMap<Tree.Term, Tree.Term>();
         var accumulators = new IdentityHashMap<Tree.Term, LinkedIterableAccumulators.Call>();
+        var materializations = new IdentityHashMap<Tree.Term, LinkedIterableMaterialization.Call>();
         var tables = new IdentityHashMap<Tree.Term, LinkedIterableTables.Call>();
         boolean ordinaryPredicates = !sourceLibrary && !iterablePredicateSlots.isEmpty();
         var ownClasses = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
@@ -1920,7 +1939,8 @@ final class ScalarLowering {
                 var model = node.getDeclarationModel();
                 if (init instanceof Tree.SpecifierExpression && !(init instanceof Tree.LazySpecifierExpression)
                         && LinkedIterableCardinality.immutableLocal(model)
-                        && (nativeProducerType(model.getType(), node.getUnit()) || !iterablePredicateSlots.isEmpty()
+                        && (nativeMaterializedResult(model.getType(), node.getUnit())
+                                || linkedIterableMaterialization && model.getType().isEmpty() || !iterablePredicateSlots.isEmpty()
                                 && LinkedIterablePredicates.callback(model.getType(), node.getUnit()) != null
                                 || linkedIterableNested && LinkedIterableNested.callback(model.getType(), node.getUnit()) != null
                                 || linkedIterableAccumulators && LinkedIterableAccumulators.callback(model.getType(), node.getUnit(), true) != null))
@@ -1967,6 +1987,11 @@ final class ScalarLowering {
                     if (mapping != null) accumulatorCallbacks.addAll(mapping.supplied().values());
                 }
                 var accumulator = linkedIterableAccumulators ? LinkedIterableAccumulators.call(node) : null;
+                var materialization = linkedIterableMaterialization ? LinkedIterableMaterialization.call(node) : null;
+                if (materialization != null) {
+                    materializations.put(node, materialization);
+                    expressions.addLast(node);
+                }
                 if (accumulator != null) {
                     accumulators.put(node, accumulator);
                     if (!ordinaryPredicates || accumulator.operation() != IterableAccumulatorProduct.Operation.FOLD
@@ -2017,6 +2042,19 @@ final class ScalarLowering {
                         && node.getPrimary() instanceof Tree.QualifiedMemberExpression member
                         && LinkedIterableCardinality.stream(member.getPrimary().getTypeModel(), node.getUnit(), linkedCorrespondenceCompanion) != null)
                     expressions.addLast(member.getPrimary());
+                if (linkedIterableMaterialization && ordinaryPredicates
+                        && node.getPrimary() instanceof Tree.StaticMemberOrTypeExpression primary
+                        && primary.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function
+                        && !function.isClassOrInterfaceMember() && function.getParameterLists().size() == 1
+                        && function.getFirstParameterList().getParameters().stream().anyMatch(formal ->
+                                materializationCarrier(formal.getType(), node.getUnit()) != null)) {
+                    var supplied = CheckedArguments.written(node, function);
+                    if (supplied == null) openProcedures.add(function);
+                    else supplied.forEach((formal, value) -> {
+                        if (materializationCarrier(formal.getType(), node.getUnit()) != null)
+                            materializationActuals.computeIfAbsent(formal.getModel(), ignored -> new ArrayList<>()).add(value);
+                    });
+                }
                 if (node.getPrimary() instanceof Tree.StaticMemberOrTypeExpression primary
                         && primary.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function function
                         && function.getParameterLists().size() == 1
@@ -2058,13 +2096,13 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.MethodDeclaration node) {
                 if (ordinaryPredicates) ownProcedures.add(node.getDeclarationModel());
-                if (node.getSpecifierExpression() != null && nativeProducerType(node.getDeclarationModel().getType(), node.getUnit()))
+                if (node.getSpecifierExpression() != null && nativeMaterializedResult(node.getDeclarationModel().getType(), node.getUnit()))
                     returns.put(node.getDeclarationModel(), List.of(node.getSpecifierExpression().getExpression()));
                 super.visit(node);
             }
             @Override public void visit(Tree.MethodDefinition node) {
                 if (ordinaryPredicates) ownProcedures.add(node.getDeclarationModel());
-                if (nativeProducerType(node.getDeclarationModel().getType(), node.getUnit()))
+                if (nativeMaterializedResult(node.getDeclarationModel().getType(), node.getUnit()))
                     returns.put(node.getDeclarationModel(), new ArrayList<>());
                 super.visit(node);
             }
@@ -2181,7 +2219,15 @@ final class ScalarLowering {
                 if (!iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.tuple(term.getTypeModel())) nativePredicateTuples.add(term);
                 var accumulator = accumulators.get(term);
                 var table = tables.get(term);
-                if (table != null) {
+                var materialization = materializations.get(term);
+                if (materialization != null) {
+                    if (nativeMaterializations.putIfAbsent(term, materialization) == null) {
+                        nativeMaterializationMembers.add(materialization.member());
+                        expressions.addLast(materialization.member().getPrimary());
+                        results.addAll(predicateResults.getOrDefault(term, List.of()));
+                        if (materialization.binary()) accumulatorCallbacks.addLast(materialization.argument());
+                    }
+                } else if (table != null) {
                     if (nativeTableCalls.putIfAbsent(term, table) == null) {
                         expressions.addLast(table.member().getPrimary());
                         results.addAll(predicateResults.getOrDefault(term, List.of()));
@@ -2274,11 +2320,29 @@ final class ScalarLowering {
         if (!iterableViewSlots.isEmpty()) {
             int previouslyMarked;
             do {
-                previouslyMarked = nativeViewValues.size();
+                previouslyMarked = nativeViewValues.size() + nativeSortedValues.size()
+                        + nativeIterableParameters.size() + nativeIterableResults.size() + nativeMaterializedEmpty.size()
+                        + nativeMaterializationChoices.size();
                 initializers.forEach((declaration, initializer) -> {
+                    if (linkedIterableMaterialization && materializationCarrier(((TypedDeclaration) declaration).getType(), declaration.getUnit()) != null)
+                        registerMaterializationGroup(List.of(initializer), ((TypedDeclaration) declaration).getType(), initializers);
                     if (registeredViewProducer(initializer)) nativeViewValues.add(declaration);
+                    if (registeredSortedProducer(initializer)) nativeSortedValues.add(declaration);
                 });
-            } while (nativeViewValues.size() != previouslyMarked);
+                materializationActuals.forEach((formal, arguments) -> {
+                    if (ownProcedures.contains(formal.getContainer())
+                            && registerMaterializationGroup(arguments, ((TypedDeclaration) formal).getType(), initializers))
+                        nativeIterableParameters.add(formal);
+                });
+                if (linkedIterableMaterialization) returns.forEach((method, resultsToCheck) -> {
+                    var type = ((TypedDeclaration) method).getType();
+                    if (materializationCarrier(type, method.getUnit()) != null
+                            && registerMaterializationGroup(resultsToCheck, type, initializers))
+                        nativeIterableResults.add(method);
+                });
+            } while (nativeViewValues.size() + nativeSortedValues.size()
+                    + nativeIterableParameters.size() + nativeIterableResults.size() + nativeMaterializedEmpty.size()
+                    + nativeMaterializationChoices.size() != previouslyMarked);
         }
         while (!predicates.isEmpty()) {
             var expression = ungroup(predicates.removeFirst());
@@ -2315,6 +2379,16 @@ final class ScalarLowering {
 
     private boolean registeredViewProducer(Tree.Term expression) {
         var term = ungroup(expression);
+        var materialized = nativeMaterializations.get(term);
+        if (materialized != null && materialized.partition()) return true;
+        if (linkedIterableMaterialization && LinkedIterableMaterialization.chunk(term.getTypeModel(), term.getUnit()) != null) {
+            if (term instanceof Tree.IfExpression branch)
+                return registeredViewProducer(branch.getIfClause().getExpression()) && registeredViewProducer(branch.getElseClause().getExpression());
+            if (term instanceof Tree.BaseMemberExpression read)
+                return nativeViewValues.contains(read.getDeclaration()) || nativeIterableParameters.contains(read.getDeclaration())
+                        || sourceLibrary && read.getDeclaration().isParameter();
+            return nativeIterableResults.contains(directCallTarget(term));
+        }
         if (nativeNestedEmpty.contains(term) || nativeNestedBranches.contains(term)
                 || nativeTableCalls.containsKey(term) && nativeTableCalls.get(term).operation() == IterableTableProduct.Operation.DISTINCT
                 || nativeAccumulatorCalls.containsKey(term) && nativeAccumulatorCalls.get(term).operation() == IterableAccumulatorProduct.Operation.SCAN)
@@ -2326,6 +2400,83 @@ final class ScalarLowering {
         if (term instanceof Tree.BaseMemberExpression read)
             return nativeViewValues.contains(read.getDeclaration()) || nativeIterableParameters.contains(read.getDeclaration())
                     || sourceLibrary && read.getDeclaration().isParameter();
+        return nativeIterableResults.contains(directCallTarget(term));
+    }
+
+    private boolean nativeMaterializedResult(Type type, Unit unit) {
+        return nativeProducerType(type, unit)
+                || linkedIterableMaterialization && materializationCarrier(type, unit) != null;
+    }
+
+    private Reference materializationCarrier(Type type, Unit unit) {
+        if (LinkedIterableMaterialization.chunk(type, unit) != null) return LinkedIterableLoops.STREAM;
+        if (type != null && LinkedIterableTables.sequenceElement(type, unit) != null) return LinkedIterableMaterialization.SEQUENCE;
+        return LinkedIterableMaterialization.sortedElement(type, unit) == null ? null : LinkedIterableMaterialization.SEQUENTIAL;
+    }
+
+    private boolean registerMaterializationGroup(List<Tree.Term> group, Type expected, Map<Declaration,Tree.Term> initializers) {
+        if (group.isEmpty() || !group.stream().anyMatch(term -> hasMaterializationArm(term, expected))) return false;
+        var empty = Collections.newSetFromMap(new IdentityHashMap<Tree.Term,Boolean>());
+        var choices = new IdentityHashMap<Tree.IfExpression,Reference>();
+        for (var term : group) if (!checkMaterializationArms(term, expected, initializers, empty, choices)) return false;
+        nativeMaterializedEmpty.addAll(empty);
+        nativeMaterializationChoices.putAll(choices);
+        return true;
+    }
+
+    private boolean hasMaterializationArm(Tree.Term expression, Type expected) {
+        if (ungroup(expression) instanceof Tree.IfExpression branch)
+            return hasMaterializationArm(branch.getIfClause().getExpression(), expected)
+                    || hasMaterializationArm(branch.getElseClause().getExpression(), expected);
+        return !expression.getTypeModel().isEmpty() && registeredMaterialization(expression, expected);
+    }
+
+    private boolean checkMaterializationArms(Tree.Term expression, Type expected, Map<Declaration,Tree.Term> initializers,
+            Set<Tree.Term> empty, Map<Tree.IfExpression,Reference> choices) {
+        var carrier = materializationCarrier(expected, expression.getUnit());
+        if (ungroup(expression) instanceof Tree.IfExpression branch) {
+            if (!checkMaterializationArms(branch.getIfClause().getExpression(), expected, initializers, empty, choices)
+                    || !checkMaterializationArms(branch.getElseClause().getExpression(), expected, initializers, empty, choices)) return false;
+            var natural = materializationCarrier(branch.getTypeModel(), expression.getUnit());
+            choices.put(branch, natural == null ? carrier : natural);
+            return true;
+        }
+        if (registeredMaterialization(expression, expected)) return true;
+        if (!LinkedIterableMaterialization.SEQUENTIAL.equals(carrier)
+                || !LinkedIterableMaterialization.transport(expression.getTypeModel(), expected, expression.getUnit())) return false;
+        var actual = ungroup(expression);
+        var aliases = Collections.newSetFromMap(new IdentityHashMap<Declaration,Boolean>());
+        while (actual instanceof Tree.BaseMemberExpression read && initializers.containsKey(read.getDeclaration())
+                && aliases.add(read.getDeclaration())) {
+            actual = ungroup(initializers.get(read.getDeclaration()));
+            if (!LinkedIterableMaterialization.transport(actual.getTypeModel(), expected, actual.getUnit())) return false;
+        }
+        if (!LinkedEmptySequence.literal(actual)) return false;
+        empty.add(actual);
+        return true;
+    }
+
+    private boolean registeredMaterialization(Tree.Term actual, Type expected) {
+        if (!LinkedIterableMaterialization.transport(actual.getTypeModel(), expected, actual.getUnit())) return false;
+        var carrier = materializationCarrier(expected, actual.getUnit());
+        return carrier == LinkedIterableLoops.STREAM ? registeredViewProducer(actual) : registeredSortedProducer(actual);
+    }
+
+    private boolean registeredSortedProducer(Tree.Term expression) {
+        if (!linkedIterableMaterialization) return false;
+        var term = ungroup(expression);
+        if (term.getTypeModel() == null) return false;
+        if (nativeMaterializedEmpty.contains(term) || nativeMaterializationChoices.containsKey(term)
+                && !LinkedIterableLoops.STREAM.equals(nativeMaterializationChoices.get(term))) return true;
+        var materialized = nativeMaterializations.get(term);
+        if (materialized != null && materialized.binary() && !materialized.inPlace()) return true;
+        var carrier = materializationCarrier(term.getTypeModel(), term.getUnit());
+        if (LinkedIterableLoops.STREAM.equals(carrier) || carrier == null && !term.getTypeModel().isEmpty()) return false;
+        if (term instanceof Tree.IfExpression branch)
+            return registeredSortedProducer(branch.getIfClause().getExpression()) && registeredSortedProducer(branch.getElseClause().getExpression());
+        if (term instanceof Tree.BaseMemberExpression read)
+            return nativeSortedValues.contains(read.getDeclaration()) || carrier != null
+                    && (nativeIterableParameters.contains(read.getDeclaration()) || sourceLibrary && read.getDeclaration().isParameter());
         return nativeIterableResults.contains(directCallTarget(term));
     }
 
@@ -2903,6 +3054,12 @@ final class ScalarLowering {
     private boolean linkedIterableAccumulators;
     private boolean accumulatorCallback;
     private final Map<Tree.Term, LinkedIterableAccumulators.Call> nativeAccumulatorCalls = new IdentityHashMap<>();
+    private boolean linkedIterableMaterialization;
+    private final Map<Tree.Term, LinkedIterableMaterialization.Call> nativeMaterializations = new IdentityHashMap<>();
+    private final Set<Tree.QualifiedMemberExpression> nativeMaterializationMembers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> nativeSortedValues = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Tree.Term> nativeMaterializedEmpty = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Tree.IfExpression,Reference> nativeMaterializationChoices = new IdentityHashMap<>();
     private boolean linkedIterableTables;
     private final Map<Tree.Term, LinkedIterableTables.Call> nativeTableCalls = new IdentityHashMap<>();
     private final Set<Declaration> nativeAccumulatorCallbacks = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3412,6 +3569,9 @@ final class ScalarLowering {
             var sequence = LinkedIterableTables.sequence(t, unit);
             if (sequence != null) return sequence;
         }
+        if (linkedIterableMaterialization) {
+            if (LinkedIterableMaterialization.chunk(t, unit) != null) return LinkedIterableLoops.STREAM;
+        }
         if (integerFormatter && t.getDeclaration() == unit.getIterableDeclaration() && formatterStream(t)) return IntegerFormatRuntimeProduct.STREAM;
         if (linkedEntryTuple) {
             if (EntryTupleMetamodelProduct.entry(t, unit)) return EntryTupleMetamodelProduct.ENTRY_TYPE;
@@ -3613,7 +3773,7 @@ final class ScalarLowering {
         }
         if (nativePredicateCallbacks.contains(p.getModel())) return required(LinkedIterablePredicates.callback(parameterType(p), unit));
         if (nativeIterableParameters.contains(p.getModel())) {
-            if (nativeProducerType(p.getType(), unit)) return nativeProducerCarrier(p.getType(), unit);
+            if (nativeMaterializedResult(p.getType(), unit)) return nativeProducerCarrier(p.getType(), unit);
         }
         if (iterableLoopParameters.contains(p.getModel())) {
             if (LinkedIterableLoops.array(p.getType(), unit)) return LinkedIterableLoops.ARRAY;
@@ -3657,7 +3817,7 @@ final class ScalarLowering {
     private Kind appliedParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter,Type type,Node site) {
         if (nativePredicateCallbacks.contains(parameter.getModel())) return required(LinkedIterablePredicates.callback(type, unit));
         if (nativeIterableParameters.contains(parameter.getModel())) {
-            if (nativeProducerType(type, unit)) return nativeProducerCarrier(type, unit);
+            if (nativeMaterializedResult(type, unit)) return nativeProducerCarrier(type, unit);
         }
         var floatView = namedFloatView(parameter.getModel(), type);
         if (floatView != null) return floatView;
@@ -3964,7 +4124,8 @@ final class ScalarLowering {
         return input.type() == LinkedIterableLoops.STREAM && target == LinkedIterableLoops.STREAM
                 && (linkedIterableEnumerations && LinkedIterableCardinality.transport(source.getTypeModel(), expected, unit, linkedCorrespondenceCompanion)
                     || registeredViewProducer(source) && (LinkedIterableViews.transport(source.getTypeModel(), expected, unit)
-                        || linkedIterableNested && LinkedIterableNested.transport(source.getTypeModel(), expected, unit)));
+                        || linkedIterableNested && LinkedIterableNested.transport(source.getTypeModel(), expected, unit)
+                        || linkedIterableMaterialization && LinkedIterableMaterialization.transport(source.getTypeModel(), expected, unit)));
     }
     private Expr producerFrame(java.util.function.Function<Frame,Expr> operation) {
         var frame=new Frame(false);frame.outer.addAll(bindingKinds.keySet());frames.push(frame);
@@ -4806,6 +4967,8 @@ final class ScalarLowering {
             if (linkedIterableAccumulators) LinkedIterableAccumulators.verify(runtime);
             linkedIterableTables = runtime.hasIterableTables();
             if (linkedIterableTables) LinkedIterableTables.verify(runtime);
+            linkedIterableMaterialization = runtime.hasIterableMaterialization();
+            if (linkedIterableMaterialization) LinkedIterableMaterialization.verify(runtime);
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
             linkedModulesGetter = LinkedDeclarationContainers.link(runtime);
@@ -7707,6 +7870,7 @@ final class ScalarLowering {
             if (!registeredIterableTransport(init, k, initializer, d.getType())) exactStreams(initializer,d.getType(),a);
             if (a.getType() instanceof Tree.ValueModifier && k == Kind.STRING && possiblyNull(init))
                 k = Kind.NULLABLE_STRING;
+            init = widenMaterialized(init, k, initializer);
             consume(init, k, a);
             bindingKinds.put(d, k);
             if (d.isVariable() && !d.isLate() && k == Kind.INTEGER
@@ -7829,6 +7993,12 @@ final class ScalarLowering {
                     var element = LinkedIterableTables.sequenceElement(sourceType, unit);
                     if (element != null && source.type().equals(LinkedIterableTables.sequence(sourceType, unit)))
                         return linkedRuntimeTraversal(f, single, input, source, element);
+                }
+                if (linkedIterableMaterialization) {
+                    var element = source.type().equals(LinkedIterableMaterialization.SEQUENTIAL)
+                            ? LinkedIterableMaterialization.sortedElement(sourceType, unit)
+                            : source.type().equals(LinkedIterableLoops.STREAM) ? LinkedIterableMaterialization.chunk(sourceType, unit) : null;
+                    if (element != null) return linkedRuntimeTraversal(f, single, input, source, element);
                 }
                 if (!iterablePredicateSlots.isEmpty() && LinkedIterablePredicates.SEQUENCE.equals(source.type())
                         && LinkedIterablePredicates.sequence(sourceType, unit))
@@ -8192,6 +8362,18 @@ final class ScalarLowering {
                 throw new AssertionError();
             }
             var expression = required(variable.getSpecifierExpression()).getExpression();
+            if (registeredSortedProducer(expression)) {
+                var value = sortedSequence(expression);
+                var name = "$s" + nextSnapshot++;
+                var read = new LocalRead(value.type(), name, loc(nonempty));
+                var sequence = LinkedIterableMaterialization.SEQUENCE;
+                var test = new CaseTest(read, sequence, nonempty.getNot(), loc(nonempty));
+                var result = new Capture(name, value, nonempty.getNot() ? LinkedEmptySequence.EMPTY : sequence,
+                        nonempty.getNot() ? sequence : LinkedEmptySequence.EMPTY, test);
+                view(variable, result, result.view());
+                captures.put(list, result);
+                return result;
+            }
             if (linkedArraySequenceSlices != null && linkedArraySequenceSlices.viewGuard(nonempty)) {
                 var value = expr(expression);
                 var name = "$s" + nextSnapshot++;
@@ -9291,7 +9473,7 @@ final class ScalarLowering {
                 || expected instanceof Reference reference && concreteNongenericSourceClass(referenceModels.get(reference));
     }
     private Expr valueExpr(Tree.Term term, Kind expected) {
-        if (!nonReturningValue(term)) return expr(term);
+        if (!nonReturningValue(term)) return widenMaterialized(expr(term), expected, term);
         if (!nonReturningContext(expected))
             reject(term, "Nothing expression requires a String, Integer, Boolean or concrete source-class value position");
         var shape = ungroup(term);
@@ -9486,6 +9668,7 @@ final class ScalarLowering {
     }
 
     private Expr expr(Tree.Term t) {
+        if (nativeMaterializedEmpty.contains(t)) return linkedEmptySingleton(LanguageRuntime.EMPTY_SINGLETON, t);
         var table = nativeTableCalls.get(t);
         if (table != null && table.operation() == IterableTableProduct.Operation.DISTINCT)
             return nativeTable(t, table);
@@ -9493,6 +9676,26 @@ final class ScalarLowering {
             var key = ((Tree.Element) index.getElementOrRange()).getExpression();
             return linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, expr(index.getPrimary()), "getFromFirst",
                     List.of(expr(key)), loc(index)), scalar(index.getTypeModel(), index), index);
+        }
+        if (linkedIterableMaterialization && t instanceof Tree.IndexExpression index && LinkedIterableMaterialization.sortedIndex(index)
+                && registeredSortedProducer(index.getPrimary())) {
+            var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+            return sortedItem(index.getPrimary(), expr(key), index);
+        }
+        if (linkedIterableMaterialization && t instanceof Tree.QualifiedMemberExpression member) {
+            var input = member.getPrimary();
+            var partitionProperty = LinkedIterableMaterialization.partitionProperty(member);
+            if (partitionProperty != null && registeredViewProducer(input))
+                return new RuntimeMemberCall(partitionProperty.equals("size") ? Kind.INTEGER : Kind.BOOLEAN,
+                        nativeIterableReceiver(input), SourceLibrarySymbols.getter(partitionProperty), List.of(), loc(member));
+            var sortedProperty = LinkedIterableMaterialization.sortedProperty(member);
+            if (sortedProperty != null && registeredSortedProducer(input)) {
+                if (sortedProperty.equals("first")) return sortedItem(input, new IntegerLiteral(0, loc(t)), member);
+                var value = sortedSequence(input);
+                if (sortedProperty.equals("size")) return new RuntimeMemberCall(Kind.INTEGER, value, "getSize", List.of(), loc(member));
+                return new RuntimeMemberCall(Kind.BOOLEAN, new CastExpr(LinkedIterableLoops.STREAM, value, loc(input)),
+                        "getEmpty", List.of(), loc(member));
+            }
         }
         if (linkedIterableTables && t instanceof Tree.QualifiedMemberExpression member) {
             var property = LinkedIterableTables.sequenceProperty(member);
@@ -9818,6 +10021,9 @@ final class ScalarLowering {
         if (t instanceof Tree.IsOp test)
             return exactCaseTest(expr(test.getTerm()),test.getTerm().getTypeModel(),test.getType().getTypeModel(),false,test);
         if (t instanceof Tree.Nonempty test) {
+            if (registeredSortedProducer(test.getTerm())) {
+                return new CaseTest(sortedSequence(test.getTerm()), LinkedIterableMaterialization.SEQUENCE, false, loc(test));
+            }
             if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(test.getTerm().getTypeModel()))
                 return new CaseTest(expr(test.getTerm()), IntegerSpanLowering.RANGE, false, loc(test));
             if (sequenceShape(test.getTerm().getTypeModel()) == null) reject(test,"Nonempty requires an exact sequence");
@@ -10339,6 +10545,14 @@ final class ScalarLowering {
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (splitSeparators.contains(declaration)) return value.type();
         if (nativeNestedCallbacks.contains(declaration)) return value.type();
+        if (!declaration.isVariable() && nativeSortedValues.contains(declaration)) {
+            if (declaration.getType().isEmpty()) return LinkedEmptySequence.EMPTY;
+            var carrier = materializationCarrier(declaration.getType(), unit);
+            if (carrier != null) return carrier;
+        }
+        if (!declaration.isVariable() && linkedIterableMaterialization && (value.type().equals(LinkedIterableMaterialization.SEQUENTIAL)
+                || value.type().equals(LinkedIterableLoops.STREAM))
+                && LinkedIterableMaterialization.transport(initializer.getTypeModel(), declaration.getType(), unit)) return value.type();
         if (!declaration.isVariable() && value.type() == LinkedIterableLoops.STREAM
                 && registeredViewProducer(initializer) && (LinkedIterableViews.transport(initializer.getTypeModel(), declaration.getType(), unit)
                     || linkedIterableNested && LinkedIterableNested.transport(initializer.getTypeModel(), declaration.getType(), unit)))
@@ -10717,6 +10931,13 @@ final class ScalarLowering {
             if (snapshot != null && alternative.getVariable() != null)
                 view(alternative.getVariable(), snapshot, snapshot.other());
             var no = expr(falseTerm);
+            var materialized = nativeMaterializationChoices.get(i);
+            if (materialized != null) {
+                yes = widenMaterialized(yes, materialized, trueTerm);
+                no = widenMaterialized(no, materialized, falseTerm);
+                consume(yes, materialized, trueTerm);
+                consume(no, materialized, falseTerm);
+            }
             if (nativeNestedBranches.contains(i)) {
                 yes = nativeNestedValue(trueTerm, yes);
                 no = nativeNestedValue(falseTerm, no);
@@ -10725,7 +10946,8 @@ final class ScalarLowering {
                 yes=conditionalView(snapshot,snapshot.view(),yes,clause);
                 no=conditionalView(snapshot,snapshot.other(),no,alternative);
             }
-            var result = nativeNestedBranches.contains(i) ? new SelectExpr(LinkedIterableLoops.STREAM, test, yes, no, loc(i))
+            var result = materialized != null ? new SelectExpr(materialized, test, yes, no, loc(i))
+                    : nativeNestedBranches.contains(i) ? new SelectExpr(LinkedIterableLoops.STREAM, test, yes, no, loc(i))
                     : select(test, yes, no, i, i.getTypeModel());
             return snapshot == null ? result : region(List.of(stmt("local", snapshot.binding(),
                     snapshot.value().type(), snapshot.value(), List.of(), List.of(), clause.getConditionList())), result, i);
@@ -11112,6 +11334,64 @@ final class ScalarLowering {
                 slot.owner(), slot.member(), args, at);
         if (op != IterableAccumulatorProduct.Operation.SCAN) result = linkedBoxedRead(result, scalar(site.getTypeModel(), site), site);
         return region(prelude, result, site);
+    }
+
+    private Expr nativeMaterialization(Tree.InvocationExpression site, LinkedIterableMaterialization.Call target) {
+        var input = target.member().getPrimary();
+        var before = new ArrayList<Statement>();
+        var receiver = expr(input);
+        if (!target.text() && !target.inPlace() && !target.nonemptySort()
+                && !LinkedIterableMaterialization.SEQUENCE.equals(receiver.type())) receiver = nativeNestedValue(input, receiver);
+        receiver = snapshotArgument(receiver, before);
+        var argument = target.binary() ? nativeAccumulatorCallback(target.argument()) : expr(target.argument());
+        if (target.binary() && !LinkedIterableAccumulators.callback(argument.type()))
+            reject(target.argument(), "Checked sort requires an admitted registered binary Comparison callable");
+        argument = snapshotArgument(argument, before);
+        Expr result;
+        if (target.inPlace()) {
+            var array = nativeProducerArray(input.getTypeModel(), unit);
+            consume(receiver, required(array), input);
+            result = new RuntimeMemberCall(Kind.VOID, receiver, CheckedSortBody.IN_PLACE.member(), List.of(argument), loc(site));
+        } else if (target.nonemptySort()) {
+            var face = new CastExpr(LinkedIterableMaterialization.SEQUENCE, receiver, loc(input));
+            result = new RuntimeMemberCall(LinkedIterableMaterialization.SEQUENCE, face, "sort", List.of(argument), loc(site));
+        } else if (target.text()) {
+            result = new RuntimeCall(target.partition() ? LinkedIterableLoops.STREAM : LinkedIterableMaterialization.SEQUENTIAL,
+                    LanguageRuntime.STRING, target.partition() ? "partition" : "sort", List.of(receiver, argument), loc(site));
+        } else {
+            if (LinkedIterableMaterialization.SEQUENCE.equals(receiver.type())) receiver = new CastExpr(LinkedIterableLoops.STREAM, receiver, loc(input));
+            var slot = target.partition() ? IterableMaterializationProduct.PARTITION_BOUNDARY : IterableMaterializationProduct.SORT_BOUNDARY;
+            result = new RuntimeCall(target.partition() ? LinkedIterableLoops.STREAM : LinkedIterableMaterialization.SEQUENTIAL,
+                    slot.owner(), slot.member(), List.of(receiver, nestedDescriptor(target.element(), site),
+                            nestedDescriptor(target.absence(), site), argument), loc(site));
+        }
+        if (result.type().equals(LinkedIterableMaterialization.SEQUENTIAL)
+                && LinkedIterableTables.sequenceElement(site.getTypeModel(), unit) != null)
+            result = new CastExpr(LinkedIterableMaterialization.SEQUENCE, result, loc(site));
+        return region(before, result, site);
+    }
+
+    private Expr sortedItem(Tree.Term input, Expr key, Tree.Term site) {
+        return linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, sortedSequence(input), "getFromFirst", List.of(key), loc(site)),
+                scalar(site.getTypeModel(), site), site);
+    }
+
+    private Expr sortedSequence(Tree.Term input) {
+        var value = expr(input);
+        var target = LinkedIterableMaterialization.SEQUENTIAL;
+        if (value.type().equals(target)) return value;
+        if (value.type() instanceof Reference reference && (reference.binding().equals(target.binding())
+                || reference.binding().equals(LanguageRuntime.SEQUENCE) || reference.binding().equals(LanguageRuntime.EMPTY)))
+            return new CastExpr(target, value, loc(input));
+        reject(input, "Checked sorted properties require the actual registered Sequential carrier");
+        throw new AssertionError();
+    }
+
+    private Expr widenMaterialized(Expr value, Kind target, Tree.Term source) {
+        if (linkedIterableMaterialization && target.equals(LinkedIterableMaterialization.SEQUENTIAL) && registeredSortedProducer(source)
+                && (value.type().equals(LinkedIterableMaterialization.SEQUENCE) || value.type().equals(LinkedEmptySequence.EMPTY)))
+            return new CastExpr(target, value, loc(source));
+        return value;
     }
 
     private Expr nativeTable(Tree.Term site, LinkedIterableTables.Call target) {
@@ -11548,6 +11828,8 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        var materialization = nativeMaterializations.get(c);
+        if (materialization != null) return nativeMaterialization(c, materialization);
         var table = nativeTableCalls.get(c);
         if (table != null) return nativeTable(c, table);
         if (linkedIterableTables) {
@@ -12584,6 +12866,13 @@ final class ScalarLowering {
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
         if (nativeAccumulatorCallbacks.contains(formal.getModel())) return checkedForwardedAccumulator(value, parameter, applied, expression);
+        if (linkedIterableMaterialization && registeredMaterialization(expression, applied)) {
+            var carrier = materializationCarrier(applied, unit);
+            if (!carrier.equals(parameter)) reject(expression, "A checked materialized result requires its registered helper parameter");
+            value = widenMaterialized(value, carrier, expression);
+            consume(value, carrier, expression);
+            return value;
+        }
         if (registeredIterableTransport(value, parameter, expression, applied))
             return new CastExpr(LinkedIterableLoops.STREAM, value, loc(expression));
         exactStreams(expression, applied, site);
@@ -15518,6 +15807,8 @@ final class ScalarLowering {
         return sequences != null && slot == sequences.lastIndex().root();
     }
     private Expr adapt(Expr raw, Type semanticType, Node n) {
+        if (linkedIterableMaterialization && n instanceof Tree.Term term && registeredMaterialization(term, semanticType)
+                && raw.type().equals(materializationCarrier(semanticType, unit))) return raw;
         var target = scalar(semanticType, n);
         if (emptyRepresentationChange(raw.type(), target)) return convertEmptyRepresentation(raw, target, n);
         if (raw.type() instanceof NextResult from && from.runtimeNumeric()

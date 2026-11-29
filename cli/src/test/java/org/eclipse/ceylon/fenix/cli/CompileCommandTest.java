@@ -7786,6 +7786,9 @@ class CompileCommandTest {
         var tableConsumer = root + "/consumer/TableCalls.ceylon";
         var tableActuals = root + "/IterableTableActuals.java";
         var ordinaryTables = root + "/ordinary-tables.ceylon";
+        var materializationConsumer = root + "/consumer/MaterializationCalls.ceylon";
+        var materializationActuals = root + "/MaterializationActuals.java";
+        var ordinaryMaterialization = root + "/ordinary-materialization.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
@@ -7795,14 +7798,15 @@ class CompileCommandTest {
                 openConsumer, openActuals, cardinalityConsumer, cardinalityActuals, ordinaryCardinality,
                 throwableConsumer, throwableActuals, ordinaryThrowables, predicateConsumer, predicateActuals, ordinaryPredicates,
                 viewConsumer, viewActuals, ordinaryViews, nestedConsumer, nestedActuals, ordinaryNested,
-                accumulatorConsumer, accumulatorActuals, ordinaryAccumulators, tableConsumer, tableActuals, ordinaryTables)) {
+                accumulatorConsumer, accumulatorActuals, ordinaryAccumulators, tableConsumer, tableActuals, ordinaryTables,
+                materializationConsumer, materializationActuals, ordinaryMaterialization)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
         var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(),
                 source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews, ordinaryNested, ordinaryAccumulators,
-                ordinaryTables);
+                ordinaryTables, ordinaryMaterialization);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
@@ -7880,7 +7884,8 @@ class CompileCommandTest {
         var consumerResult = command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                 "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
                 containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
-                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer, accumulatorConsumer, tableConsumer);
+                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer, accumulatorConsumer, tableConsumer,
+                materializationConsumer);
         assertEquals(0, consumerResult.exit, consumerResult.err);
         assertEquals("Compiled library to " + mapLibrary + System.lineSeparator(), consumerResult.out);
         assertEquals(1, consumerResult.err.lines().count(), consumerResult.err);
@@ -8039,7 +8044,7 @@ class CompileCommandTest {
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
                 keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
                 openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals, nestedActuals, accumulatorActuals,
-                tableActuals)));
+                tableActuals, materializationActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

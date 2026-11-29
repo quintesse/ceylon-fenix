@@ -84,11 +84,6 @@ final class IterableLoopsProduct {
                 allocation.requireBody(iterableSource, site.syntax(), slot, "bounded selected source projection");
             }
         }
-        var partition = owner.getDirectMember("partition", null, false);
-        var partitionBody = allocation.graph().sites(partition).stream()
-                .filter(site -> site.syntax() instanceof Tree.MethodDefinition && site.executable()).findFirst().orElseThrow();
-        allocation.unsupportedBody(partitionBody.syntax(), LanguageRuntime.ITERABLE,
-                "checked partition body and anonymous Iterable/Iterator lowering are missing");
         for (var entry : Map.of("map", List.of("Mapped", "Mapped$Cursor"), "skip", List.of("Skipped"),
                 "take", List.of("Taken", "Taken$Cursor")).entrySet()) {
             var model = owner.getDirectMember(entry.getKey(), null, false);

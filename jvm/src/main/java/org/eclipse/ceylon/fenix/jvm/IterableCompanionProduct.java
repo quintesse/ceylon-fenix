@@ -112,6 +112,7 @@ final class IterableCompanionProduct {
     private IterableNestedProduct nested;
     private IterableAccumulatorProduct accumulators;
     private IterableTableProduct tables;
+    private IterableMaterializationProduct materialization;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -155,10 +156,11 @@ final class IterableCompanionProduct {
         product.nested = IterableNestedProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.accumulators = IterableAccumulatorProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.tables = IterableTableProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.materialization = IterableMaterializationProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple()
-                + product.accumulators.tuple() + product.tables.tuple();
-        allocation.define(companion, product.tables.companion(product.accumulators.companion(product.nested.companion(
-                product.views.companion(product.predicates.companion(COMPANION))))));
+                + product.accumulators.tuple() + product.tables.tuple() + product.materialization.tuple();
+        allocation.define(companion, product.materialization.companion(product.tables.companion(product.accumulators.companion(
+                product.nested.companion(product.views.companion(product.predicates.companion(COMPANION)))))));
         return product;
     }
 
@@ -293,6 +295,7 @@ final class IterableCompanionProduct {
         nested.record(classes);
         accumulators.record(classes);
         tables.record(classes);
+        materialization.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

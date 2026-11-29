@@ -56,9 +56,17 @@ public final class AllocationInspectionProbe {
                 "authenticated reference-array provider");
         check(has(rows, row -> row[0].equals("edge") && row[6].equals("CALL")
                 && row[7].contains("Iterable.partition.") && row[8].contains("Array.ofSize@")
-                && row[10].equals("UNSUPPORTED") && row[12].contains("ceylon.language.Array.<init>(")), "checked nested missing caller");
-        check(has(missing, row -> row[0].equals("site") && row[5].equals("ceylon.language::Iterable.partition")
-                && row[4].startsWith("1352:") && row[10].equals("UNSUPPORTED")), "first checked unsupported body");
+                && row[10].equals("VERIFIED_DISPATCH")), "checked nested native sized constructor");
+        check(has(rows, row -> row[0].equals("site") && row[5].equals("ceylon.language::Iterable.partition")
+                && row[4].startsWith("1352:") && row[10].equals("RECEIPTED")), "checked partition body is implemented");
+        var partitionEdges = rows.stream().filter(row -> row[0].equals("edge") && row[5].startsWith("ceylon.language::Iterable.partition.")
+                && (row[6].equals("READ") || row[6].equals("CALL"))).toList();
+        check(partitionEdges.size() == 21 && partitionEdges.stream().filter(row -> row[6].equals("CALL")).count() == 7
+                && partitionEdges.stream().allMatch(row -> row[10].equals("VERIFIED_DISPATCH") || row[10].equals("ERASED")),
+                "all earlier missing partition calls and reads have scoped evidence");
+        check(!missing.isEmpty() && missing.getFirst()[5].equals("ceylon.language::Iterable.indexes")
+                && missing.getFirst()[10].equals("UNSUPPORTED") && missing.getFirst()[14].contains("Range/Measure")
+                && missing.stream().noneMatch(row -> row[5].contains("Iterable.partition")), "first actual absent public segment provider");
         check(has(rows, row -> row[0].equals("native") && row[1].endsWith("LazyInvokingIterable.java")
                 && row[10].equals("PENDING")) && missing.stream().noneMatch(row -> Arrays.toString(row).contains("LazyInvokingIterable")),
                 "pending Java helper has no checked dependency");
@@ -68,6 +76,8 @@ public final class AllocationInspectionProbe {
                 && has(rows, row -> row[0].equals("resource") && row[2].length() == 64), "actual staged and resource digests");
         try (var jar = new JarFile(output.toFile())) {
             check(jar.stream().noneMatch(entry -> entry.getName().contains("allocation-inspection")), "evidence stays outside the archive");
+            check(List.of("Range", "Measure", "measure_").stream().noneMatch(owner -> jar.getJarEntry("ceylon/language/" + owner + ".class") != null),
+                    "bounded internal traversal leaves public Range/Measure owners absent");
         }
         Files.writeString(Path.of(args[2]), receipts.inventory());
         Files.writeString(Path.of(args[3]), receipts.firstMissing());

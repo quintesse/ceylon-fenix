@@ -14239,3 +14239,102 @@ checked direct Type projection in both runtime forms alongside the mapped
 key, checked table and predecessor controls. The matching working and staged
 inputs, clean result and reproducibility record support M236.22 closure.
 [Milestone closure](milestone-236-22-checked-iterable-distinct-group-tabulate.md#2026-11-29-closure)
+
+
+## 2026-11-29 M236.23 checked partition and sort
+
+Windows 11 and Temurin JDK 25.0.4.1+1 ran the clean offline completion.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+All 28 tasks executed and the wrapper exited zero in 704.5587643 seconds
+under the batch timing override. The same 694 test IDs passed with 99 CLI,
+421 JVM and 174 typechecker tests. CLI finished last. The registered case
+now covers lazy checked partition, genuine Array/Sequence sorting,
+native mutation, distinct stable tie references, callback failure and both
+explicit registration layouts. The checked report verifies the 22 previously
+unsupported partition rows and reports the still-missing public index range.
+
+The wrapper moved +7.8846275 seconds against M236.22, registered linkage
++1.296 seconds and selected linkage +0.723. The other 97 CLI cases moved
++6.829 summed JUnit seconds with a +0.059 median. The unchanged JVM group
+moved -2.507 seconds and the checker moved +2.644. No immediate growth flag
+opened. The cumulative M229 wrapper difference is +135.3669824 seconds.
+The registered and selected linkage cases remain +70.732 and +15.452 with
+the batch's added source and caller coverage. The unchanged inventory and
+collision cases moved +5.286 and +7.020 seconds. Raw timing, XML and exact
+inputs are in `build/m236-23/completion`.
+[Milestone evidence](milestone-236-23-checked-partition-sort-materialization.md#2026-11-29-round-one-validation)
+
+The independently directed round-two repair exercises virtual metadata reads
+on stored partition views and sorted sequences, nullable head and indexed
+values, and the actual nonempty case without a second materialization. The
+same clean wrapper passed 694 tests in 702.7648537 seconds under the batch
+timing override. All 28 tasks executed and CLI finished last. Against
+M236.22, the wrapper moved +6.0907169 seconds, registered linkage +0.881,
+selected linkage +0.125 and the other 97 CLI cases +4.076 summed JUnit
+seconds. Against round one the wrapper moved -1.7939106 and the registered
+case -0.415. Neither immediate comparison opened a growth flag.
+
+The cumulative M229 wrapper difference is +133.5730718 seconds, with
+registered and selected linkage +70.317 and +14.854. The JVM inventory and
+collision controls move +5.383 and +7.276 seconds. Exact results and frozen
+inputs are in `build/m236-23/round-2/completion`.
+
+Round three passed the clean wrapper with the same 694 test IDs in
+711.6393453 seconds under the batch timing override. All 28 tasks ran and
+CLI finished last. The registered case covers ordinary helper input and
+return preservation for the materialized carriers and a separate genuine
+Nothing sort that returns Sequence or raises the original empty assertion.
+Against M236.22, wrapper time moved +14.9652085 seconds, registered linkage
++2.211, selected linkage +0.783, and the 97 other CLI cases +10.572 summed
+JUnit seconds. The round-two wrapper difference was +8.8744916 seconds.
+Neither immediate comparison opened a growth flag.
+
+Against M229 the wrapper is +142.4475634 seconds, registered and selected
+linkage +71.647 and +15.512, and JVM inventory and collision +5.629 and
++6.914 seconds. The exact frozen inputs, XML and comparisons are in
+`build/m236-23/round-3/completion`.
+
+Round four includes canonical Empty and genuine selected Sequence in the
+ordinary checked helper result and formal tests. The wrapper passed the
+unchanged 694 test IDs in 708.4698185 seconds under the batch timing override.
+All 28 tasks ran and CLI finished last. Against M236.22 the wrapper moved
++11.7956817 seconds, registered linkage +1.653, selected linkage +0.572,
+and the other 97 CLI cases +8.230 summed JUnit seconds. Against round
+three the wrapper moved -3.1695268 seconds. There were no immediate flags.
+
+The accumulated M229 wrapper difference is +139.2780366 seconds. Registered
+and selected linkage remain +71.089 and +15.301 seconds after the batch's
+expanded source and caller coverage. JVM inventory and collision checks are
++5.171 and +6.908 seconds. The input manifest and raw comparisons are in
+`build/m236-23/round-4/completion`.
+
+Round five verifies canonical Empty behind an explicit immutable
+Sequential annotation in ordinary and separate checked callers. The clean
+offline wrapper passed the same 694 test IDs in 706.3169678 seconds
+under the batch timing override. All 28 tasks ran and CLI finished last.
+The before and after 1,228-input manifests both hash to
+`fc61d8fa5985abee740f2dfc55ca3cea7f7eb605bcbc3702185860c8fc73b58f`.
+The run used Windows 11 and Temurin 25.0.4.1. The full command and raw results are in
+`build/m236-23/round-5/completion`.
+
+Relative to M236.22 the wrapper moved +9.6428310 seconds, registered
+linkage +1.035, selected linkage +0.317 and the 97 other CLI cases +8.124
+summed JUnit seconds. The wrapper moved -2.1528507 seconds from round four.
+Neither immediate comparison triggered a growth flag. The accumulated
+M229 wrapper difference is +137.1251859 seconds. Expanded registered and
+selected linkage are +70.471 and +15.046 seconds, and JVM inventory and
+collision controls +5.767 and +6.494. The raw peer, group and cumulative
+timings accompany the completion record.
+
+The three interleaved M236.22 and M236.23 pairs each covered 23
+matched phases. Their summed medians moved 57.0206116 to 57.3014303 seconds
+(+0.2808187). The explicit source build moved +0.125636 seconds, separate
+Ceylon compilation +0.097251 and checked ordinary compilation +0.094714.
+The paired check did not reproduce the clean suite's +8.124-second
+increase across the 97 unchanged CLI cases. Raw observations are in
+`build/m236-23/round-5/matched phases`. The matched run retains prior
+selected sources, strict launches and refusal controls.

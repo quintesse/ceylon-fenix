@@ -2309,3 +2309,25 @@ size and clone delegate to that receiver. The view iterates through its
 original virtual map and preserves the key and result descriptors in
 each Entry.
 [Contract](../../specs/r4-checked-iterable-distinct-group-tabulate.md)
+
+
+### Partition and sorting
+
+Registered callers can partition admitted scalar streams into nonempty
+sequences. Partition checks the length immediately. Each result cursor
+opens its own input cursor and fills a native Array when requested. Null
+can occupy any position in a nullable chunk. Size and empty read the
+original receiver's corresponding properties, and an emitted chunk stays
+independent of subsequent input mutations.
+
+Sort materializes a separate Array and passes the actual comparison
+callable to the native in-place implementation. Array.sort sorts its
+native clone. String uses Unicode Character values, and the native Tuple
+sort reaches the checked nonempty Sequence refinement. Sorting preserves
+the order of equal values and propagates comparator failures. The actual
+Array.sortInPlace changes the receiver's backing storage. The registered
+ordinary, separate and typed Java forms retain their checked result
+descriptors. A saved partition view keeps its virtual size and empty
+properties. A saved sorted sequence exposes its actual first, index, size
+and empty values and can be narrowed with an explicit nonempty binding.
+[Contract](../../specs/r4-checked-partition-sort-materialization.md)

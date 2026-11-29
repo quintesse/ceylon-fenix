@@ -508,6 +508,32 @@ final class CheckedRuntimeAllocation {
         return reserveSource(javaSource(canonicalBinary(site.declaration())), site, null);
     }
 
+    SourceUnit adoptSource(Declaration declaration) {
+        var site = graph.root(declaration);
+        var binary = canonicalBinary(site.declaration());
+        var path = javaSource(binary);
+        var owner = binaryClaims.get(key(binary));
+        if (owner != null && (owner.site() != site || !owner.source().equals(path) || owner.unit() != null))
+            throw new IllegalStateException(site.location() + ": incompatible existing projected source " + path);
+        var unit = new SourceUnit(path, site, null);
+        if (sourceUnits.putIfAbsent(sourceKey(path), unit) != null)
+            throw new IllegalStateException(site.location() + ": competing source writer " + path);
+        binaryClaims.replaceAll((key, claim) -> {
+            if (!claim.source().equals(path)) return claim;
+            var staged = new Owner(claim.writer(), claim.site(), claim.binary(), claim.source(), unit);
+            owners.replaceAll((model, current) -> current == claim ? staged : current);
+            return staged;
+        });
+        if (owner == null) claimContributionOwner(declaration, Writer.SHARED, binary, path);
+        return unit;
+    }
+
+    void useAnchoredOwner(Node syntax, String binary, SourceUnit unit) {
+        var owner = binaryClaims.get(key(binary));
+        if (owner == null) claimAnchoredOwner(syntax, Writer.SHARED, binary, unit.path);
+        else if (owner.unit() != unit) throw new IllegalStateException("Competing member owner " + binary);
+    }
+
     SourceUnit reserveDerivedSource(Declaration declaration, String binary) {
         var site = graph.root(declaration);
         var unit = reserveSource(javaSource(binary), site, null);
@@ -683,6 +709,38 @@ final class CheckedRuntimeAllocation {
         var owner = binaryClaims.get(key(provider.owner()));
         localReceipts.add(new Receipt(site, lowered.syntax(), lowered.target(), Evidence.ERASED, provider, owner.writer(),
                 owner.source(), lowered.kind() + " represented in enclosing lowered body", null));
+    }
+
+    void eraseInvocationReads(ContributionCall call) {
+        if (!(call.syntax() instanceof Tree.InvocationExpression invocation)
+                || !(invocation.getPrimary() instanceof Tree.StaticMemberOrTypeExpression primary)
+                || primary.getDeclaration() != call.declaration() || !contributionCalls.contains(call))
+            throw new IllegalArgumentException("A checked invocation receipt is required to account for its source references");
+        eraseReads(call.site(), primary, call.from(), "resolved callee reference represented by verified invocation");
+        if (primary instanceof Tree.QualifiedMemberOrTypeExpression qualified
+                && qualified.getPrimary() instanceof Tree.BaseTypeExpression qualifier)
+            eraseReads(call.site(), qualifier, call.from(), "qualifying type represented by verified constructor invocation");
+    }
+
+    void eraseRefinementRead(Node origin, Node syntax, Slot provider) {
+        var site = graph.site(origin);
+        var receipt = requiredReceipts.get(provider);
+        if (!(syntax instanceof Tree.SpecifierStatement refinement) || receipt == null || receipt.site() != site
+                || receipt.kind() != Evidence.CHECKED_BODY || refinement.getDeclaration() != site.declaration())
+            throw new IllegalArgumentException(site.location() + ": a checked refinement body is required to account for its binding");
+        var target = refinement.getBaseMemberExpression();
+        if (target instanceof Tree.ParameterizedExpression parameterized) target = parameterized.getPrimary();
+        eraseReads(site, target, provider, "refinement binding represented by its verified executable slot");
+    }
+
+    private void eraseReads(CheckedDeclarationGraph.Site anchor, Node syntax, Slot provider, String proof) {
+        var use = graph.expressionSite(syntax);
+        if (use == null) return;
+        var owner = binaryClaims.get(key(provider.owner()));
+        for (var occurrence : graph.expressions(use)) if (occurrence.syntax() == syntax
+                && occurrence.kind() == CheckedDeclarationGraph.EdgeKind.READ && occurrence.target() != null)
+            localReceipts.add(new Receipt(anchor, syntax, occurrence.target(), Evidence.ERASED, provider,
+                    owner.writer(), owner.source(), proof, null));
     }
 
     void sourceAnonymous(SourceUnit unit, String binary) {

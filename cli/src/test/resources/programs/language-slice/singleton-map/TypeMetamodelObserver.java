@@ -132,6 +132,7 @@ public final class TypeMetamodelObserver {
             Class.forName("NestedIterableActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("AccumulatorActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("IterableTableActuals", true, application).getMethod("verify").invoke(null);
+            Class.forName("MaterializationActuals", true, application).getMethod("verify").invoke(null);
             return values.toArray();
         }
     }

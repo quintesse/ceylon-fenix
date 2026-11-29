@@ -3435,3 +3435,29 @@ semantic model and checked target descriptor conversion. Unrecognized
 implementations cannot enter that projection. Other applied owners retain
 the existing semantic model path where it is available.
 [Contract](specs/r4-checked-iterable-distinct-group-tabulate.md)
+
+
+## M236.23 checked partition and sort
+
+The pinned Ceylon sources supply the complete Iterable.partition,
+Iterable.sort and Sequence.sort bodies. The shared checked cursor lowering
+retains the partition view and next-body lexical bindings. Its constructors
+and mutations target the original Array size constructor, setter and prefix
+span, and checked ArraySequence. The sort bodies use the same native Array
+constructor and the pinned Array.sortInPlace member.
+
+Array.java contributes the original clone, sort and sortInPlace spans at
+1624–1627, 1926–1939 and 2423–2473. The projection drops clone's Java
+Override annotation because the current List projection has no Array
+clone slot. The native list and comparator stay inside that method and
+use its existing backing storage. The selected reference backing extends
+to String and the admitted nullable Character, Float, Byte and Boolean
+descriptors. The existing primitive choices are preserved.
+
+The native partition and sort forwarders retain Array, String and Tuple
+receiver identity, including the two String static entries. The original
+Tuple Sequence accessor and covariant sort slots route to the separate
+checked Sequence companion. The shared Sequence projection coordinates
+the JVM defaults without changing the existing Sequence or Iterable parent
+signatures.
+[Contract](specs/r4-checked-partition-sort-materialization.md)
