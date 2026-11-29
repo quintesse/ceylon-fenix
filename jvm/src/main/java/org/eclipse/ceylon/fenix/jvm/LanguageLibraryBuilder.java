@@ -1591,7 +1591,11 @@ public final class LanguageLibraryBuilder {
                         "only the checked Integer, Integer|Null, Character and Float applications");
         if (fixedUnaryCallable) omissions += CallableRuntimeProduct.omissions(singletonMap, everyPair);
         if (iterableMap) omissions += IterableMapRuntimeProduct.omissions(string, selectedString);
-        if (string) omissions += StringRuntimeProduct.OMISSIONS;
+        if (string) omissions += Files.isRegularFile(classes.resolve(IterableViewProduct.RECORD))
+                ? StringRuntimeProduct.OMISSIONS.replace(
+                        "String constructor Array.ArrayIterable fast path\tOnly String, canonical Empty and Singleton<Character> are admitted by linked lowering; other collection inputs remain open",
+                        "String constructor transport\tRegistered Character iterables include genuine native Array views; arbitrary private collection carriers remain open")
+                : StringRuntimeProduct.OMISSIONS;
         if (everyPair) {
             omissions = omissions.replace("Descriptor unions other than Integer|Null",
                     "Descriptor unions other than Integer|Null and Character|Null")

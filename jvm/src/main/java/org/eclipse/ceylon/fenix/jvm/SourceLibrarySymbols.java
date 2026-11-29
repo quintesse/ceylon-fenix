@@ -124,6 +124,7 @@ final class SourceLibrarySymbols {
     private boolean searchableListRanges;
     private boolean nativeThrowables;
     private boolean predicateStreams;
+    private boolean iterableViews;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
     private boolean iterableLoopArgument;
@@ -175,7 +176,7 @@ final class SourceLibrarySymbols {
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
-            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams) {
+            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams, boolean iterableViews) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -195,6 +196,7 @@ final class SourceLibrarySymbols {
         symbols.searchableListRanges = searchableListRanges;
         symbols.nativeThrowables = nativeThrowables;
         symbols.predicateStreams = predicateStreams;
+        symbols.iterableViews = iterableViews;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -596,6 +598,10 @@ final class SourceLibrarySymbols {
             var application = LinkedIterableCardinality.signature(type, unit, correspondenceCompanion);
             if (application != null) return application;
         }
+        if (iterableViews) {
+            var application = LinkedIterableViews.signature(type, unit);
+            if (application != null) return application;
+        }
         if (appliedClass) {
             var application = LinkedAppliedClass.signature(type, unit);
             if (application != null) return application;
@@ -878,6 +884,11 @@ final class SourceLibrarySymbols {
 
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
+        if (iterableViews && LinkedIterableViews.stream(target, site.getUnit()) != null) {
+            if (!LinkedIterableViews.transport(source, target, site.getUnit()))
+                reject(site, message + ": requires the exact registered view element");
+            return;
+        }
         if (internalMap && LinkedMapRuntime.signature(target, site.getUnit()) != null
                 || declarationContainers && LinkedDeclarationContainers.signature(target, site.getUnit()) != null
                 || typeParameterMaps && LinkedTypeParameterMaps.signature(target, site.getUnit()) != null
@@ -976,6 +987,7 @@ final class SourceLibrarySymbols {
                                 || correspondenceCompanion && LinkedIterableLoops.array(type, unit)
                                 || searchableList && (LinkedSearchableList.array(type, unit) != null
                                         || LinkedSearchableList.empty(type))
+                                || iterableViews && LinkedIterableViews.stream(type, unit) != null
                                 || predicateStreams && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                                 || nativeThrowables && (LinkedNativeThrowables.concrete(type.getDeclaration(), unit) != null
                                         || LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit)
@@ -1094,6 +1106,7 @@ final class SourceLibrarySymbols {
     }
     private boolean registeredTraversal(Type type, Unit unit) {
         if (predicateStreams && LinkedIterablePredicates.sequence(type, unit)) return true;
+        if (iterableViews && LinkedIterableViews.stream(type, unit) != null) return true;
         if (iterableCompanion) {
             var stream = LinkedIterableCardinality.stream(type, unit, correspondenceCompanion);
             if (stream != null && (stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()
@@ -1207,7 +1220,8 @@ final class SourceLibrarySymbols {
                 expression(index.getPrimary());
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
             }
-            case Tree.IndexExpression index when internalMap && LinkedMapRuntime.index(index, typeParameterMaps)
+            case Tree.IndexExpression index when iterableViews && LinkedIterableViews.pairIndex(index)
+                    || internalMap && LinkedMapRuntime.index(index, typeParameterMaps)
                     || floatArray && LinkedFloatArray.index(index)
                     || sharedTuple && LinkedTuple.indexed(index)
                     || publicSingleton && LinkedSingleton.indexed(index, optionalSingleton)
@@ -1297,6 +1311,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (iterableViews && (LinkedIterableViews.property(member) != null || LinkedIterableViews.streamMeasure(member) != null)) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (predicateStreams && LinkedIterablePredicates.sequenceProperty(member) != null) {
                     expression(member.getPrimary());
                     break;
@@ -1387,6 +1405,33 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableViews) {
+                    if (primary instanceof Tree.QualifiedMemberExpression slice && LinkedIterableViews.arraySlice(slice)) {
+                        var length = CheckedArguments.single(invocation);
+                        if (length == null) reject(invocation, "Checked Array slice requires the written Integer");
+                        expression(slice.getPrimary());
+                        expression(length);
+                        break;
+                    }
+                    var view = LinkedIterableViews.call(invocation);
+                    if (view != null) {
+                        var arguments = CheckedArguments.written(invocation, (Function) view.member().getDeclaration());
+                        if (arguments == null || arguments.isEmpty()) reject(invocation, "Checked Iterable view arguments require their written bindings");
+                        expression(view.member().getPrimary());
+                        arguments.values().forEach(this::expression);
+                        break;
+                    }
+                    if (LinkedString.constructor(invocation)) {
+                        var argument = unaryArgument(invocation, "Checked String construction requires one listed Character source");
+                        var type = argument.getExpression().getTypeModel();
+                        if (LinkedIterableViews.characterSource(type, term.getUnit()) || LinkedString.exact(type, term.getUnit())
+                                || LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(type))
+                                || LinkedString.SINGLETON.equals(LinkedString.carrier(type, term.getUnit()))) {
+                            expression(argument.getExpression());
+                            break;
+                        }
+                    }
+                }
                 var predicateStream = predicateStreams ? LinkedIterablePredicates.call(invocation) : null;
                 if (predicateStream != null) {
                     var callback = CheckedArguments.single(invocation);

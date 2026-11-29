@@ -108,6 +108,7 @@ final class IterableCompanionProduct {
     private final List<String> rows = new ArrayList<>();
     private String tupleMembers;
     private IterablePredicateProduct predicates;
+    private IterableViewProduct views;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -147,8 +148,9 @@ final class IterableCompanionProduct {
         for (int i = 0; i < NATIVE_OWNERS.size(); i++)
             product.nativeOwner(allocation, generated, inventory, NATIVE_OWNERS.get(i), input.get(i), iterable, sites);
         product.predicates = IterablePredicateProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
-        product.tupleMembers += product.predicates.tuple();
-        allocation.define(companion, product.predicates.companion(COMPANION));
+        product.views = IterableViewProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.tupleMembers += product.predicates.tuple() + product.views.tuple();
+        allocation.define(companion, product.views.companion(product.predicates.companion(COMPANION)));
         return product;
     }
 
@@ -277,6 +279,7 @@ final class IterableCompanionProduct {
         Files.writeString(classes.resolve(RECORD), "kind\tsource\traw_sha256\towner\tmember\tdescriptor\tevidence\n"
                 + String.join("", rows), StandardCharsets.UTF_8);
         predicates.record(classes);
+        views.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

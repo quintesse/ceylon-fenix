@@ -270,24 +270,33 @@ final class JavaEmitter {
         var emitter = new JavaEmitter();
         emitter.directReturns = true;
         var name = producer.name().substring(producer.name().lastIndexOf('.') + 1);
-        var base = producer.cursor() ? "ceylon.language.impl.BaseIterator<Element>" : "ceylon.language.impl.BaseIterable<Element,Null>";
+        var base = producer.generalView()
+                ? producer.cursor() ? "ceylon.language.impl.BaseIterator<java.lang.Object>" : "ceylon.language.impl.BaseIterable<java.lang.Object,Null>"
+                : producer.cursor() ? "ceylon.language.impl.BaseIterator<Element>" : "ceylon.language.impl.BaseIterable<Element,Null>";
         var at = producer.methods().getFirst().body().location();
+        var renderType = producer.generalView() ? "$viewType" : "$elementType";
         emitter.line("final class " + name + "<Element> extends " + base + " {", at);
         emitter.emitCondition();
-        if (!producer.cursor()) emitter.line("private final TypeDescriptor $elementType;", at);
+        if (!producer.cursor()) emitter.line("private final TypeDescriptor " + renderType + ";", at);
         for (var capture : producer.captures())
             emitter.line("private final " + emitter.checkedParameter(capture) + ";", at);
         for (var field : producer.fields())
-            emitter.line("private " + emitter.checkedParameter(field.binding()) + " = " + emitter.expression(field.initial()) + ";", at);
+            emitter.line("private " + emitter.checkedParameter(field.binding())
+                    + (producer.generalView() ? "" : " = " + emitter.expression(field.initial())) + ";", at);
         var parameters = producer.captures().stream().map(emitter::checkedParameter).toList();
-        emitter.line(name + "(TypeDescriptor $descriptor" + (parameters.isEmpty() ? "" : ", " + String.join(", ", parameters)) + ") {", at);
-        emitter.line(producer.cursor() ? "super($descriptor);" : "super($descriptor, Null.$TypeDescriptor$);", at);
-        if (!producer.cursor()) emitter.line("this.$elementType = $descriptor;", at);
+        var absence = producer.generalView() && !producer.cursor() ? ", TypeDescriptor $absent" : "";
+        emitter.line(name + "(TypeDescriptor $descriptor" + absence
+                + (parameters.isEmpty() ? "" : ", " + String.join(", ", parameters)) + ") {", at);
+        emitter.line(producer.cursor() ? "super($descriptor);" : producer.generalView()
+                ? "super($descriptor, $absent);" : "super($descriptor, Null.$TypeDescriptor$);", at);
+        if (!producer.cursor()) emitter.line("this." + renderType + " = $descriptor;", at);
         for (var capture : producer.captures())
             emitter.line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        if (producer.generalView()) for (var field : producer.fields())
+            emitter.line("this." + field.binding().binding() + " = " + emitter.expression(field.initial()) + ";", at);
         emitter.line("}", at);
-        if (!producer.cursor())
-            emitter.line("@Override public java.lang.String toString() { return Iterable.$predicateString$($elementType, this); }", at);
+        if (!producer.cursor() && producer.methods().stream().noneMatch(method -> method.body().binding().equals("toString")))
+            emitter.line("@Override public java.lang.String toString() { return Iterable.$predicateString$(" + renderType + ", this); }", at);
         var regions = new ExpressionRegions();
         for (var method : producer.methods()) {
             var function = regions.function(method.body());

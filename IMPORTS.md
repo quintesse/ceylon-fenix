@@ -3366,3 +3366,19 @@ is applied to the filter return and producer, and its native metadata and
 helper names are qualified. All original exports remain byte-identical.
 The authenticated ledger identifies the checked spans and emitted slots.
 [Contract](specs/r4-checked-iterable-predicate-streams.md)
+
+## M236.19 checked Iterable views
+
+Six whole bodies from the verified `Iterable.ceylon` generate the selected
+`first`, `last`, `indexed`, `paired`, `interpose` and `by` slots. The
+checked default for `interpose` is emitted separately. The registered
+Array, String and Tuple writers select original forwards and their native
+refinements from the existing pinned Java export. Array includes the whole
+`ArrayIterable` nested class and original `skip`, `take` and `by` bodies.
+String uses the whole original character-iterable constructor, with an
+erased-compatible Java wildcard to admit the projected Empty carrier.
+Tuple obtains last through its original virtual tail route for registered
+sequences. The projected fallback for low-level Java `Sequential` inputs
+uses their existing size and indexed access contracts. All upstream files
+retain their exact hashes.
+[Contract](specs/r4-checked-iterable-indexed-paired-interpose-by.md)

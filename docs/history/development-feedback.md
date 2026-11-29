@@ -14005,3 +14005,48 @@ and the same scoped publication checks.
 Independent round four approved the exact 1,197-input candidate and
 its current and predecessor controls.
 [Milestone closure](milestone-236-18-checked-iterable-predicate-streams.md#2026-11-29-closure)
+
+## 2026-11-29 M236.19 checked Iterable views
+
+Windows 11 and Temurin JDK 25.0.4.1+1 ran the same clean wrapper in both
+rounds.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Round one passed in 703.2076404 seconds. Independent review found faults in
+immutable saved view transport, an explicit null separator and late scoped
+outer endpoints. The repaired round passed in 704.4896053 seconds under the
+batch timing override. CLI finished last. All 28 tasks and the same 694 test
+IDs ran, with 99 CLI, 421 JVM and 174 typechecker passes. The integrated case
+adds real checked views, original native dispatch and Unicode Array/String
+paths. The repaired fixtures cover saved aliases, nullable endpoints, null
+separators and scoped JVM outer receivers.
+
+Against M236.18, the repaired clean wrapper moved -17.2245037 seconds.
+Registered linkage moved from 101.604 to 101.418 seconds and selected
+linkage from 29.629 to 29.284. The other command cases moved from 533.213
+to 518.983 seconds. There were no marginal case flags. Relative to M229,
+the wrapper moved +135.2978234 seconds. Registered linkage, selected linkage
+and the remaining command cases moved +68.325, +15.463 and +45.819 seconds.
+The cumulative binary inventory and collision cases remain flagged. Their
+times moved from 16.675 and 12.054 seconds at M236.18 to 16.962 and 11.468
+in the repaired run. Raw runs and comparison data are in
+`build/m236-19/completion` and `build/m236-19/round-2/completion`.
+[Milestone evidence](milestone-236-19-checked-iterable-indexed-paired-interpose-by.md)
+
+Three interleaved pairs across 23 matching phases moved +0.3448911 seconds
+in summed medians. The registered and selected source builds moved -0.3192008
+and -0.0978359 seconds. Ordinary and separate Ceylon caller compilation moved
++0.1556779 and +0.2463625, and the typed Java observer compile moved
++0.0352282. The strict typed JAR and expanded directory moved -0.0029502 and
++0.0029526 seconds. The dual-loader observer moved +0.0243610. The newly
+compiled views and assertions add work at the measured caller and witness
+phases. Raw samples and phase medians are in
+`build/m236-19/round-2/matched phases`.
+
+Independent round two approved the exact 1,203-input candidate after
+replaying the repaired carriers, nullable views and scoped endpoints in both
+layouts and checking the same private behavior on the predecessor.
+[Milestone closure](milestone-236-19-checked-iterable-indexed-paired-interpose-by.md#2026-11-29-closure)

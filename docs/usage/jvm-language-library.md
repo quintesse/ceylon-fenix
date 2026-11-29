@@ -2232,3 +2232,20 @@ element before delegating further pulls. `select` materializes during
 the call. Native Array filtering reads live storage and each cursor
 starts again at index zero.
 [Contract](../../specs/r4-checked-iterable-predicate-streams.md)
+
+### Iterable indexed, paired, interpose and by views
+
+Registered callers can use the selected `indexed`, `paired`, `interpose`
+and `by` operations on admitted Array, String, Tuple and exact scalar
+Iterable receivers. Indexed entries preserve keys and nullable elements.
+Paired windows overlap, and the produced tuples retain descriptors for the
+actual values. `interpose` accepts a scalar separator and defaults to a
+stride of one. Iterators retain their own state and distinguish present
+null from exhaustion. The checked `first` and `last` defaults account for
+the receiver's absence contract, and `last` starts from virtual `first`.
+
+`String(characterArray.skip(start))` can consume a real Array view.
+A unit-stride code-point view uses the backing array directly
+to construct the String. A nonunit view takes the original iterator route.
+Changes to the source Array before construction are visible through its view.
+[Contract](../../specs/r4-checked-iterable-indexed-paired-interpose-by.md)

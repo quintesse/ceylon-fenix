@@ -128,6 +128,7 @@ public final class TypeMetamodelObserver {
             Class.forName("IterableCardinalityActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("NativeThrowableActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("IterablePredicateActuals", true, application).getMethod("verify").invoke(null);
+            Class.forName("IterableViewActuals", true, application).getMethod("verify").invoke(null);
             return values.toArray();
         }
     }

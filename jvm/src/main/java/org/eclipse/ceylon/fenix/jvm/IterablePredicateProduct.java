@@ -183,8 +183,8 @@ final class IterablePredicateProduct {
         return RENDERING.formatted(elements.getFirst(), elements.getLast());
     }
 
-    private static org.eclipse.ceylon.compiler.typechecker.tree.Node scopeAnchor(CheckedRuntimeAllocation allocation,
-            Tree.MethodDeclaration root, org.eclipse.ceylon.compiler.typechecker.tree.Node site) {
+    static org.eclipse.ceylon.compiler.typechecker.tree.Node scopeAnchor(CheckedRuntimeAllocation allocation,
+            org.eclipse.ceylon.compiler.typechecker.tree.Node root, org.eclipse.ceylon.compiler.typechecker.tree.Node site) {
         if (site instanceof Tree.Declaration declaration)
             return allocation.graph().sites(declaration.getDeclarationModel()).stream().filter(candidate -> candidate.syntax() == site)
                     .findFirst().map(candidate -> candidate.syntax()).orElse(root);
@@ -407,7 +407,7 @@ final class IterablePredicateProduct {
 
     private static final String RENDERING = """
                 @SuppressWarnings("unchecked")
-                static <E> java.lang.String $predicateString$(TypeDescriptor element, Iterable<E,Null> source) {
+                static <E> java.lang.String $predicateString$(TypeDescriptor element, Iterable<E,?> source) {
                     var prefix = (Iterable<E,Null>) source.take(%d);
                     var elements = $sequence$default(element, prefix);
                     if (elements.getSize() == 0) return "{}";
