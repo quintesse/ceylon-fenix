@@ -3382,3 +3382,16 @@ sequences. The projected fallback for low-level Java `Sequential` inputs
 uses their existing size and indexed access contracts. All upstream files
 retain their exact hashes.
 [Contract](specs/r4-checked-iterable-indexed-paired-interpose-by.md)
+
+## M236.20 checked nested Iterable producers
+
+The original checked Iterable, expand and ChainedIterator sources retain
+their pinned bytes. The shared nested cursor binds both checked generator
+clauses and the yield. Product uses the existing real Tuple constructor,
+and flatMap delegates to the actual virtual map result. Chain and cycled
+retain their checked refinements and publish their own captured cursors.
+The original Array, String and Tuple sources supply twelve selected
+forwarding spans. Array also supplies its original storage membership loop.
+The existing Array, String and Tuple Java writers stay authoritative, and
+the checked expand and ChainedIterator owners enter the same source build.
+[Contract](specs/r4-checked-iterable-nested-producers.md)

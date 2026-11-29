@@ -133,14 +133,19 @@ final class ScalarIr {
         boolean acceptsArity(int arity) { return requiredArity <= arity && arity <= parameters.size(); }
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
-                   boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies) {
+                   boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
+                   Expr nativeResultDescriptor) {
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location) {
             this(binding, signature, captures, body, ownerCapture, location, null);
         }
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location, Reference libraryOwner) {
-            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, List.of());
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, List.of(), null);
+        }
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies) {
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, shorterBodies, null);
         }
         Closure { captures = List.copyOf(captures); shorterBodies = List.copyOf(shorterBodies); }
     }

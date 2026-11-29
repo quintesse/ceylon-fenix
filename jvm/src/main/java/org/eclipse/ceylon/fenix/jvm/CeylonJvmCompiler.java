@@ -202,7 +202,7 @@ public final class CeylonJvmCompiler {
         try (var phase = CompilerPhase.start("admission.syntax")) {
             return ScalarLowering.originalSyntax(sources, runtime != null && runtime.hasAppliedInterface(),
                     runtime != null && runtime.hasAppliedClass(), runtime != null && runtime.hasIterableEnumerations(),
-                    runtime != null && runtime.hasCorrespondenceCompanion());
+                    runtime != null && runtime.hasCorrespondenceCompanion(), runtime != null && runtime.hasIterableNested());
         }
     }
     private static IllegalStateException internal(Path stage, DiagnosticCollector<JavaFileObject> listener,

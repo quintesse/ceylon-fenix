@@ -500,7 +500,8 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
-        if (LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())) {
+        if (LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
+                || LinkedIterableNested.callback(closure.signature())) {
             summaryClosure(closure);
             return;
         }
@@ -552,7 +553,7 @@ final class JavaEmitter {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
-        var resultBox = reference(LinkedSummary.box(result));
+        var resultBox = reference(LinkedIterableNested.callback(signature) ? LanguageRuntime.ITERABLE : LinkedSummary.box(result));
         var inputs = closure.body().parameters();
         var types = inputs.stream().map(input -> summaryDescriptor(input.type())).toList();
         var empty = descriptor(LanguageRuntime.EMPTY);
@@ -566,8 +567,10 @@ final class JavaEmitter {
             line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
         line((standalone ? "" : "private ") + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        line("super(" + summaryDescriptor(result) + ", " + arguments + ", \""
-                + LinkedSummary.logical(signature) + "\", (short)-1);", at);
+        var nativeResult = closure.nativeResultDescriptor();
+        var resultDescriptor = nativeResult == null ? summaryDescriptor(result) : expression(nativeResult);
+        var logical = nativeResult == null ? LinkedSummary.logical(signature) : "Iterable collecting callback";
+        line("super(" + resultDescriptor + ", " + arguments + ", \"" + logical + "\", (short)-1);", at);
         for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
         var formals = new ArrayList<String>();
@@ -583,7 +586,7 @@ final class JavaEmitter {
             line("return null;", at);
         } else {
             line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-            line("return " + summaryBox(result, "result") + ";", at);
+            line("return " + (nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
         }
         line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";

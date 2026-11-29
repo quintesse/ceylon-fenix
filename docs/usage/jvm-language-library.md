@@ -2249,3 +2249,21 @@ A unit-stride code-point view uses the backing array directly
 to construct the String. A nonunit view takes the original iterator route.
 Changes to the source Array before construction are visible through its view.
 [Contract](../../specs/r4-checked-iterable-indexed-paired-interpose-by.md)
+
+### Nested and chained Iterable producers
+
+The registered runtime links `chain`, `product`, `flatMap`, `cycled` and
+top-level `expand` for the admitted Iterable applications. `product` opens
+the same right-hand receiver for each left value and yields genuine Tuples.
+`flatMap` invokes virtual `map` on the original receiver and flattens the
+returned stream. Nested iteration skips empty inner streams and retains
+present null elements.
+
+`chain` preserves the original evaluation order of its two receivers,
+including short-circuiting membership and predicate calls. `cycled` opens
+a fresh receiver iterator when the current cursor is exhausted. It reads
+live values on each cycle, and its size getter raises the original assertion.
+The supported collecting callable returns an admitted registered Iterable.
+An inline or named collector may return a checked empty enumeration from a
+branch. Immutable aliases retain the collector's checked result and absence.
+[Contract](../../specs/r4-checked-iterable-nested-producers.md)

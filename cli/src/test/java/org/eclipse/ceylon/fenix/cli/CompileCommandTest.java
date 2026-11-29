@@ -7777,6 +7777,9 @@ class CompileCommandTest {
         var viewConsumer = root + "/consumer/ViewCalls.ceylon";
         var viewActuals = root + "/IterableViewActuals.java";
         var ordinaryViews = root + "/ordinary-views.ceylon";
+        var nestedConsumer = root + "/consumer/NestedCalls.ceylon";
+        var nestedActuals = root + "/NestedIterableActuals.java";
+        var ordinaryNested = root + "/ordinary-nested.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
@@ -7785,19 +7788,36 @@ class CompileCommandTest {
                 itemsConsumer, itemsActuals, appliedConsumer, appliedActuals, classConsumer, classActuals, loopConsumer, loopActuals,
                 openConsumer, openActuals, cardinalityConsumer, cardinalityActuals, ordinaryCardinality,
                 throwableConsumer, throwableActuals, ordinaryThrowables, predicateConsumer, predicateActuals, ordinaryPredicates,
-                viewConsumer, viewActuals, ordinaryViews)) {
+                viewConsumer, viewActuals, ordinaryViews, nestedConsumer, nestedActuals, ordinaryNested)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
         var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(),
-                source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews);
+                source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews, ordinaryNested);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
         assertTrue(Collections.disjoint(directoryClassDigests(application).keySet(), jarClassDigests(runtime).keySet()));
-        var calls = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods().stream().flatMap(method -> method.code().stream())
+        var callerMethods = ClassFile.of().parse(Files.readAllBytes(application.resolve(program))).methods();
+        var nestedEntrypoint = callerMethods.stream().filter(method -> method.code().stream().flatMap(code -> code.elementStream())
+                .anyMatch(element -> element instanceof InvokeInstruction invoke
+                        && invoke.name().equalsString("$product$nestedChecked$"))).findFirst().orElseThrow();
+        var collectingEntrypoint = callerMethods.stream().filter(method -> method.code().stream().flatMap(code -> code.elementStream())
+                .filter(element -> element instanceof InvokeInstruction invoke
+                        && invoke.name().equalsString("$flatMap$nestedChecked$")).count() == 5).findFirst().orElseThrow();
+        var repairedCalls = collectingEntrypoint.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+        assertEquals(2, repairedCalls.stream().filter(slot -> slot.startsWith("ceylon/language/Iterable.$chain$nestedChecked$(")).count());
+        var calls = callerMethods.stream().filter(method -> method != nestedEntrypoint && method != collectingEntrypoint)
+                .flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
+        var nestedCalls = nestedEntrypoint.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
+        for (var name : List.of("chain", "product", "flatMap", "cycled"))
+            assertEquals(name.equals("chain") || name.equals("product") ? 4 : 3,
+                    nestedCalls.stream().filter(slot -> slot.startsWith("ceylon/language/Iterable.$" + name + "$nestedChecked$(")).count());
+        assertTrue(nestedCalls.stream().anyMatch(slot -> slot.startsWith("ceylon/language/expand_.expand(")));
         // The public finite predicate fixture also reifies its listing as nonempty.
         assertEquals(25, calls.stream().filter(FieldInstruction.class::isInstance).map(FieldInstruction.class::cast)
                 .filter(field -> field.opcode() == Opcode.GETSTATIC && field.name().equalsString("NothingType")).count());
@@ -7840,7 +7860,7 @@ class CompileCommandTest {
         var consumerResult = command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                 "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
                 containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
-                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer);
+                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer);
         assertEquals(0, consumerResult.exit, consumerResult.err);
         assertEquals("Compiled library to " + mapLibrary + System.lineSeparator(), consumerResult.out);
         assertEquals(1, consumerResult.err.lines().count(), consumerResult.err);
@@ -7993,7 +8013,7 @@ class CompileCommandTest {
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
                 keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
-                openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals)));
+                openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals, nestedActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));

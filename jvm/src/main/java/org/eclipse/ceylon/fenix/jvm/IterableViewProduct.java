@@ -258,7 +258,7 @@ final class IterableViewProduct {
                 + String.join("", rows), StandardCharsets.UTF_8);
     }
 
-    private static void verifyBoundary(Path classes, Map<String, ClassModel> models, Slot boundary, Slot target,
+    static void verifyBoundary(Path classes, Map<String, ClassModel> models, Slot boundary, Slot target,
             String arguments, String result, int arity) throws IOException {
         var capture = "(" + ITERABLE + arguments + ")";
         var route = new ArrayList<>(List.of("load 0", "load 1", "load 2", "load 0"));

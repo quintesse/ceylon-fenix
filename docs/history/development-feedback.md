@@ -14050,3 +14050,50 @@ Independent round two approved the exact 1,203-input candidate after
 replaying the repaired carriers, nullable views and scoped endpoints in both
 layouts and checking the same private behavior on the predecessor.
 [Milestone closure](milestone-236-19-checked-iterable-indexed-paired-interpose-by.md#2026-11-29-closure)
+
+## 2026-11-29 M236.20 checked nested Iterable producers
+
+Windows 11 and Temurin JDK 25.0.4.1+1 ran the same clean wrapper in both
+rounds.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Round one passed in 701.271278 seconds. Independent review found compiler
+transport failures in named, conditional and empty collectors and a mixed
+private/native chain. The repaired candidate passed in 697.8893226 seconds
+under the batch timing override. All 28 tasks ran and CLI finished last.
+The same 694 tests passed, with 99 CLI, 421 JVM and 174 typechecker cases.
+The expanded registration case exercises the checked nested operations,
+genuine native forwarding and the repaired ordinary and separate callers.
+
+The clean wrapper moved -6.6002827 seconds against M236.19. Registered
+linkage moved from 101.418 to 101.937 seconds, selected linkage from 29.284
+to 28.819, and the other 97 CLI cases from 552.193 to 545.611 summed JUnit
+seconds. The 418 unchanged JVM controls moved from 1,024.621 to 1,025.993
+seconds with median delta zero, and the 174 checker cases from 151.513 to
+151.202. The immediate comparison has no growth flags.
+
+Against M229 the wrapper is +128.6975407 seconds. Registered and selected
+linkage moved by +68.844 and +14.998 seconds after adding the registered
+source builds, linked callers and strict launch coverage across the batch.
+The cumulative JVM binary inventory and collision controls are +6.109 and
++7.655 seconds. They still exercise genuine compiler output and failed
+publication. The raw data are in `build/m236-20/completion` and
+`build/m236-20/round-2/completion`.
+[Milestone evidence](milestone-236-20-checked-iterable-nested-producers.md)
+
+The three interleaved pairs across 23 phases moved +0.5749532 seconds in
+summed medians. Registered source production moved +0.1014488 seconds and
+selected source production -0.0414400. Ordinary and separate Ceylon caller
+compilation moved +0.2154338 and +0.2574371. Typed Java compilation moved
++0.0091458, and the two-loader witness moved +0.0551287. Strict typed JAR
+and directory launches moved -0.0009951 and -0.0616082. The effort to compile
+the added nested paths and caller regressions accounts for the observed
+increase. Both exact layouts and predecessor checks remain in the test.
+Raw phase samples are in `build/m236-20/round-2/matched phases`.
+
+Independent round two approved the exact 1,209-input candidate after
+verifying the repaired collector ABI and predecessor private behavior.
+[Milestone closure](milestone-236-20-checked-iterable-nested-producers.md#2026-11-29-closure)

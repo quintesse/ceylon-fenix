@@ -109,6 +109,7 @@ final class IterableCompanionProduct {
     private String tupleMembers;
     private IterablePredicateProduct predicates;
     private IterableViewProduct views;
+    private IterableNestedProduct nested;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -149,8 +150,9 @@ final class IterableCompanionProduct {
             product.nativeOwner(allocation, generated, inventory, NATIVE_OWNERS.get(i), input.get(i), iterable, sites);
         product.predicates = IterablePredicateProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.views = IterableViewProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
-        product.tupleMembers += product.predicates.tuple() + product.views.tuple();
-        allocation.define(companion, product.views.companion(product.predicates.companion(COMPANION)));
+        product.nested = IterableNestedProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple();
+        allocation.define(companion, product.nested.companion(product.views.companion(product.predicates.companion(COMPANION))));
         return product;
     }
 
@@ -280,6 +282,7 @@ final class IterableCompanionProduct {
                 + String.join("", rows), StandardCharsets.UTF_8);
         predicates.record(classes);
         views.record(classes);
+        nested.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

@@ -51,7 +51,7 @@ final class SequenceViewUses {
     }
     record ChainUses(Predicate<Declaration> method, Declaration iterator, Set<Declaration> getters, Set<Declaration> queries,
                      Predicate<Type> transport, Set<Tree.Term> comprehensionSources,
-                     Set<Tree.QualifiedMemberExpression> querySites) {}
+                     Set<Tree.QualifiedMemberExpression> querySites, Predicate<Tree.InvocationExpression> registered) {}
     private ChainUses chain;
     record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next,
                              Predicate<Tree.QualifiedMemberExpression> terminal, Set<Declaration> terminalMethods,
@@ -296,7 +296,8 @@ final class SequenceViewUses {
                     if (chain != null && chain.method().test(declaration)) {
                         var invocation = directInvocation(member);
                         if (invocation == null) reject(member);
-                        else if (declaration.getRefinedDeclaration() == declaration) producers.add(invocation);
+                        else if (!chain.registered().test(invocation) && declaration.getRefinedDeclaration() == declaration)
+                            producers.add(invocation);
                         // Exact Empty returns an existing value. Any chain reaching the input is followed below.
                     }
                     if (joined != null && joined.method().test(declaration)) {

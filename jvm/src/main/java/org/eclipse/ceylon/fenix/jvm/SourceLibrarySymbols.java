@@ -6,6 +6,7 @@ import java.util.*;
 import javax.lang.model.SourceVersion;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.TypecheckResult;
+import org.eclipse.ceylon.compiler.typechecker.tree.CustomTree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
@@ -125,6 +126,8 @@ final class SourceLibrarySymbols {
     private boolean nativeThrowables;
     private boolean predicateStreams;
     private boolean iterableViews;
+    private boolean iterableNested;
+    private boolean nestedCollectingBody;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
     private boolean iterableLoopArgument;
@@ -176,7 +179,8 @@ final class SourceLibrarySymbols {
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
-            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams, boolean iterableViews) {
+            boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams,
+            boolean iterableViews, boolean iterableNested) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -197,6 +201,7 @@ final class SourceLibrarySymbols {
         symbols.nativeThrowables = nativeThrowables;
         symbols.predicateStreams = predicateStreams;
         symbols.iterableViews = iterableViews;
+        symbols.iterableNested = iterableNested;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -602,6 +607,10 @@ final class SourceLibrarySymbols {
             var application = LinkedIterableViews.signature(type, unit);
             if (application != null) return application;
         }
+        if (iterableNested) {
+            var application = LinkedIterableNested.signature(type, unit);
+            if (application != null) return application;
+        }
         if (appliedClass) {
             var application = LinkedAppliedClass.signature(type, unit);
             if (application != null) return application;
@@ -885,8 +894,13 @@ final class SourceLibrarySymbols {
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
         if (iterableViews && LinkedIterableViews.stream(target, site.getUnit()) != null) {
-            if (!LinkedIterableViews.transport(source, target, site.getUnit()))
+            if (!LinkedIterableViews.transport(source, target, site.getUnit())
+                    && !(iterableNested && LinkedIterableNested.transport(source, target, site.getUnit())))
                 reject(site, message + ": requires the exact registered view element");
+            return;
+        }
+        if (iterableNested && LinkedIterableNested.streamResult(target, site.getUnit()) != null) {
+            if (!LinkedIterableNested.transport(source, target, site.getUnit())) reject(site, message);
             return;
         }
         if (internalMap && LinkedMapRuntime.signature(target, site.getUnit()) != null
@@ -961,19 +975,41 @@ final class SourceLibrarySymbols {
         else if (syntax instanceof Tree.AttributeDeclaration attribute)
             typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(), attribute.getDeclarationModel().getType());
     }
+
+    private void checkedCollectingBody(Function method, Runnable body) {
+        boolean saved = iterableLoopArgument;
+        boolean previousCollector = nestedCollectingBody;
+        nestedCollectingBody = iterableNested
+                && LinkedIterableNested.callback(method.getTypedReference().getFullType(), method.getUnit()) != null;
+        iterableLoopArgument |= nestedCollectingBody;
+        if (iterableNested && LinkedIterableNested.localCollector(method))
+            method.getFirstParameterList().getParameters().forEach(parameter -> parameters.add(parameter.getModel()));
+        try { body.run(); }
+        finally {
+            iterableLoopArgument = saved;
+            nestedCollectingBody = previousCollector;
+        }
+    }
+
     private void statements(Tree.Body body, Type returnType) {
         for (var statement : body.getStatements()) {
             if (statement instanceof Tree.Declaration && returnType != null
-                    && !(sharedCallable && statement instanceof Tree.AttributeDeclaration))
+                    && !(sharedCallable && statement instanceof Tree.AttributeDeclaration)
+                    && !(statement instanceof CustomTree.GuardedVariable guarded && collectingGuard(guarded))
+                    && !(iterableNested && statement instanceof Tree.AnyMethod method
+                        && LinkedIterableNested.localCollector(method.getDeclarationModel())))
                 reject(statement, "Source library bodies do not support local declarations");
             switch (statement) {
-                case Tree.MethodDefinition method -> statements(method.getBlock(), method.getDeclarationModel().getType());
+                case CustomTree.GuardedVariable guarded when collectingGuard(guarded) -> parameters.add(guarded.getDeclarationModel());
+                case Tree.MethodDefinition method -> checkedCollectingBody(method.getDeclarationModel(),
+                        () -> statements(method.getBlock(), method.getDeclarationModel().getType()));
                 case Tree.AttributeGetterDefinition getter when floatIndexed
                         && LanguageRuntime.LIST.equals(LinkedFloatIndex.refinementOwner(getter.getDeclarationModel())) ->
                     statements(getter.getBlock(), getter.getDeclarationModel().getType());
                 case Tree.MethodDeclaration method -> {
                     if (method.getSpecifierExpression() != null)
-                        typedExpression(method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType());
+                        checkedCollectingBody(method.getDeclarationModel(), () -> typedExpression(
+                                method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType()));
                 }
                 case Tree.AttributeDeclaration attribute -> {
                     if (returnType != null) {
@@ -988,6 +1024,7 @@ final class SourceLibrarySymbols {
                                 || searchableList && (LinkedSearchableList.array(type, unit) != null
                                         || LinkedSearchableList.empty(type))
                                 || iterableViews && LinkedIterableViews.stream(type, unit) != null
+                                || iterableNested && LinkedIterableNested.streamResult(type, unit) != null
                                 || predicateStreams && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                                 || nativeThrowables && (LinkedNativeThrowables.concrete(type.getDeclaration(), unit) != null
                                         || LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit)
@@ -1030,6 +1067,9 @@ final class SourceLibrarySymbols {
                     if (attribute.getSpecifierOrInitializerExpression() != null) {
                         var saved = iterableLoopArgument;
                         if (splitSeparators != null && splitSeparators.predicates().contains(attribute.getDeclarationModel()))
+                            iterableLoopArgument = true;
+                        if (iterableNested && !attribute.getDeclarationModel().isVariable()
+                                && LinkedIterableNested.callback(attribute.getDeclarationModel().getType(), attribute.getUnit()) != null)
                             iterableLoopArgument = true;
                         try {
                             typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
@@ -1084,6 +1124,15 @@ final class SourceLibrarySymbols {
             }
         }
     }
+
+    private boolean collectingGuard(CustomTree.GuardedVariable variable) {
+        var conditions = variable.getConditionList().getConditions();
+        if (!nestedCollectingBody || conditions.size() != 1 || !(conditions.getFirst() instanceof Tree.ExistsCondition exists)
+                || exists.getNot() || !(exists.getVariable() instanceof Tree.Variable binding)
+                || binding.getSpecifierExpression() == null) return false;
+        var unit = variable.getUnit();
+        return binding.getSpecifierExpression().getExpression().getTypeModel().isExactly(unit.getOptionalType(unit.getIntegerType()));
+    }
     private void floatArguments(Tree.InvocationExpression call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals) {
         var written = CheckedArguments.written(call, formals);
         if (written == null || written.size() != formals.size()) reject(call, "Linked Float calls require specified arguments");
@@ -1107,6 +1156,7 @@ final class SourceLibrarySymbols {
     private boolean registeredTraversal(Type type, Unit unit) {
         if (predicateStreams && LinkedIterablePredicates.sequence(type, unit)) return true;
         if (iterableViews && LinkedIterableViews.stream(type, unit) != null) return true;
+        if (iterableNested && LinkedIterableNested.stream(type, unit) != null) return true;
         if (iterableCompanion) {
             var stream = LinkedIterableCardinality.stream(type, unit, correspondenceCompanion);
             if (stream != null && (stream.box().equals(LanguageRuntime.CHARACTER) && !stream.nonempty()
@@ -1235,6 +1285,9 @@ final class SourceLibrarySymbols {
                 listing.elements().forEach(this::expression);
                 if (listing.tail() != null) expression(listing.tail());
             }
+            case Tree.SequenceEnumeration stream when iterableNested && LinkedIterableNested.enumeration(stream) != null ->
+                LinkedIterableNested.enumeration(stream).elements().forEach(this::expression);
+            case Tree.SequenceEnumeration stream when iterableNested && LinkedIterableNested.empty(stream) -> {}
             case Tree.SequenceEnumeration stream when floatArray
                     && LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()) != null ->
                 LinkedFloatArray.listed(stream.getSequencedArgument(), stream.getUnit()).forEach(this::expression);
@@ -1283,21 +1336,28 @@ final class SourceLibrarySymbols {
                 for (var parameter : list.getParameters()) parameters.add(parameter.getParameterModel().getModel());
                 var result = lambda.getUnit().getCallableReturnType(lambda.getTypeModel());
                 var previousLoopArgument = iterableLoopArgument;
+                var previousCollector = nestedCollectingBody;
                 if (predicateStreams && LinkedIterablePredicates.callback(lambda.getTypeModel(), lambda.getUnit()) != null)
                     iterableLoopArgument = true;
+                nestedCollectingBody = iterableNested && LinkedIterableNested.callback(lambda.getTypeModel(), lambda.getUnit()) != null;
+                iterableLoopArgument |= nestedCollectingBody;
                 try {
                     if (lambda.getExpression() != null) typedExpression(lambda.getExpression(), result);
                     else statements(lambda.getBlock(), result);
                 } finally {
                     iterableLoopArgument = previousLoopArgument;
+                    nestedCollectingBody = previousCollector;
                 }
             }
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
+                boolean collecting = iterableNested && LinkedIterableNested.callback(member.getTypeModel(), term.getUnit()) != null
+                        && (LinkedIterableNested.localCollector(declaration) || iterableLoopArgument && members.containsKey(declaration));
                 if (declaration instanceof Function && !(sharedCallable && parameters.contains(declaration)
-                        && linkedCallable(member.getTypeModel(), term)))
+                        && linkedCallable(member.getTypeModel(), term))
+                        && !collecting)
                     reject(term, "Source library methods require direct calls");
-                if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
+                if (!collecting && !members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
                         && declaration != term.getUnit().getNullValueDeclaration()
                         && !(declarationContainers && LinkedDeclarationContainers.singleton(member))
                         && !(appliedInterface && LinkedAppliedInterface.emptyIterator(member))
@@ -1311,6 +1371,10 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (iterableNested && (LinkedIterableNested.property(member) != null || LinkedIterableNested.measure(member) != null)) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (iterableViews && (LinkedIterableViews.property(member) != null || LinkedIterableViews.streamMeasure(member) != null)) {
                     expression(member.getPrimary());
                     break;
@@ -1405,6 +1469,19 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableNested) {
+                    var nested = LinkedIterableNested.call(invocation);
+                    if (nested != null || LinkedIterableNested.expand(invocation)
+                            || primary instanceof Tree.QualifiedMemberExpression member && LinkedIterableNested.contains(member)) {
+                        var supplied = CheckedArguments.single(invocation);
+                        if (supplied == null) reject(invocation, "Nested Iterable calls require one checked written argument");
+                        if (primary instanceof Tree.QualifiedMemberExpression member) expression(member.getPrimary());
+                        var previous = iterableLoopArgument;
+                        if (nested != null && nested.operation() == IterableNestedProduct.Operation.FLAT_MAP) iterableLoopArgument = true;
+                        try { expression(supplied); } finally { iterableLoopArgument = previous; }
+                        break;
+                    }
+                }
                 if (iterableViews) {
                     if (primary instanceof Tree.QualifiedMemberExpression slice && LinkedIterableViews.arraySlice(slice)) {
                         var length = CheckedArguments.single(invocation);
@@ -1885,6 +1962,10 @@ final class SourceLibrarySymbols {
     }
 
     private ScalarIr.Callable callableSignature(Type type, Unit unit) {
+        if (iterableNested) {
+            var collecting = LinkedIterableNested.callback(type, unit);
+            if (collecting != null) return collecting;
+        }
         if (predicateStreams) {
             var predicate = LinkedIterablePredicates.callback(type, unit);
             if (predicate != null) return predicate;
