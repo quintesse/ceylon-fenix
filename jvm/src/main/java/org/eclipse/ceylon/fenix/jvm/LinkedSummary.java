@@ -102,7 +102,7 @@ final class LinkedSummary {
         return output == null ? null : new Callable(CALLBACK, new Logical(output, List.of()), positions);
     }
 
-    private static Kind carrier(Type type, Unit unit, boolean publicOptionalInteger) {
+    static Kind carrier(Type type, Unit unit, boolean publicOptionalInteger) {
         if (type.isExactly(unit.getIntegerType())) return Kind.INTEGER;
         if (type.isExactly(unit.getOptionalType(unit.getIntegerType()))) return new OptionalValue(Kind.INTEGER, publicOptionalInteger);
         if (type.isExactly(unit.getStringType())) return Kind.STRING;
@@ -121,6 +121,7 @@ final class LinkedSummary {
         if (scalar == Kind.INTEGER) return LanguageRuntime.INTEGER;
         if (scalar == Kind.CHARACTER) return LanguageRuntime.CHARACTER;
         if (scalar == Kind.STRING || scalar == Kind.NULLABLE_STRING) return LanguageRuntime.STRING;
+        if (LinkedIterableAccumulators.COMPARISON.equals(scalar)) return LanguageRuntime.COMPARISON;
         throw new IllegalArgumentException("Unexpected checked Summary callback carrier: " + kind);
     }
 

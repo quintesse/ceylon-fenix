@@ -77,7 +77,7 @@ final class SourceLibraryCompiler {
                 runtime != null && runtime.hasCorrespondenceCompanion(), runtime != null && runtime.hasSearchableList(),
                 runtime != null && runtime.hasSearchableListRanges(), runtime != null && runtime.hasNativeThrowables(),
                 runtime != null && runtime.hasIterablePredicates(), runtime != null && runtime.hasIterableViews(),
-                runtime != null && runtime.hasIterableNested());
+                runtime != null && runtime.hasIterableNested(), runtime != null && runtime.hasIterableAccumulators());
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;

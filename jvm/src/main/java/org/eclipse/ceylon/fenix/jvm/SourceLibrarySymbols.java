@@ -127,6 +127,7 @@ final class SourceLibrarySymbols {
     private boolean predicateStreams;
     private boolean iterableViews;
     private boolean iterableNested;
+    private boolean iterableAccumulators;
     private boolean nestedCollectingBody;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
@@ -180,7 +181,7 @@ final class SourceLibrarySymbols {
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
             boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams,
-            boolean iterableViews, boolean iterableNested) {
+            boolean iterableViews, boolean iterableNested, boolean iterableAccumulators) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -202,6 +203,7 @@ final class SourceLibrarySymbols {
         symbols.predicateStreams = predicateStreams;
         symbols.iterableViews = iterableViews;
         symbols.iterableNested = iterableNested;
+        symbols.iterableAccumulators = iterableAccumulators;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -979,15 +981,19 @@ final class SourceLibrarySymbols {
     private void checkedCollectingBody(Function method, Runnable body) {
         boolean saved = iterableLoopArgument;
         boolean previousCollector = nestedCollectingBody;
+        boolean previousSummary = summaryArgument;
         nestedCollectingBody = iterableNested
                 && LinkedIterableNested.callback(method.getTypedReference().getFullType(), method.getUnit()) != null;
         iterableLoopArgument |= nestedCollectingBody;
+        summaryArgument |= iterableAccumulators
+                && LinkedIterableAccumulators.callback(method.getTypedReference().getFullType(), method.getUnit(), true) != null;
         if (iterableNested && LinkedIterableNested.localCollector(method))
             method.getFirstParameterList().getParameters().forEach(parameter -> parameters.add(parameter.getModel()));
         try { body.run(); }
         finally {
             iterableLoopArgument = saved;
             nestedCollectingBody = previousCollector;
+            summaryArgument = previousSummary;
         }
     }
 
@@ -1066,16 +1072,21 @@ final class SourceLibrarySymbols {
                     }
                     if (attribute.getSpecifierOrInitializerExpression() != null) {
                         var saved = iterableLoopArgument;
+                        var previousSummary = summaryArgument;
                         if (splitSeparators != null && splitSeparators.predicates().contains(attribute.getDeclarationModel()))
                             iterableLoopArgument = true;
                         if (iterableNested && !attribute.getDeclarationModel().isVariable()
                                 && LinkedIterableNested.callback(attribute.getDeclarationModel().getType(), attribute.getUnit()) != null)
                             iterableLoopArgument = true;
+                        if (iterableAccumulators && !attribute.getDeclarationModel().isVariable()
+                                && LinkedIterableAccumulators.callback(attribute.getDeclarationModel().getType(), attribute.getUnit(), true) != null)
+                            summaryArgument = true;
                         try {
                             typedExpression(attribute.getSpecifierOrInitializerExpression().getExpression(),
                                     attribute.getDeclarationModel().getType());
                         } finally {
                             iterableLoopArgument = saved;
+                            summaryArgument = previousSummary;
                         }
                     }
                 }
@@ -1189,6 +1200,13 @@ final class SourceLibrarySymbols {
                     && operation.getRightTerm().getTypeModel().isExactly(term.getUnit().getIntegerType()) -> {
                 expression(operation.getLeftTerm());
                 expression(operation.getRightTerm());
+            }
+            case Tree.CompareOp comparison when iterableAccumulators && summaryArgument
+                    && comparison.getLeftTerm().getTypeModel().isExactly(comparison.getRightTerm().getTypeModel())
+                    && (comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getIntegerType())
+                        || comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getCharacterType())) -> {
+                expression(comparison.getLeftTerm());
+                expression(comparison.getRightTerm());
             }
             case Tree.CompareOp comparison when floatDirect
                     && comparison.getLeftTerm().getTypeModel().isExactly(term.getUnit().getFloatType())
@@ -1353,6 +1371,8 @@ final class SourceLibrarySymbols {
                 var declaration = member.getDeclaration();
                 boolean collecting = iterableNested && LinkedIterableNested.callback(member.getTypeModel(), term.getUnit()) != null
                         && (LinkedIterableNested.localCollector(declaration) || iterableLoopArgument && members.containsKey(declaration));
+                collecting |= iterableAccumulators && summaryArgument && members.containsKey(declaration)
+                        && LinkedIterableAccumulators.callback(member.getTypeModel(), term.getUnit(), true) != null;
                 if (declaration instanceof Function && !(sharedCallable && parameters.contains(declaration)
                         && linkedCallable(member.getTypeModel(), term))
                         && !collecting)
@@ -1469,6 +1489,16 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                var accumulator = iterableAccumulators ? LinkedIterableAccumulators.call(invocation) : null;
+                if (accumulator != null) {
+                    if (accumulator.tupleMax()) reject(invocation, "The original native Tuple.max tail dispatch is not linked");
+                    expression(accumulator.member().getPrimary());
+                    boolean previous = summaryArgument;
+                    summaryArgument = true;
+                    try { accumulator.supplied().values().forEach(this::expression); }
+                    finally { summaryArgument = previous; }
+                    break;
+                }
                 if (iterableNested) {
                     var nested = LinkedIterableNested.call(invocation);
                     if (nested != null || LinkedIterableNested.expand(invocation)
@@ -1969,6 +1999,10 @@ final class SourceLibrarySymbols {
         if (predicateStreams) {
             var predicate = LinkedIterablePredicates.callback(type, unit);
             if (predicate != null) return predicate;
+        }
+        if (iterableAccumulators) {
+            var comparator = LinkedIterableAccumulators.callback(type, unit, true);
+            if (LinkedIterableAccumulators.callback(comparator)) return comparator;
         }
         if (nativeThrowables) {
             var writer = LinkedNativeThrowables.writer(type, unit);

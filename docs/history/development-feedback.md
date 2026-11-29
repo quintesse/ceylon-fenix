@@ -14097,3 +14097,60 @@ Raw phase samples are in `build/m236-20/round-2/matched phases`.
 Independent round two approved the exact 1,209-input candidate after
 verifying the repaired collector ABI and predecessor private behavior.
 [Milestone closure](milestone-236-20-checked-iterable-nested-producers.md#2026-11-29-closure)
+
+
+## 2026-11-29 M236.21 checked Iterable accumulators
+
+Windows 11 and Temurin JDK 25.0.4.1+1 ran the same completion command in
+both rounds.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Round one passed in 699.0742896 seconds. Independent review found that the
+new max lost a widened receiver's actual absence, a Comparison singleton
+could not cross the inline callback slot, and an ordinary forwarding helper
+sent its actual lambda through the wrong callable carrier.
+
+The round-two wrapper exited zero in 703.6969816 seconds under the batch
+timing override. All 28 tasks ran and CLI finished last. The same 694 tests
+passed, with 99 CLI, 421 JVM and 174 typechecker cases. The registered case
+covers actual receiver absence, inline Comparison, forwarded callbacks and
+standalone compiled callers alongside checked fold, scan and max, native
+forwarders, and prior private fold.
+
+The clean wrapper moved +5.8076590 seconds against M236.20 and +4.6226920
+against round one. Registered linkage moved from 101.937 to 102.691 seconds
+against M236.20 and from 102.643 in round one. Selected linkage moved from
+28.819 to 29.086 seconds. The other 97 CLI cases moved from 545.611 to
+550.785 summed JUnit seconds. The unchanged JVM group moved from 1,025.993
+to 1,019.430 seconds. The immediate comparison has no growth flags.
+
+The cumulative M229 wrapper delta is +134.5051997 seconds. Registered and
+selected linkage are +69.598 and +15.265 seconds. These cases now include
+authenticated source production, separate compilation and strict registered
+launches. The cumulative JVM binary inventory and collision screens are
++5.792 and +6.408 seconds. They continue to exercise genuine compiler
+output and failed publication. Exact inputs, XML and raw comparisons are in
+`build/m236-21/completion` and `build/m236-21/round-2/completion`.
+[Milestone evidence](milestone-236-21-checked-iterable-accumulators.md)
+
+
+Three interleaved pairs across 23 matched phases moved from 55.7498401 to
+56.1448111 seconds in summed medians, a +0.3949710-second difference.
+Registered and selected source production moved +0.1221629 and +0.0526833.
+The ordinary checked caller and separate Ceylon caller compilation moved
++0.1851380 and +0.3480572, where the accumulator paths and regressions add
+work. Typed Java compilation moved +0.0107189. Strict typed JAR and directory
+launches moved -0.0059965 and -0.0015542, and the two-loader witness moved
+-0.0005964. The matched increases concentrate in source production and
+caller compilation. The clean wrapper also shows +5.174 summed JUnit
+seconds across the 97 other CLI cases. All raw phase samples and the
+comparison are under `build/m236-21/round-2/matched phases`.
+
+
+Independent round two approved the exact 1,215 frozen inputs, with the repaired
+ordinary and separate callback paths, genuine receiver absence, existing
+private fold, and both registered layouts. Native Tuple.max remains open.
+[Milestone closure](milestone-236-21-checked-iterable-accumulators.md#2026-11-29-closure)

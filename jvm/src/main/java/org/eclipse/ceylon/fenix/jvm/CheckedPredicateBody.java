@@ -36,6 +36,8 @@ final class CheckedPredicateBody {
     private static final Parameter REIFIED = new Parameter(DESCRIPTOR, "$elementType");
     static final Parameter ABSENT = new Parameter(DESCRIPTOR, "$absence");
     private static final Parameter TEST = new Parameter(PREDICATE, "$predicate");
+    private static final Parameter INITIAL = new Parameter(Kind.ERASED, "$initial");
+    private static final Parameter ACCUMULATE = new Parameter(new Reference(LanguageRuntime.CALLABLE), "$accumulating");
 
     record Call(Node syntax, Declaration target, Slot caller, Slot callee, java.lang.classfile.Opcode opcode) {}
     record Method(Node syntax, Function body, Slot slot) {}
@@ -77,6 +79,7 @@ final class CheckedPredicateBody {
     private int names;
     private int next;
     private final IterableViewProduct.Operation view;
+    private final CheckedAccumulatorSignature scan;
 
     private CheckedPredicateBody(Tree.MethodDeclaration root, Slot method) {
         this.root = root;
@@ -84,6 +87,7 @@ final class CheckedPredicateBody {
         unit = root.getUnit();
         element = unit.getIterableDeclaration().getTypeParameters().getFirst();
         view = null;
+        scan = null;
         var model = root.getDeclarationModel();
         require(model.getContainer() == unit.getIterableDeclaration() && model.isDefault() && !model.isNative()
                 && model.getParameterLists().size() == 1 && model.getFirstParameterList().getParameters().size() == 1
@@ -103,6 +107,7 @@ final class CheckedPredicateBody {
         this.root = root;
         this.method = method;
         this.view = view;
+        scan = null;
         callback = null;
         unit = root.getUnit();
         element = unit.getIterableDeclaration().getTypeParameters().getFirst();
@@ -115,6 +120,29 @@ final class CheckedPredicateBody {
             for (int index = 0; index < formals.size(); index++) bindings.put(formals.get(index).getModel(), parameters.get(index));
         } else require(parameters.isEmpty(), root, "an unparameterized checked property");
     }
+
+    private CheckedPredicateBody(Tree.MethodDeclaration root, Slot method, CheckedAccumulatorSignature scan) {
+        this.root = root;
+        this.method = method;
+        this.scan = scan;
+        view = null;
+        unit = root.getUnit();
+        element = unit.getIterableDeclaration().getTypeParameters().getFirst();
+        callback = scan.callback();
+        bindings.put(scan.initial().getModel(), INITIAL);
+        bindings.put(callback, ACCUMULATE);
+    }
+
+    static Result lowerScan(Tree.MethodDeclaration syntax, Slot entry) {
+        var lowerer = new CheckedPredicateBody(syntax, entry, CheckedAccumulatorSignature.from(syntax));
+        var body = lowerer.expression(syntax.getSpecifierExpression().getExpression());
+        require(body.type().equals(CHECKED_VIEW), syntax, "the checked nonempty accumulator view");
+        var function = new Function(entry.member(), CHECKED_VIEW, List.of(RECEIVER, ABSENT, REIFIED, INITIAL, ACCUMULATE),
+                List.of(stmt("return", null, body, syntax)), at(syntax));
+        return new Result(new ExpressionRegions().function(function), List.copyOf(lowerer.objects), List.copyOf(lowerer.calls));
+    }
+
+    private boolean generalView() { return view != null || scan != null; }
 
     static Result lower(Tree.MethodDeclaration syntax, Slot entry) {
         var lowerer = new CheckedPredicateBody(syntax, entry);
@@ -233,7 +261,7 @@ final class CheckedPredicateBody {
     private Expr property(Tree.QualifiedMemberExpression property) {
         var original = unit.getObjectDeclaration().getDirectMember("string", null, false);
         var outer = expression(property.getPrimary());
-        if (view != null && !refines(property.getDeclaration(), original))
+        if (generalView() && !refines(property.getDeclaration(), original))
             return iterableProperty(property, outer, property.getDeclaration().getName());
         require(property.getPrimary() instanceof Tree.Outer && outer.type() instanceof Reference, property, "the concrete enclosing view");
         require(refines(property.getDeclaration(), original), property, "the checked Object.string refinement");
@@ -270,6 +298,15 @@ final class CheckedPredicateBody {
         require(arguments != null, call, "exact checked positional arguments");
         var inputs = arguments.values().stream().map(this::expression).toList();
         if (target == callback) {
+            if (scan != null) {
+                var formals = scan.callback().getFirstParameterList().getParameters();
+                require(inputs.size() == 2 && call.getTypeModel().isExactly(scan.result()) && formals.stream()
+                        .allMatch(parameter -> arguments.get(parameter).getTypeModel().isExactly(parameter.getType())),
+                        call, "the checked binary Result and Element accumulator");
+                return linkedVirtual(Kind.ERASED, call, target, read(ACCUMULATE, call),
+                        new Slot(LanguageRuntime.CALLABLE, "$call$", "(" + OBJECT + OBJECT + ")" + OBJECT),
+                        inputs.getFirst(), inputs.getLast());
+            }
             require(inputs.size() == 1 && call.getTypeModel().isExactly(unit.getBooleanType()), call, "one checked predicate argument");
             var invoked = linkedVirtual(Kind.ERASED, call, target, read(TEST, call),
                     new Slot(LanguageRuntime.CALLABLE, "$call$", "(" + OBJECT + ")" + OBJECT), inputs.getFirst());
@@ -337,7 +374,7 @@ final class CheckedPredicateBody {
     private Expr integerBinary(Tree.BinaryOperatorExpression binary, BinaryOperator operator, Kind result) {
         var left = expression(binary.getLeftTerm());
         var right = expression(binary.getRightTerm());
-        require(view != null && left.type() == Kind.INTEGER && right.type() == Kind.INTEGER, binary, "the checked Integer operation");
+        require(generalView() && left.type() == Kind.INTEGER && right.type() == Kind.INTEGER, binary, "the checked Integer operation");
         return new BinaryExpr(result, operator, left, right, at(binary));
     }
 
@@ -429,7 +466,7 @@ final class CheckedPredicateBody {
         var type = object.getAnonymousClass().getType();
         var cursor = type.getSupertype(unit.getIteratorDeclaration());
         boolean iterator = cursor != null;
-        require(view != null ? validView(type, iterator) :
+        require(generalView() ? validView(type, iterator) :
                 iterator ? cursor.getTypeArgumentList().getFirst().getDeclaration() == element : nullableIterable(type),
                 object, "an original Iterator<Element> or Iterable<Element,Null> object");
         var previous = scope;
@@ -441,14 +478,15 @@ final class CheckedPredicateBody {
             if (item instanceof Tree.AttributeDeclaration state) {
                 var declaration = state.getDeclarationModel();
                 var caller = method;
-                if (view != null) method = new Slot(name, "<init>", "");
+                if (generalView()) method = new Slot(name, "<init>", "");
                 var initial = expression(state.getSpecifierOrInitializerExpression().getExpression());
                 method = caller;
                 require(iterator && declaration.isVariable() && (declaration.getType().isExactly(unit.getBooleanType())
-                        || view != null && (initial.type() == Kind.INTEGER || initial.type() == Kind.ERASED)),
+                        || view != null && (initial.type() == Kind.INTEGER || initial.type() == Kind.ERASED)
+                        || scan != null && initial.type() == Kind.ERASED && declaration.getType().isExactly(scan.result())),
                         state, "the original mutable checked cursor field");
                 fields.add(new Field(bind(declaration, initial.type(), state), initial));
-            } else if (view != null && item instanceof Tree.AttributeGetterDefinition getter) {
+            } else if (generalView() && item instanceof Tree.AttributeGetterDefinition getter) {
                 members.add(viewGetter(getter, getter.getDeclarationModel(), () -> block(getter.getBlock())));
             } else if (item instanceof Tree.AnyMethod implementation) {
                 members.add(method(implementation));
@@ -457,7 +495,7 @@ final class CheckedPredicateBody {
             } else throw failure(item, "a cursor field, method or string refinement");
         }
         fields.forEach(field -> bindings.values().removeIf(binding -> binding == field.binding()));
-        var result = view != null ? iterator ? VIEW_CURSOR : CHECKED_VIEW : iterator ? CURSOR : STREAM;
+        var result = generalView() ? iterator ? VIEW_CURSOR : CHECKED_VIEW : iterator ? CURSOR : STREAM;
         return closeObject(object, previous, name, iterator, fields, members, result);
     }
 
@@ -465,6 +503,8 @@ final class CheckedPredicateBody {
         var candidate = type.getSupertype(iterator ? unit.getIteratorDeclaration() : unit.getIterableDeclaration());
         if (candidate == null || candidate.getTypeArgumentList().isEmpty()) return false;
         var shape = candidate.getTypeArgumentList().getFirst();
+        if (scan != null) return shape.isExactly(scan.result())
+                && (iterator || candidate.getTypeArgumentList().getLast().isNothing());
         return switch (view) {
             case BY -> shape.getDeclaration() == element;
             case INDEXED -> shape.getDeclaration() == unit.getEntryDeclaration();
@@ -484,7 +524,7 @@ final class CheckedPredicateBody {
         method = new Slot(scope.owner, member, "()" + (scope.cursor ? OBJECT : ITERATOR));
         var body = syntax instanceof Tree.MethodDefinition definition ? block(definition.getBlock())
                 : List.of(stmt("return", null, expression(((Tree.MethodDeclaration) syntax).getSpecifierExpression().getExpression()), syntax));
-        var result = new Method(syntax, new Function(member, scope.cursor ? Kind.ERASED : view == null ? CURSOR : VIEW_CURSOR,
+        var result = new Method(syntax, new Function(member, scope.cursor ? Kind.ERASED : generalView() ? VIEW_CURSOR : CURSOR,
                 List.of(), body, at(syntax)), method);
         method = previous;
         return result;
@@ -495,7 +535,7 @@ final class CheckedPredicateBody {
         boolean opens = refines(refinement.getDeclaration(), unit.getIterableDeclaration().getDirectMember("iterator", null, false));
         boolean pulls = view != null && scope.cursor
                 && refines(refinement.getDeclaration(), unit.getIteratorDeclaration().getDirectMember("next", null, false));
-        if (view != null && !opens && !pulls && !refines(refinement.getDeclaration(), original))
+        if (generalView() && !opens && !pulls && !refines(refinement.getDeclaration(), original))
             return viewGetter(refinement, refinement.getDeclaration(), () -> List.of(stmt("return", null,
                     expression(refinement.getSpecifierExpression().getExpression()), refinement)));
         require(opens && !scope.cursor || pulls || (scope.cursor || view != null) && refines(refinement.getDeclaration(), original), refinement,
@@ -504,7 +544,7 @@ final class CheckedPredicateBody {
         method = opens ? new Slot(scope.owner, "iterator", "()" + ITERATOR) : pulls ? new Slot(scope.owner, "next", "()" + OBJECT)
                 : new Slot(scope.owner, "toString", "()Ljava/lang/String;");
         var value = expression(refinement.getSpecifierExpression().getExpression());
-        var body = new Function(method.member(), opens ? view == null ? CURSOR : VIEW_CURSOR : pulls ? Kind.ERASED : Kind.STRING, List.of(),
+        var body = new Function(method.member(), opens ? generalView() ? VIEW_CURSOR : CURSOR : pulls ? Kind.ERASED : Kind.STRING, List.of(),
                 List.of(stmt("return", null, value, refinement)), at(refinement));
         var result = new Method(refinement, body, method);
         method = previous;
@@ -533,7 +573,10 @@ final class CheckedPredicateBody {
         var finishedScope = scope;
         scope = previous;
         var arguments = new ArrayList<Expr>();
-        if (view == null) arguments.add(new LocalRead(REIFIED.type(), REIFIED.binding(), at(syntax)));
+        if (scan != null) {
+            arguments.add(read(REIFIED, syntax));
+            if (!cursor) arguments.add(new RuntimeField(DESCRIPTOR, LanguageRuntime.TYPE_DESCRIPTOR, "NothingType", at(syntax)));
+        } else if (view == null) arguments.add(new LocalRead(REIFIED.type(), REIFIED.binding(), at(syntax)));
         else {
             var argument = read(REIFIED, syntax);
             arguments.add(switch (view) {
@@ -550,9 +593,9 @@ final class CheckedPredicateBody {
                     ? new NominalDescriptor("ceylon.language.Null", at(syntax)) : read(ABSENT, syntax));
         }
         arguments.addAll(finishedScope.captures.values());
-        var body = new ObjectBody(syntax, name, cursor, List.copyOf(finishedScope.captures.keySet()), fields, methods, view != null);
+        var body = new ObjectBody(syntax, name, cursor, List.copyOf(finishedScope.captures.keySet()), fields, methods, generalView());
         objects.add(body);
-        if (view != null) calls.replaceAll(call -> call.caller().owner().equals(name) && call.caller().member().equals("<init>")
+        if (generalView()) calls.replaceAll(call -> call.caller().owner().equals(name) && call.caller().member().equals("<init>")
                 ? new Call(call.syntax(), call.target(), body.constructor(), call.callee(), call.opcode()) : call);
         return new ConstructExpr(result, name + "<>", arguments, at(syntax));
     }
@@ -596,7 +639,7 @@ final class CheckedPredicateBody {
                     var declaration = ((Tree.BaseMemberExpression) assignment.getBaseMemberExpression()).getDeclaration();
                     var target = bindings.get(declaration);
                     require(target != null && declaration instanceof org.eclipse.ceylon.model.typechecker.model.Value state
-                            && state.isVariable() && origins.get(target) == scope && (view != null || target.type() == Kind.BOOLEAN),
+                            && state.isVariable() && origins.get(target) == scope && (generalView() || target.type() == Kind.BOOLEAN),
                             assignment, "assignment to checked local state");
                     statements.add(stmt("assign", target, expression(assignment.getSpecifierExpression().getExpression()), assignment));
                 }

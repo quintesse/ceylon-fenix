@@ -3395,3 +3395,13 @@ forwarding spans. Array also supplies its original storage membership loop.
 The existing Array, String and Tuple Java writers stay authoritative, and
 the checked expand and ChainedIterator owners enter the same source build.
 [Contract](specs/r4-checked-iterable-nested-producers.md)
+
+## M236.21 checked Iterable accumulators
+
+The pinned Iterable source supplies the full fold, scan and max bodies.
+Array, String and Tuple supply eight native instance forwarders. String also
+supplies the three original static delegates. The shared checked allocation
+records the callable sites, the nonempty scan view and cursor, and all native
+spans. Tuple fold and scan retain their original companion targets. The
+native Tuple.max tail body remains a separate source dependency.
+[Contract](specs/r4-checked-iterable-accumulators.md)

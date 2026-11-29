@@ -110,6 +110,7 @@ final class IterableCompanionProduct {
     private IterablePredicateProduct predicates;
     private IterableViewProduct views;
     private IterableNestedProduct nested;
+    private IterableAccumulatorProduct accumulators;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -151,8 +152,10 @@ final class IterableCompanionProduct {
         product.predicates = IterablePredicateProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.views = IterableViewProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.nested = IterableNestedProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
-        product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple();
-        allocation.define(companion, product.nested.companion(product.views.companion(product.predicates.companion(COMPANION))));
+        product.accumulators = IterableAccumulatorProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple() + product.accumulators.tuple();
+        allocation.define(companion, product.accumulators.companion(product.nested.companion(
+                product.views.companion(product.predicates.companion(COMPANION)))));
         return product;
     }
 
@@ -283,6 +286,7 @@ final class IterableCompanionProduct {
         predicates.record(classes);
         views.record(classes);
         nested.record(classes);
+        accumulators.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

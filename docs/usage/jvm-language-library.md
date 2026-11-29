@@ -2267,3 +2267,19 @@ The supported collecting callable returns an admitted registered Iterable.
 An inline or named collector may return a checked empty enumeration from a
 branch. Immutable aliases retain the collector's checked result and absence.
 [Contract](../../specs/r4-checked-iterable-nested-producers.md)
+
+### Fold, scan and max
+
+Registered callers can use the selected checked accumulator operations on
+admitted scalar Iterable types. Fold consumes the input in order and returns
+the original initial value for empty input. Scan creates a nonempty view.
+Each iterator opens its own source and yields the initial value before pulling
+the first input element. Optional results retain null independently of the
+Finished marker. Max keeps the first value on a tie and uses the checked
+absence contract for input that yields no elements.
+
+String and Array use their original native forwards. The three original
+static String entries also call through their native boxed counterparts.
+Tuple supports its original fold and scan forwarders. A Tuple max call
+reports the missing native tail dispatch.
+[Contract](../../specs/r4-checked-iterable-accumulators.md)

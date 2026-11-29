@@ -47,6 +47,7 @@ final class CheckedStreamBody {
     private final Kind result;
     private final Declaration receiver;
     private final Declaration callback;
+    private boolean explicitAccumulator;
     private int nextSlot;
     private int nextLoop;
 
@@ -113,6 +114,22 @@ final class CheckedStreamBody {
         var function = new Function(method.getName(), result, List.of(binding), body, lowerer.at(syntax.getIdentifier()));
         return new Lowered(function, descriptor, LOGICAL.print(parameter.getType(), null) + " -> "
                 + LOGICAL.print(method.getType(), null), List.copyOf(lowerer.sites));
+    }
+
+    static Lowered lowerAccumulator(String source, Tree.MethodDefinition syntax, String name, String descriptor) {
+        var signature = CheckedAccumulatorSignature.from(syntax);
+        var body = new CheckedStreamBody(source, syntax, syntax.getUnit().getIterableDeclaration(), Kind.ERASED, signature.callback());
+        body.explicitAccumulator = true;
+        var parameters = new ArrayList<Parameter>();
+        if (signature.initial() != null) {
+            parameters.add(body.bind(signature.initial().getModel(), Kind.ERASED, syntax));
+            body.site("initial-parameter", syntax.getParameterLists().getFirst().getParameters().getFirst(), signature.initial().getModel());
+        }
+        parameters.add(body.bind(signature.callback(), CALLABLE, syntax));
+        body.site("callback-parameter", syntax.getParameterLists().getFirst().getParameters().getLast(), signature.callback());
+        var function = new Function(name, Kind.ERASED, parameters, body.lowerBlock(syntax.getBlock()), body.at(syntax));
+        return new Lowered(new ExpressionRegions().function(function), descriptor, syntax.getDeclarationModel().getType().asString(),
+                List.copyOf(body.sites));
     }
 
     private Lowered lower() {
@@ -301,9 +318,18 @@ final class CheckedStreamBody {
                 && read.getDeclaration() == unit.getNullValueDeclaration(), condition, "the real Absent test against null");
         assertedNulls.add(variable.getDeclarationModel());
         site("absence-assertion", assertion, condition.getType().getTypeModel().getDeclaration());
-        dependency("absence-evidence", condition, condition.getType().getTypeModel().getDeclaration(),
-                LanguageRuntime.ITERABLE, "$allowsEmptyReduction$", "()Z");
-        var check = new RuntimeMemberCall(Kind.BOOLEAN, thisRead(condition), "$allowsEmptyReduction$", List.of(), at(condition));
+        Expr check;
+        if (explicitAccumulator) {
+            var absent = new LocalRead(new Reference(LanguageRuntime.TYPE_DESCRIPTOR), "$absent", at(condition));
+            var slot = IterableAccumulatorProduct.MAX_ABSENCE;
+            dependency("checked-absence", condition, condition.getType().getTypeModel().getDeclaration(),
+                    slot.owner(), slot.member(), slot.descriptor());
+            check = new RuntimeCall(Kind.BOOLEAN, slot.owner(), slot.member(), List.of(thisRead(condition), absent), at(condition));
+        } else {
+            dependency("absence-evidence", condition, condition.getType().getTypeModel().getDeclaration(),
+                    LanguageRuntime.ITERABLE, "$allowsEmptyReduction$", "()Z");
+            check = new RuntimeMemberCall(Kind.BOOLEAN, thisRead(condition), "$allowsEmptyReduction$", List.of(), at(condition));
+        }
         var failure = new ConstructExpr(new Reference("ceylon.language.AssertionError"), "ceylon.language.AssertionError",
                 List.of(new StringLiteral("iterable must be empty", at(assertion))), at(assertion));
         return new Statement("if", null, null, new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, check, at(assertion)),
@@ -417,6 +443,13 @@ final class CheckedStreamBody {
     private Expr compare(Tree.BinaryOperatorExpression test, BinaryOperator operator) {
         var left = expression(test.getLeftTerm());
         var right = expression(test.getRightTerm());
+        if (explicitAccumulator && operator == BinaryOperator.EQUAL && test.getLeftTerm() instanceof Tree.InvocationExpression
+                && test.getRightTerm() instanceof Tree.BaseMemberExpression larger
+                && larger.getDeclaration() == test.getUnit().getLanguageModuleDeclaration("larger")
+                && test.getLeftTerm().getTypeModel().getDeclaration() == test.getUnit().getLanguageModuleDeclaration("Comparison")) {
+            site("comparison-identity", test, larger.getDeclaration());
+            return new IdentityExpr(left, right, at(test));
+        }
         require(left.type() == Kind.INTEGER && right.type() == Kind.INTEGER
                 && test.getTypeModel().isExactly(test.getUnit().getBooleanType()), test, "a checked Integer comparison");
         site("integer-comparison", test, null);
@@ -446,6 +479,10 @@ final class CheckedStreamBody {
             return new LocalRead(local.type(), local.binding(), at(read));
         }
         if (receiver != null && (model == unit.getNullValueDeclaration() || assertedNulls.contains(model))) return new NullLiteral(at(read));
+        if (explicitAccumulator && model == unit.getLanguageModuleDeclaration("larger")) {
+            dependency("larger", read, model, "ceylon.language.larger_", "get_", "()Lceylon/language/larger_;");
+            return new RuntimeCall(new Reference("ceylon.language.larger_"), "ceylon.language.larger_", "get_", List.of(), at(read));
+        }
         require(model == unit.getTrueValueDeclaration() || model == unit.getFalseValueDeclaration(), read,
                 "the original Boolean case declaration");
         site("boolean-literal", read, model);
@@ -453,7 +490,7 @@ final class CheckedStreamBody {
     }
 
     private Expr thisRead(Node site) {
-        return new LocalRead(new Reference(LanguageRuntime.ITERABLE), "this", at(site));
+        return new LocalRead(new Reference(LanguageRuntime.ITERABLE), explicitAccumulator ? "$receiver" : "this", at(site));
     }
 
     private Expr invoke(Tree.InvocationExpression call) {
@@ -472,6 +509,11 @@ final class CheckedStreamBody {
                     && arguments.stream().allMatch(Tree.ListedArgument.class::isInstance), call, "an exact checked unary or binary callback");
             var formal = (org.eclipse.ceylon.model.typechecker.model.Function) callback;
             require(formal.getFirstParameterList().getParameters().size() == arguments.size(), call, "the declared callback arity");
+            if (explicitAccumulator) for (int index = 0; index < arguments.size(); index++) {
+                var operand = ((Tree.ListedArgument) arguments.get(index)).getExpression();
+                require(operand.getTypeModel().isExactly(formal.getFirstParameterList().getParameters().get(index).getType()),
+                        operand, "the exact accumulator callback operand");
+            }
             var shape = arguments.size() == 1 ? CALL1 : CALL2;
             var target = new LocalRead(CALLABLE, locals.get(callback).binding(), at(member));
             var operands = arguments.stream().map(arg -> expression(((Tree.ListedArgument) arg).getExpression().getTerm())).toList();

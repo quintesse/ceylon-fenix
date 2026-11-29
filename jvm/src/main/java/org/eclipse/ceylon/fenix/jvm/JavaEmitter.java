@@ -501,7 +501,7 @@ final class JavaEmitter {
     }
     private void nativeClosure(Closure closure) {
         if (LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
-                || LinkedIterableNested.callback(closure.signature())) {
+                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
             summaryClosure(closure);
             return;
         }
