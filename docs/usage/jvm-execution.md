@@ -90,6 +90,33 @@ to `%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`, which survives
 Gradle clean. A missing bootstrap directory fails the execution case with
 the provisioning instruction.
 
+### Pass empty and source-defined iterables
+
+When an application passes a checked `Empty` into a supported upstream
+`Iterable` parameter, the compiler uses the upstream empty singleton. An
+`Empty` returned by a function is evaluated before this conversion. Empty
+sequence operations such as `.size` or indexed lookup keep their existing
+lowering.
+
+With the same `$sources`, `$language`, `$common`, `$model`, and `$runtime`
+variables from the upstream range example, supply the same-package
+`iteration.ceylon` source and select its entry.
+
+~~~powershell
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $sources --entry demo::runGeneral --out build/upstream-iteration-app --language-runtime $language --java-dependency $common --java-dependency $model "$sources/demo/module.ceylon" "$sources/demo/run.ceylon" "$sources/demo/iteration.ceylon"
+New-Item -ItemType Directory build/upstream-iteration-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-iteration-classes build/upstream-iteration-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-iteration-app.jar -C build/upstream-iteration-classes .
+java -cp "build/upstream-iteration-app.jar;$runtime" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+After the original six lines, the application prints `100`, `101`, `1`,
+`7`, `11`, `2`, `7`, and `11`, each on its own line. Both empty values
+finish without a loop body execution. The source-defined iterable and cursor
+use the upstream protocol bases for concrete classes that directly satisfy
+the supported Iterable or Iterator shapes. The class bodies still define
+how each cursor opens, advances and finishes.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

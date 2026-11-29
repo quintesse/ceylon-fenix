@@ -6,8 +6,13 @@ ran against the supplied bootstrap JARs on JDK 25. Candidate 4's clean suite
 passed all 696 cases in 608.527 seconds, below the 630-second limit.
 [Validation and timing](docs/history/development-feedback.md#2026-11-29-upstream-134-range-application)
 [Approval and closure](docs/history/r4-gate-audit.md#round-3-approval-and-closure)
-Work stops at this milestone. Empty-input and user-defined iterable cases
-remain proposed for a subsequent milestone.
+**The upstream Iterable argument milestone is closed after independent
+round 5 approval.** Empty input and a user-defined iterable run through
+the same checked `show` body. Candidate 5 passed all 696 tests in
+619.756 seconds, below the 630-second limit. Work ends at this milestone.
+[Milestone evidence](docs/history/r4-gate-audit.md#upstream-empty-and-source-defined-iteration)
+[Validation and timing](docs/history/development-feedback.md#2026-11-29-upstream-empty-and-source-defined-iterable-application)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-round-5-approval-and-closure)
 The previous library-build batch stopped at M236.26 (`4c776f4`). Its results
 remain available below. Its open tranches are off the active schedule.
 
@@ -81,6 +86,21 @@ the expected behavior. Use the bootstrap library for runtime functionality as
 compiler coverage grows. The eventual library milestone is to rebuild and
 qualify the upstream implementations with Fenix, preserving the Ceylon source
 wherever practical. A durable distribution location for the bootstrap JARs is open.
+
+## Second milestone — upstream Iterable arguments
+
+Compile the unchanged range application and the same-package
+`iteration.ceylon` source through the public CLI using the same verified
+bootstrap JARs. The new entry calls both the original range entry and
+`show`. The named empty value and empty tuple literal produce no lines
+between the markers `100` and `101`. The same stateful producer yields
+`7` and `11` on both passes, opening a fresh cursor each time.
+
+The source classes supply their checked state and method bodies. The
+upstream runtime supplies the empty singleton, iteration protocol bases
+and boxed values. Verify one compiled `show` body for all six calls and
+a fresh JDK 25 launch.
+[Commands](docs/usage/jvm-execution.md#pass-empty-and-source-defined-iterables)
 
 ## R4 progress
 

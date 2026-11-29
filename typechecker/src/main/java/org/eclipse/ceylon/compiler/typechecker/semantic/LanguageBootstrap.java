@@ -28,7 +28,11 @@ final class LanguageBootstrap {
     @FunctionalInterface interface Resources { InputStream open(String name) throws IOException; }
     record Model(Module module, List<CheckedUnit> units, List<Diagnostic> diagnostics, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols, List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedRuntimeObjects> runtimeObjects, VerifiedFloatParser floatParser, VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers) {}
 
-    static Model load() { return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name)); }
+    static Model load() {
+        // Only the original resources from this compiler use the post-refinement cache.
+        return load(name -> LanguageBootstrap.class.getClassLoader().getResourceAsStream(name),
+                false, false, false, false, false, false, PlatformJavaMembers::resolveRequests, true);
+    }
 
     static Model load(Resources resources) { return load(resources, false, false); }
 
@@ -63,6 +67,13 @@ final class LanguageBootstrap {
     static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects,
             boolean nominalDescriptors, boolean checkFloatParser, boolean checkBuilder, boolean checkFormatHelpers,
             PlatformSymbols platformSymbols) {
+        return load(resources, checkJvmLeaves, checkRuntimeObjects, nominalDescriptors, checkFloatParser, checkBuilder,
+                checkFormatHelpers, platformSymbols, false);
+    }
+
+    private static Model load(Resources resources, boolean checkJvmLeaves, boolean checkRuntimeObjects,
+            boolean nominalDescriptors, boolean checkFloatParser, boolean checkBuilder, boolean checkFormatHelpers,
+            PlatformSymbols platformSymbols, boolean bundledBootstrap) {
         var diagnostics = new SemanticDiagnostics();
         try {
             var names = read(resources, "sources.txt").lines().toList();
@@ -138,7 +149,8 @@ final class LanguageBootstrap {
                         platform = new TrustedPlatformModel(module, members);
                         if (checkJvmLeaves) leaves = VerifiedJvmLeaves.attach(platform, members);
                     }
-                    SemanticPipeline.remaining(units);
+                    if (bundledBootstrap) SemanticPipeline.remainingBundledBootstrap(units);
+                    else SemanticPipeline.remaining(units);
                     diagnostics.collect(units);
                     if (leaves != null && !diagnostics.hasErrors()) jvmLeaves = leaves.verify(units, diagnostics);
                     if (checkRuntimeObjects && !diagnostics.hasErrors())

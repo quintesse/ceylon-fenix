@@ -509,3 +509,166 @@ Closure checked the current and staged computation inputs against the
 approved manifest and included the reviewed application, fixture
 optimizations, and milestone records in the local commit. Work stops at
 this milestone. [Completion timing and comparisons](development-feedback.md#cli-fixture-timing-investigation)
+
+## Upstream empty and source-defined iteration
+
+Baseline `81dc9ff` checked the named empty value and empty tuple syntax but
+the backend tried to pass its private sequential representation to the
+upstream Iterable parameter. The stateful source producer also checked
+successfully. Its lowering rejected satisfaction of the runtime interface
+and covariance into the loop helper. Baseline probes and the independent
+Java ABI witness are in
+`%TEMP%/fenix-iterable-investigation-c60e2dfa98af4332aa6a2ee8bd8e8c04`.
+
+The supplied language JAR, built from upstream
+`060c4faecbcf0f334565832354683b4bb1d31e2c`, provides
+`ceylon.language.empty_.get_()` and the concrete ABI of
+`ceylon.language.impl.BaseIterable` and `BaseIterator` from
+`language/src/ceylon/language/impl/bases.ceylon`. The compiler passes
+descriptors based on the checked type arguments to those base constructors.
+The source classes implement the checked `iterator` and `next` slots
+and own their state. The cursor returns upstream boxed elements and
+the canonical `finished` sentinel. Source-built runtime modes keep their
+previous iteration binding.
+
+The standalone replay in `%TEMP%/fenix-upstream-iterable-candidate-1`
+follows the [documented commands](../usage/jvm-execution.md#pass-empty-and-source-defined-iterables).
+The public CLI compiled the unchanged range source with the same-package
+witness. Stock javac compiled the generated Java, with an unchecked
+operations note for erased Java iterator transport. The application JAR
+contained the main class and two generated producer and cursor classes.
+In a fresh JVM its exact output was `1`, `2`, `3`, `a`, `b`, `c`, `100`,
+`101`, `1`, `7`, `11`, `2`, `7`, `11` on separate lines. The load log
+confirmed the language protocol, empty singleton and base classes came
+from the supplied language JAR. The maintained CLI test also checks all
+six calls to the single compiled loop body and keeps the prior scalar
+boxing assertions in the same second compile and launch.
+
+The clean run passed all 696 tests with no skips in 692.1617804 seconds.
+The previous accepted run took 608.526656 seconds. The expanded loop case
+added 2.623 seconds, and unchanged cases across all three projects also
+took longer. The candidate remains open at the 630-second completion gate.
+[Validation and growth review](development-feedback.md#2026-11-29-upstream-empty-and-source-defined-iterable-application)
+
+### Upstream iteration review round 1
+
+The independent reviewer reported **CHANGES REQUIRED** on candidate 1.
+It globally selected the upstream empty singleton, which broke the
+existing sequence operations `empty.size`, `[].size`, the size of an
+`Integer[]` initialized by `[]`, and `empty[0] else 9` in upstream mode.
+The reviewer also reproduced rejection of `Iterator<Object>.next` when
+the checked result simplifies to `Object`.
+
+The correction keeps the existing sequence representation for those
+operations. A checked empty value converts at an admitted upstream
+`Iterable` boundary. The direct empty literal and singleton reference
+use the upstream singleton there. Evaluated empty values, such as a
+function result, retain evaluation before substituting the singleton.
+`Iterator<Object>` admits the normalized `Object` result alongside the
+existing checked element-or-`Finished` results. Slot lookup checks the
+runtime mode and member name before resolving the original declaration.
+
+The corrected public CLI independently compiled the four reported
+sequence probes, which printed `0`, `0`, `0`, and `9`. A separate
+stock JDK 25 `javac` and `jar` replay verified the original 14-line
+application, its three classes and six calls to the same `show`, and
+the origins of the loaded runtime classes. Standalone Character and
+Object producers and a range's direct `next` calls also passed. Those
+replays and the mixed regression test are in
+`%TEMP%/fenix-upstream-iterable-candidate-2`. Review round 1 artifacts
+are in `%TEMP%/fenix-upstream-iterable-independent-review-round-1`.
+
+Candidate 2 passed the full 696-case clean suite in 690.0745202 seconds.
+Its frozen inputs matched at completion. The candidate remains open
+because the wrapper exceeded the 630-second limit.
+[Candidate 2 timing and matched comparison](development-feedback.md#iterable-round-1-diagnosis-and-correction)
+
+### Upstream iteration review round 2
+
+The independent reviewer confirmed the four sequence regressions were
+fixed and reported **CHANGES REQUIRED** for `Object` reification. Both
+protocol constructors received the Java carrier's descriptor, and the
+producer's inherited `sequence()` exposed that descriptor to callers.
+
+The generated classes now use `java.lang.Object` in their Java generic
+signatures and pass the canonical `ceylon.language.Object` descriptor to
+both upstream bases. The maintained CLI case includes a finite source
+producer of `Object` values. A stock JDK observer loads the packaged
+application and compares the producer's, cursor's and inherited sequence's
+element descriptors with the canonical descriptor in the verified language
+JAR. The two focused CLI cases passed.
+
+The review probe is in
+`%TEMP%/fenix-upstream-iterable-independent-review-round-2`. The corrected
+case and focused test reports are in `%TEMP%/fenix-upstream-iterable-candidate-3`.
+
+Candidate 3 passed all 696 cases in 701.4786767 seconds with no skips.
+The packaged witness preserved the earlier output and archive entry
+hashes. The standalone descriptor probe reported `ceylon.language.Object`
+on both protocol bases and `ceylon.language.ArraySequence<ceylon.language.Object>`
+from the inherited `sequence()`. The milestone stays open at the timing
+gate.
+[Candidate 3 validation and timing](development-feedback.md#iterable-round-2-reification-correction)
+
+### Upstream iteration review round 4
+
+The independent reviewer verified the scoped bundled cache, the private
+normalized javac classpath, fixture worker isolation, and real relocated
+source launches with the optional startup cache. The archived application
+and original sequence behavior remained correct. The verdict was
+**CHANGES REQUIRED** for timing. Candidate 4 passed all 696 cases in
+635.6786233 seconds. Its first cached-launch case also carried the whole
+synthetic training compile and triggered the case growth screen.
+
+The revised cache records during the first genuine eligible source
+compile. An archive-only VM then assembles the cache. If it is unavailable,
+later requests keep their ordinary source launches. The harness leaves the
+compiler's errors and exit status intact. The four compile refusal groups
+and the checker refusal group retain a located diagnostic for each input.
+Java observers and executable JAR fixtures still use stock JDK tools through
+the external test worker, and their application JVMs still start separately.
+[Matched replays](development-feedback.md#remove-the-synthetic-startup-compile)
+
+Candidate 5 passed the full 696-case clean suite in 619.7555205 seconds
+with no failures or skips. It kept the production inputs from candidate 4
+and changed only the two CLI test sources. Both timing comparisons stayed
+below all growth screens. The candidate is ready for independent review.
+[Validation and comparison](development-feedback.md#remove-the-synthetic-startup-compile)
+
+### Empty and source-defined iteration — independent review round 3
+
+**Changes required on timing alone.** The independent reviewer matched the
+frozen inputs before and after replay. Stock JDK 25 reproduced the 14 lines,
+six calls to the same loop, and all three application classes. Both protocol
+bases and the inherited sequence retained the canonical Ceylon Object element
+descriptor. The four prior empty-sequence programs and the argument evaluation
+checks passed. All behavior findings are closed.
+
+The clean suite ran 701.479 seconds with all 696 tests passing. The 630-second
+limit blocks approval and the local closure commit. The reviewed changes remain
+in the working tree at base `81dc9ff5`. Independent evidence is under
+`%TEMP%/fenix-upstream-iterable-independent-review-round-3`.
+
+### Iterable round 5 approval and closure
+
+The independent reviewer **approved** candidate 5 on 2026-11-29. The
+review matched the frozen computation inputs at
+`b19bb3a0c5df8e9940704a184c597000e85a143181ad2778a098d2d92b40c3f6`
+and accepted the normal 619.7555205-second clean run. All 696 tests
+passed with no skips. Both timing comparisons stayed below the growth
+screens.
+
+The review compared 13 refusal inputs individually and in their assigned
+groups, checking source positions, diagnostics, exit status, output streams
+and absence of publication. Actual source-launch probes confirmed the
+cache's recording, reuse, and fallback paths and stable emitted artifact
+fingerprints. The bundled post-refinement cache remained scoped to fresh
+bootstrap models and restored the previous thread setting.
+
+Closure verified the working and staged computation inputs against the
+approved manifest. The local commit includes the original Iterable
+witness, its acceptance and regression coverage, the reviewed timing
+changes and these milestone records. Work ends at this milestone.
+The review and clean evidence are under
+`%TEMP%/fenix-upstream-iterable-independent-review-round-5` and
+`%TEMP%/fenix-upstream-iterable-candidate-5`.

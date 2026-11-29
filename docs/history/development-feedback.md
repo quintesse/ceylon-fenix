@@ -14645,3 +14645,300 @@ approved input manifest, verified the refusal grouping and workers, and
 accepted the 608.526656-second run as completion evidence. The staged
 computation inputs matched the approved manifest at closure.
 [Review and closure record](r4-gate-audit.md#round-3-approval-and-closure)
+
+### 2026-11-29 upstream empty and source-defined Iterable application
+
+The expanded CLI case keeps the original range application and the prior
+scalar-boxing checks. Its second compile and launch also exercise the named
+empty value, empty tuple literal, and one stateful source producer traversed
+twice through the same range application's compiled `show` function.
+
+Focused validation ran with Temurin JDK 25.0.4.1+1 LTS and the same three
+verified bootstrap archives used by the preceding milestone.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.linksIndependentIteratorLibrariesAndJavaProducer' --offline --console=plain --max-workers=4
+~~~
+
+Both cases passed. JUnit recorded 7.432 seconds for the upstream case and
+13.753 seconds for the existing linked iterator case. A separate replay
+used the public CLI, stock `javac` and `jar`, and a fresh JVM for the
+upstream executable. Its exact output and class origins are documented
+in the [milestone record](r4-gate-audit.md#upstream-empty-and-source-defined-iteration).
+
+The frozen clean run used Windows 11 build 26200, Temurin JDK 25.0.4.1+1
+LTS, the four-worker limit and the same pinned bootstrap inputs as the
+preceding accepted run.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in 692.1617804 seconds, 62.1617804 seconds over
+the 630-second limit. All 28 tasks executed. The same 101 CLI, 421 JVM
+and 174 checker tests passed with zero failures and skips. CLI finished
+last at 692.114 seconds. The before and after input manifests matched at
+`e4291404ae7b2ebdc155e48543d320d285e427a112982e3344127f496028522b`.
+
+Compared with the accepted range candidate 4, also the batch baseline,
+the wrapper grew by 83.6351244 seconds (13.744%) and triggered the runtime
+growth screen. The expanded upstream case took 8.102 seconds versus
+5.479, an increase of 2.623 seconds below the case threshold. It covers
+the new behavior in an existing compile and launch. The median for the
+same four packaging peers was 7.0085 seconds.
+
+The other 100 CLI cases used 662.469 summed JUnit seconds versus 582.523.
+The unchanged JVM and checker case groups used 1056.685 and 155.017
+versus 756.975 and 111.371. The earlier range candidate 3 recorded
+1056.814 and 153.571 in the same groups. Four unchanged cases hit the
+growth screen. The native String/Category CLI case moved from 23.940 to
+30.413 seconds, compared with 30.083 in range candidate 3. The Byte
+singleton CLI case moved from 24.289 to 31.149, compared with 29.394.
+The listed variadic rejection and hostile interface names JVM cases
+moved from 9.649 to 14.798 and 12.033 to 17.161, compared with 14.403
+and 16.794. The cases exercise paths outside the upstream runtime route.
+Typechecker computation inputs were unchanged. These controls show
+broad timing movement. Removing the entire 8.102-second expanded case
+would still leave the wrapper over budget. The completion gate remains
+open.
+
+The clean log, timeline, XML, before/after manifests, comparison and
+separate stock JDK replay are under `%TEMP%/fenix-upstream-iterable-candidate-1`.
+The accepted baseline is under `%TEMP%/fenix-upstream-range-candidate-4`.
+
+#### Iterable round 1 diagnosis and correction
+
+The investigator replayed the four unchanged flagged cases in baseline,
+candidate 1, candidate 1, baseline order using saved distributions and
+the same test classes. The rebuilt baseline lowering matched all 46
+recorded class digests. All 16 case executions passed. The cohort wall
+times were 80.302 and 77.085 seconds for the baseline and 79.277 and
+77.342 for candidate 1. The matched median case deltas were -0.599
+seconds for native String, +0.020 for Byte singleton, +0.043 for
+the variadic rejection, and +0.248 for hostile interface names. The
+focused controls did not reproduce the full-run growth. Raw samples
+and replay code are in `%TEMP%/fenix-upstream-iterable-matched-timing`.
+
+Round 1 required preserving existing empty-sequence operations and
+admitting the checked `Object` return for `Iterator<Object>`. The
+revised fixture tests the four reported sequence regressions and checks
+that passing an evaluated exact `Empty` preserves effects. The focused
+two-case command above passed in 25.305 seconds. JUnit recorded 7.743
+seconds for the upstream case and 13.137 for the linked iterator case.
+The separate published-artifact and isolated sequence replays also passed.
+[Review and correction](r4-gate-audit.md#upstream-iteration-review-round-1)
+
+Candidate 2 reran the same clean wrapper command and environment as
+candidate 1. The wrapper exited 0 in 690.0745202 seconds, 60.0745202
+seconds over the limit. All 28 tasks executed. The same 696 case identities
+passed with zero failures and skips. CLI finished last at 690.003 seconds.
+The input manifests matched before and after at
+`711b9775e43839d61b586414a4628cadde319eccc9b0b5805af9d60ed28d9f32`.
+
+The wrapper took 2.087 seconds less than candidate 1. The expanded case
+used 8.344 seconds, up 0.242 seconds. No growth screen fired against
+candidate 1. Against the accepted baseline, the wrapper grew by 81.548
+seconds (13.401%). The expanded case used 2.865 additional seconds
+against its 5.479-second baseline. The same four packaging peers had a
+median of 6.8055 seconds. The 100 other CLI cases and the unchanged JVM
+and checker groups used 658.127, 1044.878, and 153.708 summed JUnit seconds
+versus the baseline's 582.523, 756.975, and 111.371. The Byte singleton
+case alone still hit the per-case screen against the baseline, at 30.583
+versus 24.289 seconds. Its matched replay delta above was +0.020 seconds.
+The corrected case adds less than one second against the preceding
+run. The absolute timing gate remains open.
+
+The clean log, timeline, XML, matched before/after manifests and both
+comparisons are under `%TEMP%/fenix-upstream-iterable-candidate-2`.
+
+#### Iterable round 2 reification correction
+
+Round 2 required passing the Ceylon `Object` descriptor to the upstream
+iteration bases while keeping the Java carrier in their generic signatures.
+The same two focused tests passed, at 8.148 seconds for the expanded case
+and 12.964 for the linked iterator case. The new packaged observer verified
+the producer's, cursor's and inherited `sequence()` element descriptors.
+The standalone stock JDK replay also verified the original 14-line
+witness, all four restored sequence operations, and the canonical reified
+`Object` output including `ceylon.language.ArraySequence<ceylon.language.Object>`.
+[Review and correction](r4-gate-audit.md#upstream-iteration-review-round-2)
+
+The timing probe compared ordinary cold CLI launches with HotSpot's
+`ActiveProcessorCount` set to 2 or 4, using three repeats per setting and
+source. In that order, median compile times were 2.637, 3.002, and 2.723
+seconds for squares and 2.987, 3.539, and 3.033 for the iterable witness.
+The 18 compiles and fresh packaged launches produced identical artifact
+contents and stdout within each source. The probe did not find a speedup.
+The clean suite kept normal JVM and Gradle settings. Probe commands and
+measurements are under `%TEMP%/fenix-iterable-cpu-count-trial`.
+
+Candidate 3 ran the same clean command on the same JDK and worker settings.
+It exited 0 in 701.4786767 seconds, 71.4786767 beyond the limit. All 28 tasks
+executed and all 696 identities passed with zero failures or skips. CLI
+finished last at 701.390 seconds. The before and after manifest matched at
+`b40d1c3f5727efdecac316d23fc871b327404b29170b6a653da105cabcd3a1a6`.
+
+The wrapper took 11.404 seconds more than candidate 2 (1.653%). The
+expanded case took 8.626 versus 8.344 seconds, adding 0.282 seconds.
+Unchanged CLI, JVM and checker cases used 669.349, 973.656 and 130.111
+summed seconds versus 658.127, 1044.878 and 153.708. No growth screen
+fired against candidate 2.
+
+Against the accepted range baseline, the wrapper took 92.952 seconds
+more (15.275%). The expanded case added 3.147 seconds and stayed below
+the case screen. The same packaging peers had a median of 7.5225 seconds.
+The unchanged CLI, JVM and checker sums rose from 582.523, 756.975 and
+111.371 seconds. The existing hostile interface names case still hit
+the individual growth screen, at 17.207 seconds versus 12.033. Its
+matched candidate 1 replay delta above was +0.248 seconds, and its
+earlier range candidate 3 time was 16.794. The absolute gate remains open.
+
+The clean log, timeline, XML, matched manifests, both comparisons and
+stock JDK proof are under `%TEMP%/fenix-upstream-iterable-candidate-3`.
+All non-directory entries in its standalone witness JAR had the same
+hashes as candidate 2.
+
+#### Iterable timing iteration
+
+The four-case cold source-launch cohort took 11.846 and 11.886 seconds.
+The same real compile command requests through a relocated external worker
+took 7.095 and 7.168 seconds, including process startup and shutdown. The
+cohort compared producer and consumer libraries, the linked maps app and
+the embedded squares app. Emitted artifact contents and diagnostic streams
+matched. Producer and setup paths can share this worker for up to eight
+requests. The consumer compiles, separate artifact inspections and fresh
+program JVMs still run. The records are in `%TEMP%/fenix-cli-c3-profile`.
+
+An optional startup cache retains the source launcher and a fresh JVM
+for each selected intact distribution run. The suite trains its own cache
+with matching, relocated compiler JARs and probes VM support before using
+it. The bootstrap application, dependency isolation and deliberately
+modified compiler distributions keep their normal launches. The earlier
+matched trial saved 0.874 seconds on a cold source launch after a 4.972-second
+training run. The updated focused tests verified a real cached launch.
+The two predecessor runtime fixtures are built once each and copied into
+private test paths when used by more than one case.
+
+Buffering the same-format test JAR rewrite took 0.108 versus 0.644 seconds
+per 25 writes of the real iterable-map payload. The private normalized javac
+classpath copy also omits compression. On that linked input the private
+archive grew from 86,648 to 191,312 bytes. The stage benchmark preserved
+entry order and bytes, and took about 0.025 versus 0.64 seconds per 25
+writes after warmup. The cold end-to-end linked pair did not improve.
+Across two matched warmed series, eight linked compiles averaged 10.072
+seconds versus 10.422, with identical emitted files. Published and supplied
+archive bytes keep their existing handling. Replays are in
+`%TEMP%/fenix-upstream-iterable-candidate-4`.
+
+The limited semantic trial enabled the existing cache for the bundled
+bootstrap's post-refinement expression and flow phases. Six-compile
+cohorts averaged 0.247 seconds faster across three matched runs. Three
+warm compiles averaged 0.180 seconds faster (6.37%), while the first
+cold compile averaged 0.047 seconds slower. The trial compared all 36
+invocations' output and diagnostics, including the three-JAR iterable
+application and a positioned semantic rejection. It also verified
+restoration on injected exceptions. The production entry restricts the
+cache to the compiler's own classloader resources and restores the prior
+thread setting immediately. Export verification and user analysis keep
+their existing cache policy. Details are in
+`%TEMP%/fenix-cli-c3-profile/post-refinement-cache`.
+
+The focused wrapper passed in 153.650 seconds with five CLI cases and the
+two checker classes. The Maps case took 85.784 seconds. The test report
+recorded two fresh source launches with the cache and two fixture compiles.
+The stock JDK replay passed the original witness, restored sequence
+operations and `Object` descriptor checks with the new compiler.
+
+~~~powershell
+.\gradlew.bat :typechecker:test --tests '*BootstrapTest' --tests '*TypecheckerTest' :cli:test --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --tests '*CompileCommandTest.isolatedSourceStreamsClassesJarAndTransactionalFailures' --tests '*CompileCommandTest.linksIndependentIteratorLibrariesAndJavaProducer' --tests '*CompileCommandTest.linksBoxedComparisonAcrossProcessesAndApplicationLoaders' --offline --console=plain --max-workers=4
+~~~
+
+Candidate 4 used the same clean command, JDK, and worker settings. It
+exited 0 in 635.6786233 seconds, 5.6786233 seconds over budget. All 28
+tasks executed and all 696 case identities passed with zero failures or
+skips. CLI finished last at 635.593 seconds. The before and after manifests
+matched at `381753252245894a73c64452b357bbb03e41345dee27b94ef06b5dc1d3a63e64`.
+The report counted 21 cached source launches and 16 fixture worker compiles.
+
+Compared with candidate 3, the wrapper took 65.800 seconds less. The
+34 CLI cases with direct timing-harness changes used 393.319 summed JUnit
+seconds versus 453.386, and the remaining 67 used 217.712 versus 224.589.
+The expanded upstream case used 8.955 versus 8.626 seconds. The JVM and
+checker groups used 969.680 and 141.981 seconds versus 973.656 and 130.111.
+The boxed Comparison case was the sole individual growth finding. It
+included the fresh synthetic cache training and took 16.957 seconds
+versus 11.397 in candidate 3 and 10.766 in the range baseline. Against
+that baseline the wrapper grew 27.152 seconds (4.462%), triggering the
+wrapper screen. The record is under `%TEMP%/fenix-upstream-iterable-candidate-4`.
+
+#### Remove the synthetic startup compile
+
+In two paired cohorts, four real source compiles with a separate synthetic
+training compile took 12.923 and 12.866 seconds. Recording during the first
+real compile and building the archive in a separate VM took 11.394 and
+11.193 seconds. The compiler statuses, streams and emitted files matched
+once the harness removed the exact HotSpot configuration receipt from
+stdout. A failed archive write left no cache and the following stock
+launch produced the same files. The semantic failure probe retained the
+same error, exit 1 and absence of published files. The candidate keeps the
+five stock `typecheck.java` distribution checks. It groups the two
+typechecked error examples, two native String invalid operands, and two
+tuple invalid operands by compiler phase. Each case still asserts its
+own located error, with publish absence checked for both compiler groups.
+The archive benchmark and logs are under
+`%TEMP%/fenix-upstream-iterable-candidate-5`.
+
+The boxed Integer `className` cases and the boxed Comparison `className`
+cases use two additional groups. In matched replays, the seven separate
+compiles took 7.811 and 7.762 seconds. The two grouped compiles took
+3.199 and 3.299 seconds. Every error matched at its own file, line and
+column with exit 1, empty stdout and no published files in either form.
+The distinct missing-runtime and tampered-runtime cases still run
+separately. Other incidental observers and executable packaging use the
+existing external stock JDK worker, with the bootstrap's stock `javac`
+and `jar` processes unchanged.
+
+The final affected five-case run passed in 57.789 seconds. The boxed
+Comparison case that recorded the startup cache took 10.838 seconds. A
+separate focused run exercised the registered Maps observer, the unchanged
+bootstrap launches and the five independent checker distribution commands.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.linksNativeStringToSelectedCategoryAndRelocatedCallers' --tests '*CompileCommandTest.linksNativeOneElementTupleAcrossIndependentLibraries' --tests '*CompileCommandTest.rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments' --tests '*CompileCommandTest.linkedComparisonBatchExitRunsInClassesAndJars' --tests '*CompileCommandTest.linksBoxedComparisonAcrossProcessesAndApplicationLoaders' --offline --console=plain --max-workers=4
+~~~
+
+Candidate 5 ran the same normal clean wrapper against the verified JARs.
+It exited 0 in 619.7555205 seconds, 10.2444795 seconds below the limit.
+All 28 tasks executed and all 696 identities passed with zero failures
+and skips. CLI finished last at 619.657 seconds, with 25 cached source
+launches after the genuine recording compile and 16 external fixture
+compiles. Its before and after manifests matched at
+`b19bb3a0c5df8e9940704a184c597000e85a143181ad2778a098d2d92b40c3f6`.
+
+The wrapper used 15.923 fewer seconds than candidate 4. The bootstrap
+case used 8.896 seconds versus 8.955, while the other 100 CLI cases
+used 585.757 versus 602.076 summed seconds. The JVM and checker control
+groups used 976.909 and 142.045 seconds versus 969.680 and 141.981.
+The boxed Comparison case that records the cache took 15.590 seconds
+versus 16.957 in candidate 4. The boxed Integer refusal case took 1.000
+versus 4.022, and the Comparison refusal and packaging case took 7.491
+versus 8.304. No wrapper or individual case growth screen fired.
+
+Compared with the accepted range baseline, the wrapper used 11.229 more
+seconds (1.845%). The expanded case used 8.896 seconds versus its own
+5.479 and a 7.0515-second packaging peer median. The first recording case
+used 4.824 more seconds than its 10.766-second baseline. Both individual
+deltas stayed below the case threshold. The remaining CLI, JVM and checker
+groups used 585.757, 976.909 and 142.045 versus 582.523, 756.975 and
+111.371 summed seconds. No wrapper or individual growth screen fired
+against the accepted baseline either.
+
+The clean log, timeline, XML, both comparisons, manifests and matched
+replays are under `%TEMP%/fenix-upstream-iterable-candidate-5`.
+
+Independent round 5 **approved** candidate 5 and accepted its 619.7555205-second
+clean run for closure. The reviewer matched all 13 positioned refusals in
+their separate and grouped forms and verified the source-launch cache and
+fallback. The staged computation inputs matched the approved manifest, and
+the milestone was committed locally.
+[Independent review and closure](r4-gate-audit.md#iterable-round-5-approval-and-closure)

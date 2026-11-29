@@ -112,6 +112,8 @@ final class FixtureToolWorker implements AutoCloseable {
                 if (tool.equals("builder")) {
                     LanguageLibraryBuilder.main(arguments);
                     exit = 0;
+                } else if (tool.equals("compile")) {
+                    exit = CompileCommand.run(arguments, stdout, stderr);
                 } else {
                     exit = ToolProvider.findFirst(tool).orElseThrow().run(stdout, stderr, arguments);
                 }

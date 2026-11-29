@@ -1971,7 +1971,7 @@ final class SourceLibrarySymbols {
                         break;
                     }
                 }
-                if (primary instanceof Tree.QualifiedMemberExpression member
+                if (characterSpan && primary instanceof Tree.QualifiedMemberExpression member
                         && LinkedRuntimeIteration.iterator(member)
                         && hasLinkedIterableReceiver(member.getPrimary().getTypeModel(), member.getUnit())) {
                     expression(member.getPrimary());

@@ -1,5 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import java.util.jar.*;
+import java.util.zip.Deflater;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
@@ -2054,7 +2056,10 @@ final class LanguageRuntime {
     Path stage(Path directory) throws IOException {
         var jar = directory.resolve("language-runtime.jar");
         if (upstreamArchive != null) return Files.write(jar, upstreamArchive.bytes());
-        try (var output = new JarOutputStream(Files.newOutputStream(jar))) {
+        try (var stream = new BufferedOutputStream(Files.newOutputStream(jar));
+             var output = new JarOutputStream(stream)) {
+            // This normalized classpath copy is private to javac. The verified entries do not need recompression.
+            output.setLevel(Deflater.NO_COMPRESSION);
             for (var entry : entries.entrySet()) {
                 output.putNextEntry(new JarEntry(entry.getKey()));
                 output.write(entry.getValue());

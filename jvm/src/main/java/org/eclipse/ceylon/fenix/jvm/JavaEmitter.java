@@ -1617,6 +1617,8 @@ final class JavaEmitter {
         if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (k == OBJECT) return reference(OBJECT.binding());
         if (k instanceof Reference r) {
+            if (r.binding().equals(LinkedRuntimeIteration.BASE_ITERABLE) || r.binding().equals(LinkedRuntimeIteration.BASE_ITERATOR))
+                return reference(r.binding()) + "<" + r.arguments().stream().map(this::type).collect(java.util.stream.Collectors.joining(", ")) + ">";
             if (!comparisonOwners.isEmpty())
                 return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));
             if (library != null) {
@@ -1926,8 +1928,7 @@ final class JavaEmitter {
             case NumericCastExpr x -> {
                 var source=x.operand().type(); var target=x.type(); var value=expression(x.operand());
                 if (target instanceof NextResult next && next.runtimeNumeric() && next.element().equals(source)) {
-                    var transport = LinkedSingleton.Numeric.forPrimitive(source);
-                    yield mapped(x, reference(transport.box.binding()) + ".instance(" + value + ")");
+                    yield mapped(x, reference(publicNumericBox(source).binding()) + ".instance(" + value + ")");
                 }
                 if (source instanceof NextResult next && next.runtimeNumeric() && next.element().equals(target)
                         || runtimeUnionBox(source) == target) {

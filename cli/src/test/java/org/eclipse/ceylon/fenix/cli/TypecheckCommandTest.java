@@ -90,8 +90,15 @@ class TypecheckCommandTest {
         }
     }
     @Test void errorsAndUnsupportedConstructsExitOne() throws Exception {
-        for (var text : List.of("shared void run() { missing(); }", "shared void run() { Integer n = \"bad\"; }",
-                "shared void run( {", "module demo \"1\" {}", "native shared void run();",
+        var unresolved = fixture("errors/unknown/missing.ceylon", "shared void run() { missing(); }");
+        var mismatch = fixture("errors/type/mismatch.ceylon", "shared void run() { Integer n = \"bad\"; }");
+        var rejected = command("--source-root", "errors", unresolved.toString(), mismatch.toString());
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        for (var source : List.of(unresolved, mismatch))
+            assertTrue(rejected.err.lines().anyMatch(line -> line.contains(source.getFileName() + ":1:")
+                    && line.contains(": error: ")), rejected.err);
+        for (var text : List.of("shared void run( {", "module demo \"1\" {}", "native shared void run();",
                 "shared void run() { dynamic { missing(); } }")) {
             var result = command(fixture("bad.ceylon", text).toString());
             assertEquals(1, result.exit, result.err); assertEquals("", result.out); assertTrue(result.err.contains(": error: "));

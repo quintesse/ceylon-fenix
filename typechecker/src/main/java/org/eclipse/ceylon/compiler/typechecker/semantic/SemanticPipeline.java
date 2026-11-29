@@ -3,6 +3,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.analyzer.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
+import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.*;
 
 /** Phase barriers follow the ordinary legacy frontend; no module loader is involved. */
@@ -35,7 +36,16 @@ final class SemanticPipeline {
         for (var unit : batch) visit(unit.compilationUnit(), new ImportVisitor(null));
     }
     static void remaining(List<CheckedUnit> batch) { imports(batch); afterImports(batch); }
+    static void remainingBundledBootstrap(List<CheckedUnit> batch) {
+        imports(batch);
+        refine(batch);
+        TypeCache.doWithCaching(() -> expressionsAndFlow(batch));
+    }
     static void afterImports(List<CheckedUnit> batch) {
+        refine(batch);
+        expressionsAndFlow(batch);
+    }
+    private static void refine(List<CheckedUnit> batch) {
         for (var unit : batch) {
             var root = unit.compilationUnit();
             visit(root, new DefaultTypeArgVisitor());
@@ -50,6 +60,8 @@ final class SemanticPipeline {
             visit(root, new InheritanceVisitor());
             visit(root, new RefinementVisitor());
         }
+    }
+    private static void expressionsAndFlow(List<CheckedUnit> batch) {
         for (var unit : batch) {
             var root = unit.compilationUnit();
             Type.resetDepth(-100);
