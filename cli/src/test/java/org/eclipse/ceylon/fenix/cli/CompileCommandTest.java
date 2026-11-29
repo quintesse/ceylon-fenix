@@ -7783,6 +7783,9 @@ class CompileCommandTest {
         var accumulatorConsumer = root + "/consumer/AccumulatorCalls.ceylon";
         var accumulatorActuals = root + "/AccumulatorActuals.java";
         var ordinaryAccumulators = root + "/ordinary-accumulators.ceylon";
+        var tableConsumer = root + "/consumer/TableCalls.ceylon";
+        var tableActuals = root + "/IterableTableActuals.java";
+        var ordinaryTables = root + "/ordinary-tables.ceylon";
         Files.createDirectories(dir.resolve(root + "/producer"));
         Files.createDirectories(dir.resolve("producer"));
         for (var name : List.of(source, observer, actuals, entryActuals, mixedActuals, entryProducer, integerProducer,
@@ -7792,13 +7795,14 @@ class CompileCommandTest {
                 openConsumer, openActuals, cardinalityConsumer, cardinalityActuals, ordinaryCardinality,
                 throwableConsumer, throwableActuals, ordinaryThrowables, predicateConsumer, predicateActuals, ordinaryPredicates,
                 viewConsumer, viewActuals, ordinaryViews, nestedConsumer, nestedActuals, ordinaryNested,
-                accumulatorConsumer, accumulatorActuals, ordinaryAccumulators)) {
+                accumulatorConsumer, accumulatorActuals, ordinaryAccumulators, tableConsumer, tableActuals, ordinaryTables)) {
             try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + name))) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }
         var checked = command("--out", "type-metamodel", "--entry", "run", "--language-runtime", runtime.toString(),
-                source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews, ordinaryNested, ordinaryAccumulators);
+                source, ordinaryCardinality, ordinaryThrowables, ordinaryPredicates, ordinaryViews, ordinaryNested, ordinaryAccumulators,
+                ordinaryTables);
         assertEquals(0, checked.exit, checked.err);
         var application = dir.resolve("type-metamodel/classes");
         var program = "org/eclipse/ceylon/fenix/generated/Program.class";
@@ -7819,8 +7823,13 @@ class CompileCommandTest {
         var accumulatorCalls = accumulatorMethods.stream().flatMap(method -> method.code().orElseThrow().elementStream())
                 .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
         assertAccumulatorCalls(accumulatorCalls, 5, 4, 3);
+        var tableMethods = callerMethods.stream().filter(method -> method.code().stream().flatMap(code -> code.elementStream())
+                .anyMatch(element -> element instanceof InvokeInstruction invoke
+                        && invoke.name().stringValue().endsWith("$tableChecked$"))).toList();
+        assertTableCalls(tableMethods.stream().flatMap(method -> method.code().orElseThrow().elementStream())
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList(), 3, 1);
         var calls = callerMethods.stream().filter(method -> method != nestedEntrypoint && method != collectingEntrypoint
-                        && !accumulatorMethods.contains(method))
+                        && !accumulatorMethods.contains(method) && !tableMethods.contains(method))
                 .flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).toList();
         var nestedCalls = nestedEntrypoint.code().orElseThrow().elementStream().filter(InvokeInstruction.class::isInstance)
@@ -7871,7 +7880,7 @@ class CompileCommandTest {
         var consumerResult = command("--library", "--source-root", dir.resolve(root).toString(), "--out", mapLibrary.toString(),
                 "--language-runtime", runtime.toString(), mapConsumer, summaryConsumer, keysConsumer, optionalIdentity,
                 containerConsumer, typeParameterConsumer, itemsConsumer, appliedConsumer, classConsumer, loopConsumer, openConsumer,
-                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer, accumulatorConsumer);
+                cardinalityConsumer, throwableConsumer, predicateConsumer, viewConsumer, nestedConsumer, accumulatorConsumer, tableConsumer);
         assertEquals(0, consumerResult.exit, consumerResult.err);
         assertEquals("Compiled library to " + mapLibrary + System.lineSeparator(), consumerResult.out);
         assertEquals(1, consumerResult.err.lines().count(), consumerResult.err);
@@ -7880,6 +7889,8 @@ class CompileCommandTest {
             var accumulators = invocations(jarBytes(artifact, "consumer/AccumulatorCalls.class")).stream()
                     .map(CompileCommandTest::memberKey).toList();
             assertAccumulatorCalls(accumulators, 5, 4, 6);
+            assertTableCalls(invocations(jarBytes(artifact, "consumer/TableCalls.class")).stream()
+                    .map(CompileCommandTest::memberKey).toList(), 2, 3);
             var members = invocations(jarBytes(artifact, "consumer/Lookup.class")).stream()
                     .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
             for (var target : List.of("Map.get(", "Correspondence.get(", "Correspondence.defines(", "Map.getOrDefault(",
@@ -8027,7 +8038,8 @@ class CompileCommandTest {
                 "-cp", String.join(File.pathSeparator, runtime.toString(), application.toString(), library.toString(), integerLibrary.toString(), mapLibrary.toString()),
                 "-d", javaClasses.toString(), observer, actuals, entryActuals, mixedActuals, mapActuals, summaryActuals,
                 keysActuals, containerActuals, typeParameterActuals, itemsActuals, appliedActuals, classActuals, loopActuals,
-                openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals, nestedActuals, accumulatorActuals)));
+                openActuals, cardinalityActuals, throwableActuals, predicateActuals, viewActuals, nestedActuals, accumulatorActuals,
+                tableActuals)));
         var jar = dir.resolve("relocated/type metamodel.jar");
         assertBatchExit("", process("jar", List.of("--create", "--file", jar.toString(), "-C", application.toString(), ".",
                 "-C", javaClasses.toString(), ".")));
@@ -8379,6 +8391,16 @@ class CompileCommandTest {
     private static List<Instruction> instructions(byte[] classBytes) {
         return ClassFile.of().parse(classBytes).methods().stream().flatMap(method -> method.code().stream())
                 .flatMap(code -> code.elementStream()).filter(Instruction.class::isInstance).map(Instruction.class::cast).toList();
+    }
+
+    private static void assertTableCalls(List<String> calls, long distinct, long group) {
+        assertEquals(distinct, calls.stream().filter(slot -> slot.startsWith("ceylon/language/Iterable.$distinct$tableChecked$(")).count());
+        for (var member : List.of("tabulate", "group"))
+            assertEquals(member.equals("group") ? group : 1,
+                    calls.stream().filter(slot -> slot.startsWith("ceylon/language/Iterable.$" + member + "$tableChecked$(")).count(),
+                    calls::toString);
+        assertEquals(1, calls.stream().filter(slot -> slot.startsWith("ceylon/language/Map.mapItems(")).count(), calls::toString);
+        assertTrue(calls.contains("ceylon/language/Sequence.getFirst()Ljava/lang/Object;"), calls::toString);
     }
 
     private static void assertAccumulatorCalls(List<String> calls, long fold, long scan, long max) {

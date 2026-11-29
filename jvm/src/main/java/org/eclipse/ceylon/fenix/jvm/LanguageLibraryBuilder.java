@@ -1064,7 +1064,7 @@ public final class LanguageLibraryBuilder {
                     : BinaryDescriptorProduct.stage(sources, javaFiles, descriptors);
             if (registeredMixed)
                 InternalMapRuntimeProduct.stage(sources, javaFiles, selection, registeredSources.internalMap(), provenance,
-                        checkedSummary, checkedKeys, mapItems, correspondenceCompanion);
+                        checkedSummary, checkedKeys, mapItems, correspondenceCompanion, iterableCompanion);
             var metamodel = typeMetamodel ? TypeMetamodelProduct.stage(stage, sources, javaFiles,
                     selection, registeredSources.typeLiteral(), resources, provenance, registeredMixed) : null;
             if (declarationContainers != null) declarationContainers.stage(sources, stage.resolve("declaration-inputs"), javaFiles,

@@ -69,6 +69,95 @@ final class AppliedInterfaceSources {
                                 && actual.$getType$().arguments().getFirst().equals(application);
                     }
 
+                    public static boolean isRegisteredMapKey(Object value, TypeDescriptor key) {
+                        if (value == null || key == TypeDescriptor.NothingType) return false;
+                        if (!(key instanceof TypeDescriptor.Class)) {
+                            for (var member : key.getMembers())
+                                if (isRegisteredMapKey(value, member)) return true;
+                            return false;
+                        }
+                        var owner = key.getKlass();
+                        if (!owner.isInstance(value)) return false;
+                        if (!wellFormedMapKey(key)) return false;
+                        if (key.arguments().isEmpty()) return true;
+                        if (owner == ceylon.language.meta.model.Type.class)
+                            return isRegisteredTypeKey((ceylon.language.meta.model.Type<?>) value, key.arguments().getFirst());
+                        if (!(value instanceof ReifiedType actual)) return false;
+                        var descriptor = actual.$getType$();
+                        return wellFormedMapKey(descriptor) && mappedKeySubtype(descriptor, key);
+                    }
+
+                    private static boolean isRegisteredTypeKey(ceylon.language.meta.model.Type<?> value, TypeDescriptor expected) {
+                        if (value == ceylon.language.meta.model.nothingType_.get_())
+                            return mappedKeySubtype(TypeDescriptor.NothingType, expected);
+                        var implementation = value.getClass();
+                        if (implementation != org.eclipse.ceylon.compiler.java.runtime.metamodel.meta.ClassImpl.class
+                                && implementation != org.eclipse.ceylon.compiler.java.runtime.metamodel.meta.InterfaceImpl.class)
+                            return false;
+                        var applied = (ClassOrInterfaceImpl<?>) value;
+                        try {
+                            // The existing checked dispatcher uses this conversion to construct the
+                            // native model. Validate the semantic target and its reification again
+                            // before projecting the implementation onto the Type<Target> interface.
+                            var target = getTypeDescriptorForProducedType(getModel(value));
+                            return target.equals(applied.$reifiedType) && mappedKeySubtype(target, expected);
+                        } catch (IllegalArgumentException unregisteredApplication) {
+                            return false;
+                        }
+                    }
+
+                    private static int covariantKeyArity(Class<?> owner) {
+                        if (owner == ceylon.language.Entry.class) return 2;
+                        if (owner == ceylon.language.Singleton.class || owner == ceylon.language.meta.model.Type.class) return 1;
+                        return 0;
+                    }
+
+                    private static boolean wellFormedMapKey(TypeDescriptor descriptor) {
+                        if (descriptor == TypeDescriptor.NothingType) return true;
+                        if (descriptor instanceof TypeDescriptor.Class) {
+                            int arity = covariantKeyArity(descriptor.getKlass());
+                            if (arity != 0 && descriptor.arguments().size() != arity) return false;
+                            for (var argument : descriptor.arguments()) if (!wellFormedMapKey(argument)) return false;
+                        } else {
+                            for (var member : descriptor.getMembers()) if (!wellFormedMapKey(member)) return false;
+                        }
+                        return true;
+                    }
+
+                    private static boolean mappedKeySubtype(TypeDescriptor actual, TypeDescriptor expected) {
+                        if (actual.equals(expected) || actual == TypeDescriptor.NothingType
+                                || expected.equals(TypeDescriptor.klass(ceylon.language.Anything.class))) return true;
+                        if (expected == TypeDescriptor.NothingType) return false;
+                        if (expected.equals(TypeDescriptor.klass(Object.class)))
+                            return !actual.containsNull() && !actual.equals(TypeDescriptor.klass(ceylon.language.Anything.class));
+                        if (!(actual instanceof TypeDescriptor.Class)) {
+                            for (var member : actual.getMembers()) if (!mappedKeySubtype(member, expected)) return false;
+                            return true;
+                        }
+                        if (!(expected instanceof TypeDescriptor.Class)) {
+                            for (var member : expected.getMembers()) if (mappedKeySubtype(actual, member)) return true;
+                            return false;
+                        }
+                        if (actual.equals(ceylon.language.Null.$TypeDescriptor$)
+                                || expected.equals(ceylon.language.Null.$TypeDescriptor$)) return false;
+                        var owner = expected.getKlass();
+                        int arity = covariantKeyArity(owner);
+                        // The selected published declarations have only covariant parameters.
+                        // Their reified arguments are independent of the closed metamodel inventory.
+                        if (arity != 0) {
+                            if (actual.getKlass() != owner) return false;
+                            var arguments = actual.arguments();
+                            var targets = expected.arguments();
+                            for (int i = 0; i < arity; i++)
+                                if (!mappedKeySubtype(arguments.get(i), targets.get(i))) return false;
+                            return true;
+                        }
+                        if (actual.arguments().isEmpty() && expected.arguments().isEmpty()
+                                && java.lang.reflect.Modifier.isFinal(actual.getKlass().getModifiers())
+                                && java.lang.reflect.Modifier.isFinal(owner.getModifiers())) return false;
+                        return getProducedType(actual).isSubtypeOf(getProducedType(expected));
+                    }
+
                     public static org.eclipse.ceylon.compiler.java.runtime.metamodel.decl.ClassOrInterfaceDeclarationImpl getOrCreateClassOrInterface(Declaration model) {
                         if (model instanceof org.eclipse.ceylon.model.typechecker.model.Interface face)
                             return RegisteredLanguageModel.interfaceDeclaration(face);

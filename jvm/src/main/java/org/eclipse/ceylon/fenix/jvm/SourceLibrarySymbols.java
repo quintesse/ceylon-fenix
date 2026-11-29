@@ -128,6 +128,8 @@ final class SourceLibrarySymbols {
     private boolean iterableViews;
     private boolean iterableNested;
     private boolean iterableAccumulators;
+    private boolean iterableTables;
+    private final Set<Declaration> groupedSequenceValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean nestedCollectingBody;
     private final Set<Declaration> inclusionResults = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private boolean openNominal;
@@ -181,7 +183,7 @@ final class SourceLibrarySymbols {
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
             boolean iterableLoops, boolean openNominal, boolean iterableEnumerations, boolean iterableCompanion, boolean correspondenceCompanion,
             boolean searchableList, boolean searchableListRanges, boolean nativeThrowables, boolean predicateStreams,
-            boolean iterableViews, boolean iterableNested, boolean iterableAccumulators) {
+            boolean iterableViews, boolean iterableNested, boolean iterableAccumulators, boolean iterableTables) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
                 sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
@@ -204,6 +206,7 @@ final class SourceLibrarySymbols {
         symbols.iterableViews = iterableViews;
         symbols.iterableNested = iterableNested;
         symbols.iterableAccumulators = iterableAccumulators;
+        symbols.iterableTables = iterableTables;
         if (iterableEnumerations) symbols.splitSeparators = LinkedIterableCardinality.storedSeparators(checked.units());
         symbols.openNominal = openNominal;
         for (var unit : checked.units()) {
@@ -641,6 +644,10 @@ final class SourceLibrarySymbols {
             var collection = LinkedMapRuntime.signature(type, unit);
             if (collection != null) return collection;
         }
+        if (iterableTables) {
+            var table = LinkedIterableTables.signature(type, unit);
+            if (table != null) return table;
+        }
         if (entryTuple) {
             var kind = EntryTupleMetamodelProduct.component(type, unit);
             if (kind instanceof ScalarIr.OptionalReference optional) kind = optional.element();
@@ -1023,6 +1030,10 @@ final class SourceLibrarySymbols {
                         var initializer = attribute.getSpecifierOrInitializerExpression();
                         var type = local.getType();
                         var unit = attribute.getUnit();
+                        boolean storedGroupedValue = iterableTables && !local.isVariable()
+                                && initializer instanceof Tree.SpecifierExpression
+                                && !(initializer instanceof Tree.LazySpecifierExpression)
+                                && groupedOptionalRead(initializer.getExpression());
                         boolean integer = type.isExactly(unit.getIntegerType());
                         boolean linkedValue = floatArray && type.isExactly(unit.getFloatType())
                                 || completeFloat && type.isExactly(unit.getObjectType())
@@ -1031,6 +1042,9 @@ final class SourceLibrarySymbols {
                                         || LinkedSearchableList.empty(type))
                                 || iterableViews && LinkedIterableViews.stream(type, unit) != null
                                 || iterableNested && LinkedIterableNested.streamResult(type, unit) != null
+                                || iterableTables && LinkedIterableTables.signature(type, unit) != null
+                                || iterableTables && EntryTupleMetamodelProduct.pair(type, unit)
+                                || storedGroupedValue
                                 || predicateStreams && (LinkedIterablePredicates.sequence(type, unit) || LinkedIterablePredicates.tuple(type))
                                 || nativeThrowables && (LinkedNativeThrowables.concrete(type.getDeclaration(), unit) != null
                                         || LinkedNativeThrowables.throwable(type, unit) || LinkedNativeThrowables.optionalThrowable(type, unit)
@@ -1069,6 +1083,7 @@ final class SourceLibrarySymbols {
                                     : iterableMap ? "Source library locals require an initialized Integer, fixed Integer callable or immutable projected Iterable or Iterator"
                                     : "Source library locals require an initialized Integer or fixed Integer(Integer) value");
                         parameters.add(local);
+                        if (storedGroupedValue) groupedSequenceValues.add(local);
                     }
                     if (attribute.getSpecifierOrInitializerExpression() != null) {
                         var saved = iterableLoopArgument;
@@ -1109,9 +1124,14 @@ final class SourceLibrarySymbols {
                 }
                 case Tree.ForStatement loop when loop.getForClause().getForIterator() instanceof Tree.ValueIterator iterator
                         && registeredTraversal(iterator.getSpecifierExpression().getExpression().getTypeModel(), loop.getUnit()) -> {
-                    expression(iterator.getSpecifierExpression().getExpression());
-                    parameters.add(iterator.getVariable().getDeclarationModel());
-                    statements(loop.getForClause().getBlock(), returnType);
+                    var source = iterator.getSpecifierExpression().getExpression();
+                    expression(source);
+                    var element = iterator.getVariable().getDeclarationModel();
+                    parameters.add(element);
+                    boolean groupSequence = iterableTables && LinkedIterableTables.sequenceElement(source.getTypeModel(), loop.getUnit()) != null;
+                    if (groupSequence) groupedSequenceValues.add(element);
+                    try { statements(loop.getForClause().getBlock(), returnType); }
+                    finally { if (groupSequence) groupedSequenceValues.remove(element); }
                     if (loop.getElseClause() != null) statements(loop.getElseClause().getBlock(), returnType);
                 }
                 case Tree.IfStatement conditional when sharedIteration -> {
@@ -1174,11 +1194,21 @@ final class SourceLibrarySymbols {
                     || correspondenceCompanion && (stream.element().isExactly(unit.getOptionalType(unit.getCharacterType()))
                         || stream.element().isExactly(unit.getOptionalType(unit.getIntegerType()))))) return true;
         }
-        return internalMap && (LinkedMapRuntime.face(type, unit, typeParameterMaps) != null
+        return iterableTables && LinkedIterableTables.sequenceElement(type, unit) != null
+                || internalMap && (LinkedMapRuntime.face(type, unit, typeParameterMaps) != null
                 || typeParameterMaps && LinkedTypeParameterMaps.sequenceElement(type, unit) != null
                 || mapItems && LinkedMapItems.traversalElement(type, unit) != null
                 || keyViews && LinkedKeyViews.face(type, unit) == LinkedKeyViews.SET
                 || declarationContainers && LinkedDeclarationContainers.sequenceElement(type, unit) != null);
+    }
+
+    private boolean groupedOptionalRead(Tree.Term term) {
+        while (term instanceof Tree.Expression expression) term = expression.getTerm();
+        if (!term.getUnit().getNullType().isSubtypeOf(term.getTypeModel())) return false;
+        return term instanceof Tree.QualifiedMemberExpression member
+                    && "first".equals(LinkedIterableTables.sequenceProperty(member))
+                || term instanceof Tree.IndexExpression index && LinkedIterableTables.sequenceIndex(index)
+                || term instanceof Tree.BaseMemberExpression read && groupedSequenceValues.contains(read.getDeclaration());
     }
 
     private void expression(Tree.Term term) {
@@ -1237,6 +1267,8 @@ final class SourceLibrarySymbols {
                 expression(comparison.getRightTerm());
             }
             case Tree.IfExpression selected when summaryArgument || iterableLoopArgument
+                    || iterableTables && selected.getIfClause().getConditionList().getConditions().stream()
+                            .allMatch(LinkedIterableTables::optionalSequenceTest)
                     || searchableListRanges && selected.getIfClause().getConditionList().getConditions().stream().anyMatch(condition ->
                             condition instanceof Tree.ExistsCondition exists && exists.getVariable() instanceof Tree.Variable variable
                                     && variable.getSpecifierExpression() != null
@@ -1261,6 +1293,7 @@ final class SourceLibrarySymbols {
                 expression(selected.getElseClause().getExpression());
             }
             case Tree.DefaultOp defaulted when summaryArgument || iterableLoopArgument
+                    || iterableTables && groupedOptionalRead(defaulted.getLeftTerm())
                     || keyViews && LinkedKeyViews.optionalIdentity(defaulted.getLeftTerm())
                     || searchableListRanges && inclusionIndex(defaulted.getLeftTerm()) -> {
                 expression(defaulted.getLeftTerm());
@@ -1289,7 +1322,8 @@ final class SourceLibrarySymbols {
                 expression(((Tree.Element) index.getElementOrRange()).getExpression());
             }
             case Tree.IndexExpression index when iterableViews && LinkedIterableViews.pairIndex(index)
-                    || internalMap && LinkedMapRuntime.index(index, typeParameterMaps)
+                    || iterableTables && LinkedIterableTables.sequenceIndex(index)
+                    || internalMap && LinkedMapRuntime.index(index, typeParameterMaps, iterableTables)
                     || floatArray && LinkedFloatArray.index(index)
                     || sharedTuple && LinkedTuple.indexed(index)
                     || publicSingleton && LinkedSingleton.indexed(index, optionalSingleton)
@@ -1347,6 +1381,12 @@ final class SourceLibrarySymbols {
             }
             case Tree.Tuple tuple when sharedEmpty && LinkedEmptySequence.EMPTY.equals(LinkedEmptySequence.carrier(tuple.getTypeModel())) -> {}
             case Tree.AssignOp assignment when sharedIteration -> { expression(assignment.getLeftTerm()); expression(assignment.getRightTerm()); }
+            case Tree.AddAssignOp assignment when iterableTables
+                    && assignment.getLeftTerm().getTypeModel().isExactly(term.getUnit().getIntegerType())
+                    && assignment.getRightTerm() instanceof Tree.DefaultOp fallback && groupedOptionalRead(fallback.getLeftTerm()) -> {
+                expression(assignment.getLeftTerm());
+                expression(assignment.getRightTerm());
+            }
             case Tree.FunctionArgument lambda when linkedCallable(lambda.getTypeModel(), lambda)
                     || iterableLoopArgument && LinkedIterableLoops.callback(lambda.getTypeModel(), lambda.getUnit(),
                             lambda.getDeclarationModel().isDeclaredVoid()) != null -> {
@@ -1391,6 +1431,11 @@ final class SourceLibrarySymbols {
                 expression(range.getRightTerm());
             }
             case Tree.QualifiedMemberExpression member -> {
+                if (iterableTables && (LinkedIterableTables.property(member) != null
+                        || LinkedIterableTables.sequenceProperty(member) != null)) {
+                    expression(member.getPrimary());
+                    break;
+                }
                 if (iterableNested && (LinkedIterableNested.property(member) != null || LinkedIterableNested.measure(member) != null)) {
                     expression(member.getPrimary());
                     break;
@@ -1425,7 +1470,7 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (internalMap) {
-                    var mapSlot = LinkedMapRuntime.slot(member, typeParameterMaps);
+                    var mapSlot = LinkedMapRuntime.slot(member, typeParameterMaps, iterableTables);
                     if (mapSlot == LinkedMapRuntime.Slot.KEYS) {
                         if (!keyViews) reject(member, "Checked Map and Correspondence keys require the unlinked Set-valued refinement");
                         expression(member.getPrimary());
@@ -1489,6 +1534,18 @@ final class SourceLibrarySymbols {
             }
             case Tree.InvocationExpression invocation -> {
                 var primary = invocation.getPrimary();
+                if (iterableTables) {
+                    var table = LinkedIterableTables.call(invocation);
+                    var mapping = LinkedIterableTables.mapping(invocation);
+                    if (table != null || mapping != null) {
+                        expression((table == null ? mapping.member() : table.member()).getPrimary());
+                        boolean previous = summaryArgument;
+                        summaryArgument = true;
+                        try { (table == null ? mapping.supplied() : table.supplied()).values().forEach(this::expression); }
+                        finally { summaryArgument = previous; }
+                        break;
+                    }
+                }
                 var accumulator = iterableAccumulators ? LinkedIterableAccumulators.call(invocation) : null;
                 if (accumulator != null) {
                     if (accumulator.tupleMax()) reject(invocation, "The original native Tuple.max tail dispatch is not linked");
@@ -1694,7 +1751,7 @@ final class SourceLibrarySymbols {
                     break;
                 }
                 if (internalMap && primary instanceof Tree.QualifiedMemberExpression access) {
-                    var slot = LinkedMapRuntime.slot(access, typeParameterMaps);
+                    var slot = LinkedMapRuntime.slot(access, typeParameterMaps, iterableTables);
                     if (slot != null && access.getDeclaration() instanceof Function) {
                         expression(access.getPrimary());
                         for (var arg : listedArguments(invocation, slot.arity, "Checked Map calls require listed arguments"))

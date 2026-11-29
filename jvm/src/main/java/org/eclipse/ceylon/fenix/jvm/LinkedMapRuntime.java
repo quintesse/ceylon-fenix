@@ -108,6 +108,11 @@ final class LinkedMapRuntime {
     }
 
     static Reference face(Type original, Unit unit, boolean typeParameterMaps) {
+        return face(original, unit, typeParameterMaps, false);
+    }
+
+    static Reference face(Type original, Unit unit, boolean typeParameterMaps, boolean iterableTables) {
+        if (iterableTables && LinkedIterableTables.groupMap(original, unit)) return MAP;
         var checked = typeParameterMaps ? LinkedTypeParameterMaps.map(original, unit) : null;
         return checked != null ? checked : face(original, unit);
     }
@@ -115,9 +120,13 @@ final class LinkedMapRuntime {
     static Slot slot(Tree.QualifiedMemberExpression member) { return slot(member, false); }
 
     static Slot slot(Tree.QualifiedMemberExpression member, boolean typeParameterMaps) {
+        return slot(member, typeParameterMaps, false);
+    }
+
+    static Slot slot(Tree.QualifiedMemberExpression member, boolean typeParameterMaps, boolean iterableTables) {
         var unit = member.getUnit();
         var checkedMap = typeParameterMaps ? LinkedTypeParameterMaps.map(member.getPrimary().getTypeModel(), unit) : null;
-        var receiver = checkedMap == null ? face(member.getPrimary().getTypeModel(), unit) : checkedMap;
+        var receiver = checkedMap == null ? face(member.getPrimary().getTypeModel(), unit, false, iterableTables) : checkedMap;
         if (receiver == null || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp))
             return null;
         var declared = member.getDeclaration();
@@ -159,7 +168,11 @@ final class LinkedMapRuntime {
     static boolean index(Tree.IndexExpression index) { return index(index, false); }
 
     static boolean index(Tree.IndexExpression index, boolean typeParameterMaps) {
-        var face = face(index.getPrimary().getTypeModel(), index.getUnit(), typeParameterMaps);
+        return index(index, typeParameterMaps, false);
+    }
+
+    static boolean index(Tree.IndexExpression index, boolean typeParameterMaps, boolean iterableTables) {
+        var face = face(index.getPrimary().getTypeModel(), index.getUnit(), typeParameterMaps, iterableTables);
         return (face == MAP || face == CORRESPONDENCE) && !index.getAssigned()
                 && index.getElementOrRange() instanceof Tree.Element;
     }

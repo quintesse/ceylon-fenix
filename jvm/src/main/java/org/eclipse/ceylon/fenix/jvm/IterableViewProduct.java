@@ -265,7 +265,8 @@ final class IterableViewProduct {
         for (int index = 0; index < arity; index++) route.add("load " + (3 + index));
         route.add("INVOKEDYNAMIC " + capture + SCOPE_CALLABLE);
         route.add("INVOKESTATIC ceylon/language/Iterable$ViewBinding.call(" + ITERABLE + TYPE + TYPE + SCOPE_CALLABLE + ")" + OBJECT);
-        if (result.equals(ITERABLE)) route.add("CHECKCAST ceylon/language/Iterable");
+        if (result.startsWith("L") && !result.equals(OBJECT))
+            route.add("CHECKCAST " + result.substring(1, result.length() - 1));
         route.add("ARETURN");
         CompanionDispatchProof.verifyRoute(classes, models, boundary, route);
         var handles = CheckedOrderingRuntimeProduct.verify(classes, models, boundary).code().orElseThrow().elementStream()

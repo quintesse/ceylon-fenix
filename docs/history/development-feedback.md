@@ -14154,3 +14154,88 @@ Independent round two approved the exact 1,215 frozen inputs, with the repaired
 ordinary and separate callback paths, genuine receiver absence, existing
 private fold, and both registered layouts. Native Tuple.max remains open.
 [Milestone closure](milestone-236-21-checked-iterable-accumulators.md#2026-11-29-closure)
+
+
+## 2026-11-29 M236.22 checked Iterable tables
+
+Windows 11 and Temurin JDK 25.0.4.1+1 ran the offline completion command.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited zero in 699.6742418 seconds under the batch timing
+override. All 28 tasks ran and CLI finished last. The same 694 IDs passed,
+with 99 CLI, 421 JVM and 174 typechecker tests. The registered case adds
+checked distinct, tabulate and group, their genuine native forwarders,
+mapped lookups with present null and different applied keys, typed
+sequence access, and ordinary and independent Ceylon callers.
+
+The wrapper moved -4.0227398 seconds from M236.21, with registered
+linkage at 103.190 seconds (+0.499), selected linkage at 28.688 (-0.398)
+and the other 97 CLI cases at 545.213 summed JUnit seconds (-5.572).
+The unchanged JVM group moved from 1,019.430 to 1,026.879 summed seconds,
+with median delta +0.002. No immediate growth flag opened.
+
+Against M229 the wrapper is +130.4824599 seconds. Registered and selected
+linkage move by +70.097 and +14.867 seconds after the batch's source builds,
+separate call sites and strict launch coverage. The cumulative JVM inventory
+and collision screens are +5.917 and +6.927 seconds. Both continue to
+exercise genuine compiler outputs and publication refusal. Exact inputs,
+XML and raw comparisons are in `build/m236-22/completion`.
+[Milestone evidence](milestone-236-22-checked-iterable-distinct-group-tabulate.md)
+
+
+The second round fixed genuine applied key checks, separate nullable group
+access, and stored heterogeneous Tuple distinct. It passed the same wrapper
+and all 694 tests in 693.5903291 seconds under the batch timing override.
+All 28 tasks ran and CLI finished last. The suite moved -10.1066525
+seconds from M236.21 and -6.0839127 from round one. Registered linkage
+moved from 102.691 to 102.367 seconds from M236.21. Selected linkage
+moved from 29.086 to 28.689. The other 97 CLI cases moved from 550.785
+to 541.212 summed JUnit seconds. The immediate comparison found no growth
+flags.
+
+The cumulative M229 wrapper difference is +124.3985472 seconds. Registered
+and selected linkage are +69.274 and +14.868 seconds. The unchanged JVM
+inventory and collision controls are +5.676 and +7.116 seconds. The
+updated manifest, XML and comparisons are in
+`build/m236-22/round-2/completion`.
+
+
+Round three passed all 694 tests in 697.7556465 seconds under the override.
+It resolved the nullable applied key and stored optional group witnesses.
+Independent review found that direct Type keys still needed to project
+their physical implementation onto the checked interface.
+
+Round four passed all 694 of the same test IDs in 696.6741368 seconds
+under the batch timing override. All 28 tasks ran and CLI finished last.
+The registered case includes the actual Type-read projection and the
+unrecognized implementation refusal along with nested applied keys and
+the separate group and Tuple checks. The wrapper moved -7.0228448 seconds
+from M236.21 and -1.0815097 from round three. Registered linkage moved
+102.691 to 102.529 seconds against M236.21, selected linkage moved
+29.086 to 28.550, and the other 97 CLI cases moved 550.785 to 543.233
+summed JUnit seconds. The immediate screen has no growth flags.
+
+The cumulative M229 wrapper difference is +127.4823549 seconds.
+Registered and selected linkage move by +69.436 and +14.729 seconds
+after the batch's checked source, separate caller and strict launch
+coverage. The unchanged inventory and collision cases are +6.123 and
++6.600 seconds. The exact round-four run and comparisons are in
+`build/m236-22/round-4/completion`.
+
+Three interleaved pairs across 23 phases against archived M236.21 moved
+the sum of medians from 56.4796921 to 56.6243034 seconds (+0.1446113).
+With the new checked table witnesses, the source-only registered build
+moved -0.1185743 seconds, the selected build +0.1002192, the separate
+Ceylon compiler -0.0622557, and typed observer javac +0.0443589. The
+combined expanded-directory launch moved +0.0960108 and the two typed
+loader witnesses +0.0246905. The matched comparison and raw samples are in
+`build/m236-22/round-4/matched phases`.
+
+Independent round four approved the exact 1,222 inputs. It confirmed the
+checked direct Type projection in both runtime forms alongside the mapped
+key, checked table and predecessor controls. The matching working and staged
+inputs, clean result and reproducibility record support M236.22 closure.
+[Milestone closure](milestone-236-22-checked-iterable-distinct-group-tabulate.md#2026-11-29-closure)

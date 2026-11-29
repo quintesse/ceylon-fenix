@@ -3405,3 +3405,33 @@ records the callable sites, the nonempty scan view and cursor, and all native
 spans. Tuple fold and scan retain their original companion targets. The
 native Tuple.max tail body remains a separate source dependency.
 [Contract](specs/r4-checked-iterable-accumulators.md)
+
+
+## M236.22 checked Iterable tables
+
+The verified export supplies the complete checked distinct, tabulate and
+group bodies in `Iterable.ceylon`, the checked ElementEntry declaration in
+that same file, and Map.mapItems, the private lookup and Missing in
+`Map.ceylon`. The JVM projection lowers the bucket arrays, checked hash
+and equality operations, local functions, conditionals and ordered
+sequence construction through the shared checked Summary body machinery.
+Group passes the reified constructor callable to summarize and leaves
+ElementEntry conversion to the real mapped Map view. The mapped lookup
+tests the applied Key before the scoped missing sentinel and distinguishes
+a present null from a missing key.
+
+The nine native Array, String and Tuple instance spans and the three static
+String spans are copied from the verified native inputs. Array admits the
+reified optional ElementEntry buckets and the supported heterogeneous
+scalar reference backing needed by grouped sequences. Existing primitive
+descriptor choices are preserved. The registered applied-key check uses the
+actual reified descriptors and the checked covariant parameters of Singleton,
+Entry and the metamodel's Type interface. Canonical Null and Nothing take
+part in these descriptor comparisons directly. Exact and covariant
+applications can be compared when one of their component declarations
+is outside the selected closed metamodel. A direct Type key projects its
+actual registered implementation to Type<Target> through the existing
+semantic model and checked target descriptor conversion. Unrecognized
+implementations cannot enter that projection. Other applied owners retain
+the existing semantic model path where it is available.
+[Contract](specs/r4-checked-iterable-distinct-group-tabulate.md)

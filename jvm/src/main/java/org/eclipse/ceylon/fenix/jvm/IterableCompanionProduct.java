@@ -111,6 +111,7 @@ final class IterableCompanionProduct {
     private IterableViewProduct views;
     private IterableNestedProduct nested;
     private IterableAccumulatorProduct accumulators;
+    private IterableTableProduct tables;
 
     private static Forwarder method(Operation operation, int line) { return new Forwarder(operation, line); }
 
@@ -153,9 +154,11 @@ final class IterableCompanionProduct {
         product.views = IterableViewProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.nested = IterableNestedProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
         product.accumulators = IterableAccumulatorProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
-        product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple() + product.accumulators.tuple();
-        allocation.define(companion, product.accumulators.companion(product.nested.companion(
-                product.views.companion(product.predicates.companion(COMPANION)))));
+        product.tables = IterableTableProduct.emit(allocation, source, companion, generated, inventory, input, iterable);
+        product.tupleMembers += product.predicates.tuple() + product.views.tuple() + product.nested.tuple()
+                + product.accumulators.tuple() + product.tables.tuple();
+        allocation.define(companion, product.tables.companion(product.accumulators.companion(product.nested.companion(
+                product.views.companion(product.predicates.companion(COMPANION))))));
         return product;
     }
 
@@ -261,6 +264,8 @@ final class IterableCompanionProduct {
         return append(java, tupleMembers).getBytes(StandardCharsets.UTF_8);
     }
 
+    String mappedItems(String map) { return tables.map(map); }
+
     private static String append(String java, CharSequence members) {
         return java.substring(0, java.lastIndexOf('}')) + "\n" + members + "}\n";
     }
@@ -287,6 +292,7 @@ final class IterableCompanionProduct {
         views.record(classes);
         nested.record(classes);
         accumulators.record(classes);
+        tables.record(classes);
     }
 
     static void verifyBodyEntry(Path classes, Map<String, ClassModel> models, Slot entry, String member,

@@ -23,7 +23,7 @@ import static org.eclipse.ceylon.fenix.jvm.CheckedOrderingRuntimeProduct.Slot;
 import static org.eclipse.ceylon.fenix.jvm.CheckedSummaryBody.unsupported;
 
 /** Checked member contributions and the independent owners of the eager hash collection. */
-final class SummaryRuntimeProduct {
+final class SummaryRuntimeProduct implements CheckedSummaryBody.Host {
     static final String BINDINGS = "checked-summary-map.tsv";
     static final String RECORD = "META-INF/ceylon-fenix/" + BINDINGS;
     static final String ITERABLE = "language/src/ceylon/language/Iterable.ceylon";
@@ -107,10 +107,13 @@ final class SummaryRuntimeProduct {
         return graph.sites(model).stream().filter(CheckedDeclarationGraph.Site::executable).findFirst().orElseThrow().syntax();
     }
 
-    Class groupEntry() { return group.getDeclarationModel(); }
+    @Override public Class groupEntry() { return group.getDeclarationModel(); }
     Class summary() { return summary.getDeclarationModel(); }
-    Declaration ofSize() { return size.getDeclarationModel(); }
-    boolean isCallback(Declaration model) { return callbacks.contains(model); }
+    @Override public Declaration ofSize() { return size.getDeclarationModel(); }
+    @Override public boolean ownsMember(Declaration model) {
+        return model.getContainer() == summary() || model.getContainer() == groupEntry();
+    }
+    @Override public boolean isCallback(Declaration model) { return callbacks.contains(model); }
 
     private void verifyDelegation() {
         if (!(summarize.getSpecifierExpression().getExpression().getTerm() instanceof Tree.InvocationExpression summaryCall)
@@ -408,23 +411,23 @@ final class SummaryRuntimeProduct {
                 """.stripTrailing().formatted(overload.owner().substring("ceylon.language.".length()), overload.member());
     }
 
-    void checkedMember(Tree.MemberOrTypeExpression reference) {
+    @Override public void checkedMember(Tree.MemberOrTypeExpression reference) {
         var scope = graph.expressionSite(reference);
         if (scope != null && graph.expressions(scope).stream().noneMatch(edge -> edge.syntax() == reference
                 && edge.target() == reference.getDeclaration())) throw unsupported(reference);
     }
 
-    Slot callback(Tree.InvocationExpression call, Function callback) {
+    @Override public Slot callback(Tree.InvocationExpression call, Function callback) {
         var arity = callback.getFirstParameterList().getParameters().size();
         var slot = new Slot("ceylon.language.Callable", "$call$", "(" + OBJECT.repeat(arity) + ")" + OBJECT);
         return edge(call, callback, slot, Opcode.INVOKEINTERFACE);
     }
 
-    void arrayConstruction(Tree.InvocationExpression call) {
+    @Override public void arrayConstruction(Tree.InvocationExpression call) {
         edge(call, ofSize(), allocation.slot(size), Opcode.INVOKESPECIAL);
     }
 
-    String remainder(Tree.RemainderOp syntax) {
+    @Override public String remainder(Tree.RemainderOp syntax) {
         var integer = syntax.getUnit().getIntegerDeclaration();
         var target = (Function) integer.getDirectMember("remainder", null, false);
         var formals = target.getFirstParameterList().getParameters();
@@ -436,12 +439,12 @@ final class SummaryRuntimeProduct {
         return "%";
     }
 
-    void objectOperation(Node expression, Declaration target, String member, String descriptor) {
+    @Override public void objectOperation(Node expression, Declaration target, String member, String descriptor) {
         if (graph.sites(target).isEmpty()) throw unsupported(expression);
         edge(expression, target, new Slot("java.lang.Object", member, descriptor), Opcode.INVOKEVIRTUAL);
     }
 
-    void nativeMagnitude(Tree.QualifiedMemberExpression expression) {
+    @Override public void nativeMagnitude(Tree.QualifiedMemberExpression expression) {
         edge(expression, expression.getDeclaration(), new Slot("ceylon.language.Integer", "getMagnitude", "(J)J"), Opcode.INVOKESTATIC);
     }
 

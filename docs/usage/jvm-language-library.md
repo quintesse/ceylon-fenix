@@ -2283,3 +2283,29 @@ static String entries also call through their native boxed counterparts.
 Tuple supports its original fold and scan forwarders. A Tuple max call
 reports the missing native tail dispatch.
 [Contract](../../specs/r4-checked-iterable-accumulators.md)
+
+
+### Distinct, tabulate, group and mapped Map views
+
+The registered mixed runtime links distinct as a lazy iterable. Each
+iterator opens the actual source and retains the first equal representative,
+including one null. The checked implementation rebuilds its bucket chains
+when it passes the original load threshold. Tabulate uses the actual
+coalesced stream, skips null keys and repeats the callback when an earlier
+result for that key is null.
+
+Group consumes the input through the actual summarize call. A null grouping
+key discards that input. Each mapped access creates a nonempty sequence from
+the saved group in encounter order. The selected ordinary and separate
+callers use scalar grouping, collecting and mapping callbacks, and can read
+the resulting sequence through its public size, first, index and traversal
+paths. The nine native instance forwarders and three static String delegates
+also use the checked bodies.
+
+The mapped Map view invokes its callback when a key is present, including
+when the stored item is null. Its get and getOrDefault require a genuine
+applied Key match before looking up the original receiver. Defines, keys,
+size and clone delegate to that receiver. The view iterates through its
+original virtual map and preserves the key and result descriptors in
+each Entry.
+[Contract](../../specs/r4-checked-iterable-distinct-group-tabulate.md)

@@ -12,20 +12,45 @@ import org.eclipse.ceylon.model.typechecker.model.Parameter;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
+import static org.eclipse.ceylon.fenix.jvm.CheckedOrderingRuntimeProduct.Slot;
 
 /** Lowering for the checked class bodies used by the selected hash collection family. */
 final class CheckedSummaryBody {
-    private final SummaryRuntimeProduct product;
+    interface Host {
+        org.eclipse.ceylon.model.typechecker.model.Class groupEntry();
+        Declaration ofSize();
+        boolean ownsMember(Declaration declaration);
+        boolean isCallback(Declaration declaration);
+        void checkedMember(Tree.MemberOrTypeExpression reference);
+        Slot callback(Tree.InvocationExpression call, Function target);
+        void arrayConstruction(Tree.InvocationExpression call);
+        String remainder(Tree.RemainderOp syntax);
+        void objectOperation(Node syntax, Declaration target, String member, String descriptor);
+        void nativeMagnitude(Tree.QualifiedMemberExpression read);
+
+        default String entryTypeArguments() { return ""; }
+        default String entryMember(Declaration member) { return member.getName(); }
+        default String additionalCall(CheckedSummaryBody body, Tree.InvocationExpression call, Declaration target) { return null; }
+        default void arrayAccess(Tree.IndexExpression syntax, boolean write) {}
+        default void arraySize(Tree.QualifiedMemberExpression syntax) {}
+        default void traversal(Tree.ValueIterator syntax) {}
+    }
+
+    private final Host product;
     private final StringBuilder java = new StringBuilder();
     private final Map<Declaration, String> bindings = new IdentityHashMap<>();
     private int indent = 1;
     private int nextTemporary;
 
-    CheckedSummaryBody(SummaryRuntimeProduct product) { this.product = product; }
+    CheckedSummaryBody(Host product) { this.product = product; }
 
     String source() { return java.toString(); }
     void bind(Declaration declaration, String target) { bindings.put(declaration, target); }
-    String binding(Declaration declaration) { return bindings.get(declaration); }
+    String binding(Declaration declaration) {
+        while (!bindings.containsKey(declaration) && declaration instanceof TypedDeclaration typed
+                && typed.getOriginalDeclaration() != null) declaration = typed.getOriginalDeclaration();
+        return bindings.get(declaration);
+    }
 
     void line(String text) { java.append("    ".repeat(indent)).append(text).append('\n'); }
     void open(String text) { line(text + " {"); indent++; }
@@ -138,6 +163,7 @@ final class CheckedSummaryBody {
                 var cursor = "$cursor" + nextTemporary++;
                 var next = "$next" + nextTemporary++;
                 var collection = expression(iterator.getSpecifierExpression().getExpression());
+                product.traversal(iterator);
                 line("var " + cursor + " = " + collection + ".iterator();");
                 open("while (true)");
                 line("var " + next + " = " + cursor + ".next();");
@@ -148,8 +174,37 @@ final class CheckedSummaryBody {
                 block(loop.getForClause().getBlock());
                 close();
             }
+            case Tree.SwitchStatement selection -> finishedSwitch(selection);
             default -> throw unsupported(statement);
         }
+    }
+
+    private void finishedSwitch(Tree.SwitchStatement selection) {
+        var switched = selection.getSwitchClause().getSwitched();
+        var cases = selection.getSwitchCaseList();
+        if (!(switched.getVariable() instanceof Tree.Variable variable)
+                || cases.getCaseClauses().size() != 1 || cases.getElseClause() == null)
+            throw unsupported(selection);
+        var done = cases.getCaseClauses().getFirst();
+        if (!(done.getCaseItem() instanceof Tree.IsCase test)
+                || test.getType().getTypeModel().getDeclaration() != selection.getUnit().getLanguageModuleDeclaration("Finished"))
+            throw unsupported(selection);
+        var value = expression(variable.getSpecifierExpression().getExpression());
+        var original = variable.getDeclarationModel();
+        var name = local(original);
+        line("java.lang.Object " + name + " = " + value + ";");
+        open("if (" + name + " instanceof Finished)");
+        block(done.getBlock());
+        close();
+        var otherwise = cases.getElseClause();
+        if (otherwise.getVariable() == null) throw unsupported(otherwise);
+        var narrowed = otherwise.getVariable().getDeclarationModel();
+        var narrowedName = local(narrowed);
+        var type = type(narrowed.getType());
+        open("else");
+        line(type + " " + narrowedName + " = (" + type + ") " + name + ";");
+        block(otherwise.getBlock());
+        close();
     }
 
     private String conditions(Tree.ConditionList conditions) {
@@ -184,7 +239,9 @@ final class CheckedSummaryBody {
                 yield left instanceof Tree.IndexExpression index ? indexed(index, right) : expression(left) + " = " + right;
             }
             case Tree.PostfixIncrementOp increment -> expression(increment.getTerm()) + "++";
+            case Tree.DecrementOp decrement -> "--" + expression(decrement.getTerm());
             case Tree.Exists exists -> "(" + expression(exists.getTerm()) + " != null)";
+            case Tree.NotOp negation -> "!(" + expression(negation.getTerm()) + ")";
             case Tree.IfExpression conditional -> "(" + conditions(conditional.getIfClause().getConditionList()) + " ? "
                     + expression(conditional.getIfClause().getExpression()) + " : "
                     + expression(conditional.getElseClause().getExpression()) + ")";
@@ -221,8 +278,12 @@ final class CheckedSummaryBody {
         if (model == unit.getTrueValueDeclaration()) return "true";
         if (model == unit.getFalseValueDeclaration()) return "false";
         if (model == unit.getLanguageModuleDeclaration("finished")) return "finished_.get_()";
-        var binding = bindings.get(model);
+        var binding = binding(model);
         if (binding != null) return binding;
+        if (model.getContainer() == product.groupEntry() && model instanceof TypedDeclaration) {
+            product.checkedMember(read);
+            return "this." + product.entryMember(model);
+        }
         throw unsupported(read);
     }
 
@@ -240,11 +301,14 @@ final class CheckedSummaryBody {
         }
         if (model.getContainer() == product.groupEntry()) {
             product.checkedMember(read);
-            var field = "." + model.getName();
+            var field = "." + product.entryMember(model);
             return read.getMemberOperator() instanceof Tree.SafeMemberOp
                     ? "$safe(" + primary + ", $entry -> $entry" + field + ")" : primary + field;
         }
-        if (model == unit.getArrayDeclaration().getDirectMember("size", null, false)) return primary + ".getSize()";
+        if (model == unit.getArrayDeclaration().getDirectMember("size", null, false)) {
+            product.arraySize(read);
+            return primary + ".getSize()";
+        }
         if (model.getContainer() == unit.getEntryDeclaration()
                 && (model.getName().equals("key") || model.getName().equals("item")))
             return primary + "." + SourceLibrarySymbols.getter(model.getName()) + "()";
@@ -254,9 +318,11 @@ final class CheckedSummaryBody {
     private String invoke(Tree.InvocationExpression call) {
         if (!(call.getPrimary() instanceof Tree.MemberOrTypeExpression primary)) throw unsupported(call);
         var target = primary.getDeclaration();
+        var additional = product.additionalCall(this, call, target);
+        if (additional != null) return additional;
         if (target == product.groupEntry()) {
             var args = arguments(call, product.groupEntry().getParameterList().getParameters());
-            return "new GroupEntry<>(" + args + ")";
+            return "new " + target.getName() + "<>(" + product.entryTypeArguments() + args + ")";
         }
         if (!(target instanceof Function function)) throw unsupported(call);
         var args = arguments(call, function.getFirstParameterList().getParameters());
@@ -272,7 +338,7 @@ final class CheckedSummaryBody {
             var slot = product.callback(call, function);
             return bindings.get(target) + "." + slot.member() + "(" + args + ")";
         }
-        if (target.getContainer() == product.summary() || target.getContainer() == product.groupEntry()) {
+        if (product.ownsMember(target)) {
             product.checkedMember(primary);
             if (primary instanceof Tree.QualifiedMemberExpression qualified) {
                 var receiver = expression(qualified.getPrimary());
@@ -290,6 +356,7 @@ final class CheckedSummaryBody {
         var type = receiver.getTypeModel().resolveAliases();
         if (type.getDeclaration() != index.getUnit().getArrayDeclaration()
                 || !(index.getElementOrRange() instanceof Tree.Element element)) throw unsupported(index);
+        product.arrayAccess(index, assigned != null);
         return expression(receiver) + (assigned == null ? ".getFromFirst(" : ".set(")
                 + expression(element.getExpression()) + (assigned == null ? ")" : ", " + assigned + ")");
     }

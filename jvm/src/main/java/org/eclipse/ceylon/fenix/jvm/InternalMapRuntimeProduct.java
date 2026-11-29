@@ -42,7 +42,8 @@ final class InternalMapRuntimeProduct {
 
     static void stage(Path sources, Collection<Path> javaFiles, VerifiedLanguageSourceSet.Result selection,
                       byte[] raw, Map<String, String> provenance, SummaryRuntimeProduct summary, KeyViewsRuntimeProduct keys,
-                      MapItemsRuntimeProduct items, CorrespondenceCompanionProduct companion) throws IOException {
+                      MapItemsRuntimeProduct items, CorrespondenceCompanionProduct companion,
+                      IterableCompanionProduct iterableCompanion) throws IOException {
         for (var pin : PINS.entrySet()) {
             if (!pin.getValue().equals(selection.sourceDigests().get(pin.getKey())))
                 throw new IOException("Unexpected checked Map source fingerprint: " + pin.getKey());
@@ -60,7 +61,8 @@ final class InternalMapRuntimeProduct {
         verifyCorrespondence(correspondenceFace);
         verifyCollection((Tree.InterfaceDefinition) collection);
         var mapSource = MAP.formatted(metadata(map)).replace("    @Override Map<? extends Key, ? extends Item> $clone();", summary.mapClone());
-        write(sources, javaFiles, "ceylon/language/Map.java", addMember(mapSource, keys.mapGetter() + items.mapMembers()));
+        write(sources, javaFiles, "ceylon/language/Map.java",
+                iterableCompanion.mappedItems(addMember(mapSource, keys.mapGetter() + items.mapMembers())));
         companion.defineCorrespondence(addMember(CORRESPONDENCE.formatted(metadata(correspondence)), keys.correspondenceGetter()));
         write(sources, javaFiles, "ceylon/language/Collection.java", COLLECTION.formatted(metadata(collection)));
         var baseSource = BASE.formatted(metadata(base))
