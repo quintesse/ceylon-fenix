@@ -268,6 +268,7 @@ final class PublicRangeProduct {
         allocation.contributionCall(keys, op, keys.getUnit().getLanguageModuleDeclaration("measure"), SEQUENTIAL_KEYS, MEASURE_FACTORY, Opcode.INVOKESTATIC);
         allocation.contributionCall(keys, size, size.getDeclaration(), SEQUENTIAL_KEYS,
                 new Slot(LanguageRuntime.SEQUENTIAL, "getSize", "()J"), Opcode.INVOKEINTERFACE);
+        VariadicSequenceSlices.bindInterface(allocation, source, sequential);
         allocation.define(source, append(generated.remove(source.path()), """
 
                     default Sequential<?> getKeys() {
@@ -278,6 +279,7 @@ final class PublicRangeProduct {
         var emptySource = allocation.adoptSource(empty);
         bind(emptySource, member(empty, "keys"), new Slot("ceylon.language.Empty", "getKeys", "()" + EMPTY));
         bind(emptySource, member(empty, "indexes"), new Slot("ceylon.language.Empty", "indexes", "()" + EMPTY));
+        VariadicSequenceSlices.bindEmpty(allocation, emptySource, empty);
         allocation.define(emptySource, append(generated.remove(emptySource.path()), """
 
                     @Override default Empty getKeys() { return this; }

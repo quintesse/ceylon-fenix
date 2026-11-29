@@ -500,7 +500,7 @@ final class JavaEmitter {
         line("}", null);
     }
     private void nativeClosure(Closure closure) {
-        if (LinkedArgumentSequences.fixed(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
+        if (LinkedArgumentSequences.registered(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
                 || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
             summaryClosure(closure);
             return;
@@ -553,7 +553,7 @@ final class JavaEmitter {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
-        boolean fixed = LinkedArgumentSequences.fixed(signature);
+        boolean fixed = LinkedArgumentSequences.registered(signature);
         var resultBox = reference(fixed ? LinkedArgumentSequences.box(result)
                 : LinkedIterableNested.callback(signature) ? LanguageRuntime.ITERABLE : LinkedSummary.box(result));
         var inputs = closure.body().parameters();
@@ -568,33 +568,93 @@ final class JavaEmitter {
         var resultDescriptor = nativeResult == null ? summaryDescriptor(result) : expression(nativeResult);
         var logical = fixed ? "Fixed argument sequence callable"
                 : nativeResult == null ? LinkedSummary.logical(signature) : "Iterable collecting callback";
-        line("super(" + resultDescriptor + ", " + arguments + ", \"" + logical + "\", (short)-1);", at);
+        int index = LinkedArgumentSequences.variadic(signature) ? inputs.size() - 1 : -1;
+        line("super(" + resultDescriptor + ", " + arguments + ", \"" + logical + "\", (short)" + index + ");", at);
         for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
-        var formals = new ArrayList<String>();
-        var operands = new ArrayList<String>();
-        boolean variadicSlot = fixed && inputs.size() > 3;
-        for (int i = 0; i < inputs.size(); i++) {
-            var name = variadicSlot ? "arguments[" + i + "]" : "argument" + i;
-            if (!variadicSlot) formals.add(reference("java.lang.Object") + " " + name);
-            operands.add(fixed ? argumentSequenceUnbox(inputs.get(i).type(), name) : summaryUnbox(inputs.get(i).type(), name));
+        if (index >= 0) variadicClosureBridges(closure, index, resultBox);
+        else {
+            var formals = new ArrayList<String>();
+            var operands = new ArrayList<String>();
+            boolean variadicSlot = fixed && inputs.size() > 3;
+            for (int i = 0; i < inputs.size(); i++) {
+                var name = variadicSlot ? "arguments[" + i + "]" : "argument" + i;
+                if (!variadicSlot) formals.add(reference("java.lang.Object") + " " + name);
+                operands.add(fixed ? argumentSequenceUnbox(inputs.get(i).type(), name) : summaryUnbox(inputs.get(i).type(), name));
+            }
+            if (variadicSlot) formals.add(reference("java.lang.Object") + "... arguments");
+            line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
+            if (variadicSlot) line("if (arguments.length != " + inputs.size() + ") throw new UnsupportedOperationException();", at);
+            if (result == Kind.VOID) {
+                line("$invoke(" + String.join(", ", operands) + ");", at);
+                line("return null;", at);
+            } else {
+                line("var result = $invoke(" + String.join(", ", operands) + ");", at);
+                line("return " + (fixed ? argumentSequenceBox(result, "result")
+                        : nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
+            }
+            line("}", null);
         }
-        if (variadicSlot) formals.add(reference("java.lang.Object") + "... arguments");
-        line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
-        if (variadicSlot) line("if (arguments.length != " + inputs.size() + ") throw new UnsupportedOperationException();", at);
-        if (result == Kind.VOID) {
-            line("$invoke(" + String.join(", ", operands) + ");", at);
-            line("return null;", at);
-        } else {
-            line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-            line("return " + (fixed ? argumentSequenceBox(result, "result")
-                    : nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
-        }
-        line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
         functionBody(closure.body(), "private " + type(result) + " $invoke(" + String.join(", ", inputs.stream()
                 .map(input -> type(input.type()) + " " + input.binding()).toList()) + ")", false);
         instance = "this";
+        line("}", null);
+    }
+
+    private void variadicClosureBridges(Closure closure, int index, String resultBox) {
+        var at = closure.location();
+        var inputs = closure.body().parameters();
+        var signature = closure.signature();
+        var object = reference("java.lang.Object");
+        var sequential = reference(LanguageRuntime.SEQUENTIAL);
+        var empty = reference(LanguageRuntime.EMPTY_SINGLETON) + ".get_()";
+        var tuple = reference(LanguageRuntime.TUPLE);
+        var element = expression(closure.nativeTailElementDescriptor());
+        var formals = new ArrayList<String>();
+        var operands = new ArrayList<String>();
+        for (int i = 0; i < index; i++) {
+            formals.add(object + " argument" + i);
+            var operand = index < 4 ? "argument" + i : "arguments[" + i + "]";
+            operands.add(argumentSequenceUnbox(inputs.get(i).type(), operand));
+        }
+        formals.add(sequential + "<?> tail");
+        line("@Override public " + resultBox + " $callvariadic$("
+                + (index < 4 ? String.join(", ", formals) : object + "... arguments") + ") {", at);
+        if (index >= 4) {
+            line("if (arguments.length != " + (index + 1) + ") throw new UnsupportedOperationException();", at);
+            line("var tail = (" + sequential + "<?>) arguments[" + index + "];", at);
+        }
+        operands.add(LinkedArgumentSequences.nonempty(signature) ? "(" + reference(LanguageRuntime.SEQUENCE) + ") tail" : "tail");
+        line("var result = $invoke(" + String.join(", ", operands) + ");", at);
+        line("return " + argumentSequenceBox(signature.result().carrier(), "result") + ";", at);
+        line("}", null);
+
+        int required = LinkedArgumentSequences.nonempty(signature) ? index + 1 : index;
+        for (int arity = required; arity <= 3; arity++) {
+            var supplied = java.util.stream.IntStream.range(0, arity).mapToObj(i -> "argument" + i).toList();
+            var items = supplied.subList(index, arity);
+            var tail = items.isEmpty() ? empty : tuple + ".instance(" + element + ", new " + object + "[]{"
+                    + String.join(", ", items) + "}, " + empty + ")";
+            var call = new ArrayList<>(supplied.subList(0, index));
+            call.add(tail);
+            line("@Override public " + resultBox + " $call$("
+                    + String.join(", ", supplied.stream().map(name -> object + " " + name).toList())
+                    + ") { return $callvariadic$(" + String.join(", ", call) + "); }", at);
+        }
+        line("@Override public " + resultBox + " $call$(" + object + "... arguments) {", at);
+        line("if (arguments.length < " + required + ") throw new UnsupportedOperationException();", at);
+        line("var tail = arguments.length == " + index + " ? " + empty + " : " + tuple + ".instance("
+                + element + ", java.util.Arrays.copyOfRange(arguments, " + index + ", arguments.length), " + empty + ");", at);
+        if (index >= 4) {
+            line("var packed = java.util.Arrays.copyOf(arguments, " + (index + 1) + ");", at);
+            line("packed[" + index + "] = tail;", at);
+            line("return $callvariadic$(packed);", at);
+        } else {
+            var prefix = java.util.stream.IntStream.range(0, index).mapToObj(i -> "arguments[" + i + "]")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            line("return $callvariadic$(" + (prefix.isEmpty() ? "" : prefix + ", ") + "tail);", at);
+        }
         line("}", null);
     }
 

@@ -135,6 +135,7 @@ public final class TypeMetamodelObserver {
             Class.forName("MaterializationActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("IndexRangeActuals", true, application).getMethod("verify").invoke(null);
             Class.forName("ArgumentSequenceActuals", true, application).getMethod("verify").invoke(null);
+            Class.forName("VariadicSequenceActuals", true, application).getMethod("verify").invoke(null);
             return values.toArray();
         }
     }

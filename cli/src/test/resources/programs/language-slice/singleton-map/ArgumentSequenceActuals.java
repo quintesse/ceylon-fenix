@@ -93,15 +93,6 @@ public final class ArgumentSequenceActuals {
         require(outer.$call$(empty_.get_()).longValue() == 0, "original unary entry with empty inner sequence");
         source.clear();
 
-        var variadic = new Target(source, new Object[0], (short) 0);
-        var observed = sequence(source, values);
-        refused(IllegalArgumentException.class, () -> Util.apply(variadic, observed, null));
-        require(source.equals(List.of("index")), "variadic index before touching sequence");
-        source.clear();
-        refused(IllegalArgumentException.class, () -> Util.apply(zero, observed, INTEGER));
-        require(source.equals(List.of("index")), "non-null variadic descriptor before size");
-        source.clear();
-
         var failure = new IllegalStateException("callback sentinel");
         var throwing = new AbstractCallable<Integer>(INTEGER, EMPTY, "throwing", (short) -1) {
             @Override public Integer $call$() { throw failure; }

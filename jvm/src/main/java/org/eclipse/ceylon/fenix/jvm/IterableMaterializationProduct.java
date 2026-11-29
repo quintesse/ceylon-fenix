@@ -140,6 +140,7 @@ final class IterableMaterializationProduct {
         var root = allocation.graph().root(owner).syntax();
         for (var inner : List.of("Subsequence", "Reverse", "Reverse$Cursor"))
             allocation.useAnchoredOwner(root, SEQUENCE_OWNER + "$" + inner, source);
+        VariadicSequenceSlices.bindSequence(allocation, source, owner);
         var companion = allocation.reserveDerivedSource(owner, SEQUENCE_COMPANION);
         derived(allocation, companion, root, SEQUENCE_CONSTRUCTOR, "checked-sequence-companion-constructor");
         derived(allocation, companion, syntax, SEQUENCE_SORT_COMPANION, "checked-sequence-sort-companion");
@@ -178,6 +179,10 @@ final class IterableMaterializationProduct {
                     public Sequence$impl(TypeDescriptor element, Sequence<Element> receiver) {
                         $reifiedElement = element;
                         $this = receiver;
+                    }
+
+                    public Sequence<? extends Element> getReversed() {
+                        return Sequence.$reversedPublic$default($this);
                     }
 
                     @SuppressWarnings("unchecked")

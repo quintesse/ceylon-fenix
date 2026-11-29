@@ -26,11 +26,15 @@ final class LinkedArgumentSequences {
     static final Reference SEQUENCE = new Reference(LanguageRuntime.SEQUENTIAL);
     private static final String FIXED = "registered-fixed-argument-sequence";
 
+    private static final String VARIADIC = "registered-variadic-argument-sequence";
+    private static final String NONEMPTY_VARIADIC = "registered-nonempty-variadic-argument-sequence";
+
     enum Operation { SPREAD, APPLY, UNFLATTEN }
 
     record Call(Operation operation, Tree.Term function, Tree.Term arguments, Function declaration) {}
 
     static final class Demand {
+        private boolean variadic;
         private final Set<Tree.Term> terms = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<Tree.Type> types = Collections.newSetFromMap(new IdentityHashMap<>());
         private final Set<Declaration> values = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -49,7 +53,7 @@ final class LinkedArgumentSequences {
                 case null, default -> false;
             };
             if (!selected) return null;
-            var callable = signature(type, site.getUnit());
+            var callable = signature(type, site.getUnit(), variadic);
             return callable != null ? callable : sequence(type, site.getUnit()) ? SEQUENCE : null;
         }
 
@@ -84,7 +88,8 @@ final class LinkedArgumentSequences {
 
         Set<Tree.Term> terms() { return Set.copyOf(terms); }
 
-        void select(List<? extends Node> roots, boolean separate) {
+        void select(List<? extends Node> roots, boolean separate, boolean variadic) {
+            this.variadic = variadic;
             var pending = new ArrayDeque<Tree.Term>();
             var initializers = new IdentityHashMap<Declaration, Tree.Term>();
             var returns = new IdentityHashMap<Declaration, List<Tree.Term>>();
@@ -139,13 +144,21 @@ final class LinkedArgumentSequences {
 
                 private void publish(Function model) {
                     if (!separate || !model.isShared()) return;
-                    if (newExport(model.getType(), model.getUnit()))
+                    if (newExport(model.getType(), model.getUnit(), variadic))
                         results.add(model);
                     for (var list : model.getParameterLists()) for (var parameter : list.getParameters()) {
                         var type = parameter.getModel() instanceof Function function ? function.getTypedReference().getFullType()
                                 : parameter.getType();
-                        if (newExport(type, model.getUnit())) values.add(parameter.getModel());
+                        if (newExport(type, model.getUnit(), variadic)) values.add(parameter.getModel());
                     }
+                }
+
+                @Override public void visit(Tree.IndexExpression index) {
+                    if (variadic && slice(index) != null) {
+                        pending.add(index.getPrimary());
+                        pending.add(index);
+                    }
+                    super.visit(index);
                 }
 
                 @Override public void visit(Tree.Return node) {
@@ -155,7 +168,12 @@ final class LinkedArgumentSequences {
                 }
 
                 @Override public void visit(Tree.InvocationExpression node) {
-                    var target = call(node);
+                    var target = call(node, variadic);
+                    if (variadic && slice(node) != null) {
+                        terms.add(unwrap(node.getPrimary()));
+                        pending.add(((Tree.QualifiedMemberExpression) node.getPrimary()).getPrimary());
+                        pending.add(node);
+                    }
                     if (target != null) {
                         pending.add(target.function());
                         if (target.arguments() != null) pending.add(target.arguments());
@@ -166,13 +184,22 @@ final class LinkedArgumentSequences {
                         var supplied = CheckedArguments.written(node, function);
                         if (supplied != null) supplied.forEach((formal, actual) ->
                                 actuals.computeIfAbsent(formal.getModel(), ignored -> new ArrayList<>()).add(actual));
+                        var formals = function.getFirstParameterList().getParameters();
+                        if (variadic && !formals.isEmpty() && formals.getLast().isSequenced()
+                                && node.getPositionalArgumentList() != null) {
+                            var positionals = node.getPositionalArgumentList().getPositionalArguments();
+                            if (!positionals.isEmpty() && positionals.getLast() instanceof Tree.SpreadArgument spread
+                                    && positionals.size() >= formals.size())
+                                actuals.computeIfAbsent(formals.getLast().getModel(), ignored -> new ArrayList<>())
+                                        .add(spread.getExpression());
+                        }
                     }
                     if (node.getPositionalArgumentList() != null
                             && node.getPositionalArgumentList().getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance)
                             && (carriedResult(node, separate)
                                 || node.getPositionalArgumentList().getPositionalArguments().stream().anyMatch(item ->
                                     sequence(((Tree.ListedArgument) item).getExpression().getTypeModel(), node.getUnit())))
-                            && signature(node.getPrimary().getTypeModel(), node.getUnit()) != null)
+                            && signature(node.getPrimary().getTypeModel(), node.getUnit(), variadic) != null)
                         listedCalls.add(node);
                     super.visit(node);
                 }
@@ -199,7 +226,7 @@ final class LinkedArgumentSequences {
                 });
                 returns.forEach((declaration, operands) -> {
                     var result = ((Function) declaration).getType();
-                    if ((sequence(result, declaration.getUnit()) || signature(result, declaration.getUnit()) != null
+                    if ((sequence(result, declaration.getUnit()) || signature(result, declaration.getUnit(), variadic) != null
                             || separate && optionalInteger(result, declaration.getUnit()))
                             && operands.stream().anyMatch(operand -> selectedOutcome(operand, initializers))
                             && results.add(declaration)) pending.addAll(operands);
@@ -260,7 +287,7 @@ final class LinkedArgumentSequences {
                     } else if (declaration instanceof TypedDeclaration typed && typed.isParameter() && values.add(typed))
                         pending.addAll(actuals.getOrDefault(typed, List.of()));
                     else if (declaration instanceof Function function && returns.containsKey(function)
-                            && signature(read.getTypeModel(), read.getUnit()) != null) {
+                            && signature(read.getTypeModel(), read.getUnit(), variadic) != null) {
                         selectCallbackParameters(function, pending, actuals);
                         if (sequence(function.getType(), function.getUnit()) && results.add(function))
                             pending.addAll(returns.get(function));
@@ -277,10 +304,15 @@ final class LinkedArgumentSequences {
                 } else if (term instanceof Tree.IfExpression choice) {
                     pending.add(choice.getIfClause().getExpression());
                     pending.add(choice.getElseClause().getExpression());
+                } else if (variadic && term instanceof Tree.IndexExpression index && index(index)) {
+                    pending.add(index.getPrimary());
                 } else if (term instanceof Tree.Tuple tuple && tuple.getSequencedArgument() != null) {
                     for (var element : tuple.getSequencedArgument().getPositionalArguments()) {
                         if (element instanceof Tree.ListedArgument listed && sequence(listed.getExpression().getTypeModel(), term.getUnit()))
                             pending.add(listed.getExpression());
+                        else if (variadic && element instanceof Tree.SpreadArgument spread
+                                && sequence(spread.getExpression().getTypeModel(), term.getUnit()))
+                            pending.add(spread.getExpression());
                     }
                 }
             }
@@ -312,9 +344,49 @@ final class LinkedArgumentSequences {
                 && value(index.getTypeModel(), unit) != null;
     }
 
+    static Function slice(Tree.InvocationExpression invocation) {
+        if (!(invocation.getPrimary() instanceof Tree.QualifiedMemberExpression member)
+                || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                || !(member.getDeclaration() instanceof Function method)
+                || !Set.of("span", "spanFrom").contains(method.getName())) return null;
+        var unit = invocation.getUnit();
+        var ranged = (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration) unit.getLanguageModuleDeclaration("Ranged");
+        var receiver = member.getPrimary().getTypeModel();
+        if (!sequence(receiver, unit) || LinkedPublicRanges.element(receiver, unit) != null
+                || !method.refines(ranged.getDirectMember(method.getName(), null, false))) return null;
+        var args = CheckedArguments.written(invocation, method);
+        return args != null && args.size() == method.getFirstParameterList().getParameters().size() ? method : null;
+    }
+
+    static LinkedPublicRanges.Slice slice(Tree.IndexExpression index) {
+        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.ElementRange bounds)
+                || !sequence(index.getPrimary().getTypeModel(), index.getUnit())
+                || LinkedPublicRanges.element(index.getPrimary().getTypeModel(), index.getUnit()) != null) return null;
+        var from = bounds.getLowerBound();
+        var to = bounds.getUpperBound();
+        if (from == null || bounds.getLength() != null) return null;
+        return to == null ? new LinkedPublicRanges.Slice("spanFrom", List.of(from))
+                : new LinkedPublicRanges.Slice("span", List.of(from, to));
+    }
+
+    static Kind projectedProperty(Tree.QualifiedMemberExpression access) {
+        if (!(access.getMemberOperator() instanceof Tree.MemberOp)) return null;
+        var unit = access.getUnit();
+        if (!sequence(access.getPrimary().getTypeModel(), unit)) return null;
+        var property = access.getDeclaration();
+        var inherited = unit.getIterableDeclaration().getDirectMember(property.getName(), null, false);
+        if (inherited == null || !property.refines(inherited)) return null;
+        return switch (property.getName()) {
+            case "size" -> Kind.INTEGER;
+            case "empty" -> Kind.BOOLEAN;
+            case "first", "last" -> value(access.getTypeModel(), unit);
+            default -> null;
+        };
+    }
+
     private LinkedArgumentSequences() {}
 
-    static Call call(Tree.InvocationExpression call) {
+    static Call call(Tree.InvocationExpression call, boolean variadic) {
         var primary = call.getPrimary();
         if (primary instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof Function method) {
             var unit = call.getUnit();
@@ -334,7 +406,7 @@ final class LinkedArgumentSequences {
         if (call.getPositionalArgumentList() == null) return null;
         var arguments = call.getPositionalArgumentList().getPositionalArguments();
         if (arguments.size() != 1 || !(arguments.getFirst() instanceof Tree.SpreadArgument spread)
-                || signature(primary.getTypeModel(), call.getUnit()) == null) return null;
+                || signature(primary.getTypeModel(), call.getUnit(), variadic) == null) return null;
         return new Call(Operation.SPREAD, primary, spread.getExpression(), null);
     }
 
@@ -347,27 +419,56 @@ final class LinkedArgumentSequences {
         return type.isExactly(unit.getTupleType(elements, null, -1)) ? elements : null;
     }
 
-    static Callable signature(Type input, Unit unit) {
+    static Callable signature(Type input, Unit unit, boolean variadic) {
         if (input == null) return null;
         var type = input.resolveAliases();
         if (type.getDeclaration() != unit.getCallableDeclaration() || !type.getVarianceOverrides().isEmpty())
             return null;
         var result = value(unit.getCallableReturnType(type), unit);
-        var elements = tuple(unit.getCallableTuple(type), unit);
+        var args = unit.getCallableTuple(type);
+        var elements = tuple(args, unit);
+        String binding = FIXED;
+        if (elements == null && variadic && unboundedTuple(args, unit)) {
+            elements = unit.getTupleElementTypes(args);
+            binding = unit.isTupleVariantAtLeastOne(args) ? NONEMPTY_VARIADIC : VARIADIC;
+        }
         if (result == null || elements == null) return null;
-        var carriers = elements.stream().map(element -> value(element, unit)).toList();
-        if (carriers.contains(null)) return null;
-        return new Callable(FIXED, logical(result), carriers.stream().map(LinkedArgumentSequences::logical).toList());
+        var carriers = new ArrayList<Logical>();
+        for (var element : elements) {
+            var carrier = value(element, unit);
+            if (carrier == null) return null;
+            carriers.add(logical(carrier));
+        }
+        if (!binding.equals(FIXED)) {
+            var tailElement = value(unit.getSequentialElementType(elements.getLast()), unit);
+            carriers.set(carriers.size() - 1, new Logical(SEQUENCE, List.of(logical(tailElement))));
+        }
+        return new Callable(binding, logical(result), carriers);
     }
 
-    static boolean fixed(Kind kind) { return kind instanceof Callable callable && FIXED.equals(callable.binding()); }
+    static boolean unboundedTuple(Type args, Unit unit) {
+        if (args == null || !unit.isTupleLengthUnbounded(args) || !args.getVarianceOverrides().isEmpty()) return false;
+        var positions = unit.getTupleElementTypes(args);
+        if (positions.isEmpty() || !unit.isSequentialType(positions.getLast())) return false;
+        return args.isExactly(unit.getTupleType(positions.subList(0, positions.size() - 1), positions.getLast(), -1));
+    }
+
+    static boolean registered(Kind kind) {
+        return kind instanceof Callable callable && (FIXED.equals(callable.binding()) || variadic(callable));
+    }
+
+    static boolean variadic(Callable callable) {
+        return VARIADIC.equals(callable.binding()) || NONEMPTY_VARIADIC.equals(callable.binding());
+    }
+
+    static boolean nonempty(Callable callable) { return NONEMPTY_VARIADIC.equals(callable.binding()); }
 
     static boolean optionalInteger(Type type, Unit unit) {
         return type != null && type.isExactly(unit.getOptionalType(unit.getIntegerType()));
     }
 
-    private static boolean newExport(Type type, Unit unit) {
-        if (signature(type, unit) != null)
+    private static boolean newExport(Type type, Unit unit, boolean variadic) {
+        if (signature(type, unit, variadic) != null)
             return LinkedCallable.signature(type, unit, true, true, true) == null
                     && LinkedIterablePredicates.callback(type, unit) == null
                     && LinkedNativeThrowables.writer(type, unit) == null
@@ -396,9 +497,14 @@ final class LinkedArgumentSequences {
         var type = input.resolveAliases();
         var elements = tuple(type, unit);
         if (elements != null) return elements.stream().allMatch(element -> value(element, unit) != null);
-        if (type.getDeclaration() != unit.getSequentialDeclaration()) return false;
+        if (LinkedPublicRanges.element(type, unit) != null) return true;
+        if (type.isTuple() && unboundedTuple(type, unit))
+            return unit.getTupleElementTypes(type).stream().allMatch(element -> value(element, unit) != null);
+        if (type.getDeclaration() != unit.getSequentialDeclaration() && type.getDeclaration() != unit.getSequenceDeclaration())
+            return false;
         var element = unit.getSequentialElementType(type);
-        return element != null && type.isExactly(unit.getSequentialType(element)) && value(element, unit) != null;
+        return element != null && (type.isExactly(unit.getSequentialType(element)) || type.isExactly(unit.getSequenceType(element)))
+                && value(element, unit) != null;
     }
 
     static String box(Kind kind) {

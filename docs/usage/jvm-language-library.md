@@ -2370,3 +2370,25 @@ exceptions. The native unflatten factory accepts one outer Sequential
 argument, including canonical Empty for an inner zero-argument call.
 General variadic dispatch and flatten remain open.
 [Contract](../../specs/r4-checked-callable-argument-sequences.md)
+
+
+### Variadic callable arguments and retained sequence slices
+
+The explicit combined registered runtime accepts a checked Callable
+with a required prefix and a trailing `T*` or `T+` in direct
+`f(*args)`, `apply(f,args)` and the original native `unflatten(f)(args)`.
+Create the target or arguments in independently compiled Ceylon and
+pass the actual Callable or Sequential to the consuming module.
+The original runtime selects the physical overload using the target's
+real variadic index. A compatible fixed-looking formal still accepts
+the actual variadic target. Fixed calls, earlier private spreads
+and the registered Class initializer retain their established behavior.
+
+A caller supplying the descriptor-bearing Java Util entry can request
+a fresh typed suffix copy. The checked and unflatten paths pass null
+to preserve the trusted suffix and the offset-zero identity. Registered
+Tuple supports boxed span and spanFrom, including a separately retained
+Sequence tail such as Range. The registered Sequence default uses
+actual virtual sublist and reverse paths, and the Empty and Singleton
+branches preserve identity. The original flatten factory and combinators
+depending on it remain outside this projection.

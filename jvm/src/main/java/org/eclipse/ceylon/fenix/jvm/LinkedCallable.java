@@ -47,7 +47,7 @@ final class LinkedCallable {
     }
 
     static boolean nativeSignature(ScalarIr.Kind kind) {
-        return LinkedArgumentSequences.fixed(kind) || SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind)
+        return LinkedArgumentSequences.registered(kind) || SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind)
                 || LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableNested.callback(kind)
                 || LinkedIterableAccumulators.callback(kind);
     }
@@ -79,7 +79,7 @@ final class LinkedCallable {
     }
 
     static String javaResult(ScalarIr.Kind kind) {
-        if (LinkedArgumentSequences.fixed(kind))
+        if (LinkedArgumentSequences.registered(kind))
             return LinkedArgumentSequences.box(((ScalarIr.Callable) kind).result().carrier());
         if (LinkedIterableNested.callback(kind)) return LanguageRuntime.ITERABLE;
         if (LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableAccumulators.callback(kind))

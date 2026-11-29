@@ -43,7 +43,7 @@ final class ExpressionRegions {
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
                         function(c.body()), c.ownerCapture(), c.location(), c.libraryOwner(),
                         c.shorterBodies().stream().map(this::function).toList(), c.nativeResultDescriptor(),
-                        c.nativeArgumentsDescriptor())).toList(),
+                        c.nativeArgumentsDescriptor(), c.nativeTailElementDescriptor())).toList(),
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
                     p.captures(),p.ownerCapture(),p.source(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),

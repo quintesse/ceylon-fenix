@@ -1677,6 +1677,7 @@ final class LanguageRuntime {
     private static final Pin ITERABLE_ACCUMULATORS_INDEX = new Pin(76651, "6f19121e3b36aad5e71f96bb24cef7edc7c19b1274d7c6ea84968dbc44945d4a");
     private static final Pin ITERABLE_TABLES_INDEX = new Pin(77917, "864dc7a7213d6d65849327cff31261833d1679a9cf0000da8c780f6879176fd2");
     private static final Pin ITERABLE_MATERIALIZATION_INDEX = new Pin(78589, "eaacc4ca08d05d10eaf7ac6d85ddf8594ffd71f56d2d04156c936661b9c96a76");
+    private static final Pin VARIADIC_SEQUENCES_INDEX = new Pin(80201, "ea1916586e2024e9631947114a5b155aa8de40ceddfca0e75b4fe56ca9e70719");
     private static final Pin CALLABLE_SEQUENCES_INDEX = new Pin(79841, "bf5828977b918768e23daea98da5c0a5d8c1564835523c2828871bbbdce323ba");
     private static final Pin PUBLIC_RANGES_INDEX = new Pin(79412, "097fa3b2933829c0bd93d5fa532ee6cb407c7a6681a6694e6251ed1acc4c4472");
     private static final Pin ITERABLE_PREDICATE_INDEX = new Pin(73787, "c7316841c89482bc98681da373cb330c2e4542d8efc35c46b510ef341e407c05");
@@ -1738,7 +1739,8 @@ final class LanguageRuntime {
 
     static void verifyInternalMapPayload(Path classes) throws IOException {
         var index = Files.readAllBytes(classes.resolve(ENTRY_INDEX));
-        var pin = Files.isRegularFile(classes.resolve(CallableSequenceProduct.RECORD)) ? CALLABLE_SEQUENCES_INDEX
+        var pin = Files.isRegularFile(classes.resolve(CallableSequenceProduct.VARIADIC_RECORD)) ? VARIADIC_SEQUENCES_INDEX
+                : Files.isRegularFile(classes.resolve(CallableSequenceProduct.RECORD)) ? CALLABLE_SEQUENCES_INDEX
                 : Files.isRegularFile(classes.resolve(PublicRangeProduct.RECORD)) ? PUBLIC_RANGES_INDEX
                 : Files.isRegularFile(classes.resolve(IterableMaterializationProduct.RECORD)) ? ITERABLE_MATERIALIZATION_INDEX
                 : Files.isRegularFile(classes.resolve(IterableTableProduct.RECORD)) ? ITERABLE_TABLES_INDEX
@@ -1829,7 +1831,9 @@ final class LanguageRuntime {
                 var size = provenance == null ? -1 : provenance.getSize();
                 boolean completeInteger = jar.getJarEntry(COMPLETE_INTEGER) != null;
                 boolean entryTuple = jar.getJarEntry(EntryTupleMetamodelProduct.RECORD) != null;
-                var pins = jar.getJarEntry(CallableSequenceProduct.RECORD) != null
+                var pins = jar.getJarEntry(CallableSequenceProduct.VARIADIC_RECORD) != null
+                        ? indexedPins(jar, VARIADIC_SEQUENCES_INDEX, "Registered variadic argument sequences")
+                        : jar.getJarEntry(CallableSequenceProduct.RECORD) != null
                         ? indexedPins(jar, CALLABLE_SEQUENCES_INDEX, "Registered callable argument sequences")
                         : jar.getJarEntry(PublicRangeProduct.RECORD) != null
                         ? indexedPins(jar, PUBLIC_RANGES_INDEX, "Registered public ranges")
@@ -2064,6 +2068,7 @@ final class LanguageRuntime {
     boolean hasIterableMaterialization() { return entries.containsKey(IterableMaterializationProduct.RECORD); }
     boolean hasPublicRanges() { return entries.containsKey(PublicRangeProduct.RECORD); }
     boolean hasCallableSequences() { return entries.containsKey(CallableSequenceProduct.RECORD); }
+    boolean hasVariadicSequences() { return entries.containsKey(CallableSequenceProduct.VARIADIC_RECORD); }
     boolean hasSearchableListRanges() { return entries.containsKey(SearchableListRangesProduct.RECORD); }
     boolean hasSearchableList() { return entries.containsKey(SearchableListRuntimeProduct.RECORD); }
     boolean hasCorrespondenceCompanion() { return entries.containsKey(CorrespondenceCompanionProduct.RECORD); }

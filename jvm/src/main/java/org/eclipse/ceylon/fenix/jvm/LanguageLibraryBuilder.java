@@ -887,6 +887,7 @@ public final class LanguageLibraryBuilder {
                 selectedString ? new HashMap<>() : generated) : null;
 
         var checkedRanges = registeredMixed ? org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSpan.verifiedExport(selection) : null;
+        if (registeredMixed) VariadicSequenceSlices.generate(checkedAllocation, generated);
         var iterableCompanion = registeredMixed ? IterableCompanionProduct.emit(checkedAllocation, iterableSource, generated,
                 nativeInventory, List.of(selectedNative.array(), selectedNative.string(), registeredSources.tuple()), checkedRanges) : null;
         var correspondenceCompanion = registeredMixed ? CorrespondenceCompanionProduct.emit(checkedAllocation,
@@ -897,7 +898,10 @@ public final class LanguageLibraryBuilder {
             iterableLoops.defineSources(checkedAllocation, generated, nativeInventory, registeredSources.declarationWrappers());
         var nativeThrowables = registeredMixed ? NativeThrowableProduct.emit(checkedAllocation, selection, nativeInventory,
                 registeredSources.throwables(), generated) : null;
-        if (iterableCompanion != null) iterableCompanion.finalizeRangeInterfaces(generated);
+        if (iterableCompanion != null) {
+            iterableCompanion.finalizeRangeInterfaces(generated);
+            VariadicSequenceSlices.bindFinalOwners(checkedAllocation, generated, nativeInventory, registeredSources.tuple());
+        }
         var callableSequences = registeredMixed
                 ? new CallableSequenceProduct(checkedAllocation, nativeInventory, registeredSources.unflatten()) : null;
         Files.createDirectories(output.getParent());
@@ -959,8 +963,10 @@ public final class LanguageLibraryBuilder {
                 }
                 if (typeMetamodel && pin == TUPLE_PIN)
                     bytes = EntryTupleMetamodelProduct.tuple(bytes, registeredSources.tuple());
-                if (registeredMixed && pin == TUPLE_PIN)
+                if (registeredMixed && pin == TUPLE_PIN) {
                     bytes = iterableCompanion.tuple(AppliedInterfaceSources.tupleMethods(bytes, registeredSources.tuple()));
+                    bytes = VariadicSequenceSlices.tuple(bytes, registeredSources.tuple());
+                }
                 if (product == Product.MODULE_DESCRIPTORS && pin == BINARY_CALLABLE_DESCRIPTOR_PIN) {
                     bytes = NominalDescriptorProduct.project(bytes, stage.resolve("nominal-input"), resources, typeMetamodel, registeredMixed);
                     provenance.put(NominalDescriptorProduct.SOURCE, NominalDescriptorProduct.DIGEST);
@@ -979,8 +985,11 @@ public final class LanguageLibraryBuilder {
                         bytes = DeclarationContainersProduct.extendUtil(bytes, resources);
                         var excerpt = CallableSequenceProduct.UTIL_INPUT;
                         var pinning = new Pin(excerpt, RESOURCE_ROOT + "library/" + excerpt, CallableSequenceProduct.UTIL_INPUT_SHA);
-                        callableSequences.util(bytes, readPinned(pinning, resources));
+                        var variadic = CallableSequenceProduct.VARIADIC_INPUT;
+                        var variadicPin = new Pin(variadic, RESOURCE_ROOT + "library/" + variadic, CallableSequenceProduct.VARIADIC_INPUT_SHA);
+                        callableSequences.util(bytes, readPinned(pinning, resources), readPinned(variadicPin, resources));
                         provenance.put(pinning.upstream(), pinning.digest());
+                        provenance.put(variadicPin.upstream(), variadicPin.digest());
                         continue;
                     }
                 }

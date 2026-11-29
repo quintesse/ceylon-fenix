@@ -1013,7 +1013,10 @@ final class ScalarLowering {
         if (linkedFloatArray) selectLinkedFloatInputs(checked.units());
         if (!sourceLibrary && sequenceCandidate != null) {
             registerIntegerVariadicFunctions(checked.units());
-            if (!integerVariadicFunctions.isEmpty()) sequences = sequenceCandidate;
+            if (integerVariadicFunctions.keySet().stream()
+                    .map(org.eclipse.ceylon.model.typechecker.model.Function.class::cast)
+                    .map(function -> function.getFirstParameterList().getParameters().getLast().getModel())
+                    .anyMatch(tail -> !argumentSequences.value(tail))) sequences = sequenceCandidate;
         }
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
         inheritedSequence = candidates.getLast().sequence();
@@ -3084,6 +3087,7 @@ final class ScalarLowering {
     private boolean linkedIterableMaterialization;
     private boolean linkedPublicRanges;
     private boolean linkedCallableSequences;
+    private boolean linkedVariadicSequences;
     private final LinkedArgumentSequences.Demand argumentSequences = new LinkedArgumentSequences.Demand();
     private final Map<Tree.Term, LinkedIterableMaterialization.Call> nativeMaterializations = new IdentityHashMap<>();
     private final Set<Tree.QualifiedMemberExpression> nativeMaterializationMembers = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3316,6 +3320,8 @@ final class ScalarLowering {
         var prefixSize = integerVariadicFunctions.get(member.getDeclaration());
         var supplied = call.getPositionalArgumentList().getPositionalArguments();
         if (prefixSize == null || supplied.size() <= prefixSize) return false;
+        var target = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
+        if (argumentSequences.value(target.getFirstParameterList().getParameters().getLast().getModel())) return false;
         var spread = finalCallSpread(call);
         return spread == null ? supplied.stream().allMatch(Tree.ListedArgument.class::isInstance)
                 : supplied.size() - 1 > prefixSize && (integerSequenceSpread(spread, false)
@@ -4345,7 +4351,7 @@ final class ScalarLowering {
             Tree.Expression resultExpression, Tree.Block statements, Type entryInput, Node n) {
         String name = "$closure" + nextClosure++;
         var frame = new Frame(true); frame.outer.addAll(bindingKinds.keySet()); frames.push(frame);
-        frame.fixedArgumentSequence = LinkedArgumentSequences.fixed(signature);
+        frame.fixedArgumentSequence = LinkedArgumentSequences.registered(signature);
         var savedResult = functionResult; var savedLoops = new ArrayDeque<>(loops);
         boolean savedInitializer = initializerContext;
         functionResult = signature.result().carrier(); loops.clear(); initializerContext = false;
@@ -4361,14 +4367,16 @@ final class ScalarLowering {
                         || td.getAnnotationList() != null && !td.getAnnotationList().getAnnotations().isEmpty())
                         reject(p, "Lambda parameters require explicit inline types without modifiers");
                 }
-                if (pm.isDefaulted() || pm.isSequenced()) reject(p, "Lambda parameters must be required");
+                if (pm.isDefaulted() || pm.isSequenced() != (LinkedArgumentSequences.variadic(signature)
+                        && parameters.size() == checkedParameters.size() - 1))
+                    reject(p, "Lambda parameters require the checked fixed prefix and sequenced tail");
                 var input = signature.parameters().get(parameters.size()).carrier();
                 // The verified Empty predicate signature already represents its uninhabited input.
                 Kind k;
                 if (entryInput != null) k = entryKind(specializedType(pm.getType()).resolveAliases(), p);
                 else if (LinkedCallable.binary(signature) && input == Kind.ERASED && pm.getType().isExactly(unit.getAnythingType()))
                     k = input;
-                else if (LinkedArgumentSequences.fixed(signature) || LinkedIterableLoops.callback(signature) || LinkedIterableNested.callback(signature)
+                else if (LinkedArgumentSequences.registered(signature) || LinkedIterableLoops.callback(signature) || LinkedIterableNested.callback(signature)
                         || accumulatorCallback && LinkedSummary.callback(signature) || LinkedIterableAccumulators.callback(signature)) k = input;
                 else k = input == Kind.BOTTOM && pm.getType().isNothing() ? input : closed(pm.getType(), p).carrier();
                 bindingKinds.put(pm.getModel(), k); parameters.add(new Parameter(k, bind(pm.getModel())));
@@ -4401,7 +4409,8 @@ final class ScalarLowering {
             closures.add(new Closure(name, signature, fields,
                     new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n),
                     sourceLibrary ? required(references.get(owner)) : null, List.of(), reifiedResult,
-                    fixedSequence ? argumentSequenceDescriptor(unit.getCallableTuple(checked), n) : null));
+                    fixedSequence ? argumentSequenceDescriptor(unit.getCallableTuple(checked), n) : null,
+                    variadicTailDescriptor(signature, checked, n)));
             return new ConstructExpr(signature, name, values, loc(n));
         } finally {
             frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); initializerContext = savedInitializer;
@@ -4428,7 +4437,9 @@ final class ScalarLowering {
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
         for (var p : f.getFirstParameterList().getParameters())
-            if (p.isDefaulted() && !binarySet(f) || p.isSequenced()) reject(n, "Function references require required parameters");
+            if (p.isDefaulted() && !binarySet(f) || p.isSequenced() && !(linkedVariadicSequences
+                    && argumentSequences.selected(n) && argumentSequences.value(p.getModel())))
+                reject(n, "Function references require checked argument parameters");
         boolean ownCollector = nestedCallback && linkedIterableNested && f.getContainer() == owner
                 && members.contains(f) && LinkedIterableNested.callback(callableType, unit) != null;
         ownCollector |= accumulatorCallback && f.getContainer() == owner && members.contains(f) && nativeAccumulatorMethods.contains(f);
@@ -4469,7 +4480,7 @@ final class ScalarLowering {
             if ((LinkedIterableNested.callback(signature) || accumulatorCallback) && k instanceof OptionalValue nativeValue && nativeValue.runtimeBox()
                     && physical instanceof OptionalValue privateValue && !privateValue.runtimeBox())
                 args.add(linkedOptionalNumeric(input, privateValue.present(), n));
-            else args.add(boundary(LinkedArgumentSequences.fixed(signature) ? fixedOptionalBoundary(input, physical, n) : input, physical, n));
+            else args.add(boundary(LinkedArgumentSequences.registered(signature) ? fixedOptionalBoundary(input, physical, n) : input, physical, n));
         }
         if (sequences != null && reduction(f)) args.add(reductionNullability((Tree.StaticMemberOrTypeExpression)n));
         if (sequenceMethod(f) || selectionMethod(f)) args.add(sequenceNullability((Tree.StaticMemberOrTypeExpression)n));
@@ -4480,7 +4491,7 @@ final class ScalarLowering {
         if (accumulatorCallback && rawKind instanceof OptionalValue local && !local.runtimeBox()
                 && signature.result().carrier() instanceof OptionalValue boxed && boxed.runtimeBox()
                 && local.present() == boxed.present()) value = new CastExpr(boxed, entryTupleBox(value, n), loc(n));
-        if (LinkedArgumentSequences.fixed(signature))
+        if (LinkedArgumentSequences.registered(signature))
             value = fixedOptionalBoundary(value, signature.result().carrier(), n);
         value = receiver != null && sequenceIndexSearchSlot(root(f))
                 ? sequenceIndexResult(value, signature.result().carrier(), n)
@@ -4495,12 +4506,13 @@ final class ScalarLowering {
         var captures = receiver == null ? List.<Parameter>of() : List.of(new Parameter(receiver.type(), "$receiver"));
         var body = stmt(result == Kind.VOID ? "eval" : "return", null, null, value, List.of(), List.of(), site);
         var descriptor = LinkedIterableNested.callback(signature) ? nestedDescriptor(unit.getCallableReturnType(site.getTypeModel()), site) : null;
-        boolean fixedSequence = LinkedArgumentSequences.fixed(signature);
+        boolean fixedSequence = LinkedArgumentSequences.registered(signature);
         if (fixedSequence) descriptor = argumentSequenceDescriptor(unit.getCallableReturnType(site.getTypeModel()), site);
         closures.add(new Closure(name, signature, captures,
                 new Function("$invoke", result, parameters, List.of(body), loc(site)), false, loc(site),
                 sourceLibrary && (descriptor != null || accumulatorCallback) ? references.get(owner) : null, List.of(), descriptor,
-                fixedSequence ? argumentSequenceDescriptor(unit.getCallableTuple(site.getTypeModel()), site) : null));
+                fixedSequence ? argumentSequenceDescriptor(unit.getCallableTuple(site.getTypeModel()), site) : null,
+                variadicTailDescriptor(signature, site.getTypeModel(), site)));
         return new ConstructExpr(signature, name, receiver == null ? List.of() : List.of(receiver), loc(site));
     }
 
@@ -5046,6 +5058,7 @@ final class ScalarLowering {
             linkedPublicRanges = runtime.hasPublicRanges();
             if (linkedPublicRanges) LinkedPublicRanges.verify(runtime);
             linkedCallableSequences = runtime.hasCallableSequences();
+            linkedVariadicSequences = runtime.hasVariadicSequences();
             if (linkedCallableSequences) LinkedArgumentSequences.verify(runtime);
             if (linkedIterableEnumerations) LinkedIterableCardinality.verify(runtime);
             keyViews = LinkedKeyViews.calls(runtime);
@@ -5186,7 +5199,7 @@ final class ScalarLowering {
             }
         }
         if (linkedCallableSequences)
-            argumentSequences.select(checked.units().stream().map(CheckedUnit::compilationUnit).toList(), sourceLibrary);
+            argumentSequences.select(checked.units().stream().map(CheckedUnit::compilationUnit).toList(), sourceLibrary, linkedVariadicSequences);
         selectStreams(checked,units);
         selectNumeric(checked, units);
         selectFinished(checked, units);
@@ -7236,7 +7249,7 @@ final class ScalarLowering {
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
             var nativeCallable = argumentSequences.value(pm.getModel())
-                    ? LinkedArgumentSequences.signature(parameterType(pm), unit) : sourceLibrary && linkedCallable
+                    ? LinkedArgumentSequences.signature(parameterType(pm), unit, linkedVariadicSequences) : sourceLibrary && linkedCallable
                     ? sourceLibraryCallable(parameterType(pm)) : null;
             boolean accumulatorParameter = nativeAccumulatorCallbacks.contains(pm.getModel());
             boolean runtimeCallable = nativeCallable != null
@@ -7248,7 +7261,8 @@ final class ScalarLowering {
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && integerParser == null && !binarySet(model) && !ordinaryApplicationFunctions.contains(model)
-                    || pm.isSequenced() && !(list == 0 && (comparing(model) || integerVariadicFunctions.containsKey(model))))
+                    || pm.isSequenced() && !(list == 0 && (comparing(model) || integerVariadicFunctions.containsKey(model)
+                            || linkedVariadicSequences && argumentSequences.value(pm.getModel()))))
                 reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
             annotations(td, false);
@@ -7257,12 +7271,13 @@ final class ScalarLowering {
                 int arity = callback.getFirstParameterList().getParameters().size();
                 if(callback.isDeclaredVoid() && !paired && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
                         || (paired ? arity != model.getTypeParameters().size()
-                            : LinkedArgumentSequences.fixed(nativeCallable) ? arity != ((Callable) nativeCallable).parameters().size()
+                            : LinkedArgumentSequences.registered(nativeCallable) ? arity != ((Callable) nativeCallable).parameters().size()
                             : entryConstructor || accumulatorParameter || sequenceSortSlot(sequenceSlots.get(model)) || LinkedCallable.binary(nativeCallable) ? arity != 2
                             : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
-                    if(nested.isDefaulted() || nested.isSequenced() || nested.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function) reject(p,"Projection input requires an inline required value");
+                    if(nested.isDefaulted() || nested.isSequenced() && !(nativeCallable != null
+                            && LinkedArgumentSequences.variadic(nativeCallable)) || nested.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function) reject(p,"Projection input requires an inline required value");
                 functional.visit(new Visitor(){ @Override public void visit(Tree.Declaration d) {
                     if(d.getAnnotationList()!=null && !d.getAnnotationList().getAnnotations().isEmpty()) reject(d,"Projection parameter modifiers are unsupported");
                     super.visit(d);
@@ -7961,6 +7976,9 @@ final class ScalarLowering {
             if (a.getType() instanceof Tree.ValueModifier && k == Kind.STRING && possiblyNull(init))
                 k = Kind.NULLABLE_STRING;
             init = widenMaterialized(init, k, initializer);
+            if (linkedVariadicSequences && LinkedArgumentSequences.registered(init.type())
+                    && LinkedArgumentSequences.registered(k) && initializer.getTypeModel().isSubtypeOf(d.getType()))
+                init = checkedArgumentCarrier(init, k, initializer);
             consume(init, k, a);
             bindingKinds.put(d, k);
             if (d.isVariable() && !d.isLate() && k == Kind.INTEGER
@@ -8081,6 +8099,9 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || characters) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (linkedVariadicSequences && argumentSequences.sequenceValue(input)
+                        && source.type().equals(LinkedArgumentSequences.SEQUENCE))
+                    return linkedRuntimeTraversal(f, single, input, source, unit.getSequentialElementType(sourceType));
                 if (linkedPublicRanges && (source.type().equals(LinkedPublicRanges.NONEMPTY) || source.type().equals(LinkedPublicRanges.RESULT))) {
                     var rangeElement = LinkedPublicRanges.element(sourceType, unit);
                     if (rangeElement != null) return linkedRuntimeTraversal(f, single, input, source, rangeElement);
@@ -8640,7 +8661,7 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
-        if ((LinkedArgumentSequences.fixed(expected) || LinkedArgumentSequences.SEQUENCE.equals(expected)) && expected.equals(value.type()))
+        if ((LinkedArgumentSequences.registered(expected) || LinkedArgumentSequences.SEQUENCE.equals(expected)) && expected.equals(value.type()))
             return;
         if (linkedPublicRanges && LinkedPublicRanges.widens(value.type(), expected)) return;
         if (accumulatorCallback && LinkedIterableAccumulators.COMPARISON.equals(expected) && LinkedIterableAccumulators.comparison(value.type())) return;
@@ -9781,6 +9802,26 @@ final class ScalarLowering {
             var raw = new RuntimeMemberCall(Kind.ERASED, receiver, "getFromFirst", List.of(expr(key)), loc(index));
             return checkedArgumentResult(raw, required(LinkedArgumentSequences.value(index.getTypeModel(), unit)), index);
         }
+        if (linkedVariadicSequences && t instanceof Tree.IndexExpression range && LinkedArgumentSequences.slice(range) != null) {
+            var slice = LinkedArgumentSequences.slice(range);
+            var target = checkedArgumentCarrier(expr(range.getPrimary()), LinkedArgumentSequences.SEQUENCE, range.getPrimary());
+            return new RuntimeMemberCall(LinkedArgumentSequences.SEQUENCE, target, slice.member(),
+                    slice.bounds().stream().map(this::argumentSequenceBound).toList(), loc(range));
+        }
+        if (linkedVariadicSequences && t instanceof Tree.QualifiedMemberExpression access
+                && argumentSequences.sequenceValue(access.getPrimary())) {
+            var result = LinkedArgumentSequences.projectedProperty(access);
+            if (result != null) {
+                var receiver = checkedArgumentCarrier(expr(access.getPrimary()), LinkedArgumentSequences.SEQUENCE, access.getPrimary());
+                var getter = SourceLibrarySymbols.getter(access.getDeclaration().getName());
+                return switch (getter) {
+                    case "getFirst", "getLast" -> checkedArgumentResult(new RuntimeCall(Kind.ERASED, LanguageRuntime.SEQUENCE,
+                            getter.equals("getFirst") ? "$firstSliceElement$" : "$lastSliceElement$", List.of(receiver), loc(access)),
+                            result, access);
+                    default -> new RuntimeMemberCall(result, receiver, getter, List.of(), loc(access));
+                };
+            }
+        }
         if (nativeMaterializedEmpty.contains(t)) return linkedEmptySingleton(LanguageRuntime.EMPTY_SINGLETON, t);
         if (linkedPublicRanges) {
             if (t instanceof Tree.QualifiedMemberExpression member) {
@@ -10682,7 +10723,7 @@ final class ScalarLowering {
         }
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
-        if (argumentSequences.value(declaration) || LinkedArgumentSequences.fixed(value.type())) {
+        if (argumentSequences.value(declaration) || LinkedArgumentSequences.registered(value.type())) {
             var kind = argumentSequenceCarrier(declaration.getType(), site);
             if (kind != null) return kind;
         }
@@ -12045,9 +12086,15 @@ final class ScalarLowering {
     private Kind argumentSequenceCarrier(Type type, Node site) {
         if (sourceLibrary && LinkedArgumentSequences.optionalInteger(type, site.getUnit()))
             return new OptionalValue(Kind.INTEGER, true);
-        var callable = LinkedArgumentSequences.signature(type, site.getUnit());
+        var callable = LinkedArgumentSequences.signature(type, site.getUnit(), linkedVariadicSequences);
         return callable != null ? callable : LinkedArgumentSequences.sequence(type, site.getUnit())
                 ? LinkedArgumentSequences.SEQUENCE : null;
+    }
+
+    private Expr variadicTailDescriptor(Callable signature, Type checked, Node site) {
+        if (!LinkedArgumentSequences.variadic(signature)) return null;
+        var tail = unit.getTupleElementTypes(unit.getCallableTuple(checked)).getLast();
+        return argumentSequenceDescriptor(unit.getSequentialElementType(tail), site);
     }
 
     private Expr argumentSequenceDescriptor(Type input, Node site) {
@@ -12057,11 +12104,15 @@ final class ScalarLowering {
                 type.getCaseTypes().stream().map(part -> argumentSequenceDescriptor(part, site)).toList(), at);
         if (type.isEmpty()) return new RuntimeField(NominalDescriptor.TYPE, LanguageRuntime.EMPTY, "$TypeDescriptor$", at);
         if (type.isNothing()) return new RuntimeCall(NominalDescriptor.TYPE, LanguageRuntime.TYPE_DESCRIPTOR, "nothing", List.of(), at);
-        if (type.isTuple() && LinkedArgumentSequences.tuple(type, unit) != null)
+        if (type.isTuple() && (LinkedArgumentSequences.tuple(type, unit) != null
+                || linkedVariadicSequences && LinkedArgumentSequences.unboundedTuple(type, unit)))
             return new NominalDescriptor(LanguageRuntime.TUPLE, type.getTypeArgumentList().stream()
                     .map(argument -> argumentSequenceDescriptor(argument, site)).toList(), at);
-        if (type.getDeclaration() == unit.getSequentialDeclaration())
-            return new NominalDescriptor(LanguageRuntime.SEQUENTIAL,
+        var range = linkedVariadicSequences ? LinkedPublicRanges.element(type, unit) : null;
+        if (range != null) return new NominalDescriptor(PublicRangeProduct.RANGE, List.of(argumentSequenceDescriptor(range, site)), at);
+        if (type.getDeclaration() == unit.getSequenceDeclaration() || type.getDeclaration() == unit.getSequentialDeclaration())
+            return new NominalDescriptor(type.getDeclaration() == unit.getSequenceDeclaration()
+                    ? LanguageRuntime.SEQUENCE : LanguageRuntime.SEQUENTIAL,
                     List.of(argumentSequenceDescriptor(unit.getSequentialElementType(type), site)), at);
         var kind = LinkedArgumentSequences.value(type, unit);
         if (kind == null) reject(site, "Fixed argument sequence requires a supported checked reified type: " + type.asString());
@@ -12074,9 +12125,10 @@ final class ScalarLowering {
         if (value.type().equals(expected)) return value;
         if (LinkedArgumentSequences.SEQUENCE.equals(expected) && value.type() instanceof Reference source
                 && Set.of(LanguageRuntime.EMPTY, LanguageRuntime.TUPLE, LanguageRuntime.SEQUENTIAL,
-                        LanguageRuntime.SEQUENCE, SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE).contains(source.binding()))
+                        LanguageRuntime.SEQUENCE, SelectedSequenceRuntimeProduct.ARRAY_SEQUENCE, PublicRangeProduct.RANGE,
+                        "ceylon.language.Singleton").contains(source.binding()))
             return new CastExpr(expected, value, loc(site));
-        if (LinkedArgumentSequences.fixed(expected) && LinkedCallable.nativeSignature(value.type())
+        if (LinkedArgumentSequences.registered(expected) && LinkedCallable.nativeSignature(value.type())
                 && LinkedCallable.javaResult(expected).equals(LinkedCallable.javaResult(value.type())))
             return new CastExpr(expected, value, loc(site));
         reject(site, "Fixed argument sequence requires the checked registered " + expected + " carrier");
@@ -12089,11 +12141,19 @@ final class ScalarLowering {
         if (tuple.getSequencedArgument() == null || tuple.getSequencedArgument().getPositionalArguments().isEmpty())
             return empty;
         var positions = LinkedArgumentSequences.tuple(tuple.getTypeModel(), unit);
-        if (positions == null) reject(tuple, "Fixed argument sequence requires an exact checked Tuple layout");
+        if (positions == null && !(linkedVariadicSequences && LinkedArgumentSequences.unboundedTuple(tuple.getTypeModel(), unit)))
+            reject(tuple, "Registered argument sequence requires an exact checked Tuple layout");
         var prelude = new ArrayList<Statement>();
         var elements = new ArrayList<Expr>();
-        for (var input : tuple.getSequencedArgument().getPositionalArguments()) {
-            if (!(input instanceof Tree.ListedArgument)) reject(input, "Fixed argument Tuple materialization requires listed elements");
+        Expr tail = empty;
+        var supplied = tuple.getSequencedArgument().getPositionalArguments();
+        for (var input : supplied) {
+            if (linkedVariadicSequences && input instanceof Tree.SpreadArgument spread && input == supplied.getLast()) {
+                var expression = spread.getExpression();
+                tail = snapshotArgument(checkedArgumentCarrier(expr(expression), LinkedArgumentSequences.SEQUENCE, expression), prelude);
+                continue;
+            }
+            if (!(input instanceof Tree.ListedArgument)) reject(input, "Argument Tuple requires listed elements and one checked trailing spread");
             var element = ((Tree.ListedArgument) input).getExpression();
             var value = expr(element);
             if (LinkedArgumentSequences.sequence(element.getTypeModel(), unit))
@@ -12101,15 +12161,34 @@ final class ScalarLowering {
             var boxed = checkedArgumentBox(value, element);
             elements.add(snapshotArgument(boxed, prelude));
         }
-        var descriptor = argumentSequenceDescriptor(tuple.getTypeModel().getTypeArgumentList().getFirst(), tuple);
+        if (elements.isEmpty()) return region(prelude, tail, tuple);
+        var descriptor = argumentSequenceDescriptor(unit.getSequentialElementType(tuple.getTypeModel()), tuple);
         var construct = new RuntimeCall(LinkedArgumentSequences.SEQUENCE, LanguageRuntime.TUPLE, "instance",
-                List.of(descriptor, new ObjectArray(elements, at), empty), at);
+                List.of(descriptor, new ObjectArray(elements, at), tail), at);
         return region(prelude, construct, tuple);
+    }
+
+    private Expr argumentSequenceBound(Tree.Term term) {
+        return new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER, "instance",
+                List.of(expr(term)), loc(term));
+    }
+
+    private Expr checkedSequenceSlice(Tree.InvocationExpression call,
+                                      org.eclipse.ceylon.model.typechecker.model.Function method) {
+        var input = ((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary();
+        var statements = new ArrayList<Statement>();
+        var receiver = snapshotArgument(checkedArgumentCarrier(expr(input), LinkedArgumentSequences.SEQUENCE, input), statements);
+        var operands = new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        CheckedArguments.written(call, method).forEach((parameter, term) ->
+                operands.put(parameter, snapshotArgument(argumentSequenceBound(term), statements)));
+        var ordered = method.getFirstParameterList().getParameters().stream().map(operands::get).toList();
+        return region(statements, new RuntimeMemberCall(LinkedArgumentSequences.SEQUENCE, receiver, method.getName(),
+                ordered, loc(call)), call);
     }
 
     private Expr checkedArgumentSequence(Tree.InvocationExpression call, LinkedArgumentSequences.Call selected) {
         var type = selected.function().getTypeModel();
-        var signature = LinkedArgumentSequences.signature(type, unit);
+        var signature = LinkedArgumentSequences.signature(type, unit, linkedVariadicSequences);
         if (signature == null) reject(call, "Fixed argument invocation requires a checked required Callable tuple");
         var result = unit.getCallableReturnType(type);
         var tuple = unit.getCallableTuple(type);
@@ -12137,7 +12216,7 @@ final class ScalarLowering {
                     selected.arguments()), prelude);
         }
         if (selected.operation() == LinkedArgumentSequences.Operation.UNFLATTEN) {
-            var outer = LinkedArgumentSequences.signature(call.getTypeModel(), unit);
+            var outer = LinkedArgumentSequences.signature(call.getTypeModel(), unit, linkedVariadicSequences);
             if (outer == null) reject(call, "Fixed argument unflatten requires a checked unary sequence result");
             var raw = new RuntimeCall(outer,
                     CallableSequenceProduct.UNFLATTEN, "unflatten",
@@ -12180,7 +12259,9 @@ final class ScalarLowering {
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         if (linkedCallableSequences) {
-            var arguments = LinkedArgumentSequences.call(c);
+            var slice = linkedVariadicSequences ? LinkedArgumentSequences.slice(c) : null;
+            if (slice != null) return checkedSequenceSlice(c, slice);
+            var arguments = LinkedArgumentSequences.call(c, linkedVariadicSequences);
             if (arguments != null) return checkedArgumentSequence(c, arguments);
         }
         if (linkedPublicRanges) {
@@ -12718,16 +12799,19 @@ final class ScalarLowering {
             var signature = (Callable)callee.type();
             if (LinkedSummary.callback(signature))
                 reject(c, "Checked Summary closure values are admitted as grouping, accumulating and choosing arguments");
-            if (LinkedArgumentSequences.fixed(signature)) {
+            if (LinkedArgumentSequences.registered(signature)) {
+                boolean variadic = LinkedArgumentSequences.variadic(signature);
+                int prefix = signature.parameters().size() - (variadic ? 1 : 0);
                 if (c.getPositionalArgumentList() == null
-                        || c.getPositionalArgumentList().getPositionalArguments().size() != signature.parameters().size())
-                    reject(c, "Fixed registered Callable requires its exact listed arity");
+                        || (!variadic && c.getPositionalArgumentList().getPositionalArguments().size() != prefix))
+                    reject(c, "Registered Callable requires checked listed arguments");
                 var supplied = c.getPositionalArgumentList().getPositionalArguments();
                 var operands = new ArrayList<Expr>();
                 for (int i = 0; i < supplied.size(); i++) {
                     if (!(supplied.get(i) instanceof Tree.ListedArgument)) reject(supplied.get(i), "Fixed registered Callable requires listed arguments");
                     var input = ((Tree.ListedArgument) supplied.get(i)).getExpression();
-                    var kind = signature.parameters().get(i).carrier();
+                    var kind = variadic && i >= prefix ? signature.parameters().getLast().arguments().getFirst().carrier()
+                            : signature.parameters().get(i).carrier();
                     var lowered = fixedOptionalBoundary(expr(input), kind, input);
                     if (LinkedArgumentSequences.SEQUENCE.equals(kind)) lowered = checkedArgumentCarrier(lowered, kind, input);
                     consume(lowered, kind, input);
@@ -13203,6 +13287,7 @@ final class ScalarLowering {
             org.eclipse.ceylon.model.typechecker.model.Function function, int prefixSize,
             Tree.SpreadArgument spread, boolean statement) {
         var formals = function.getFirstParameterList().getParameters();
+        boolean publicTail = linkedVariadicSequences && argumentSequences.value(formals.getLast().getModel());
         var supplied = call.getPositionalArgumentList().getPositionalArguments();
         int listedCount = supplied.size() - (spread == null ? 0 : 1);
         if (listedCount < prefixSize)
@@ -13230,13 +13315,30 @@ final class ScalarLowering {
                 var formal = formals.get(i);
                 args.add(checkDirectArgument(directArgument(expression, formal, member), expression, formal, member, argument));
             } else {
-                tail.add(tupleElement(expression, Kind.INTEGER));
-                nullable.add(new BooleanLiteral(false, loc(expression)));
+                if (publicTail) tail.add(checkedArgumentBox(expr(expression), expression));
+                else {
+                    tail.add(tupleElement(expression, Kind.INTEGER));
+                    nullable.add(new BooleanLiteral(false, loc(expression)));
+                }
             }
         }
-        Expr terminal = spread == null ? null : tupleTerminal(spread.getExpression());
-        if (!tail.isEmpty()) terminal = boundary(new TupleExpr(tail, nullable, terminal, loc(call)), SEQUENTIAL, call);
-        else if (terminal == null) terminal = emptySequence(call);
+        Expr terminal;
+        if (publicTail) {
+            var at = loc(call);
+            if (spread == null)
+                terminal = new RuntimeCall(LinkedArgumentSequences.SEQUENCE, LanguageRuntime.EMPTY_SINGLETON, "get_", List.of(), at);
+            else {
+                var expression = spread.getExpression();
+                terminal = checkedArgumentCarrier(expr(expression), LinkedArgumentSequences.SEQUENCE, expression);
+            }
+            if (!tail.isEmpty())
+                terminal = new RuntimeCall(LinkedArgumentSequences.SEQUENCE, LanguageRuntime.TUPLE, "instance",
+                        List.of(argumentSequenceDescriptor(unit.getIntegerType(), call), new ObjectArray(tail, at), terminal), at);
+        } else {
+            terminal = spread == null ? null : tupleTerminal(spread.getExpression());
+            if (!tail.isEmpty()) terminal = boundary(new TupleExpr(tail, nullable, terminal, loc(call)), SEQUENTIAL, call);
+            else if (terminal == null) terminal = emptySequence(call);
+        }
         args.add(terminal);
         Kind result = functionResult(function, 1, call);
         if (!statement && result == Kind.VOID) reject(call, "Void call is only supported as a statement");
@@ -13252,7 +13354,7 @@ final class ScalarLowering {
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
         if (argumentSequences.value(formal.getModel()) && expression.getTypeModel().isSubtypeOf(applied)
-                && (LinkedArgumentSequences.fixed(parameter) || LinkedArgumentSequences.SEQUENCE.equals(parameter)))
+                && (LinkedArgumentSequences.registered(parameter) || LinkedArgumentSequences.SEQUENCE.equals(parameter)))
             return checkedArgumentCarrier(value, parameter, expression);
         if (sourceLibrary && argumentSequences.value(formal.getModel()))
             value = fixedOptionalBoundary(value, parameter, expression);
@@ -15155,7 +15257,7 @@ final class ScalarLowering {
     }
 
     private Expr indirectCall(Callable signature, Expr callee, List<Expr> arguments, Node site) {
-        if (LinkedArgumentSequences.fixed(signature)) {
+        if (LinkedArgumentSequences.registered(signature)) {
             var at = loc(site);
             var prelude = new ArrayList<Statement>();
             var target = snapshotArgument(callee, prelude);

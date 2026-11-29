@@ -14409,3 +14409,53 @@ The strict current typed JAR and directory launches added 0.0055587
 and 0.0173637. Both predecessor and current phases retain the prior
 selected profile and diagnostic controls. Raw samples and comparisons
 are in `build/m236-25/round-5/matched phases`.
+
+
+### 2026-11-29 M236.26 variadic callable argument sequences
+
+Temurin JDK 25.0.4.1+1 LTS on Windows 11 build 26200. The exact
+round-two command was
+`.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4`.
+It exited 0 in 715.7649995 seconds, with all 28 tasks executed.
+CLI finished last. The 99 CLI, 421 JVM and 174 typechecker tests
+retained the same 694 identities. All passed with zero failures,
+errors or skips. The authorized batch timing override applied.
+The 1,247 inputs matched before and after at
+`5b8e42c9e2b4dbbaa7c1f7393d26ec7c912b3977689d26bb6ca3a4c118546432`.
+
+Compared with M236.25, the wrapper increased by 52.6344229 seconds,
+or 7.937%. The registered case added 13.855 seconds and selected
+String added 2.033. Other CLI cases added 33.478 summed JUnit seconds,
+JVM controls added 256.393, and typechecker controls added 35.162.
+Compared with the rejected first round, the wrapper added
+28.9121247 seconds while the registered case added 1.854 and the
+unchanged String peer added 3.957. The other CLI, JVM and checker
+groups slowed by 18.201, 160.175 and 39.121 summed seconds. These
+controls support a mixed host and feature investigation rather than
+attributing the whole wrapper increase to the feature.
+
+The marginal case screen also flagged the JVM hostile-name and
+inventory test (+5.526 seconds). It runs private Ceylon and local
+Java dependency/collision fixtures with no registered runtime, so
+the new variadic route does not execute in that case. Compared with
+M229, the wrapper is +146.5732176, registered case +73.884 and
+selected String +15.322. The cumulative screen also flagged the
+hostile-name case and the existing library-shape/Java-signature
+refusals (+6.228 and +7.071). The latter likewise uses local
+preflight/collision checks outside the new runtime path. No selected
+case was removed. Raw screen and timing data are in
+`build/m236-26/completion/timing.json`.
+[M236.26 record](milestone-236-26-checked-variadic-arguments.md)
+
+The runtime-free hostile-name test moved from 17.420 seconds in
+round one to 17.744 in round two (+0.324), while the full wrapper
+moved +28.9121247. Three alternating pairs matched all 23 phases.
+Summed medians were 58.8680405 seconds for M236.25 and 59.4617245
+for M236.26 (+0.5936840). The typed Ceylon compile added 0.2059722,
+the producer added 0.1360111, the separate caller added 0.0353343,
+and the explicit source build added 0.0636114. The selected builder
+added 0.0135781. The old combined, both relocated forms, typed
+observer and registration refusal phases were included on both sides.
+The matched phases isolate the small measured marginal from the
+broad unchanged-control increase. Raw data and comparison are
+under `build/m236-26/matched phases`.

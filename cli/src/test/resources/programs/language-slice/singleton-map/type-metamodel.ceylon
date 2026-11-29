@@ -267,6 +267,7 @@ shared void run() {
     declarationContainers();
     typeParameterDeclarations();
     ordinaryArgumentSequences();
+    ordinaryVariadicSequences();
 }
 
 void declarationContainers() {

@@ -149,7 +149,9 @@ final class IterableLoopsProduct {
         generated.compute(iterableSource.path(), (path, source) ->
                 AppliedInterfaceGraph.replace(
                         AppliedInterfaceGraph.replace(source, "var array = new Array<E>(elementType, receiver);",
-                                "if (receiver instanceof org.eclipse.ceylon.compiler.java.language.AbstractArrayIterable<?, ?>) "
+                                "if (receiver instanceof org.eclipse.ceylon.compiler.java.language.ObjectArrayIterable<?>) "
+                                        + "return Array.$objectSequenceSnapshot$(elementType, receiver);\n"
+                                        + "        if (receiver instanceof org.eclipse.ceylon.compiler.java.language.AbstractArrayIterable<?, ?>) "
                                         + "return Array.$itemsSnapshot$(elementType, receiver);\n"
                                         + "        var array = new Array<E>(elementType, receiver);"),
                         "}\n\nfinal class Mapped", SUPPORT + bodies + "}\n\nfinal class Mapped"));
@@ -386,6 +388,9 @@ final class IterableLoopsProduct {
             row("native-whole", entry.source(), "", "", "", "", "", entry.sha256());
         }
         allocation.requireSource(source, new Slot(ABSTRACT_OWNER, "<type>", ABSTRACT_TYPE), nativeSources.abstractArray().path());
+        allocation.requireSource(source, new Slot("ceylon.language.Array", "$objectSequenceSnapshot$",
+                "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Iterable;)Lceylon/language/Sequential;"),
+                "ceylon/language/Array.java");
         allocation.requireSource(source, new Slot("ceylon.language.Array", "$itemsSnapshot$",
                 "(" + TYPE + "Lceylon/language/Iterable;)Lceylon/language/Sequential;"), "ceylon/language/Array.java");
         for (var name : METHODS) {

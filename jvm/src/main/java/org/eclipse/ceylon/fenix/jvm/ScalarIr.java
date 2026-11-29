@@ -134,7 +134,13 @@ final class ScalarIr {
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                    boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
-                   Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor) {
+                   Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor, Expr nativeTailElementDescriptor) {
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
+                Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor) {
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, shorterBodies,
+                    nativeResultDescriptor, nativeArgumentsDescriptor, null);
+        }
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
                 Expr nativeResultDescriptor) {

@@ -3502,3 +3502,33 @@ qualifies dependencies for the isolated input, and checks the runtime
 variadic index and optional variadic descriptor before inspecting the
 sequence. The archived class initializer profile retains its own pinned
 artifact. [Contract](specs/r4-checked-callable-argument-sequences.md)
+
+
+## M236.26 variadic argument sequences and retained Tuple tails
+
+The registered product restores the full pinned Util.apply dispatch from
+lines 1642-1726 in the existing callable excerpt. The new excerpt keeps
+the upstream license at lines 1-9, the complete six-argument
+sequentialCopy at 1409-1437 and safeSpanFrom at 1735-1749 verbatim.
+Its SHA-256 is
+`9c8ae74f98947cd7631b7ee35029df427b9f030e528bb431a0fad855e699a2ec`.
+The larger fixed branch uses the already selected three-argument List
+copy with an explicit empty prefix. The other branches retain the
+original argument reads and overload selection. The whole native
+unflatten source remains exact.
+
+Tuple.java supplies span and its empty helper at 396-464, spanFrom at
+478-489, and the Sequence companion forwarder at 1454-1457. The
+projection qualifies the existing Java and metadata dependencies,
+preserves the erased Sequential slot and uses the actual externally
+supplied tail descriptor when folding retained tuples. It reads the
+constructor's reified Element directly when creating a slice.
+The checked public Sequence default and the established SequenceSpans
+adapter share the span body and preserve existing virtual specializations.
+Empty and Singleton follow their original checked identity branches.
+For the native ObjectArrayIterable copy and heterogeneous Sequence
+slices the registered Array owner retains actual boxed references with
+the caller's reified descriptor. Established descriptors preserve
+their physical array components. Heterogeneous snapshots use Object
+reference storage within the new route.
+[Contract](specs/r4-checked-variadic-argument-sequences.md)
