@@ -9,6 +9,7 @@ import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 
@@ -30,6 +31,8 @@ final class SourceLibraryCompiler {
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
+        if (runtime != null && runtime.isUpstream())
+            throw new DependencyInputException(options.languageRuntime().toString(), "Upstream bootstrap currently supports application compilation");
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Library output overlaps an explicit dependency: " + dependency);
         var syntax = CeylonJvmCompiler.originalSyntax(sources, runtime);
@@ -65,7 +68,8 @@ final class SourceLibraryCompiler {
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
                 runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),
-                runtime != null && runtime.hasFloatFormatHelpers(), runtime != null && runtime.hasFloatFormat(),
+                runtime != null && runtime.hasFloatFormatHelpers(), runtime != null && runtime.owns(CharacterSpanRuntimeProduct.OWNER),
+                runtime != null && runtime.hasFloatFormat(),
                 runtime != null && runtime.hasFloatIndexed(), runtime != null && runtime.hasFloatArrayOperations(),
                 runtime != null && runtime.hasNativeFloatAggregates(), runtime != null && runtime.hasNativeFloatExtrema(),
                 runtime != null && runtime.hasCompleteFloatOwner(), runtime != null && runtime.hasEntryTupleMetamodel(),

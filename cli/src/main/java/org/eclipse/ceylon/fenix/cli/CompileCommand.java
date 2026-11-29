@@ -3,13 +3,15 @@ package org.eclipse.ceylon.fenix.cli;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade;
+import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
 import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.fenix.jvm.*;
 
 /** Source-launch command; all semantic/backend work belongs to the libraries. */
 public final class CompileCommand {
-    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... [--language-runtime <slice.jar>] <file.ceylon>..."
+    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... [--language-runtime <runtime.jar>] <file.ceylon>..."
             + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... [--language-runtime <slice.jar>] <file.ceylon>..."
             + "\ncompile.java --help";
     private CompileCommand() {}
@@ -70,7 +72,7 @@ public final class CompileCommand {
                     throw new IllegalArgumentException("Output overlaps source input: " + operand);
             }
             Path runtime = flags.containsKey("--language-runtime")
-                    ? JavaDependencyOptions.path(flags.get("--language-runtime"), "--language-runtime", "language slice JAR") : null;
+                    ? JavaDependencyOptions.path(flags.get("--language-runtime"), "--language-runtime", "language runtime JAR") : null;
             var javaInputs = new JavaDependencyInputs(dependencies);
             if (library) {
                 if (!canonical.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
@@ -81,6 +83,7 @@ public final class CompileCommand {
             err.println("Cannot compile input: " + ParseCommand.escape(e.toString())); err.println(USAGE); return 2;
         }
         try {
+            if (libraryOptions == null) sources = applicationModule(sources, options.entryPoint());
             var result = libraryOptions == null ? compiler.compile(sources, options)
                     : CeylonJvmCompiler.compileLibrary(sources, libraryOptions);
             for (var d : result.diagnostics()) err.printf("%s:%s:%s: %s: %s%n",
@@ -94,6 +97,8 @@ public final class CompileCommand {
             return 0;
         } catch (DependencyInputException e) {
             JavaDependencyOptions.diagnostics(e, err); return 2;
+        } catch (InvalidModule e) {
+            err.println(ParseCommand.escape(e.getMessage())); return 1;
         } catch (IOException e) {
             err.println("Cannot write output: " + ParseCommand.escape(e.toString())); return 2;
         } catch (Exception e) {
@@ -101,6 +106,60 @@ public final class CompileCommand {
             var trace = new StringWriter(); e.printStackTrace(new PrintWriter(trace));
             err.println(ParseCommand.escape(trace.toString())); return 3;
         }
+    }
+    private static List<SourceUnit> applicationModule(List<SourceUnit> sources, EntryPoint entry) throws InvalidModule {
+        var descriptors = sources.stream()
+                .filter(s -> Path.of(s.sourceName()).getFileName().toString().equals("module.ceylon")).toList();
+        if (descriptors.isEmpty()) return sources;
+        var source = descriptors.getFirst();
+        var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
+        if (!parsed.diagnostics().isEmpty()) {
+            var diagnostic = parsed.diagnostics().getFirst();
+            throw new InvalidModule(source.sourceName() + ":" + ParseCommand.position(diagnostic.line()) + ":"
+                    + ParseCommand.position(diagnostic.column()) + ": error: " + diagnostic.message());
+        }
+        var root = parsed.compilationUnit();
+        if (descriptors.size() != 1 || root.getModuleDescriptors().size() != 1
+                || !root.getPackageDescriptors().isEmpty() || !root.getDeclarations().isEmpty()
+                || !root.getCompilerAnnotations().isEmpty() || !root.getImportList().getImports().isEmpty())
+            throw invalidModule(source, "expected one descriptor-only application module");
+        var module = root.getModuleDescriptors().getFirst();
+        var name = module.getImportPath() == null ? "" : TreeUtil.formatPath(module.getImportPath().getIdentifiers());
+        var imports = module.getImportModuleList();
+        if (name.isEmpty() || !name.equals(source.packageName()) || module.getNamespace() != null
+                || module.getGroupQuotedLiteral() != null || module.getGroupImportPath() != null
+                || module.getArtifact() != null || module.getClassifier() != null
+                || !module.getCompilerAnnotations().isEmpty() || !module.getAnnotationList().getAnnotations().isEmpty()
+                || module.getAnnotationList().getAnonymousAnnotation() != null
+                || !imports.getConstants().isEmpty() || !imports.getImportModules().isEmpty())
+            throw invalidModule(source, "expected an unannotated local module with no imports and a matching source directory");
+        var initialName = module.getImportPath().getIdentifiers().getFirst().getText();
+        if (initialName.equals("default") || name.equals("ceylon"))
+            throw invalidModule(source, "reserved module name: '" + initialName + "'");
+        if (initialName.equals("java") || initialName.equals("javax"))
+            throw invalidModule(source, "unsupported module name: this namespace is used by Java platform modules");
+        var version = module.getVersion() == null ? "" : module.getVersion().getText();
+        if (version.length() <= 2 || version.charAt(0) != '"')
+            throw invalidModule(source, "expected a nonempty double-quoted module version");
+        if (version.codePoints().anyMatch(Character::isWhitespace))
+            throw invalidModule(source, "module version may not contain whitespace");
+        var bodies = sources.stream().filter(s -> s != source).toList();
+        if (bodies.isEmpty() || !insideModule(entry.packageName(), name)
+                || bodies.stream().anyMatch(s -> !insideModule(s.packageName(), name)))
+            throw invalidModule(source, "application sources and entry must belong to " + name);
+        return bodies;
+    }
+
+    private static boolean insideModule(String pkg, String module) {
+        return pkg.equals(module) || pkg.startsWith(module + ".");
+    }
+
+    private static InvalidModule invalidModule(SourceUnit source, String message) {
+        return new InvalidModule(source.sourceName() + ":1:1: error: " + message);
+    }
+
+    private static final class InvalidModule extends Exception {
+        InvalidModule(String message) { super(message); }
     }
     private static EntryPoint applicationEntry(String name) {
         String[] entry = name.split("::", -1);

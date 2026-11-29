@@ -344,3 +344,168 @@ The reproduction bundle is `build/r4-post203-plan/array-dependency-probe.zip`
 Extract it in a fresh scratch directory and run `python <scratch>/probe.py`
 with Python 3 and JDK 25. The bundle includes the probe, pinned inputs, M203
 runtime, observed logs and scope limits. An extraction and rerun exited 0.
+
+## 2026-11-29 upstream 1.3.4 bootstrap
+
+Built the JVM language module from a fresh local clone of `ceylon-eclipse` at
+`060c4faecbcf0f334565832354683b4bb1d31e2c` on Windows with Oracle JDK
+8u333 and Ant 1.10.15. The tracked sources remained clean. With JDK 8 selected,
+the equivalent Ant commands from the clone root are:
+
+```powershell
+ant -f dist/build.xml setup-repo install-compiler copy-compiler-binaries copy-jvm-compiler-libraries
+ant -f language/build.xml ceylon.language.java
+```
+
+Both targets succeeded (18 s and 11 s). The second reported one warning about
+the module importing JDK 7 while building on JDK 8. The language archive is in
+`language/build/dist/repo/ceylon/language/1.3.4-SNAPSHOT/`. Copy the CAR
+byte-for-byte with a `.jar` extension. Take common and model from the matching
+module directories under `dist/dist/repo/org/eclipse/ceylon/`.
+
+| JAR from this build | SHA-256 |
+| --- | --- |
+| `ceylon.language-1.3.4-SNAPSHOT.jar` | `7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250` |
+| `org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar` | `8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4` |
+| `org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar` | `a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab` |
+
+The hash pins identify these three supplied archives. The Ant commands record
+the build origin. A fresh build can write different ZIP timestamps and
+manifest metadata. Provision the supplied copies and verify the hashes above
+before compiling or running the reference application with Fenix.
+
+In a scratch directory containing the clone as `ceylon/`, place the
+[reference application](../../PLAN.md#first-milestone--transpile-the-134-range-application)
+in `src/demo/module.ceylon` and `src/demo/run.ceylon`. Compile with JDK 8:
+
+```powershell
+.\ceylon\dist\dist\bin\ceylon.bat compile --offline --src=src --rep=ceylon/language/build/dist/repo --out=modules demo
+Copy-Item modules/demo/1/demo-1.car demo.jar
+```
+
+Place the three runtime JARs in `lib/` and select JDK 25. The plain Java
+launcher calls the upstream compiler's generated entry point:
+
+```powershell
+'public class RunDemo { public static void main(String[] args) { demo.run_.run(); } }' | Set-Content -Encoding ascii RunDemo.java
+javac -cp 'lib/*;demo.jar' -d classes RunDemo.java
+java -cp 'lib/*;demo.jar;classes' RunDemo
+```
+
+The application exited 0 on Temurin 25.0.4.1+1 and printed six lines:
+`1`, `2`, `3`, `a`, `b`, `c`. A separate Java consumer constructed both
+ranges through `span_.span` and traversed both through the same `Iterable`
+parameter to the canonical `finished_.get_()`. This establishes the upstream
+reference result for the planned Fenix transpilation test.
+
+### Fenix application and pruning
+
+Before implementation, the ordinary compile command rejected the supplied
+language JAR's manifest with exit 2. Supplying the three artifacts as
+`--java-dependency` inputs rejected the reserved `ceylon.language`
+binary package with exit 2. With no runtime inputs, compiling the two
+explicit source files rejected the module descriptor, and compiling the body
+alone reached the unsupported `Object`/Iterable lowering. The ordinary
+checker rejected the descriptor and checked `run.ceylon` alone with exit 0.
+
+The CLI now parses the supplied import-free descriptor and validates its
+module directory, version and entry scope before passing the application
+declarations through the existing checker. The three runtime inputs are
+verified against the archive hashes above. The compiler stages the verified
+language JAR bytes for javac. The published application contains its own
+classes, generated sources and source map.
+The [reproducible JDK 25 commands](../usage/jvm-execution.md#run-the-upstream-range-application)
+compile the unchanged fixture via the public CLI, compile the emitted Java
+with stock javac, and launch the separate application JAR.
+
+The compiled program uses one body with an `Iterable.iterator` interface
+call, `Iterator.next`, identity comparison to `finished_.get_()`, and the
+checked `print_.print` binding. Both range operands are evaluated through
+`span_.span` with their respective Integer and Character type descriptors and
+boxes. The fresh launcher exited 0, used the supplied language JAR for the
+checked runtime classes, and wrote exactly `1`, `2`, `3`, `a`, `b`, `c`
+on six lines. Stock javac's application artifact contained only
+`org/eclipse/ceylon/fenix/generated/Program.class`. The final separate
+replay's generated Java, application JAR, bytecode listing, class-load origins
+and launch output are under `%TEMP%/fenix-upstream-range-candidate-2`.
+
+The existing `withFormatterInputs.ceylon` caller still constructs the legacy
+Character carrier. Its loop and `FormatterInputs.cursor(Range<Character>)`
+now invoke `Iterable.iterator` through the same checked runtime dispatch rule.
+The focused test executes the descending, effectful endpoint case and checks
+both compiled call sites. Removed `LinkedCharacterSpan` and its separate
+iterator recognition from `ScalarLowering` and `SourceLibrarySymbols`.
+
+Construction remains in the format-helper and mixed-Float runtime products.
+`LanguageLibraryBuilder` emits and verifies `CharacterSpanRuntimeProduct`
+for the checked format-helper slice and the mixed-Float slice.
+`FloatFormatHelpersRuntimeProduct.Generator` emits a constructor for the
+checked digit-range argument to `StringBuilder.containsAny` in
+`formatFloat.ceylon`. The format helper consumers also construct ranges in
+`FormatterInputs.span`, `FormatterInputs.digits`, and
+`withFormatterInputs`. Retiring the carrier requires linking those original
+construction sites to `span_.span`, testing the formatter's range membership,
+endpoint evaluation and exhaustion against the upstream cursor, and updating
+the existing constructor/import assertions and runtime pins. The broader
+`PublicRangeProduct` migration stays open.
+[Full-suite validation and timing](development-feedback.md#2026-11-29-upstream-134-range-application)
+
+### Round 1 independent review
+
+**Changes required.** The CLI admitted compilation-unit compiler annotations,
+whitespace in the version, and platform-reserved module names. The new
+runtime print call autoboxed Byte as a Java byte, so printing 255 yielded
+`-1`. Review also identified the need to describe the exact archive pins and
+timestamp-sensitive Ant provenance. The suite remained over budget.
+
+The revised CLI rejects compiler annotations at either descriptor level,
+enforces a nonempty double-quoted version without whitespace, and applies
+the pinned ModuleVisitor restrictions for `default`, `ceylon`, `java`
+and `javax` module names. The checked upstream print call uses Ceylon
+scalar objects for all six supported scalar carriers and handles nullable and
+union carriers before crossing that boundary. A separate regression app
+checks scalar output, including high-bit Byte, nullable values, and a union.
+The original descriptor and six-line range application remain unchanged.
+The separate stock JDK replay passed again after the corrections, with the
+application JAR, bytecode, runtime origins, and output recorded under
+`%TEMP%/fenix-upstream-range-candidate-3`.
+
+### Round 2 independent review
+
+**Changes required on timing alone.** On 2026-11-29 the reviewer matched
+the frozen candidate manifest and independently transpiled the unchanged
+application, compiled its Java with stock JDK 25, inspected the application
+JAR and bytecode, and ran it with the three supplied JARs. Both calls reached
+the same loop, the six lines matched, and all eight checked runtime classes
+loaded from the supplied language JAR. The migrated linked Character test
+passed. Descriptor, missing-dependency, and scalar boxing probes closed the
+round 1 behavior findings.
+
+The clean suite passed all 696 tests in 731.816 seconds. The strict
+630-second budget remains the sole blocker. The next timing investigation
+is to profile the CLI critical path before another completion run. This
+milestone remains open and uncommitted at base `4c776f4`.
+
+### Round 3 approval and closure
+
+**Approved and closed on 2026-11-29.** Independent review matched candidate
+4's frozen manifest
+`ab639590f0c977e4cba023103953dd0e2acc3e0eaa34ca0bac88e0fd54f8964e`
+and reused its identical clean-suite evidence. All 696 tests passed with
+zero failures or skips in 608.526656 seconds, 21.473344 seconds below the
+limit. No runtime growth screen fired.
+
+The reviewer matched the nine separate and grouped refusal diagnostics,
+confirmed absence of published output, and verified identical artifacts
+and source witnesses for the reusable workers. Stock-tool classpath
+isolation, failure, timeout, and recovery were also exercised. The
+reference application retained standalone javac and jar and its fresh
+JVM launch with the three supplied bootstrap archives.
+
+The completion and review evidence is in
+`%TEMP%/fenix-upstream-range-candidate-4` and
+`%TEMP%/fenix-upstream-range-independent-review-round-3`.
+Closure checked the current and staged computation inputs against the
+approved manifest and included the reviewed application, fixture
+optimizations, and milestone records in the local commit. Work stops at
+this milestone. [Completion timing and comparisons](development-feedback.md#cli-fixture-timing-investigation)

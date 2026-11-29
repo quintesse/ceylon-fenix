@@ -51,6 +51,45 @@ Invalid inputs throw IllegalArgumentException, I/O throws IOException, and
 unexpected failures propagate as internal exceptions. Failed source results
 have no main class or artifacts.
 
+### Run the upstream range application
+
+Use the three verified local JARs from the
+[upstream bootstrap build](../history/r4-gate-audit.md#2026-11-29-upstream-134-bootstrap).
+Provision byte-for-byte copies of the supplied bootstrap JARs and set
+`FENIX_BOOTSTRAP_LIB` to their directory. The compiler checks all three
+archive hashes. The Ant commands document their origin. Archive timestamps
+and generated manifest metadata can give a fresh build different hashes.
+The language JAR is supplied as `--language-runtime` and its matching common
+and model JARs as explicit `--java-dependency` inputs. The command accepts one
+explicitly supplied, import-free `module.ceylon` whose name matches its
+directory beneath `--source-root`. Application sources and the entry must
+belong to that module.
+
+~~~powershell
+.\gradlew.bat :cli:prepareCompiler --offline --console=plain
+$sources = 'cli/src/test/resources/programs/upstream-range'
+$lib = $env:FENIX_BOOTSTRAP_LIB
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $sources --entry demo::run --out build/upstream-range-app --language-runtime $language --java-dependency $common --java-dependency $model "$sources/demo/module.ceylon" "$sources/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-range-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-range-classes build/upstream-range-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-range-app.jar -C build/upstream-range-classes .
+java -cp "build/upstream-range-app.jar;$runtime" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The program prints `1`, `2`, `3`, `a`, `b`, and `c` on separate lines.
+Its single checked loop calls the upstream Iterable and Iterator interfaces.
+Range construction currently binds Integer and Character to the upstream
+factory. Application output contains no language runtime classes.
+The ordinary CLI suite requires these three JARs. Set `FENIX_BOOTSTRAP_LIB`
+to their directory before running the suite. On Windows the test defaults
+to `%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`, which survives
+Gradle clean. A missing bootstrap directory fails the execution case with
+the provisioning instruction.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

@@ -171,9 +171,16 @@ final class LanguageRuntime {
     }
 
     private final Map<String, byte[]> entries;
+    private final UpstreamArchive upstreamArchive;
+    private record UpstreamArchive(byte[] bytes, Set<String> classEntries) {}
 
     private LanguageRuntime(Map<String, byte[]> entries) {
+        this(entries, null);
+    }
+
+    private LanguageRuntime(Map<String, byte[]> entries, UpstreamArchive upstreamArchive) {
         this.entries = entries;
+        this.upstreamArchive = upstreamArchive;
     }
 
     private static Map<String, Pin> jvmLeavesPins() {
@@ -1824,6 +1831,13 @@ final class LanguageRuntime {
             var path = supplied.toRealPath();
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                 throw invalid(supplied, "expected a regular .jar");
+            // The staged upstream archive predates Fenix's entry index.
+            int upstreamArchiveSize = 1_879_329;
+            if (Files.size(path) == upstreamArchiveSize) try (var stream = Files.newInputStream(path)) {
+                var upstream = stream.readNBytes(upstreamArchiveSize + 1);
+                if (digest(upstream).equals("7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250"))
+                    return prepareUpstream(upstream, dependencies, supplied);
+            }
             try (var jar = new JarFile(path.toFile(), false)) {
                 // A binding record can distinguish products built from the same pinned sources.
                 // Every entry, including the binding record and provenance, is checked below.
@@ -2003,6 +2017,31 @@ final class LanguageRuntime {
         return new LanguageRuntime(entries);
     }
 
+    // Whole-archive pins for the reviewed upstream bootstrap build at 060c4faecb.
+    private static LanguageRuntime prepareUpstream(byte[] archive,
+            PreparedJavaDependencies dependencies, Path supplied) throws IOException {
+        var expected = new HashSet<>(Set.of(
+                "8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4",
+                "a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab"));
+        for (var dependency : dependencies.classPath())
+            if (Files.isRegularFile(dependency))
+                expected.remove(digest(Files.readAllBytes(dependency)));
+        if (!expected.isEmpty())
+            throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
+        var owners = new HashSet<String>();
+        // Index the same bytes that were verified, independent of subsequent path changes.
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                var name = entry.getName();
+                if (!name.endsWith(".class")) continue;
+                dependencies.rejectBinaryCollision(name.substring(0, name.length() - 6).replace('/', '.'),
+                        "language runtime binary");
+                owners.add(name);
+            }
+        }
+        return new LanguageRuntime(Map.of(), new UpstreamArchive(archive, Set.copyOf(owners)));
+    }
+
     private static DependencyInputException invalid(Path supplied, String reason) {
         return new DependencyInputException(supplied.toString(), "Invalid language runtime: " + reason);
     }
@@ -2014,6 +2053,7 @@ final class LanguageRuntime {
 
     Path stage(Path directory) throws IOException {
         var jar = directory.resolve("language-runtime.jar");
+        if (upstreamArchive != null) return Files.write(jar, upstreamArchive.bytes());
         try (var output = new JarOutputStream(Files.newOutputStream(jar))) {
             for (var entry : entries.entrySet()) {
                 output.putNextEntry(new JarEntry(entry.getKey()));
@@ -2025,8 +2065,11 @@ final class LanguageRuntime {
     }
 
     boolean owns(String binaryName) {
-        return entries.containsKey(classEntry(binaryName));
+        var path = classEntry(binaryName);
+        return upstreamArchive == null ? entries.containsKey(path) : upstreamArchive.classEntries().contains(path);
     }
+
+    boolean isUpstream() { return upstreamArchive != null; }
 
     record RegistrationIndex(int size, String sha256) {}
 

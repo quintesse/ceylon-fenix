@@ -1476,7 +1476,8 @@ final class ScalarLowering {
                     return;
                 }
                 if (n.getDeclarationModel() == originalIterator && !publicFloatProtocolType(n)) demand[0] = true;
-                if (n.getDeclarationModel() == originalIterable && !publicFloatProtocolType(n)) demand[1] = true;
+                if (n.getDeclarationModel() == originalIterable && !publicFloatProtocolType(n)
+                        && !(upstreamRuntime && upstreamIterationElement(n.getTypeModel(), n.getUnit()) != null)) demand[1] = true;
                 var arguments = n.getTypeArgumentList();
                 if (arguments != null && !arguments.getTypes().isEmpty() && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(arguments.getTypes().getFirst());
@@ -1490,7 +1491,8 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.IterableType n) {
-                if (!publicFloatProtocolType(n)) demand[1] = true;
+                if (!publicFloatProtocolType(n)
+                        && !(upstreamRuntime && upstreamIterationElement(n.getTypeModel(), n.getUnit()) != null)) demand[1] = true;
                 if (n.getElementType() instanceof Tree.SequencedType element && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(element.getType());
                 super.visit(n);
@@ -1596,11 +1598,12 @@ final class ScalarLowering {
                 if (t != null && (t.getDeclaration() == originalIterable
                         || t.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class
                         && checked.units().stream().anyMatch(user -> user.compilationUnit().getUnit() == t.getDeclaration().getUnit()))
-                        && t.getSupertype(originalIterable) != null) demand[1] = true;
+                        && t.getSupertype(originalIterable) != null
+                        && !(upstreamRuntime && upstreamIterationElement(t, n.getUnit()) != null)) demand[1] = true;
                 super.visit(n);
             }
             @Override public void visit(Tree.RangeOp range) {
-                if (rangeCandidate != null && rangeCandidate.integerRange(range.getTypeModel()) && !directRanges.contains(range))
+                if (!upstreamRuntime && rangeCandidate != null && rangeCandidate.integerRange(range.getTypeModel()) && !directRanges.contains(range))
                     savedRanges.add(range);
                 super.visit(range);
             }
@@ -3140,6 +3143,8 @@ final class ScalarLowering {
     private boolean linkedFloatParse;
     private boolean linkedBuilder;
     private boolean linkedFormatHelpers;
+    private boolean linkedCharacterSpan;
+    private boolean upstreamRuntime;
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
     private boolean linkedAppliedInterface;
@@ -3579,6 +3584,11 @@ final class ScalarLowering {
     private Kind scalar(Type type, Node n) {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
+        if (upstreamRuntime) {
+            if (d == unit.getObjectDeclaration()) return OBJECT;
+            if (d == unit.getIterableDeclaration() && upstreamIterationElement(t, unit) != null)
+                return LinkedMapRuntime.ITERABLE;
+        }
         if (linkedCallableSequences) {
             var fixedSequence = argumentSequences.carrier(t, n);
             if (fixedSequence != null) return fixedSequence;
@@ -3652,7 +3662,7 @@ final class ScalarLowering {
             return LinkedSummary.INTEGER_ARRAY;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
-        if (linkedFormatHelpers && LinkedCharacterSpan.exact(t, unit)) return LinkedCharacterSpan.CARRIER;
+        if (linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(t, unit)) return CharacterSpanRuntimeProduct.CARRIER;
         if (linkedBuilder && LinkedStringBuilder.exact(t, unit)) return LinkedStringBuilder.CARRIER;
         if (linkedString) {
             var carrier = LinkedString.carrier(t, unit);
@@ -5025,7 +5035,12 @@ final class ScalarLowering {
         originalEntry = checked.executableEntry();
         classNameHeader = checked.classNameHeader();
         identityHashHeader = VerifiedJvmLeaves.Leaf.IDENTITY_HASH.declaration(checked.units().getFirst().compilationUnit().getUnit());
-        if (runtime != null) {
+        upstreamRuntime = runtime != null && runtime.isUpstream();
+        if (upstreamRuntime) {
+            linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
+            linkedInteger = true;
+            linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
+        } else if (runtime != null) {
             linkedEmptySequence = runtime.owns(LanguageRuntime.EMPTY);
             linkedTuple = runtime.owns(LanguageRuntime.TUPLE);
             linkedEmptyOrSingleton = runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
@@ -5082,6 +5097,7 @@ final class ScalarLowering {
             linkedFloatParse = runtime.hasFloatParse();
             linkedBuilder = runtime.hasStringBuilder();
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
+            linkedCharacterSpan = runtime.owns(CharacterSpanRuntimeProduct.OWNER);
             linkedFloatFormat = runtime.hasFloatFormat();
             linkedTypeMetamodel = runtime.hasTypeMetamodel();
             linkedAppliedInterface = runtime.hasAppliedInterface();
@@ -8095,10 +8111,14 @@ final class ScalarLowering {
                 var alternative=f.getElseClause()==null ? List.<Statement>of() : block(f.getElseClause().getBlock());
                 return new Statement("pack",bind(declaration),pack.element(),source,body,alternative,loc(s),null,target);
             }
-            boolean characters = linkedFormatHelpers && LinkedCharacterSpan.exact(input.getTypeModel(), unit);
-            if (!(input instanceof Tree.RangeOp) || characters) {
+            if (!(input instanceof Tree.RangeOp) || upstreamRuntime
+                    || linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(input.getTypeModel(), unit)) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (nativeIterableReceiver(source)) {
+                    var element = LinkedRuntimeIteration.element(sourceType, unit);
+                    return linkedRuntimeTraversal(f, single, input, publicIterable(source, input), required(element));
+                }
                 if (linkedVariadicSequences && argumentSequences.sequenceValue(input)
                         && source.type().equals(LinkedArgumentSequences.SEQUENCE))
                     return linkedRuntimeTraversal(f, single, input, source, unit.getSequentialElementType(sourceType));
@@ -8150,7 +8170,7 @@ final class ScalarLowering {
                         || LinkedIterable.floatTransport(source.type()) || sourceFloat);
                 if (publicFloats) return linkedFloatTraversal(f, single, input, source);
                 boolean builder = linkedBuilder && LinkedStringBuilder.exact(sourceType, unit);
-                if (builder || characters || linkedFloatParser && LinkedString.exact(sourceType, unit)) {
+                if (builder || linkedFloatParser && LinkedString.exact(sourceType, unit)) {
                     if (single == null) reject(iterator, "Character traversal requires one immutable Character binding");
                     var declaration = single.getDeclarationModel();
                     annotations(single, false);
@@ -8158,8 +8178,8 @@ final class ScalarLowering {
                         reject(single, "Character traversal requires one immutable Character binding");
                     bindingKinds.put(declaration, Kind.CHARACTER);
                     var binding = bind(declaration);
-                    consume(source, characters ? LinkedCharacterSpan.CARRIER : builder ? LinkedStringBuilder.CARRIER : Kind.STRING, input);
-                    Expr cursor = builder || characters
+                    consume(source, builder ? LinkedStringBuilder.CARRIER : Kind.STRING, input);
+                    Expr cursor = builder
                             ? new RuntimeMemberCall(LinkedString.CURSOR, source, "iterator", List.of(), loc(input))
                             : new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
                     var target = new Loop(nextLoop++);
@@ -9500,6 +9520,28 @@ final class ScalarLowering {
                 : new RuntimeCall(new Reference(owner), owner, "instance", List.of(value), loc(site));
     }
 
+    private Expr upstreamPrintArgument(Expr value, Node site) {
+        var at = loc(site);
+        if (value.type() instanceof OptionalValue optional && optional.present() != Kind.ERASED) {
+            var prelude = new ArrayList<Statement>();
+            var saved = snapshotArgument(value, prelude);
+            var present = runtimeObject(boundary(saved, optional.present(), site), site);
+            return region(prelude, new SelectExpr(OBJECT, new PresentExpr(saved, at), present, new NullLiteral(at), at), site);
+        }
+        if (value.type() instanceof UnionValue union) {
+            var prelude = new ArrayList<Statement>();
+            var saved = snapshotArgument(value, prelude);
+            Expr result = new CastExpr(OBJECT, saved, at);
+            for (var kind : Scalar.values()) {
+                if (!union.cases().contains(kind) || kind == union.runtimeBox()) continue;
+                result = new SelectExpr(OBJECT, new CaseTest(saved, kind, false, at),
+                        runtimeObject(boundary(saved, kind, site), site), result, at);
+            }
+            return region(prelude, result, site);
+        }
+        return value.type() == Kind.NULLABLE_STRING ? entryTupleBox(value, site) : runtimeObject(value, site);
+    }
+
     private Expr runtimeFloatBox(Expr value, Node site) {
         var transport = LinkedSingleton.Numeric.FLOAT;
         // A direct scalar view of a known runtime box can cross back without allocating a fresh one.
@@ -9792,6 +9834,23 @@ final class ScalarLowering {
         return new Statement("stream", raw, Kind.ERASED, cursor, body, alternative, loc(loop), null, target);
     }
 
+    private static Type upstreamIterationElement(Type type, Unit unit) {
+        var element = LinkedRuntimeIteration.element(type, unit);
+        if (element == null) return null;
+        return element.isExactly(unit.getObjectType()) || element.isExactly(unit.getIntegerType())
+                || element.isExactly(unit.getCharacterType()) ? element : null;
+    }
+
+    private boolean nativeIterableReceiver(Expr input) {
+        return upstreamRuntime && LinkedMapRuntime.ITERABLE.equals(input.type())
+                || CharacterSpanRuntimeProduct.CARRIER.equals(input.type());
+    }
+
+    private Expr publicIterable(Expr input, Node site) {
+        return LinkedMapRuntime.ITERABLE.equals(input.type()) ? input
+                : new CastExpr(LinkedMapRuntime.ITERABLE, input, loc(site));
+    }
+
     private Expr expr(Tree.Term t) {
         if (t instanceof Tree.Tuple tuple && argumentSequences.selected(tuple)) return nativeArgumentTuple(tuple);
         if (linkedCallableSequences && t instanceof Tree.IndexExpression index && argumentSequences.sequenceValue(index.getPrimary())
@@ -10011,12 +10070,28 @@ final class ScalarLowering {
         if (linkedFormatHelpers && t instanceof Tree.QualifiedMemberExpression member && LinkedFormatText.reversed(member))
             return new RuntimeCall(Kind.STRING, LanguageRuntime.STRING, "getReversed",
                     List.of(expr(member.getPrimary())), loc(member));
-        if (linkedFormatHelpers && t instanceof Tree.RangeOp range && LinkedCharacterSpan.exact(range.getTypeModel(), unit)) {
+        if (upstreamRuntime && t instanceof Tree.RangeOp range) {
+            var element = upstreamIterationElement(range.getTypeModel(), unit);
+            if (element == null || !(element.isExactly(unit.getIntegerType()) || element.isExactly(unit.getCharacterType())))
+                reject(range, "Upstream range construction requires checked Integer or Character endpoints");
+            var kind = scalar(element, range);
+            var owner = kind == Kind.INTEGER ? LanguageRuntime.INTEGER : LanguageRuntime.CHARACTER;
+            var start = expr(range.getLeftTerm());
+            var end = expr(range.getRightTerm());
+            consume(start, kind, range.getLeftTerm());
+            consume(end, kind, range.getRightTerm());
+            var at = loc(range);
+            return new RuntimeCall(LinkedMapRuntime.ITERABLE, "ceylon.language.span_", "span", List.of(
+                    new NominalDescriptor(owner, at),
+                    new RuntimeCall(new Reference(owner), owner, "instance", List.of(start), at),
+                    new RuntimeCall(new Reference(owner), owner, "instance", List.of(end), at)), at);
+        }
+        if (linkedCharacterSpan && t instanceof Tree.RangeOp range && CharacterSpanRuntimeProduct.usesCarrier(range.getTypeModel(), unit)) {
             var start = expr(range.getLeftTerm());
             var end = expr(range.getRightTerm());
             consume(start, Kind.CHARACTER, range.getLeftTerm());
             consume(end, Kind.CHARACTER, range.getRightTerm());
-            return new ConstructExpr(LinkedCharacterSpan.CARRIER, CharacterSpanRuntimeProduct.OWNER, List.of(start, end), loc(range));
+            return new ConstructExpr(CharacterSpanRuntimeProduct.CARRIER, CharacterSpanRuntimeProduct.OWNER, List.of(start, end), loc(range));
         }
         if (linkedBuilder && t instanceof Tree.QualifiedMemberExpression member
                 && LinkedStringBuilder.slot(member) == LinkedStringBuilder.Slot.STRING)
@@ -12533,8 +12608,13 @@ final class ScalarLowering {
                 consume(count, Kind.INTEGER, c);
                 return new RuntimeCall(Kind.STRING, LanguageRuntime.STRING, "repeat", List.of(text, count), loc(c));
             }
-            if (LinkedCharacterSpan.iterator(member))
-                return new RuntimeMemberCall(LinkedString.CURSOR, expr(member.getPrimary()), "iterator", arguments(c), loc(c));
+        }
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && LinkedRuntimeIteration.iterator(member)
+                && (upstreamRuntime || linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(member.getPrimary().getTypeModel(), unit))) {
+            var source = expr(member.getPrimary());
+            if (nativeIterableReceiver(source))
+                return new RuntimeMemberCall(LinkedString.CURSOR, publicIterable(source, member), "iterator", arguments(c), loc(c));
         }
         if (linkedBuilder && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var slot = LinkedStringBuilder.slot(member);
@@ -13019,6 +13099,9 @@ final class ScalarLowering {
         if (print) {
             if (!statement || args.size() != 1) reject(c, "print requires one scalar argument and statement position");
             var argument = args.getFirst();
+            if (upstreamRuntime)
+                return new RuntimeCall(Kind.VOID, "ceylon.language.print_", "print",
+                        List.of(upstreamPrintArgument(argument, c)), loc(c));
             if (floatStreams != null && argument.type() instanceof OptionalValue optional && optional.present() == Kind.FLOAT) {
                 var prelude = new ArrayList<Statement>();
                 var saved = snapshotArgument(argument, prelude);
@@ -13353,6 +13436,9 @@ final class ScalarLowering {
         if (parameter == Identity.IDENTIFIABLE && !expression.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
+        if (upstreamRuntime && LinkedMapRuntime.ITERABLE.equals(parameter)
+                && nativeIterableReceiver(value) && expression.getTypeModel().isSubtypeOf(applied))
+            return publicIterable(value, expression);
         if (argumentSequences.value(formal.getModel()) && expression.getTypeModel().isSubtypeOf(applied)
                 && (LinkedArgumentSequences.registered(parameter) || LinkedArgumentSequences.SEQUENCE.equals(parameter)))
             return checkedArgumentCarrier(value, parameter, expression);
@@ -15536,7 +15622,7 @@ final class ScalarLowering {
             case ANY -> {
                 var site = linkedUnaryArgument(call, "StringBuilder.containsAny");
                 var type = site.getTypeModel();
-                if (linkedFormatHelpers && LinkedCharacterSpan.exact(type, unit)) yield List.of(expr(site));
+                if (linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(type, unit)) yield List.of(expr(site));
                 if (!LinkedStringBuilder.candidates(type, unit))
                     reject(site, "Linked StringBuilder.containsAny requires a public Character iterable or canonical Empty");
                 yield List.of(LinkedStringBuilder.exact(type, unit) ? expr(site) : linkedPairIterable(site));

@@ -356,7 +356,7 @@ final class FloatFormatHelpersRuntimeProduct {
                     yield "(" + receiver + " == null ? " + expression(fallback.getRightTerm()) + " : " + receiver + ".toString())";
                 }
                 case Tree.RangeOp range -> {
-                    require(LinkedCharacterSpan.exact(range.getTypeModel(), unit), "checked formatter Character range");
+                    require(CharacterSpanRuntimeProduct.usesCarrier(range.getTypeModel(), unit), "checked formatter Character range");
                     yield "new CharacterSpan(" + expression(range.getLeftTerm()) + ", " + expression(range.getRightTerm()) + ")";
                 }
                 case Tree.PostfixIncrementOp increment -> "(" + expression(increment.getTerm()) + "++)";

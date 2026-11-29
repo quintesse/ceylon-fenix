@@ -14459,3 +14459,189 @@ observer and registration refusal phases were included on both sides.
 The matched phases isolate the small measured marginal from the
 broad unchanged-control increase. Raw data and comparison are
 under `build/m236-26/matched phases`.
+
+### 2026-11-29 upstream 1.3.4 range application
+
+Candidate 1 ran on Windows 11 build 26200 with Temurin JDK 25.0.4.1+1 LTS,
+four global Gradle workers, and the provisioned bootstrap from
+`060c4faecb`. The timed command was
+`.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4`.
+It exited 0 in 655.7588311 seconds with 28 fresh tasks. All 101 CLI,
+421 JVM and 174 typechecker tests passed without skips. CLI finished last
+at 655.716 seconds. The two added CLI cases exercise descriptor admission and
+the unchanged application compiled by the real CLI, compiled again with stock
+javac, packaged and launched with the three external JARs. The existing
+linked Character case now checks the loop and explicit cursor's interface
+invocations. The input manifest matched before and after at
+`5e964c8fa9683fc6e66aca37ebc51bf395d9394a5001f651cbc4767cf066d0ae`.
+
+The first run was 60.0061684 seconds faster than the matched M236.26 clean
+baseline of 715.7649995 seconds and 25.7588311 seconds over the 630-second
+completion limit. The expanded linked Character case moved from 27.139 to
+24.012 seconds. The new packaged example took 4.416 seconds against a
+6.408-second median for the separate dependency, isolated distribution,
+packaged comparison, and sequence-view packaging witnesses. Descriptor
+admission took 0.817 seconds. The 98 unchanged CLI cases used 606.691 summed
+JUnit seconds against 663.395, the 421 JVM cases used 780.757 against
+1047.308, and the 174 typechecker cases used 112.545 against 152.448. No
+existing case hit the per-case growth threshold. CLI held the critical path
+in both runs. These were broad reductions across unchanged work.
+
+Three alternating staging trials with the same relocated compiler files
+measured median 0.442 seconds for 75 copies and 0.029 seconds for five.
+The roughly 0.413-second difference did not justify changing the isolated
+test setup. Replaying the two existing registered-builder native-input
+refusals in fresh JVMs took median 2.535 seconds for the missing helper and
+2.525 seconds for the modified helper, with exit 1 and the expected
+diagnostics and artifact checks in every sample. Their combined measured
+cost was 5.060 seconds. The proposed preflight could change which error
+appears for a simultaneously malformed source export, and the measured
+cost was smaller than the budget deficit. The builder retains its existing
+diagnostic precedence. No cases or assertions were removed.
+
+The first run's manifests, wrapper log, timing comparison and XML are in
+`%TEMP%/fenix-upstream-range-candidate-1`. Focused reports, the staging samples
+and the native refusal samples are under `%TEMP%/fenix-upstream-range-candidate-2`.
+[Bootstrap commands and pruning evidence](r4-gate-audit.md#fenix-application-and-pruning)
+
+Candidate 2 corrected the descriptor diagnostic columns and made the
+bootstrap execution case mandatory. The three focused cases passed using the
+Windows cache default with `FENIX_BOOTSTRAP_LIB` unset. The final clean used
+the same command, host, JDK and workers as candidate 1, with
+`FENIX_BOOTSTRAP_LIB` set to the verified local cache. It exited 0 in
+662.6442681 seconds with 28 tasks executed, again passing all 101 CLI,
+421 JVM and 174 typechecker tests with zero failures or skips. CLI finished
+last at 662.591 seconds. Both manifests matched at
+`77daf6ca3fdeb0b2aac9e742ee22b1915ab580e4c471329e8ebc304e6692588e`.
+
+The final run was 53.1207314 seconds faster than M236.26, 6.8854370 seconds
+slower than candidate 1, and 32.6442681 seconds over the budget. Against
+M236.26, the linked Character case moved from 27.139 to 23.717 seconds.
+The bootstrap case took 4.329 seconds against the same packaging peer
+group's 6.3785-second median. Descriptor validation took 0.905 seconds.
+Unchanged CLI, JVM and checker cases used 613.247, 762.819 and 112.632 summed
+JUnit seconds against the baseline's 663.395, 1047.308 and 152.448. Against
+candidate 1, the linked Character case fell by 0.295 seconds and the bootstrap
+case fell by 0.087 seconds. Neither comparison triggered a runtime growth
+threshold. The absolute timing limit remains unmet and the milestone stays
+open.
+
+The final logs, manifests, XML and both comparisons are saved under
+`%TEMP%/fenix-upstream-range-candidate-2`. The same directory contains the
+standalone CLI output, stock javac application JAR, bytecode listing,
+class-load origins, and exact launch streams.
+
+#### Round 1 fixes and candidate 3
+
+Independent review required corrections to descriptor admission, scalar
+boxing, and the description of archive provenance. Candidate 3 changes
+`CompileCommand`, `ScalarLowering`, and the CLI test. The reference source
+and all three exact archive hashes match candidate 2. The existing
+bootstrap case adds a separate scalar application covering the six scalar
+boxes with high-bit Byte, nullable values, and a Byte/String union. It
+uses the in-process CLI entry point and a fresh JVM for the additional
+regression. The primary reference still runs through the source launcher,
+separate stock javac, packaging and a fresh JVM. Focused results were
+7.741 seconds for the expanded bootstrap case, 1.013 for descriptor
+admission, and 24.079 for the linked Character case. Their candidate 2
+focused times were 3.947, 0.890, and 24.005 seconds.
+
+The clean command, JDK, Windows host and worker limits matched candidate 2.
+It exited 0 in 731.8162632 seconds, executed 28 tasks, and passed all 101 CLI,
+421 JVM and 174 checker cases with no failures or skips. CLI finished last
+at 731.771 seconds. The manifests before and after matched at
+`0e58fafa484b68a64f9e725a1f89f3246945a3b1e5266a460c1025f7b0a2877f`.
+
+The wrapper was 101.816 seconds over budget, 69.172 seconds slower than
+candidate 2, and 16.051 seconds slower than the accepted M236.26 baseline
+(2.243%). The comparison with candidate 2 triggered the wrapper screen.
+Compared with candidate 2, the changed bootstrap and descriptor cases added
+1.995 and 0.014 seconds, and the linked Character case added 3.704. The
+expanded bootstrap case took 6.324 seconds against 7.1095 seconds for
+the median of the same packaging peers. No individual case hit the growth
+threshold. Unchanged CLI, JVM and checker cases used 673.044, 1056.814 and
+153.571 summed JUnit seconds, versus candidate 2's 613.247, 762.819 and
+112.632 and M236.26's 663.395, 1047.308 and 152.448. The slowdown against
+candidate 2 accompanies a similar return to M236.26 timings across work
+outside the upstream route. The absolute timing limit remains open.
+
+The candidate 3 manifests, logs, XML, timing comparisons, and separate
+stock JDK replay are under `%TEMP%/fenix-upstream-range-candidate-3`.
+
+#### CLI fixture timing investigation
+
+Candidate 4 changes only the CLI test harness. Seventeen fixture-only
+language builds still invoke the original builder main and publish their
+own test artifacts. A lazy external JVM handles up to four such requests
+at a time. The timeout and stdout/stderr checks apply to each request.
+Fresh builder tests still cover process isolation, valid and invalid
+source exports, and reproducibility.
+
+Two alternating replays with the implemented worker used 13.412 and
+13.388 seconds for four cold builder processes, and 7.601 and 7.613 for
+four requests through one worker, including its launch and shutdown.
+All four JARs' complete SHA-256 digests matched across the four runs.
+This saves 5.793 seconds per four requests in the replay. An earlier
+three-pair probe saved 5.969 seconds for the same four builder modes.
+
+Fifteen incidental observer compilations and sixteen simple fixture
+archive call sites use the stock JDK tool providers in a separate
+external worker with absolute input paths and the original request
+deadline. Independent observer compilation, archive content assertions,
+and fresh application JVMs still run. The reference application still
+uses standalone javac and jar. In three paired probes, four cold
+observer/archive tool pairs took median 3.050 seconds and four pairs
+through an external worker took median 1.003 seconds. Observer class
+bytes and archive-entry payloads matched.
+
+Ordering and constructor-limit negatives share three compilations
+instead of nine. Each source stays in its own package and each expected
+positioned diagnostic is asserted. The test checks exit 1 and the absence
+of published output for each group. Three alternating samples took
+median 6.587 seconds individually and 2.205 seconds grouped.
+
+Six builder-worker focused cases passed in a 77.058-second wrapper run.
+Nine focused cases covering the stock tools, grouped rejections, and
+linked runtimes passed in 166.522 seconds. Raw samples and focused XML
+are stored under `%TEMP%/fenix-upstream-range-candidate-4`. The candidate
+uses the ordinary suite invocation without AOT startup flags.
+
+Candidate 4 ran `.\gradlew.bat clean check :cli:prepareCompiler --offline
+--no-build-cache --console=plain --max-workers=4` on Windows 11 build
+26200 with Temurin JDK 25.0.4.1+1 LTS and the same provisioned JARs.
+The wrapper exited 0 in 608.526656 seconds, 21.473344 seconds below the
+limit. All 28 tasks executed and all 101 CLI, 421 JVM, and 174 checker
+tests passed without failures or skips. CLI finished last at 608.487
+seconds. The frozen manifest matched before and after at
+`ab639590f0c977e4cba023103953dd0e2acc3e0eaa34ca0bac88e0fd54f8964e`.
+
+The wrapper used 123.290 fewer seconds than candidate 3 and 107.238 fewer
+than the accepted M236.26 baseline. Compared with candidate 3, the 33
+changed CLI cases used 389.678 summed JUnit seconds versus 489.026.
+The unchanged CLI, JVM, and checker groups used 198.324, 756.975,
+and 111.371 seconds versus 218.682, 1056.814, and 153.571. Compared
+with M236.26, unchanged CLI, JVM, and checker groups used 191.986
+seconds for the 66 comparable CLI cases, 756.975, and 111.371,
+versus 209.745, 1047.308, and 152.448. These controls show substantial
+run-to-run movement outside the revised fixtures.
+
+Candidate 2 provides a comparison with similar unchanged JVM and checker
+timings. The wrapper used 54.118 fewer seconds. The changed CLI cases
+used 389.678 seconds versus 436.021. The unchanged CLI, JVM, and checker
+groups used 198.324, 756.975, and 111.371 versus 206.177, 762.819,
+and 112.632. The grouped comparable case moved from 12.581 to 8.221
+seconds, the constructor-limit case from 14.428 to 12.860, and the
+largest registered fixture case from 91.025 to 91.448. The new
+upstream packaging case used 5.479 seconds against a 6.2625-second
+median for the same peers. No wrapper or individual case growth
+threshold fired in these comparisons.
+
+The clean log, timeline, manifests, XML, and all three comparisons are
+under `%TEMP%/fenix-upstream-range-candidate-4`. The suite completed within
+budget using the measured fixture and grouping changes.
+
+Independent round 3 **approved** candidate 4 on 2026-11-29. It matched the
+approved input manifest, verified the refusal grouping and workers, and
+accepted the 608.526656-second run as completion evidence. The staged
+computation inputs matched the approved manifest at closure.
+[Review and closure record](r4-gate-audit.md#round-3-approval-and-closure)

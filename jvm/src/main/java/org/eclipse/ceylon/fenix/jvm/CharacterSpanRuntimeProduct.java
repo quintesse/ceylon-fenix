@@ -6,12 +6,26 @@ import java.util.Map;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSpan;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.Unit;
 
 /** Checked Character specialization of the original Span factory, initialization and cursor. */
 final class CharacterSpanRuntimeProduct {
     static final String OWNER = "ceylon.language.CharacterSpan";
+    static final ScalarIr.Reference CARRIER = new ScalarIr.Reference(OWNER);
 
     private CharacterSpanRuntimeProduct() {}
+
+    /** Temporary carrier for products that still construct the specialized Character span. */
+    static boolean usesCarrier(Type input, Unit unit) {
+        if (input == null) return false;
+        var type = input.resolveAliases();
+        var owner = type.getDeclaration();
+        var parameters = type.getTypeArgumentList();
+        return (owner == unit.getRangeDeclaration() || owner == unit.getSpanDeclaration())
+                && type.getVarianceOverrides().isEmpty() && parameters.size() == 1
+                && parameters.getFirst().isExactly(unit.getCharacterType());
+    }
 
     static void emit(VerifiedSpan span, Map<String, String> generated) {
         var model = span.span().getDeclarationModel();

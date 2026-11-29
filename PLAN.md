@@ -1,18 +1,95 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-28. **M1–M235 are completed and closed after independent review.
-M10 closure is limited to the approved direct scalar-getter scope of spec 010.**
-**M11 closure is limited to the approved single-parent interface-chain scope of spec 011.**
-**M12 is closed within the approved bounded scalar/text scope of spec 012; its P2 fix is independently verified.**
-M236.1–M236.11, M237.1–M237.9 and M238.1–M238.8 are closed after independent review.
-The M236, M237 and M238 envelopes remain open.
+Updated 2026-11-29. **The upstream 1.3.4-SNAPSHOT range application milestone
+is closed after independent round 3 approval.** The original application
+ran against the supplied bootstrap JARs on JDK 25. Candidate 4's clean suite
+passed all 696 cases in 608.527 seconds, below the 630-second limit.
+[Validation and timing](docs/history/development-feedback.md#2026-11-29-upstream-134-range-application)
+[Approval and closure](docs/history/r4-gate-audit.md#round-3-approval-and-closure)
+Work stops at this milestone. Empty-input and user-defined iterable cases
+remain proposed for a subsequent milestone.
+The previous library-build batch stopped at M236.26 (`4c776f4`). Its results
+remain available below. Its open tranches are off the active schedule.
 
 Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
 decisions. Detailed contracts stay in specs; dated evidence stays in
 [docs/history/](docs/history/README.md). Read only the records relevant to the task.
 
+## First milestone — transpile the 1.3.4 range application
+
+Use the three JARs built from `ceylon-eclipse` revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. The language, common and model
+JARs are explicit local inputs. A copy is staged under
+`build/bootstrap/060c4faecb/lib/`, which Gradle clean can erase. Keep a copy
+outside the build tree for clean validation. Verify the hashes of the supplied
+JARs. The JDK 8/Ant record establishes their origin. Fenix transpilation,
+Java compilation and application execution use JDK 25.
+[Bootstrap build and reference run](docs/history/r4-gate-audit.md#2026-11-29-upstream-134-bootstrap)
+
+Use the upstream probe unchanged. Its module descriptor is `module demo "1" {}`
+and its `run.ceylon` is:
+
+```ceylon
+void show({Object*} values) {
+    for (item in values) {
+        print(item);
+    }
+}
+shared void run() {
+    show(1..3);
+    show('a'..'c');
+}
+```
+
+1. Put the probe under the ordinary CLI's test fixtures. Capture the current
+   Fenix result, then typecheck the source and transpile it through the public
+   compile entry point. Keep the language and typechecker semantics intact.
+   If the descriptor needs CLI support, keep that work local to the supplied
+   source module and entry point.
+2. Emit Java that constructs both ranges through the upstream range factory,
+   with the appropriate element descriptors. Compile one body for `show` that
+   obtains an iterator from its argument, calls `next()` and stops on the
+   upstream `finished` singleton. Bind printing to the checked operation.
+3. Compile the emitted Java with stock JDK 25 and launch a fresh JVM with the
+   application and the three bootstrap JARs on its classpath. Require exit 0
+   and exactly six output lines, in order: `1`, `2`, `3`, `a`, `b`, `c`.
+   Inspect the generated Java and application artifact to confirm that both
+   calls use the shared loop and the language classes come from the supplied
+   JAR. Record the CLI, javac and launch commands and the pruning outcome.
+   Follow the [existing validation workflow](docs/usage/development-feedback.md).
+
+### Product code to prune
+
+| When | Removal and evidence |
+| --- | --- |
+| Completed in the first milestone | Replaced the linked Character iteration branch and its special-purpose iterator recognition with ordinary `Iterable` dispatch. The existing linked Character loop and explicit cursor passed alongside the probe. Removed `LinkedCharacterSpan`. |
+| Once range construction also migrates | `CharacterSpanRuntimeProduct` emits the Fenix-specific `ceylon.language.CharacterSpan`. Migrate the formatter and mixed-runtime callers to the upstream span factory and cursor. When their behavior tests pass, delete the product, its emission and verifier calls in `LanguageLibraryBuilder`, the corresponding `LanguageRuntime` pins and the remaining carrier references. The first application alone cannot establish that those callers have migrated. |
+| When replacing the wider range implementation | `PublicRangeProduct` installs `PublicRangeSources` templates for Range, Span and Measure. Migrate existing indexes, slices and materialization callers to upstream classes. Remove templates and their allocation records as each caller migrates. Delete the whole product once its last consumer, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
+| When retiring an intermediate build mode | Move its Ceylon behavior tests to the supported runtime, then remove the mode, its packaging-only checks and code with no remaining caller. For example, `--float-direct` and the mixed Float build both use `FloatDirectRuntimeProduct.slots()`. Removing the flag alone leaves a live caller. |
+
+The formatter's checked digit-range argument and the mixed-Float format
+helper consumers still construct the temporary Character carrier.
+[Fenix application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)
+
+### After the first application
+
+Extend the ordinary transpiler one capability at a time. Choose each capability
+from failures in upstream examples, independently written programs and unchanged
+language-module bodies. Track which programs typecheck, compile and run with
+the expected behavior. Use the bootstrap library for runtime functionality as
+compiler coverage grows. The eventual library milestone is to rebuild and
+qualify the upstream implementations with Fenix, preserving the Ceylon source
+wherever practical. A durable distribution location for the bootstrap JARs is open.
+
 ## R4 progress
+
+The following sections record the earlier source-built library roadmap and its
+evidence. At the 2026-11-28 checkpoint, M1–M235 were closed after independent
+review. M10 closure covered spec 010's direct scalar-getter scope. M11 covered
+spec 011's single-parent interface chain. M12 covered spec 012's bounded
+scalar/text scope with its P2 fix verified. M236.1–M236.11, M237.1–M237.9 and
+M238.1–M238.8 were closed with their wider envelopes still open.
 
 R4.1 is complete and R4.2–R4.4 remain open. The rows follow the order in which
 whole-library results can be demonstrated. Individual source families can
