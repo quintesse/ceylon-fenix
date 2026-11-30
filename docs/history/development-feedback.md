@@ -15631,3 +15631,265 @@ Independent round 5 approved this clean result and the runtime growth
 investigation. Closure reconciled the staged and committed inputs
 with the approved manifest.
 [Approval and closure](r4-gate-audit.md#range-transport-round-5-approval-and-closure)
+
+## 2026-11-30 upstream String traversal
+
+Four focused CLI cases passed, including the new packaged String traversal
+case and the existing upstream range, source-defined Iterable, and mixed
+Float and StringBuilder witnesses. The compiler and fixtures were frozen at
+base `b63c985e0316f7aa3b8ab262a2ec21c5c1c96b89` for the full run.
+[Implementation and application evidence](r4-gate-audit.md#2026-11-30-upstream-string-traversal)
+
+### Initial clean run
+
+On Windows 11 Pro build 26200 and a Ryzen 9 5950X with Temurin 25.0.4.1+1
+and Gradle 9.2.1, the timed wrapper command was:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 at **674.906 seconds**, above the 630-second limit.
+All 698 tests ran freshly, with 103 CLI, 421 JVM and 174 typechecker cases
+and zero failures, errors or skips. The coverage change is one packaged
+CLI case that covers both String paths. The pre-run and post-run manifests
+match at SHA-256 `07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
+They include both added fixture paths and account for deletions (none).
+The pinned JARs came from `%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`.
+The build and compiler inputs came from this checkout, cached Gradle inputs
+and those explicit JARs. The production build and compiler contain no
+reference to the sibling checkout.
+
+| Measure, seconds | Accepted range transport | Initial String run | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 570.031 | 674.906 | +104.875 |
+| CLI check finished | 569.959 | 674.824 | +104.865 |
+| JVM check finished | 335.625 | 402.722 | +67.097 |
+| Typechecker check finished | 243.324 | 315.224 | +71.900 |
+| New packaged String case | | 3.844 | |
+| Existing mixed Float and StringBuilder case | 19.811 | 25.328 | +5.517 |
+| Other CLI cases, summed | 526.844 | 617.390 | +90.546 |
+| JVM cases, summed | 736.519 | 886.756 | +150.237 |
+| Typechecker cases, summed | 106.035 | 151.352 | +45.317 |
+
+The CLI check finished last. The wrapper was 18.398% slower than the
+preceding milestone and 66.379 seconds (10.908%) slower than the first
+accepted bootstrap range application's 608.527-second clean run.
+The new String case was below the 7.479-second median of the four
+existing separate-compile and packaged-launch peers (`sequenceViewsRangesAndJoinsRunInClassesAndJars`,
+`explicitDirectoryAndJarInputsStayExternalAtRuntime`,
+`linkedComparisonBatchExitRunsInClassesAndJars`, and
+`isolatedDistributionCompileRunJdepsAndJar`). The retained Float case
+crossed both individual growth thresholds. Overall growth also reached
+code outside the patch, including 148 of the 174 typechecker cases.
+The in-run host sample showed background Code processes and Defender
+consuming CPU, with no sustained disk queue demonstrated by that sample.
+
+The timed wrapper log, timeline, JUnit XML, host sample and both
+baseline comparisons are under `%TEMP%/fenix-upstream-string-candidate-1`.
+The preceding and first bootstrap reports are under
+`%TEMP%/fenix-upstream-range-transport-candidate-5` and
+`%TEMP%/fenix-upstream-range-candidate-4`, respectively.
+
+### Matched runtime growth investigation
+
+The affected mixed Float and StringBuilder case and the unchanged range
+transport case ran on alternating exact staged compiler distributions.
+The focused test override selected each distribution for the public CLI
+and the fixtures' worker processes, and put that same JVM compiler JAR on
+the direct test classpath. Every replay passed.
+
+| Distribution | Float and StringBuilder, JUnit seconds | Range transport, JUnit seconds |
+| --- | ---: | ---: |
+| Accepted range transport | 27.213 | 6.961 |
+| String candidate | 26.685 | 6.895 |
+| String candidate | 25.880 | 7.161 |
+| Accepted range transport | 26.640 | 6.922 |
+
+The case that crossed the growth screen averaged 26.283 seconds on the
+String candidate and 26.927 seconds on the accepted distribution. The
+unchanged control differed between distributions by at most 0.239 seconds.
+The measurements support ordinary variation for the initial Float
+timing increase. The slowed, unchanged JVM and typechecker suites and
+the host sample support a host-wide timing effect. The samples do not
+identify the contribution of any particular process. Total reported CPU
+usage fell from 35% in the initial sample to 7% near the end of the
+matched replays, with the previously active Code and Defender processes
+each below the sample's 10% per-process reporting threshold. The frozen
+inputs were retried with the same clean command under these quieter
+conditions. The matched JARs, override, individual logs and JUnit XML
+are archived under `%TEMP%/fenix-upstream-string-candidate-1`.
+
+### Frozen clean retry
+
+The identical command and Windows/JDK environment produced a successful
+fresh run in **665.692 seconds**, still 35.692 seconds over budget. All
+698 cases passed, with the same 103 CLI, 421 JVM and 174 typechecker cases
+and zero failures, errors or skips. The pre-run, post-run and handoff
+manifests cover 1,262 computation paths and the three pinned archives.
+All match the initial run's `07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
+
+| Measure, seconds | Accepted range transport | Retry | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 570.031 | 665.692 | +95.660 |
+| CLI check finished | 569.959 | 665.616 | +95.657 |
+| JVM check finished | 335.625 | 460.832 | +125.207 |
+| Typechecker check finished | 243.324 | 327.230 | +83.906 |
+| New packaged String case | | 3.714 | |
+| Existing mixed Float and StringBuilder case | 19.811 | 24.580 | +4.769 |
+| Other CLI cases, summed | 526.844 | 608.480 | +81.636 |
+| JVM cases, summed | 736.519 | 1011.763 | +275.244 |
+| Typechecker cases, summed | 106.035 | 150.166 | +44.131 |
+
+The CLI finished last. Wrapper growth remained 16.782% against the
+preceding milestone and 57.165 seconds (9.394%) against the first
+bootstrap range application's clean run. The new case stayed below
+the same peers' 7.142-second median. Compared with the preceding
+milestone, no individual case crossed both case growth thresholds.
+The replayed Float and range controls stayed stable across compiler
+distributions. Sustained broad-workload growth remains the blocker,
+including the unchanged typechecker. The milestone remains open at the
+timing gate.
+
+The retry wrapper log, task timeline, all test XML, host sample,
+comparisons and handoff manifest are under
+`%TEMP%/fenix-upstream-string-candidate-2`.
+
+### Instrumented clean attempt after round 1
+
+The review kept the timing finding open and requested a longer idle
+preflight. Thirteen 10-second samples over 120.592 seconds measured
+3.171–5.324% total processor utility, with a median of 4.035%. Frequency
+held at 3401 MHz and 100% of the processor information counter's maximum.
+Total disk queue peaked at 0.013. Code peaked at 0.933% of one logical
+processor's capacity, and Defender used 2.644% at the median and peaked
+at 10.208%. The Windows page input rate had a median of 8.465 pages per
+second and at least 29,774 MiB of RAM was available. This sustained
+preflight was materially quieter than the two earlier in-run samples.
+
+The same clean wrapper command ran without product, build or fixture
+changes. A separate read-only PowerShell collector sampled frequency,
+CPU utility, per-process CPU, physical disk queues and paging every ten
+seconds. Transient invalid process counter entries are omitted. The
+collector did not change any background processes or host settings.
+Because the Windows wildcard counter retained the process instances from
+the start of its sampled session, a second collector began tracking
+process CPU deltas by PID during the run. It discovered Java workers
+and other processes that started after the initial sample.
+[Independent review](r4-gate-audit.md#string-traversal-independent-review-round-1)
+
+The wrapper exited 0 at **667.997 seconds**, 37.997 seconds above budget.
+All 698 tests executed freshly and passed, with 103 CLI, 421 JVM and 174
+typechecker cases and zero failures, errors or skips. The pre-run,
+post-run and handoff manifests match the previous runs at SHA-256
+`07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
+The CLI finished last at 667.924 seconds. The JVM check finished at
+462.430 seconds and the typechecker at 329.527 seconds. The wrapper was
+97.966 seconds (17.186%) slower than accepted range transport and 59.470
+seconds (9.773%) slower than the first accepted bootstrap application.
+
+The new String case took 3.867 seconds against a 7.280-second median for
+the same packaging peers. The existing mixed Float case triggered the
+individual screen at 24.818 seconds versus 19.811 seconds. It previously
+ran at 25.328 and 24.580 seconds, and matched compiler replays showed no
+speed loss. The unchanged mixed Byte case triggered at 26.340 seconds
+versus 20.006 seconds. Other CLI cases used 610.474 summed JUnit seconds
+versus 526.844. JVM cases used 1017.296 versus 736.519, and typechecker
+cases used 149.446 versus 106.035. The broad-workload finding remains
+open, including the new Byte timing signal.
+
+The main host log has 67 samples across 663.747 seconds. Compared with
+the quiet preflight, processor utility rose to a 40.122% median and a
+78.001% peak. Frequency stayed at 3401 MHz and maximum frequency remained
+at 100%. Total disk queue had a 0.004 median and 0.193 peak. Page input
+had a median of 41.892 pages per second and a peak of 2170.985. Available
+memory stayed at or above 26,199 MiB. Defender used a median 39.926% and a
+peak 152.161% of one logical processor. Across the 55 dynamic process
+intervals, Code used a median 106.566% and a peak 254.146% of one logical
+processor. Code accumulated approximately 512.375 core-seconds over
+those intervals. Java accumulated 1946.422 core-seconds. These samples
+document substantial concurrent activity and broad timing drift. They
+measure coexistence, so per-process attribution of the wall-time gap
+remains uncertain. The timing gate remains open.
+
+The complete wrapper and timeline, JUnit XML, host and dynamic process
+telemetry, scripts, comparisons and handoff manifest are under
+`%TEMP%/fenix-upstream-string-candidate-3`.
+
+### Isolated checkout clean completion
+
+The experiment changed the checkout location to
+`E:/fenix-validation/upstream-string-round2-20261130/ceylon-fenix`, on
+the same NTFS volume and outside the active product editor workspace.
+The directory contained a fresh copy of the 1,262 frozen computation
+paths. It had no inherited VCS metadata, project-local Gradle data or
+build outputs. The normal Temurin 25.0.4.1+1 and Gradle 9.2.1 daemon and
+global caches were reused on the same Windows host. The three pinned
+JARs, worker limits, deadlines, task selection and wrapper arguments
+were identical. Editor and system settings were untouched.
+
+Before the wrapper ran, 13 samples over 120.578 seconds measured a median
+3.474% processor utility and 0% Code CPU. The preceding instrumented
+preflight measured 4.035% and 0%, respectively. The timed command, run
+from the replica, was:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 at **625.168 seconds**. All 698 tests freshly ran,
+with 103 CLI, 421 JVM and 174 typechecker cases and zero failures,
+errors or skips. The pre- and post-run replica manifests and the original
+checkout manifest at handoff all matched the frozen computation manifest
+at SHA-256 `07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
+
+| Measure, seconds | Accepted range transport | Instrumented open checkout | Isolated checkout |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 570.031 | 667.997 | 625.168 |
+| CLI check finished | 569.959 | 667.924 | 625.066 |
+| JVM check finished | 335.625 | 462.430 | 428.566 |
+| Typechecker check finished | 243.324 | 329.527 | 305.666 |
+| New packaged String case | | 3.867 | 3.733 |
+| Mixed Float and StringBuilder case | 19.811 | 24.818 | 23.658 |
+| Mixed Byte case | 20.006 | 26.340 | 21.972 |
+| Other unchanged CLI cases excluding mixed Float, summed | 526.844 | 610.474 | 571.548 |
+| JVM cases, summed | 736.519 | 1017.296 | 946.449 |
+| Typechecker cases, summed | 106.035 | 149.446 | 140.735 |
+
+The CLI finished last. The isolated run is 42.829 seconds faster than
+the identical-source open-checkout run. Its CLI tail after JVM check
+was 196.500 seconds versus 205.494. In the comparable window from 120
+to 620 seconds after each wrapper started, Code used 8.188 core-seconds
+on the replica versus 496.312 with the editor checkout, each measured
+from 49 intervals. Median utility for the complete host in that window
+was 26.637% on the replica versus 39.427%. Defender used a median
+25.558% of one logical processor versus 41.196%. Frequency stayed at
+3401 MHz and the median total disk queue across each complete run was
+0.004. The location change reduced concurrent CPU activity and recovered
+the suite timing budget without changing any validation coverage. The
+process measurements leave the exact contribution of each background
+process uncertain.
+
+The wrapper is 55.136 seconds (9.672%) slower than the preceding
+accepted run, and the same-host unchanged checker and JVM controls
+were slower as well. The increment versus the first accepted bootstrap
+application was 16.641 seconds (2.735%), below its combined growth
+screen. The existing upstream range case crossed the individual
+screen against the first bootstrap version, whose 5.479-second case
+covered only the original application. The later accepted 14.242-second
+case includes additional witnesses and refusal cases. It took 14.672
+seconds in the replica, up 0.430 seconds from the preceding accepted
+run. The new String case ran below the 6.745-second median of the
+previously named packaging peers. No individual case crossed the
+growth thresholds compared with the preceding accepted run. The
+previous Float/range matched replays and the matching replica hashes
+support the case and wrapper timing investigation.
+
+The clean log, all test XML, task timeline, command, environment,
+process samples and PID roles, comparisons, and original and replica
+manifests are under
+`E:/fenix-validation/upstream-string-round2-20261130/evidence`.
+Independent round 3 accepted the frozen run and closed the timing
+finding. The staged and committed inputs were reconciled with the same
+reviewed manifest.
+[Approval and closure](r4-gate-audit.md#string-traversal-round-3-approval-and-closure)

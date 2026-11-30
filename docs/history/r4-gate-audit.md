@@ -1401,3 +1401,145 @@ are recorded in
 `%TEMP%/fenix-upstream-range-transport-candidate-5/next-label-probe`
 and the probe source directory referenced by its arguments.
 [Proposed scope](../../PLAN.md#proposed-next-milestone--print-a-label-one-character-per-line)
+
+### Checked String traversal investigation
+
+On 2026-11-30, the staged public CLI at `b63c985e` ran two independent
+`demo::run` probes with Temurin 25.0.4.1 and the pinned language,
+common and model JARs. Direct traversal of a `String label` parameter
+failed at `run.ceylon:2:20` with `Traversal requires an exact admitted
+Iterable source`. Calling `characters(label)` with a declared
+`{Character*}` parameter failed at `4:33` with `Unsupported value
+carrier for scalar consumption: STRING -> Reference[binding=ceylon.language.Iterable,
+arguments=[]]`. Both commands exited 1. Source snapshots, CLI arguments
+and streams are under
+`%TEMP%/fenix-string-character-baseline-efcb2b03-7365-44e8-b95f-24b0564b414a/{direct,ordinary}`.
+To replay a probe, copy its `run.ceylon` into the source path named in its
+`args.json` and pass that argument array to `java` from the project root.
+
+The checked declaration chain is `String → SearchableList<Character> →
+List<Character> → Collection<Character> → Iterable<Character,Null>`.
+The JVM lowering carries a scalar String as `java.lang.String` and a
+public iterable parameter as `ceylon.language.Iterable`. On the pinned
+JAR, `javap -c -classpath $language 'ceylon.language.String$StringIterator'`
+shows `codePointAt`, advancement by `Character.charCount`, boxed Ceylon
+Character values and the upstream finished singleton. The boxed String
+provides the ordinary instance iterator. `ScalarLowering.runtimeObject`
+already emits `ceylon.language.String.instance(java.lang.String)`.
+
+`ScalarLowering.linkedRuntimeTraversal` builds the checked iterator loop
+and unboxes its element. The older Float-parser/StringBuilder fork in the
+same for-statement lowering repeats binding, loop, else and exhaustion
+handling. Its live probes are `withFloatParserInputs.ceylon:22` (String)
+and `withStringBuilder.ceylon:29` (StringBuilder). The slice products
+provide a boxed String implementing Iterable and a StringBuilder with its
+own instance iterator. Retain the existing program behavior while sharing
+the loop. In call lowering, inspect both `checkDirectArgument` and
+`consumeArguments` where the existing Empty boundary runs before scalar
+consumption. Keep the checked applied formal and actual associated with
+the JVM adaptation.
+
+## 2026-11-30 upstream String traversal
+
+The ordinary CLI application in `cli/src/test/resources/programs/upstream-string`
+compiles with the three pinned 1.3.4-SNAPSHOT JARs, and its emitted Java
+compiles with stock Temurin 25.0.4.1. The packaged application exits 0.
+Each `direct` and `iterable` marker is followed by five lines for `Fenix`,
+zero for the empty label and three for `A😀B`. The supplementary character
+occupies one line in each path.
+[Public CLI, javac, packaging and launch commands](../usage/jvm-execution.md#traverse-a-string-as-an-iterable-of-character)
+
+The direct helper boxes its Java String parameter with
+`ceylon.language.String.instance` and opens an Iterable iterator. The
+ordinary call boxes the same Java String carrier at the checked argument
+boundary, using the checked String type and its subtyping relationship to
+the applied Iterable formal. The formal retains its Iterable carrier.
+Both loop bodies obtain their elements through `Iterator.next`, stop on
+`finished_.get_()`, and unbox Character values. A JDK class-load log confirms
+`String`, `String$StringIterator`, `Character` and `finished_` come from the
+pinned upstream language JAR. The packaged application contains only the
+generated `Program.class`.
+
+The shared argument adaptation covers direct, constructor and ordinary
+member checks. A separate CLI probe constructed `LabelPrinter(label)`
+with a `{Character*}` constructor parameter and called `printer.show(label)`
+with a second `{Character*}` parameter. Both printed `A`, `😀`, `B`, with
+exit 0. Named/positional direct calls share `checkDirectArgument`.
+
+The duplicate loop construction for Character traversal is removed.
+`withStringBuilder.ceylon:29` uses the existing StringBuilder's instance
+iterator and the shared loop. `withFloatParserInputs.ceylon:22` retains
+the verified `String.iterator(java.lang.String)` entry point for the
+scalar carrier and uses the same loop after opening the cursor. The
+dedicated Float parser emitter still calls that same static entry point in
+the generated `parseFloatInternal_` body. The Float CLI suite verifies
+both uses of the static slot in bytecode. No checker or `ceylon.language`
+source changed.
+
+The application stdout, emitted Java, class-load log, argument array,
+and constructor/member probe are under
+`%TEMP%/fenix-upstream-string-candidate-1`.
+
+### String traversal independent review, round 1
+
+The reviewer reused the frozen clean results and independently checked
+the input manifest. A variation in which `printBoth` saved its String
+parameter to `String savedLabel` compiled through the public CLI. Stock
+JDK 25 compiled and packaged the emitted Java and ran both paths with the
+same exact output for all three labels and exit 0. The reviewer checked
+the emitted calls and the loaded runtime classes. Independent packaged
+launches also reproduced the floor-stop sequence `8 7 6 6 7 8` and the
+existing range, Empty and source-defined Iterable sequence
+`1 2 3 a b c 100 101 1 7 11 2 7 11`, each item on its own line.
+
+**CHANGES REQUIRED.** The sole review finding is the clean timing gate.
+The frozen suite passed twice but both runs exceeded 630 seconds. The
+review asks for a sustained idle preflight and one instrumented clean
+attempt if conditions improve. The application and range probes,
+command arguments, emitted Java and streams are under
+`%TEMP%/fenix-upstream-string-independent-round-1-401071b220a646e2b4abf2dfc2604d0d`.
+[Timing evidence](development-feedback.md#2026-11-30-upstream-string-traversal)
+
+The requested clean attempt passed all 698 tests in 667.997 seconds
+after a quiet two-minute preflight. The timing finding remains open.
+The implementation and reviewer input manifest stayed unchanged.
+[Instrumented attempt](development-feedback.md#instrumented-clean-attempt-after-round-1)
+
+### String traversal isolated checkout timing experiment
+
+The same frozen inputs completed the clean gate in **625.168 seconds**
+on the same machine from a source replica on `E:` outside the active
+editor workspace. All 698 tests passed. The reviewer can compare the
+before, after and original checkout manifests, which verify the exact
+compiler and fixture inputs used for this result. The earlier
+open-checkout run's timing finding is ready for independent review.
+[Isolated validation and measured controls](development-feedback.md#isolated-checkout-clean-completion)
+
+### String traversal round 2 review checkpoint
+
+Independent round 2 returned **CHANGES REQUIRED** on timing. The reviewer
+regenerated the frozen manifest and counted all 698 passing tests in the
+instrumented run. Round 1 functional verification still applies. The quiet
+preflight and telemetry did not produce a passing time or establish an
+in-scope fix. The milestone is open on the working tree at baseline
+`b63c985e`, pending a different validation window or a separately approved
+suite-runtime investigation.
+
+### String traversal round 3 approval and closure
+
+On 2026-11-30 the retained independent reviewer returned **APPROVED**
+with no findings. The reviewer confirmed the original and isolated
+checkout manifests, all 1,262 frozen computation paths, the three pinned
+bootstrap JARs and all 698 fresh tests. The open-checkout timing finding
+closed on the same-machine, byte-identical run in 625.1675884 seconds,
+4.832 seconds under the 630-second limit. The reviewer accepted the
+matched runtime evidence. The saved String, supplementary character,
+floor-stop and source-defined Iterable witnesses from round 1 still
+apply to this candidate.
+
+The user authorized local closure after approval. The working tree and
+staged code, build and fixture bytes were reconciled with approved
+manifest `07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
+The manifest includes the two new source fixture paths and no deletions.
+The unrelated draft specifications were left untouched.
+[Approved clean run and timing comparison](development-feedback.md#isolated-checkout-clean-completion)

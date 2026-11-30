@@ -603,6 +603,45 @@ class CompileCommandTest {
         assertEquals("", mixedRun.err());
     }
 
+    @Test
+    void upstreamStringTraversesDirectlyAndAsAnIterableArgument() throws Exception {
+        var bootstrap = upstreamBootstrap();
+        var language = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
+        var common = bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar");
+        var model = bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
+        var classPath = String.join(File.pathSeparator, language.toString(), common.toString(), model.toString());
+        var sources = Files.createDirectories(dir.resolve("sources/demo"));
+        for (var name : List.of("module.ceylon", "run.ceylon")) {
+            try (var input = getClass().getResourceAsStream("/programs/upstream-string/demo/" + name)) {
+                Files.copy(Objects.requireNonNull(input), sources.resolve(name));
+            }
+        }
+        var compiled = launch("--out", "app", "--entry", "demo::run", "--source-root", "sources",
+                "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon");
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+
+        var program = "org/eclipse/ceylon/fenix/generated/Program";
+        var emitted = dir.resolve("app/src/" + program + ".java");
+        var source = Files.readString(emitted);
+        for (var slot : List.of(".iterator()", ".next()",
+                "== ceylon.language.finished_.get_()")) {
+            assertEquals(2, source.lines().filter(line -> line.contains(slot)).count(), slot);
+        }
+        assertEquals(2, source.lines().filter(line -> line.contains("ceylon.language.Iterable")
+                && line.contains("ceylon.language.String.instance(")).count());
+        var classes = Files.createDirectory(dir.resolve("stock-classes"));
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-cp", classPath,
+                "-d", classes.toString(), emitted.toString())));
+        var artifact = dir.resolve("app.jar");
+        assertBatchExit("", packFixture(artifact.toString(), classes.toString()));
+        assertEquals(Set.of(program + ".class"), jarClassDigests(artifact).keySet());
+        assertBatchExit("direct\nF\ne\nn\ni\nx\niterable\nF\ne\nn\ni\nx\n"
+                        + "direct\niterable\ndirect\nA\n😀\nB\niterable\nA\n😀\nB\n",
+                process("java", List.of("-cp", artifact + File.pathSeparator + classPath, program.replace('/', '.'))));
+    }
+
     private void assertUpstreamFormatterLibrary(Path language, Path common, Path model, String classPath) throws Exception {
         var sources = Files.createDirectories(dir.resolve("formatter-sources/consumer"));
         var resource = "/programs/language-slice/float-singleton/consumer/FormatterInputs.ceylon";

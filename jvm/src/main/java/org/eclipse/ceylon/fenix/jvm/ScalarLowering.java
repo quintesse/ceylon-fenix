@@ -8224,28 +8224,18 @@ final class ScalarLowering {
                 boolean publicFloats = linkedFloatArray && (source.type().equals(LinkedFloatArray.CARRIER)
                         || LinkedIterable.floatTransport(source.type()) || sourceFloat);
                 if (publicFloats) return linkedFloatTraversal(f, single, input, source);
-                boolean builder = linkedBuilder && LinkedStringBuilder.exact(sourceType, unit);
-                if (builder || linkedFloatParser && LinkedString.exact(sourceType, unit)) {
-                    if (single == null) reject(iterator, "Character traversal requires one immutable Character binding");
-                    var declaration = single.getDeclarationModel();
-                    annotations(single, false);
-                    if (declaration.isVariable() || !declaration.getType().isExactly(unit.getCharacterType()))
-                        reject(single, "Character traversal requires one immutable Character binding");
-                    bindingKinds.put(declaration, Kind.CHARACTER);
-                    var binding = bind(declaration);
-                    consume(source, builder ? LinkedStringBuilder.CARRIER : Kind.STRING, input);
-                    Expr cursor = builder
-                            ? new RuntimeMemberCall(LinkedString.CURSOR, source, "iterator", List.of(), loc(input))
-                            : new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
-                    var target = new Loop(nextLoop++);
-                    target.tracksExhaustion = true;
-                    target.next = "next";
-                    target.finished = new Reference(LanguageRuntime.SINGLETON);
-                    loops.push(target);
-                    List<Statement> body;
-                    try { body = block(clause.getBlock()); } finally { loops.pop(); }
-                    var alternative = f.getElseClause() == null ? List.<Statement>of() : block(f.getElseClause().getBlock());
-                    return new Statement("stream", binding, Kind.CHARACTER, cursor, body, alternative, loc(f), null, target);
+                boolean upstream = upstreamApplication();
+                if ((upstream || linkedFloatParser) && LinkedString.exact(sourceType, unit)) {
+                    if (upstream)
+                        return linkedRuntimeTraversal(f, single, input, publicIterable(linkedStringBox(source, input), input),
+                                required(LinkedRuntimeIteration.element(sourceType, unit)));
+                    consume(source, Kind.STRING, input);
+                    var cursor = new RuntimeCall(LinkedString.CURSOR, LanguageRuntime.STRING, "iterator", List.of(source), loc(input));
+                    return linkedIteratorTraversal(f, single, cursor, unit.getCharacterType());
+                }
+                if (linkedBuilder && LinkedStringBuilder.exact(sourceType, unit)) {
+                    consume(source, LinkedStringBuilder.CARRIER, input);
+                    return linkedRuntimeTraversal(f, single, input, source, unit.getCharacterType());
                 }
                 if (publicIntegerSequence(source.type())) reject(input, "Public Tuple traversal requires an explicit iterator pull");
                 var sequence = sequenceShape(sourceType, source);
@@ -9867,6 +9857,11 @@ final class ScalarLowering {
     }
 
     private Statement linkedRuntimeTraversal(Tree.ForStatement loop, Tree.Variable variable, Tree.Term input, Expr source, Type element) {
+        var cursor = new RuntimeMemberCall(LinkedMapRuntime.CURSOR, source, "iterator", List.of(), loc(input));
+        return linkedIteratorTraversal(loop, variable, cursor, element);
+    }
+
+    private Statement linkedIteratorTraversal(Tree.ForStatement loop, Tree.Variable variable, Expr cursor, Type element) {
         if (variable == null) reject(loop, "Checked collection traversal requires one immutable element");
         var model = variable.getDeclarationModel();
         if (model.isVariable() || !model.getType().isExactly(element))
@@ -9875,7 +9870,6 @@ final class ScalarLowering {
         var payload = scalar(element, variable);
         bindingKinds.put(model, payload);
         var binding = bind(model);
-        var cursor = new RuntimeMemberCall(LinkedMapRuntime.CURSOR, source, "iterator", List.of(), loc(input));
         var target = new Loop(nextLoop++);
         target.tracksExhaustion = true;
         target.next = "next";
@@ -9939,6 +9933,14 @@ final class ScalarLowering {
         if (!type.isEmpty() && !type.isEmptyValue()) return input;
         // Evaluate an exact Empty producer before substituting the upstream singleton at this boundary.
         return region(List.of(stmt("discard", null, null, input, List.of(), List.of(), source)), upstreamEmpty(source), source);
+    }
+
+    private Expr upstreamStringArgument(Expr input, Tree.Term source, Kind target, Type expected) {
+        if (input.type() != Kind.STRING || !LinkedMapRuntime.ITERABLE.equals(target) || !upstreamApplication()) return input;
+        var actual = source.getTypeModel();
+        if (LinkedString.exact(actual, unit) && upstreamIterable(expected, unit) && actual.isSubtypeOf(expected))
+            return publicIterable(linkedStringBox(input, source), source);
+        return input;
     }
 
     private Expr upstreamEmpty(Node source) {
@@ -13637,6 +13639,7 @@ final class ScalarLowering {
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
         value = upstreamEmptyBoundary(value, expression, parameter);
+        value = upstreamStringArgument(value, expression, parameter, applied);
         if (upstreamRuntime && LinkedMapRuntime.ITERABLE.equals(parameter)
                 && nativeIterableReceiver(value) && expression.getTypeModel().isSubtypeOf(applied))
             return publicIterable(value, expression);
@@ -16897,6 +16900,7 @@ final class ScalarLowering {
             }
             exactStreams(argument.getExpression(),declared,argument);
             input = upstreamEmptyBoundary(input, argument.getExpression(), k);
+            input = upstreamStringArgument(input, argument.getExpression(), k, applied);
             if (!declared.isExactly(applied)) {
                 exactStreams(argument.getExpression(), applied, argument, true);
                 if (primary instanceof Tree.ExtendedTypeExpression) {

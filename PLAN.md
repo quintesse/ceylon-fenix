@@ -1,12 +1,11 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-30. **Seven bootstrap milestones are closed.** The
-floor-stop report now compiles and runs on JDK 25 with the three pinned
-upstream JARs. Round 5 approved the frozen candidate after all 697 clean
-tests passed in 570.031 seconds. The label printer below is the proposed
-next milestone and awaits a separate decision.
-[Approval and closure](docs/history/r4-gate-audit.md#range-transport-round-5-approval-and-closure)
-[Validation and timing](docs/history/development-feedback.md#candidate-5-completion)
+Updated 2026-11-30. **Eight bootstrap milestones are closed.** The label
+printer uses upstream String iteration both directly and through a
+`{Character*}` parameter. Round 3 approved the frozen candidate after
+all 698 tests passed in 625.168 seconds on JDK 25 with the pinned JARs.
+[Approval and closure](docs/history/r4-gate-audit.md#string-traversal-round-3-approval-and-closure)
+[Validation and timing](docs/history/development-feedback.md#isolated-checkout-clean-completion)
 
 **The upstream 1.3.4-SNAPSHOT range application milestone
 is closed after independent round 3 approval.** The original application
@@ -29,9 +28,12 @@ for the quick start. This file contains current status, next action and open
 decisions. Detailed contracts stay in specs; dated evidence stays in
 [docs/history/](docs/history/README.md). Read only the records relevant to the task.
 
-## Proposed next milestone — print a label one character per line
+<a id="proposed-next-milestone--print-a-label-one-character-per-line"></a>
 
-This import-free `demo` application iterates a checked String parameter.
+## Eighth milestone — use String as an Iterable of Character
+
+Compile an import-free `demo` application with both of these ordinary
+Ceylon helpers.
 
 ```ceylon
 void printLabel(String label) {
@@ -40,18 +42,45 @@ void printLabel(String label) {
     }
 }
 
-shared void run() {
-    printLabel("Fenix");
+void printCharacters({Character*} characters) {
+    for (letter in characters) {
+        print(letter);
+    }
+}
+
+void printBoth(String label) {
+    printLabel(label);
+    printCharacters(label);
 }
 ```
 
-The public CLI at the closed floor-stop candidate exits 1 at line 2,
-column 20 with `Traversal requires an exact admitted Iterable source`.
-The proposed acceptance is a public CLI build and stock JDK 25 launch
-against the pinned upstream JARs that prints `F`, `e`, `n`, `i`, and
-`x` on separate lines. Investigate the checked String traversal boundary
-if this milestone is selected.
-[Executable baseline](docs/history/r4-gate-audit.md#proposed-label-printer)
+**Acceptance.** Invoke both paths with `"Fenix"`, `""` and `"A😀B"`
+through the public compile CLI. Compile and package the emitted Java with
+stock JDK 25, then launch with the application and the three pinned
+1.3.4-SNAPSHOT JARs. Require exit 0. Each path prints five lines for
+`Fenix`, zero for the empty label and three for `A😀B`, with the
+supplementary character on its own line. Follow the
+[classpath procedure](docs/usage/jvm-execution.md#run-the-upstream-range-application).
+
+**Implementation and review.** Adapt the checked String's Java String
+carrier to the upstream Iterable wherever these application paths need it.
+Use the runtime's String boxing and common iterator, next and finished
+operations. Remove duplicate character-loop lowering after tracing the
+retained Float parser input and StringBuilder callers. Preserve their
+runtime representations and record a concrete caller for any remaining
+specialized path. The independent reviewer inspects emitted Java, varies
+the input with a saved String and checks existing range and source-defined
+Iterable behavior. A change to typechecking requires a separate user
+decision. The [baseline and dependency trace](docs/history/r4-gate-audit.md#checked-string-traversal-investigation)
+record the two lowering failures.
+
+**Closed after independent round 3 approval.** The application and all
+698 tests passed. A byte-identical replica outside the active editor
+workspace completed the clean run in 625.168 seconds.
+[Implementation and reproduction](docs/history/r4-gate-audit.md#2026-11-30-upstream-string-traversal)
+[CLI commands](docs/usage/jvm-execution.md#traverse-a-string-as-an-iterable-of-character)
+[Validation and timing](docs/history/development-feedback.md#isolated-checkout-clean-completion)
+[Approval and closure](docs/history/r4-gate-audit.md#string-traversal-round-3-approval-and-closure)
 
 ## Seventh milestone — pass an upstream range through an application
 

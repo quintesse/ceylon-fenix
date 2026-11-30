@@ -148,6 +148,26 @@ use the upstream protocol bases for concrete classes that directly satisfy
 the supported Iterable or Iterator shapes. The class bodies still define
 how each cursor opens, advances and finishes.
 
+### Traverse a String as an Iterable of Character
+
+Use the same `$language`, `$common`, `$model`, and `$runtime` variables from
+the upstream range example. The application passes a String parameter to
+both a direct String loop and a helper that takes `{Character*}`.
+
+~~~powershell
+$labels = 'cli/src/test/resources/programs/upstream-string'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $labels --entry demo::run --out build/upstream-string-app --language-runtime $language --java-dependency $common --java-dependency $model "$labels/demo/module.ceylon" "$labels/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-string-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-string-classes build/upstream-string-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-string-app.jar -C build/upstream-string-classes .
+java -cp "build/upstream-string-app.jar;$runtime" org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+After each `direct` or `iterable` marker, the program prints each character
+on its own line. Each path prints five lines for `Fenix`, zero for the empty
+String and three for `A😀B`. Both use the actual String iterator in the
+supplied language JAR, which returns the emoji as a single Character.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the
