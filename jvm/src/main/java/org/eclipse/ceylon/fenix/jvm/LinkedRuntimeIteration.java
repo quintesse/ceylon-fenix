@@ -11,6 +11,7 @@ final class LinkedRuntimeIteration {
     static final String BASE_ITERATOR = "ceylon.language.impl.BaseIterator";
     static final String OBJECT_DESCRIPTOR_OWNER = "ceylon.language.Object";
     static final String RANGE_OWNER = "ceylon.language.Range";
+    static final ScalarIr.Reference RANGE = new ScalarIr.Reference(RANGE_OWNER);
     static final ScalarIr.Reference CHARACTER_RANGE = new ScalarIr.Reference(RANGE_OWNER,
             java.util.List.of(new ScalarIr.Reference(LanguageRuntime.CHARACTER)));
     private LinkedRuntimeIteration() {}
@@ -21,13 +22,21 @@ final class LinkedRuntimeIteration {
     }
 
     static boolean characterRange(Type type, Unit unit) {
+        return range(type, unit, unit.getCharacterType());
+    }
+
+    static boolean integerRange(Type type, Unit unit) {
+        return range(type, unit, unit.getIntegerType());
+    }
+
+    private static boolean range(Type type, Unit unit, Type element) {
         if (type == null) return false;
         var resolved = type.resolveAliases();
         var owner = resolved.getDeclaration();
         var arguments = resolved.getTypeArgumentList();
         return (owner == unit.getRangeDeclaration() || owner == unit.getSpanDeclaration())
                 && resolved.getVarianceOverrides().isEmpty() && arguments.size() == 1
-                && arguments.getFirst().isExactly(unit.getCharacterType());
+                && arguments.getFirst().isExactly(element);
     }
 
     static boolean iterator(Tree.QualifiedMemberExpression member) {

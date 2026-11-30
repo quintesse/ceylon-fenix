@@ -15372,3 +15372,262 @@ batch start and 552.9820971-second first candidate. No growth
 threshold triggered. The reviewed inputs were verified against
 the staged files and committed locally.
 [Independent approval and closure](r4-gate-audit.md#inclusive-integer-span-slice-round-2-approval-and-closure)
+
+## 2026-11-30 upstream Integer range transport
+
+Validation used Gradle 9.2.1 and Temurin 25.0.4.1+1 on ESPERANZA,
+Windows 11 Pro build 26200, AMD Ryzen 9 5950X. The three pinned JARs
+were provisioned outside the build tree. The focused run selected the
+new floor-stop case and the existing upstream Iterable, subscript and
+formatter case. The independent stock JDK 25 runs used the emitted Java
+and the three bootstrap JARs. Both original private Measure helper
+probes and the mixed carrier regression passed after the round 1 repair.
+[Runtime and pruning evidence](r4-gate-audit.md#2026-11-30-upstream-integer-range-transport)
+
+~~~powershell
+$env:FENIX_BOOTSTRAP_LIB = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+.\gradlew.bat :cli:prepareCompiler :cli:test --tests '*CompileCommandTest.upstreamIntegerRangeSurvivesReturnLocalAndParameter' --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --offline --console=plain --max-workers=4
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Preliminary candidate 1 passed all 697 cases in 586.1615746 seconds,
+with 102 CLI, 421 JVM and 174 typechecker cases and no failures, errors,
+or skips. Round 1 found a private Measure regression outside that
+coverage. The pre-run and post-run manifest SHA-256 is
+`c78c4287d018666332df59184c81700f6fdd8a88983d1384c4e355a7ce37af3d`
+at base `68c1e988bc7991e707935858de291b075d94a7fb`.
+Its reports are under `%TEMP%/fenix-upstream-range-transport-candidate-1`.
+
+Candidate 1 triggered the runtime growth screen. The preceding accepted
+inclusive-slice candidate is also the start of this single-milestone
+batch. Its clean wrapper took 547.5154983 seconds. The millisecond
+timeline records a 38.646-second, 7.058% increase to candidate 1.
+The timing investigation found that 34.612 seconds of the increase had
+accumulated by `:jvm:check`, including 4.305 seconds before the JVM test
+task started. The CLI-only tail increased 4.038 seconds. The new test took
+3.589 JUnit seconds against a packaging-peer median of 6.326. The peers
+exercise packaged Comparison, sequence views, explicit external inputs
+and isolated distribution. The unchanged CLI cases increased by 30.355
+JUnit seconds, JVM cases by 82.643 and typechecker cases by 5.397.
+`StreamCompilerTest.failuresPropagateAtEachBoundaryAndInfiniteAlgorithmsStop`
+increased from 10.540 to 18.914 seconds. It compiles one fixture without the
+upstream runtime and exercises independent child JVM failures and bounded
+stream consumption. The repair retains those process contracts.
+
+The candidate 1 adjacent CLI probes overlapped its running test forks
+from 15:33:23 to 15:34:22. Candidate 2 ran without overlapping probes.
+Its clean check exited 0 after 574.2612904 seconds and all 697 cases
+passed again. The CLI finished last, with JVM check complete at 342.130
+seconds and CLI check at 574.175 seconds. The frozen manifest SHA-256 is
+`f4b9b78c2e2fde4b116233179441715da5a8ba73c0cfa91a9d26367f1113f679`.
+The wrapper grew 26.746 seconds (4.885%) from the accepted base.
+No individual growth threshold triggered. The new case, expanded to
+exercise the private helper repair, took 7.676 seconds against the
+same packaging peer group's 6.182-second median. Its focused replay
+took 6.597 seconds. Candidate 2 evidence is under
+`%TEMP%/fenix-upstream-range-transport-candidate-2`. Round 2 found the
+separate uncalled-helper regression described in the transport audit.
+
+### Candidate 3 completion
+
+The frozen clean wrapper exited 0 in 565.3861772 seconds. All 697 tests
+ran freshly. There were 102 CLI tests, 421 JVM tests and 174 typechecker
+tests, with no failures, errors or skips. The floor-stop and mixed
+carrier regression adds one CLI identity and preserves every baseline
+identity. Gradle staged the public compiler as part of the clean command.
+
+| Measure, seconds | Accepted inclusive slice | Transport candidate 1 | Transport candidate 2 | Transport candidate 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 547.515 | 586.162 | 574.261 | 565.386 |
+| CLI check finished | 547.441 | 586.091 | 574.175 | 565.311 |
+| JVM check finished | 319.108 | 353.720 | 342.130 | 334.010 |
+| Typechecker check finished | 230.208 | 262.014 | 243.423 | 242.010 |
+| New upstream transport case | | 3.589 | 7.676 | 7.593 |
+| Existing upstream CLI case | 14.075 | 14.652 | 14.190 | 14.289 |
+| Other CLI cases, summed | 514.034 | 544.389 | 529.377 | 520.921 |
+| JVM cases, summed | 706.990 | 789.633 | 750.796 | 736.439 |
+| Typechecker cases, summed | 103.507 | 108.904 | 106.860 | 107.600 |
+
+The pre-run, post-run and handoff manifests match SHA-256
+`40d0265b0959dc52c4e73638dac881a01f7d0e5dc05cc151e33381868f8d4699`
+at base `68c1e988bc7991e707935858de291b075d94a7fb`. The manifests,
+three module XML inventories, wrapper log, task timeline, recorded
+commands and stock JDK 25 transcripts are under
+`%TEMP%/fenix-upstream-range-transport-candidate-3`.
+
+### Candidate 3 runtime growth review
+
+The wrapper exceeded the base by 17.871 seconds (3.264%), which triggers
+the wrapper growth screen. It improved by 8.875 seconds from candidate 2.
+The CLI finished last in all four runs. By JVM check completion the base
+difference was 14.902 seconds, and the CLI-only tail differed by 2.968.
+The new case takes 7.593 seconds, including two public CLI compilations,
+separate JVM launches and the floor-stop JAR creation. The four packaging
+peers have a median of 6.183 seconds. The existing upstream case increased
+by 0.214 seconds. No individual growth threshold triggered.
+
+The unchanged cases account for 6.887 additional summed JUnit seconds
+in CLI, 29.449 in JVM and 4.093 in typechecker. The respective per-case
+median differences are 0.002, 0.047 and 0.003 seconds. Those suites
+overlap in wall time. The unchanged stream failure check was the one
+individual threshold signal in candidate 1. Candidate 2 took 10.379
+seconds for it, compared with the accepted base's 10.540 seconds.
+Candidate 3 took 11.430 seconds.
+
+The isolated replays used the same test, JDK and Gradle task and changed
+only the staged JVM artifact with a temporary Gradle init script. The
+base/candidate/candidate/base sequence measured 10.696, 10.046, 11.743
+and 10.043 JUnit seconds. Independent review JVMs ran during that sequence
+and after the clean timing had finished. The earlier uncontended replay
+with the preliminary carrier-selection artifact measured 10.734, 9.934,
+10.014 and 10.097 seconds. The 18.914-second spike from candidate 1 did
+not reproduce in the unchanged case. The measurements and selected JAR
+digests are under `%TEMP%/fenix-upstream-range-transport-candidate-3`.
+
+Round 3 found a compatibility issue with a recursive helper group.
+[Review and repair](r4-gate-audit.md#transport-review-round-3-and-repair)
+
+### Candidate 4 completion
+
+The focused cases passed in 13.895 and 6.662 JUnit seconds. The exact
+recursive witness and a recursive Range-return variant both compiled
+and ran on JDK 25, printing `4 8 7 6`. The clean completion wrapper
+exited 0 at 588.5064885 seconds. All 697 cases executed freshly with
+102 CLI, 421 JVM and 174 typechecker cases and zero failures, errors
+or skips. The test identity set matches candidate 3 and adds one CLI
+case to the accepted base.
+
+The pre-run, post-run and handoff computation manifests and three pinned
+archive digests match SHA-256
+`d4c9fe613ab7ba8921aaf6c7cc8b105095ce92833096dfef8d53b84e703e8fa2`
+at base `68c1e988bc7991e707935858de291b075d94a7fb`. The wrapper, timeline,
+XML, manifests, comparisons and public CLI transcripts are under
+`%TEMP%/fenix-upstream-range-transport-candidate-4`.
+The manifest contains 1,260 computation paths, with five edited tracked
+inputs and two added fixtures.
+
+### Candidate 4 runtime growth review
+
+| Measure, seconds | Accepted inclusive slice | Transport candidate 3 | Transport candidate 4 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 547.515 | 565.386 | 588.506 |
+| CLI check finished | 547.441 | 565.311 | 588.415 |
+| JVM check finished | 319.108 | 334.010 | 330.321 |
+| Typechecker check finished | 230.208 | 242.010 | 239.614 |
+| New upstream transport case | | 7.593 | 7.575 |
+| Existing upstream CLI case | 14.075 | 14.289 | 14.260 |
+| Other CLI cases, summed | 514.034 | 520.921 | 544.469 |
+| JVM cases, summed | 706.990 | 736.439 | 729.154 |
+| Typechecker cases, summed | 103.507 | 107.600 | 106.298 |
+
+The wrapper increase from the preceding accepted clean run, which is
+also the milestone batch start, was 40.991 seconds (7.487%). The CLI
+finished last. The JVM check completion difference was 11.213 seconds,
+and the CLI-only tail increased 29.761 seconds. The packaging peers
+have a median of 6.228 seconds. The 7.575-second new case and all existing
+cases are below their individual growth screens. Changes in the two
+upstream CLI cases between candidates 3 and 4 were -0.018 and -0.029
+seconds. The CLI's unchanged cases increased by 30.435 summed JUnit
+seconds from the accepted base, and the JVM and typechecker cases
+increased by 22.164 and 2.791 respectively.
+
+The exact candidate 4 JVM artifact replayed
+`StreamCompilerTest.failuresPropagateAtEachBoundaryAndInfiniteAlgorithmsStop`
+under identical JDK and Gradle settings. Base/candidate/candidate/base
+JUnit times were 12.263, 10.949, 11.294 and 11.035 seconds. Its clean
+candidate 4 result was 11.754 seconds. Those measurements are in
+`matched-timing.json` and the replay XML. The elapsed increase observed
+in candidate 1 did not reproduce.
+
+The CLI-only increase in candidate 4 occurred in largely unchanged
+cases. For example, the captured Callable library case took 4.733
+seconds in the accepted clean run and 7.530 in candidate 4, and the
+partial grammar and typecheck diagnostic case took 4.009 and 6.404
+seconds. The latter exits in the frontend, before JVM lowering. Matching
+the two cases back-to-back with only the staged compiler distribution
+changed gave these results:
+
+| CLI test, JUnit seconds | Base | Candidate 4 | Candidate 4 | Base |
+| --- | ---: | ---: | ---: | ---: |
+| Captured Callable libraries | 14.862 | 14.699 | 14.803 | 14.911 |
+| Partial errors and grammar warnings | 4.297 | 4.311 | 4.369 | 4.457 |
+| Complete focused wrapper | 21.081 | 20.754 | 20.850 | 21.063 |
+
+The isolated Callable case includes setup shared by the larger CLI suite,
+so the isolated columns compare with one another. Both controls retain
+their original subprocesses and assertions. Their full-run increases
+did not recur when the accepted and candidate binaries ran under the
+same conditions. The diagnostic command, distributions, hashes and XML
+are recorded in `matched-cli-timing.ps1`, `matched-cli-timing.json` and
+`cli-timing-dist-files.json` in the candidate evidence directory. The
+candidate 4 JVM and CLI matched timing windows had no independent review
+processes running.
+
+Round 4 found a compatibility issue in the propagated derived Sequential
+case. Candidate 5 limits the new signature agreement checks to exact Range.
+[Review and repair](r4-gate-audit.md#transport-review-round-4-and-repair)
+
+### Candidate 5 completion
+
+The focused cases passed in 14.138 and 6.714 JUnit seconds. The exact
+Sequential-return review witness compiled and ran on JDK 25, printing
+`4 5 6 8 7 6`, and the prior recursive and reordered relay probes also
+passed. The clean completion wrapper exited 0 at 570.0314177 seconds.
+All 697 tests executed freshly, with 102 CLI, 421 JVM and 174
+typechecker cases and zero failures, errors or skips. The preceding
+candidate's full coverage remains and the same CLI identity now
+includes the derived Sequential control.
+
+The pre-run, post-run and handoff manifests of 1,260 computation paths
+and the three pinned bootstrap JARs match SHA-256
+`a98c721a83f9211b9b969962e9a9248e78346d991bc0f158f061a827b09fdb0f`
+at base `68c1e988bc7991e707935858de291b075d94a7fb`. The timed wrapper,
+task timeline, full test XML, matched JVM timing artifacts and
+stock validation transcripts are under
+`%TEMP%/fenix-upstream-range-transport-candidate-5`. The matched CLI
+controls from candidate 4 are archived with that candidate.
+
+### Candidate 5 runtime growth review
+
+| Measure, seconds | Accepted inclusive slice | Transport candidate 4 | Transport candidate 5 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 547.515 | 588.506 | 570.031 |
+| CLI check finished | 547.441 | 588.415 | 569.959 |
+| JVM check finished | 319.108 | 330.321 | 335.625 |
+| Typechecker check finished | 230.208 | 239.614 | 243.324 |
+| New upstream transport case | | 7.575 | 7.526 |
+| Existing upstream CLI case | 14.075 | 14.260 | 14.242 |
+| Other CLI cases, summed | 514.034 | 544.469 | 524.887 |
+| JVM cases, summed | 706.990 | 729.154 | 736.519 |
+| Typechecker cases, summed | 103.507 | 106.298 | 106.035 |
+
+The wrapper grew 22.516 seconds (4.112%) from the accepted base and
+finished 18.475 seconds sooner than candidate 4. The CLI finished last.
+The 16.517 seconds accumulated at JVM check completion triggered a
+matched replay of the unchanged stream control against the exact frozen
+JVM artifact. The CLI-only tail gained 6.001 seconds, below the 7.526
+seconds of the added case. The same four packaging peers had a median
+of 6.223 seconds. The existing upstream case increased by 0.167 seconds.
+No individual growth threshold triggered. The unchanged CLI, JVM and
+typechecker cases respectively increased by 10.853, 29.529 and 2.528
+summed JUnit seconds.
+
+Candidate 4's matched CLI packaging and frontend controls bound the
+prior CLI tail finding. Candidate 5's CLI tail grew 6.001 seconds
+versus the prior increase of 29.761 seconds. Its implementation change
+filters proof records in the upstream exact Range compatibility path.
+The two unchanged controls execute outside that path.
+
+The final stream case ran in 11.457 JUnit seconds during the clean
+suite. The exact artifact was measured against the accepted base in an
+uncontended base/candidate/candidate/base replay. The JUnit times were
+10.677, 10.016, 9.994 and 10.376 seconds. The original 18.914-second
+candidate 1 increase did not recur. The unchanged tests' broader
+variation, modest CLI-only tail increase and matched controls account
+for the runtime growth signal without altering launch, packaging or
+failure coverage.
+
+Independent round 5 approved this clean result and the runtime growth
+investigation. Closure reconciled the staged and committed inputs
+with the approved manifest.
+[Approval and closure](r4-gate-audit.md#range-transport-round-5-approval-and-closure)

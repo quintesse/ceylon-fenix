@@ -1168,3 +1168,236 @@ Review accepted the 547.5154983-second clean run for all 696 cases.
 No growth threshold triggered. The 1,258 staged computation inputs
 matched the approved manifest, with no additions or deletions.
 The approved milestone closed with a local commit.
+
+## 2026-11-30 bootstrap progress review
+
+At `68c1e988`, the public Fenix CLI compiled the existing `demo::runGeneral`
+fixture. On JDK 25 its one `show` function handled Integer and Character
+ranges, both empty inputs, and two traversals of the same user-defined
+`Steps` object. Each traversal opened a fresh cursor and produced 7 and 11.
+The formatter migration removed `CharacterSpanRuntimeProduct`. The retained
+Float slices still need the upstream cursor adapter and its isolated loader.
+
+The next three probes all iterate over the inclusive slice `[1..3]` and print
+each element. Use the [public CLI procedure](../usage/jvm-execution.md#run-the-upstream-range-application)
+with the import-free demo module and a fresh output directory for each run.
+
+| Receiver supplied to the loop | Fenix compile and run | Upstream 1.3.4 comparison |
+| --- | --- | --- |
+| Direct `(9..5)[1..3]` | Exit 0, printed 8, 7, 6 | Fenix control |
+| Local `value r = 9..5;` followed by `r[1..3]` | Compile exit 1, unsupported JVM scalar type `Range<Integer>` | Exit 0, printed 8, 7, 6 |
+| `dump(Range<Integer> r)` called as `dump(9..5)`, slicing `r[1..3]` | Compile exit 1, same diagnostic | Exit 0, printed 8, 7, 6 |
+
+The [floor-stop report](../../PLAN.md#next-milestone--pass-an-upstream-range-through-an-application)
+combines these uses with a function return and two different inputs. Fenix
+exited 1 with the same diagnostic at 1:1, 3:18 and 10:22. The upstream
+compiler built the identical source offline and its application ran on JDK 25,
+printing 8, 7, 6, 6, 7, 8 on separate lines. The earlier [bootstrap
+procedure](#2026-11-29-upstream-134-bootstrap) gives the upstream compile
+and launch commands. These were focused CLI probes. The latest recorded full
+suite at this baseline passed 696 cases in 547.515 seconds.
+
+## 2026-11-30 upstream Integer range transport
+
+The floor-stop report from the plan is captured unchanged in the public CLI
+fixtures. The candidate lowers checked application `Range<Integer>` to the
+upstream JVM Range carrier. The span factory produces that carrier directly.
+The ordinary function result, local and parameter keep the same reference.
+`LinkedPublicRanges.slice` recognizes the checked bounds, and the actual
+lowered receiver determines whether to use the upstream slot or the retained
+private sequence path. The upstream case boxes its two Integer bounds, calls
+`Range.span(Integer,Integer):Sequential` once in `reportStops`, and consumes
+the result through the linked Iterable and Iterator. The native Range also
+uses ordinary checked widening into supported upstream Iterable types.
+
+| Public CLI program | Base `68c1e988` | Candidate on stock JDK 25 |
+| --- | --- | --- |
+| Existing `demo::runGeneral` | Compile and launch exit 0 | Compile and launch exit 0, same 14 lines and two fresh cursors |
+| Direct descending expression | Compile and launch exit 0, `8 7 6` | Compile and launch exit 0, `8 7 6` |
+| Saved descending local | Compile exit 1, unsupported `Range<Integer>` scalar type | Compile and launch exit 0, `8 7 6` |
+| Descending function parameter | Compile exit 1, same diagnostic | Compile and launch exit 0, `8 7 6` |
+| Unchanged floor-stop report | Compile exit 1 at 1:1, 3:18 and 10:22 | Compile and launch exit 0, `8 7 6 6 7 8` |
+
+The direct-operator eligibility check and the casts from a generic Iterable to
+Range at indexing and slicing are removed. Integer Range factory results now
+have the upstream Range carrier at construction. Character factory results
+keep the upstream Character Range carrier used by the formatter source-library
+interface. Iteration explicitly widens these carriers where it calls Iterable.
+The private sequence-dispatch guard no longer needs a direct-span exception.
+Scalar indexing uses the same checked receiver and actual-carrier distinction
+as slicing. The mixed control printed `4 4 8 7 6`: its guarded Measure supplied
+`.first` and the private scalar index, then the transported native range
+supplied the inclusive slice. The native `.first` probe in an application also
+using private Measure exits 1 at the member expression. The saved-slice
+`.size` probe exits 1 with the existing slicing refusal. The existing grouped
+test retains the eight slice-result operation and guard refusals.
+
+| Retained code | Live caller |
+| --- | --- |
+| `LinkedRuntimeMeasures` | `indexedMeasure` in the upstream CLI indexing fixture uses the pinned factory and narrows its Sequential result with a Range type test before scalar indexing. |
+| `IntegerSpanLowering`, `IntegerMeasureLowering` and private sequence indexing | The mixed control reads both a private guarded Measure endpoint and a subscript. The standalone `range-tuple-batch-exit` fixture also exercises bounded private range views without the bootstrap runtime. |
+| `LinkedPublicRanges`, `PublicRangeProduct` and `PublicRangeSources` | `IterableCompanionProduct` allocates the registered Range, Span and Measure bodies and their factories. The registered Maps CLI case compiles `IndexRangeCalls.ceylon` and `ordinary-index-ranges.ceylon` against them, with registered indexes, slices and materialization. |
+| `UpstreamSpans` and its cursor adapter | `FloatFormatHelpersRuntimeProduct` emits a call to `UpstreamSpans.characters` for the checked Float helper. The retained Float slice and mixed Float runtime use that helper and adapt the upstream cursor to their respective iteration ABI. |
+
+Reproduce the floor-stop report from the project root with the provisioned
+bootstrap runtime and `:cli:prepareCompiler` completed.
+
+~~~powershell
+$lib = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+$fixture = 'cli/src/test/resources/programs/upstream-range/floor-stop'
+$proof = Join-Path $env:TEMP ('fenix-floor-stop-' + [guid]::NewGuid().ToString('N'))
+$classes = New-Item -ItemType Directory "$proof/classes"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $fixture --entry demo::run --out "$proof/app" --language-runtime $language --java-dependency $common --java-dependency $model "$fixture/demo/module.ceylon" "$fixture/demo/run.ceylon"
+$emitted = Get-ChildItem "$proof/app/src" -Recurse -Filter *.java | ForEach-Object FullName
+javac --release 25 -proc:none -cp $runtime -d $classes.FullName @emitted
+jar --create --file "$proof/app.jar" -C $classes.FullName .
+$program = 'org.eclipse.ceylon.fenix.generated.Program'
+javap -c -p -cp "$proof/app.jar" $program
+java -cp "$proof/app.jar;$runtime" $program
+~~~
+
+The application JAR contains only `Program.class`. The emitted Java and
+bytecode show the return, local and parameter as upstream Range references,
+one upstream `span_.span` factory call, one virtual `Range.span` call and a
+shared loop with `iterator`, `next`, the upstream `finished` singleton and
+`print`. Base and candidate commands, source, classes, outputs and diagnostics
+are under `%TEMP%/fenix-upstream-range-transport-candidate-1`.
+
+### Transport review round 1 and repair
+
+Round 1 returned **CHANGES REQUIRED**. An existing guarded private Measure
+could pass its nonempty case into a typed helper and receive it back through
+a typed result. Candidate 1 switched those helper signatures to the pinned
+Range too. The baseline helper and passthrough probes compiled and each
+printed `4`. Candidate 1 refused both. The private guarded slice and six
+adjacent unsupported forms kept their baseline behavior.
+
+Candidate 2 preserves the private carrier at helper parameters and returns
+recorded by the existing checked range-use proof. Resolved references and
+function results still have to provide the applicable private carrier before
+private Range operations. A mixed regression uses two chained private
+helpers, an endpoint read from a private function result and a scalar
+subscript before calling two ordinary native Range relays and slicing the
+result. It prints `4 4 5 8 7 6` and its generated Java contains both
+carriers. The unchanged floor-stop fixture continues to exercise only the
+pinned Range. The repair and exact reproduction transcripts are under
+`%TEMP%/fenix-upstream-range-transport-candidate-2`.
+[Validation and timing](development-feedback.md#2026-11-30-upstream-integer-range-transport)
+
+### Transport review round 2 and repair
+
+Round 2 returned **CHANGES REQUIRED**. The baseline accepts an uncalled
+typed helper that reads its Range parameter's endpoint when another part
+of the application already needs private Measure. Candidate 2 assigned
+the uncalled helper an upstream signature and refused the endpoint. The
+review witness uses both private Measure and a native inclusive span.
+
+Candidate 3 uses the same range-use proof for exact Range parameters of
+unreferenced top-level helpers when the application already needs the
+private product. The proof collects their private use and call sites.
+It retains a tentative signature only while every call site is covered
+by the selected uses or the signature has an independently proved private
+producer. This retains the baseline helper and relays shared by uncalled
+helpers. A relay to a helper with a native caller keeps its native path.
+The tests retain the live private relay, upstream relay, and refusal
+coverage. The round 2 review witness and the reordered relay witness are
+under `%TEMP%/fenix-upstream-range-transport-candidate-3`.
+
+### Transport review round 3 and repair
+
+Round 3 returned **CHANGES REQUIRED**. An unentered recursive helper can
+have caller references that all originate within its own group. The base
+compiled the helper's endpoint read alongside private Measure and native
+inclusive slicing. It printed `4 8 7 6`. Candidate 3 refused the helper's
+endpoint because the helper had a recursive reference.
+
+Candidate 4 uses the same proof to try the legacy carrier for exact Range
+formals once an application already requires the private Range product.
+Selection requires evidence for every affected formal at its callers
+and every alternate return site for a selected result. An explicit
+native call argument or native return keeps dependent signatures on the
+upstream path. The proof bounds repeated visits to the same recursive
+argument edge and handles result cycles. The regression exercises
+unentered self and mutual recursion, including a recursive Range return.
+It also calls a native recursive Range helper and checks a source helper
+whose alternate return constructs an upstream span. The floor-stop
+report and both existing private helper probes remain part of validation.
+Evidence is under `%TEMP%/fenix-upstream-range-transport-candidate-4`.
+
+On the frozen compiler, the unchanged floor-stop report, all three
+review probes and the earlier Iterable example compiled through the
+public CLI. Their emitted Java compiled independently with stock
+JDK 25, and each packaged application ran with the three pinned
+bootstrap JARs. They printed the outputs in the comparison above.
+The mixed helper, recursive and widening controls ran as expected,
+and the adjacent unsupported forms passed their positioned refusal
+checks. The offline clean suite passed all 697 cases in 588.506 seconds.
+The timing investigation replayed the unchanged stream failure,
+Callable packaging and frontend diagnostics cases with the accepted
+and frozen artifacts. The reported full-run increases did not recur.
+[Clean validation and matched timing](development-feedback.md#candidate-4-runtime-growth-review)
+
+### Transport review round 4 and repair
+
+Round 4 returned **CHANGES REQUIRED**. The base compiled an unentered
+helper with a private Range parameter and an `Integer[]` result. One
+branch returns a private slice and the other returns the empty sequence.
+The running program printed `4 5 6 8 7 6`. Candidate 4 applied the
+alternate-result agreement rule to the derived Sequential result, which
+already had one JVM carrier. The additional rule vetoed private
+selection and the helper's endpoint was refused.
+
+Candidate 5 applies the agreement checks only to exact
+`Range<Integer>` declarations, where the choice changes the JVM
+signature. The existing bounded-use analysis still follows the derived
+`Integer[]` through local storage, helper arguments and returns.
+The mixed regression now includes a derived local passed to a
+Sequential helper with an alternate empty argument and result. Its
+ordinary native Range helper still covers an alternate return
+constructing a native span. The exact review witness compiles and
+prints `4 5 6 8 7 6` on JDK 25 with the three pinned upstream JARs.
+Focused and manual evidence is under
+`%TEMP%/fenix-upstream-range-transport-candidate-5`.
+
+The final frozen compiler passed the unchanged floor-stop report,
+three descending probes and existing Iterable regression. The
+public CLI emitted Java which was compiled with stock JDK 25 and
+run in packaged applications using the three pinned upstream JARs.
+The before and after comparison above matches the final run, including
+the route's single upstream Range return, local and parameter and its
+shared inclusive slice and iterator calls. The frozen clean check
+passed all 697 cases in 570.031 seconds. The final matched JVM replay
+and the unchanged CLI timing controls supply the growth review
+evidence for independent review.
+[Clean validation and runtime growth](development-feedback.md#candidate-5-runtime-growth-review)
+
+### Range transport round 5 approval and closure
+
+Independent round 5 approved candidate 5 at manifest SHA-256
+`a98c721a83f9211b9b969962e9a9248e78346d991bc0f158f061a827b09fdb0f`.
+The reviewer reproduced the packaged floor-stop output and the private
+Sequential and recursive controls. The review accepted the 697 fresh
+tests, the 570.0314177-second clean wrapper, and the matched runtime
+growth evidence. Its independent artifacts are in
+`%TEMP%/fenix-floor-stop-independent-round-5-0bb839f14f7f4f42a3b8657f32344e73`.
+The closure verifies the staged and committed computation inputs against
+the approved manifest, including both fixture additions.
+[Clean validation and timing](development-feedback.md#candidate-5-completion)
+
+### Proposed label printer
+
+The next application proposed for separate approval prints the
+characters of the String parameter in the label printer in the plan.
+The baseline and the final staged public CLI both refuse the iterator
+source at `run.ceylon:2:20` with `Traversal requires an exact admitted
+Iterable source`. The final re-probe exited 1 without publishing an
+application. It used the three pinned bootstrap JARs and the unchanged
+import-free module. The source, command arguments and final diagnostic
+are recorded in
+`%TEMP%/fenix-upstream-range-transport-candidate-5/next-label-probe`
+and the probe source directory referenced by its arguments.
+[Proposed scope](../../PLAN.md#proposed-next-milestone--print-a-label-one-character-per-line)

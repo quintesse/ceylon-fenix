@@ -1696,6 +1696,8 @@ final class ScalarLowering {
                         }, diagnostics);
                 if (tupleAppendEnabled() || tupleReversal || openTupleSpans || openTupleMeasures)
                     proof.trackBlockedTupleTerminals(blockedTupleTerminals);
+                if (upstreamRuntime)
+                    proof.trackPrivateRangeBindings(privateRangeBindings, sourceLibrary ? null : integerSpan::integerRange);
                 proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
@@ -3423,9 +3425,9 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
-        if (test instanceof CaseTest check && check.tested().equals(LinkedRuntimeMeasures.RANGE)
+        if (test instanceof CaseTest check && check.tested().equals(LinkedRuntimeIteration.RANGE)
                 && upstreamRuntime && check.operand().type().equals(LinkedRuntimeMeasures.RESULT))
-            return narrowed.isEmpty() ? LinkedEmptySequence.EMPTY : LinkedRuntimeMeasures.RANGE;
+            return narrowed.isEmpty() ? LinkedEmptySequence.EMPTY : LinkedRuntimeIteration.RANGE;
         if (linkedPublicRanges && test instanceof CaseTest check
                 && (check.tested().equals(LinkedPublicRanges.NONEMPTY)
                         || check.tested().equals(LinkedPublicRanges.EMPTY) && check.operand().type().equals(LinkedPublicRanges.RESULT))) {
@@ -3462,7 +3464,7 @@ final class ScalarLowering {
         if (upstreamRuntime && value.type().equals(LinkedRuntimeMeasures.RESULT) && site instanceof Tree.IsCondition guard
                 && guard.getVariable() instanceof Tree.Variable binding
                 && upstreamMeasureSite(binding.getSpecifierExpression().getExpression()))
-            return new CaseTest(value, LinkedRuntimeMeasures.RANGE, negative, loc(site));
+            return new CaseTest(value, LinkedRuntimeIteration.RANGE, negative, loc(site));
         if (linkedPublicRanges && (value.type().equals(LinkedPublicRanges.RESULT) || value.type().equals(LinkedPublicRanges.NONEMPTY))) {
             var range = LinkedPublicRanges.test(input, tested, unit);
             if (range == LinkedPublicRanges.NONEMPTY) {
@@ -3615,6 +3617,8 @@ final class ScalarLowering {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
         if (upstreamRuntime) {
+            if (upstreamApplication() && LinkedRuntimeIteration.integerRange(t, unit))
+                return LinkedRuntimeIteration.RANGE;
             if (sourceLibrary && LinkedRuntimeIteration.characterRange(t, unit))
                 return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
@@ -3869,6 +3873,7 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (privateRangeBinding(p.getModel())) return IntegerSpanLowering.RANGE;
         if (argumentSequences.value(p.getModel())) {
             var carrier = argumentSequenceCarrier(parameterType(p), n);
             if (carrier != null) return carrier;
@@ -3925,6 +3930,7 @@ final class ScalarLowering {
         return scalar(parameterType(p), n);
     }
     private Kind appliedParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter,Type type,Node site) {
+        if (privateRangeBinding(parameter.getModel())) return IntegerSpanLowering.RANGE;
         if (argumentSequences.value(parameter.getModel())) {
             var carrier = argumentSequenceCarrier(type, site);
             if (carrier != null) return carrier;
@@ -7270,6 +7276,8 @@ final class ScalarLowering {
         return scalar(declaration.getType(), site);
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
+        if (list == model.getParameterLists().size() && privateRangeBinding(model))
+            return IntegerSpanLowering.RANGE;
         if (argumentSequences.result(model) && list == model.getParameterLists().size()) {
             var carrier = argumentSequenceCarrier(model.getType(), n);
             if (carrier != null) return carrier;
@@ -9889,6 +9897,7 @@ final class ScalarLowering {
     }
 
     private final Set<Tree.Term> upstreamEmptyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> privateRangeBindings = Collections.newSetFromMap(new IdentityHashMap<>());
     private Set<Node> upstreamMeasureSites = Set.of();
 
     private boolean upstreamMeasureSite(Node node) {
@@ -9964,6 +9973,8 @@ final class ScalarLowering {
     private boolean upstreamIterationTransport(Kind from, Kind target) {
         if (!upstreamRuntime || !(from instanceof Reference reference)
                 || !target.equals(LinkedMapRuntime.ITERABLE) && !target.equals(LinkedMapRuntime.CURSOR)) return false;
+        if (target.equals(LinkedMapRuntime.ITERABLE)
+                && (LinkedRuntimeIteration.RANGE.equals(from) || LinkedRuntimeIteration.CHARACTER_RANGE.equals(from))) return true;
         var model = referenceModels.get(reference);
         if (!(model instanceof ClassOrInterface owner)) return false;
         var base = upstreamIterationBase(owner, unit);
@@ -9973,7 +9984,6 @@ final class ScalarLowering {
 
     private boolean nativeIterableReceiver(Expr input) {
         return upstreamRuntime && (LinkedMapRuntime.ITERABLE.equals(input.type())
-                || LinkedRuntimeIteration.CHARACTER_RANGE.equals(input.type())
                 || upstreamIterationTransport(input.type(), LinkedMapRuntime.ITERABLE));
     }
 
@@ -9993,18 +10003,14 @@ final class ScalarLowering {
         if (index.getAssigned()
                 || !(index.getElementOrRange() instanceof Tree.Element key)) return false;
         var unit = index.getUnit();
-        var receiver = ungroup(index.getPrimary());
         return unit.getIntegerType().isExactly(key.getExpression().getTypeModel())
-                && (upstreamMeasureSite(receiver) || integerSpanExpression(receiver));
-    }
-
-    private boolean integerSpanExpression(Tree.Term receiver) {
-        return receiver instanceof Tree.RangeOp range
-                && range.getUnit().getIntegerType().isExactly(upstreamIterationElement(range.getTypeModel(), range.getUnit()));
+                && (LinkedRuntimeIteration.integerRange(index.getPrimary().getTypeModel(), unit)
+                    || upstreamMeasureSite(ungroup(index.getPrimary())));
     }
 
     private LinkedPublicRanges.Slice linkedRangeSlice(Tree.IndexExpression index) {
-        if (!linkedPublicRanges && !(upstreamRuntime && integerSpanExpression(ungroup(index.getPrimary())))) return null;
+        if (!linkedPublicRanges && !(upstreamRuntime
+                && LinkedRuntimeIteration.integerRange(index.getPrimary().getTypeModel(), index.getUnit()))) return null;
         var slice = LinkedPublicRanges.slice(index);
         return upstreamRuntime && slice != null && !slice.member().equals("span") ? null : slice;
     }
@@ -10060,16 +10066,19 @@ final class ScalarLowering {
             return nativeTable(t, table);
         if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
             var receiver = expr(index.getPrimary());
-            if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeMeasures.RANGE))
-                receiver = new CastExpr(LinkedRuntimeMeasures.RANGE, receiver, loc(index.getPrimary()));
+            if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeIteration.RANGE))
+                return sequenceIndex(index, receiver);
             var key = ((Tree.Element) index.getElementOrRange()).getExpression();
             return linkedIndexedRead(receiver, expr(key), index.getTypeModel(), index);
         }
         if (t instanceof Tree.IndexExpression index) {
             var slice = linkedRangeSlice(index);
-            if (slice != null)
-                return linkedRangeSlice(expr(index.getPrimary()), slice.member(),
-                        slice.bounds().stream().map(this::expr).toList(), index);
+            if (slice != null) {
+                var receiver = expr(index.getPrimary());
+                if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeIteration.RANGE))
+                    return sequenceRange(index, (Tree.ElementRange) index.getElementOrRange(), receiver);
+                return linkedRangeSlice(receiver, slice.member(), slice.bounds().stream().map(this::expr).toList(), index);
+            }
         }
         if (linkedIterableMaterialization && t instanceof Tree.IndexExpression index && LinkedIterableMaterialization.sortedIndex(index)
                 && registeredSortedProducer(index.getPrimary())) {
@@ -10236,8 +10245,7 @@ final class ScalarLowering {
             consume(start, kind, range.getLeftTerm());
             consume(end, kind, range.getRightTerm());
             var at = loc(range);
-            var carrier = sourceLibrary && kind == Kind.CHARACTER
-                    ? LinkedRuntimeIteration.CHARACTER_RANGE : LinkedMapRuntime.ITERABLE;
+            var carrier = kind == Kind.INTEGER ? LinkedRuntimeIteration.RANGE : LinkedRuntimeIteration.CHARACTER_RANGE;
             return new RuntimeCall(carrier, "ceylon.language.span_", "span", List.of(
                     new NominalDescriptor(owner, at),
                     new RuntimeCall(new Reference(owner), owner, "instance", List.of(start), at),
@@ -10968,6 +10976,8 @@ final class ScalarLowering {
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
         if (upstreamMeasureSite(initializer)) return value.type();
+        if (upstreamRuntime && IntegerSpanLowering.RANGE.equals(value.type())
+                && integerSpan.integerRange(declaration.getType())) return value.type();
         if (argumentSequences.value(declaration) || LinkedArgumentSequences.registered(value.type())) {
             var kind = argumentSequenceCarrier(declaration.getType(), site);
             if (kind != null) return kind;
@@ -11726,9 +11736,8 @@ final class ScalarLowering {
 
     private Expr linkedRangeSlice(Expr receiver, String member, List<Expr> bounds, Node site) {
         if (upstreamRuntime) {
-            var range = new CastExpr(LinkedRuntimeMeasures.RANGE, receiver, loc(site));
             var boxed = bounds.stream().map(bound -> entryTupleBox(bound, site)).toList();
-            return new RuntimeMemberCall(LinkedMapRuntime.ITERABLE, range, member, boxed, loc(site));
+            return new RuntimeMemberCall(LinkedMapRuntime.ITERABLE, receiver, member, boxed, loc(site));
         }
         return new RuntimeMemberCall(LinkedPublicRanges.RESULT, receiver, member, bounds, loc(site));
     }
@@ -14158,7 +14167,8 @@ final class ScalarLowering {
                 SEQUENCE_TUPLE, List.of(), loc(call));
     }
     private boolean rangeReceiver(Tree.QualifiedMemberExpression member) {
-        return integerSpan != null && (integerRangeCarrier(member.getPrimary().getTypeModel())
+        return integerSpan != null && (integerSpan.integerRangeOrEmpty(member.getPrimary().getTypeModel())
+                || privateRangeCase(member.getPrimary())
                 || provenRangeCase(member.getPrimary()));
     }
 
@@ -14167,7 +14177,21 @@ final class ScalarLowering {
     }
 
     private boolean rangeCase(Tree.Term term) {
-        return integerSpan != null && (integerSpan.integerRange(term.getTypeModel()) || provenRangeCase(term));
+        return integerSpan != null && (privateRangeCase(term) || provenRangeCase(term));
+    }
+
+    private boolean privateRangeCase(Tree.Term term) {
+        if (!integerSpan.integerRange(term.getTypeModel())) return false;
+        if (!upstreamRuntime) return true;
+        var receiver = ungroup(term);
+        return receiver instanceof Tree.BaseMemberExpression member
+                ? IntegerSpanLowering.RANGE.equals(bindingKinds.get(member.getDeclaration()))
+                : privateRangeBinding(directCallTarget(receiver));
+    }
+
+    private boolean privateRangeBinding(Declaration declaration) {
+        return privateRangeBindings.contains(declaration) && declaration instanceof TypedDeclaration typed
+                && integerSpan.integerRange(typed.getType());
     }
 
     private Rejected unsupportedRangeMember(Node site) {
@@ -15426,10 +15450,13 @@ final class ScalarLowering {
         throw new AssertionError();
     }
     private Expr sequenceIndex(Tree.IndexExpression index) {
-        var type = index.getPrimary().getTypeModel();
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
             reject(index, "Indexed reads require a Sequential, Sequence or Empty receiver and one Integer key");
-        var receiver = expr(index.getPrimary());
+        return sequenceIndex(index, expr(index.getPrimary()));
+    }
+
+    private Expr sequenceIndex(Tree.IndexExpression index, Expr receiver) {
+        var type = index.getPrimary().getTypeModel();
         rejectPrivateIterableDispatch(receiver, index.getPrimary(), index);
         if (!(rangeCollections && rangeCase(index.getPrimary())) && sequenceShape(type, receiver) == null)
             reject(index, "Indexed reads require a Sequential, Sequence or Empty receiver and one Integer key");
@@ -15467,10 +15494,14 @@ final class ScalarLowering {
     }
     private Expr sequenceRange(Tree.IndexExpression index, Tree.ElementRange range) {
         if (index.getAssigned()) reject(index, "Sequence ranges require an unassigned read");
+        return sequenceRange(index, range, expr(index.getPrimary()));
+    }
+
+    private Expr sequenceRange(Tree.IndexExpression index, Tree.ElementRange range, Expr input) {
         var slice = rangeSlice(range, sequences);
         var type = index.getPrimary().getTypeModel();
         boolean backing = slice != null && insideArraySequenceBody() && slice.copies().stream().anyMatch(copy -> index == copy.backingRange());
-        var receiver = privateSequenceOperand(index.getPrimary(), index);
+        var receiver = privateSequenceOperand(input, index.getPrimary(), index);
         if (slice == null || !backing && !(rangeCollections && rangeCase(index.getPrimary())) && sequenceShape(type, receiver) == null)
             reject(index, "Slicing requires a Sequential, Sequence or Empty receiver");
         var arguments = new ArrayList<Expr>();
@@ -16173,7 +16204,10 @@ final class ScalarLowering {
     }
 
     private Expr privateSequenceOperand(Tree.Term operand, Node site) {
-        var value = expr(operand);
+        return privateSequenceOperand(expr(operand), operand, site);
+    }
+
+    private Expr privateSequenceOperand(Expr value, Tree.Term operand, Node site) {
         rejectPrivateIterableDispatch(value, operand, site);
         if (!usesLinkedEmptySlots() || !LinkedEmptySequence.sequence(value.type())) return value;
         if (emptyRepresentationChange(value.type(), SEQUENTIAL))
@@ -16185,7 +16219,6 @@ final class ScalarLowering {
     private void rejectPrivateIterableDispatch(Expr receiver, Tree.Term operand, Node site) {
         if (!upstreamRuntime || !LinkedMapRuntime.ITERABLE.equals(receiver.type())) return;
         var primary = ungroup(operand);
-        if (primary instanceof Tree.RangeOp) return;
         if (primary instanceof Tree.IndexExpression slice && linkedRangeSlice(slice) != null)
             reject(slice, "Slicing requires a Sequential, Sequence or Empty receiver");
         reject(site, "Operation is outside the linked upstream Iterable slots");

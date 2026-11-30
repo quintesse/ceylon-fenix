@@ -18,6 +18,7 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Proves bounded uses of private collection carriers. */
@@ -63,6 +64,10 @@ final class SequenceViewUses {
     }
     private BoundedStreamUses boundedStream;
     private Set<Declaration> privateStreamBindings;
+    private Predicate<Type> tentativeRangeParameter;
+    private Set<PrivateCall> pendingPrivateCalls;
+    private Set<Node> pendingPrivateReturns;
+    private boolean pendingPrivateRejection;
     private Predicate<Type> streamPairs;
     private boolean exactStreamTransport;
     record DefaultOwners(Predicate<Tree.Term> producer,
@@ -92,6 +97,7 @@ final class SequenceViewUses {
     private final Map<Node, String> sources = new IdentityHashMap<>();
     private final Map<Declaration, List<Tree.StaticMemberOrTypeExpression>> references = new IdentityHashMap<>();
     private final Map<Function, Tree.AnyMethod> methods = new IdentityHashMap<>();
+    private final Map<Function, List<Node>> rangeReturns = new IdentityHashMap<>();
     private final List<Tree.Term> producers = new ArrayList<>();
     private final Set<Node> reported = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Use> visited = new HashSet<>();
@@ -220,16 +226,93 @@ final class SequenceViewUses {
         exactStreamTransport = true;
     }
 
+    void trackPrivateRangeBindings(Set<Declaration> bindings, Predicate<Type> tentativeRangeParameter) {
+        privateStreamBindings = bindings;
+        this.tentativeRangeParameter = tentativeRangeParameter;
+    }
+
     void check(List<CheckedUnit> units, List<? extends Tree.Term> roots, Set<Declaration> leadingMembers,
                Set<Declaration> conversionMembers) {
         producers.addAll(roots);
         index(units, leadingMembers, conversionMembers);
         for (var producer : producers) follow(producer, null, rootFlow(producer));
+        if (tentativeRangeParameter != null) retainUnconstrainedRangeParameters();
         ownerReceivers.forEach((site, receiver) -> {
             if (!defaultOwner(receiver, null))
                 diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                         "Fixed-pair projection requires a receiver using the original lazy Iterable.map default"));
         });
+    }
+
+    private record PrivateCall(Declaration binding, Tree.InvocationExpression invocation) {}
+    private record TentativeRangeUse(Set<Declaration> bindings, Set<PrivateCall> calls, Set<Node> returns,
+                                     boolean collections) {}
+
+    private void retainUnconstrainedRangeParameters() {
+        var candidates = new ArrayList<TentativeRangeUse>();
+        for (var method : methods.values()) {
+            if (!helper(method)) continue;
+            for (var formal : method.getDeclarationModel().getFirstParameterList().getParameters()) {
+                if (formal.getModel() instanceof Value parameter && tentativeRangeParameter.test(parameter.getType())) {
+                    var use = tentativeRangeUse(method, parameter);
+                    if (use != null) candidates.add(use);
+                }
+            }
+        }
+        // Check agreement only for signatures with competing Range carriers.
+        // Derived sequences keep the existing bounded-use proof.
+        boolean removed;
+        do {
+            var calls = new HashSet<PrivateCall>();
+            var returns = Collections.newSetFromMap(new IdentityHashMap<Node, Boolean>());
+            for (var use : candidates) {
+                calls.addAll(use.calls());
+                returns.addAll(use.returns());
+            }
+            removed = candidates.removeIf(use -> use.bindings().stream().anyMatch(binding ->
+                    !privateStreamBindings.contains(binding) && binding instanceof TypedDeclaration typed
+                            && tentativeRangeParameter.test(typed.getType())
+                            && !coveredPrivateSignature(binding, calls, returns)));
+        } while (removed);
+        for (var use : candidates) {
+            privateStreamBindings.addAll(use.bindings());
+            rangeCollections |= use.collections();
+        }
+    }
+
+    private TentativeRangeUse tentativeRangeUse(Tree.AnyMethod method, Value parameter) {
+        var bindings = privateStreamBindings;
+        var collections = rangeCollections;
+        var blocked = blockedTupleTerminals;
+        privateStreamBindings = Collections.newSetFromMap(new IdentityHashMap<>());
+        blockedTupleTerminals = null;
+        pendingPrivateCalls = new HashSet<>();
+        pendingPrivateReturns = Collections.newSetFromMap(new IdentityHashMap<>());
+        pendingPrivateRejection = false;
+        visited.clear();
+        try {
+            followBinding(parameter, method, null, Flow.ORIGINAL);
+            return pendingPrivateRejection ? null
+                    : new TentativeRangeUse(privateStreamBindings, pendingPrivateCalls, pendingPrivateReturns, rangeCollections);
+        } finally {
+            privateStreamBindings = bindings;
+            rangeCollections = collections;
+            blockedTupleTerminals = blocked;
+            pendingPrivateCalls = null;
+            pendingPrivateReturns = null;
+        }
+    }
+
+    private boolean coveredPrivateSignature(Declaration binding, Set<PrivateCall> calls, Set<Node> returns) {
+        if (binding instanceof Function function && !returns.containsAll(rangeReturns.getOrDefault(function, List.of())))
+            return false;
+        var method = switch (binding) {
+            case Function function -> function;
+            case Value parameter when parameter.isParameter() -> parameter.getInitializerParameter().getDeclaration();
+            default -> null;
+        };
+        return method == null || references.getOrDefault(method, List.of()).stream()
+                .allMatch(reference -> calls.contains(new PrivateCall(binding, directInvocation(reference))));
     }
 
     /** Select transport already supported by the private stream lowering. */
@@ -321,6 +404,14 @@ final class SequenceViewUses {
                     producers.add(invocation);
                 if (node instanceof Tree.AnyMethod method && method.getDeclarationModel().isToplevel())
                     methods.put(method.getDeclarationModel(), method);
+                if (tentativeRangeParameter != null) {
+                    if (node instanceof Tree.Return returned && returned.getDeclaration() instanceof Function function
+                            && returned.getExpression() != null)
+                        rangeReturns.computeIfAbsent(function, ignored -> new ArrayList<>()).add(returned);
+                    if (node instanceof Tree.MethodDeclaration method && method.getSpecifierExpression() != null)
+                        rangeReturns.computeIfAbsent(method.getDeclarationModel(), ignored -> new ArrayList<>())
+                                .add(method.getSpecifierExpression());
+                }
                 var outer = parent;
                 parent = node;
                 super.visitAny(node);
@@ -421,7 +512,7 @@ final class SequenceViewUses {
         if (materializedTuples.contains(value)) return;
         var use = new Use(value, call, flow);
         if (active.contains(use)) {
-            reject(value);
+            if (pendingPrivateCalls == null) reject(value);
             return;
         }
         if (!visited.add(use)) return;
@@ -809,11 +900,13 @@ final class SequenceViewUses {
                 && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
                 && member.getDeclaration() instanceof Function target) {
             if (boundedStream != null && boundedStream.terminalFunctions().contains(target)) return;
-            if (helper(methods.get(target)) && !recursiveCall(target, caller)) {
+            if (helper(methods.get(target)) && (pendingPrivateCalls != null || !recursiveCall(target, caller))) {
                 int index = arguments.getPositionalArguments().indexOf(argument);
                 var parameters = target.getFirstParameterList().getParameters();
                 if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
                         && local(parameter, flow) && exactStreamTransport(argument.getExpression(), parameter.getType(), flow)) {
+                    if (pendingPrivateCalls != null && !pendingPrivateCalls.add(new PrivateCall(parameter, invocation))
+                            && recursiveInvocation(invocation, caller)) return;
                     followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
                     return;
                 }
@@ -842,6 +935,12 @@ final class SequenceViewUses {
         return false;
     }
 
+    private boolean recursiveInvocation(Tree.InvocationExpression invocation, Call caller) {
+        for (var call = caller; call != null; call = call.caller())
+            if (call.invocation() == invocation) return true;
+        return false;
+    }
+
     private Tree.InvocationExpression directInvocation(Tree.StaticMemberOrTypeExpression function) {
         if (parents.get(function) instanceof Tree.InvocationExpression invocation && invocation.getPrimary() == function)
             return invocation;
@@ -867,13 +966,18 @@ final class SequenceViewUses {
         }
         // A view received as an argument can return only to that same call.
         // A view created within a helper may return from any direct call to it.
+        if (pendingPrivateReturns != null) pendingPrivateReturns.add(site);
         if (call != null && call.target() == target) {
+            if (pendingPrivateCalls != null) pendingPrivateCalls.add(new PrivateCall(target, call.invocation()));
             follow(call.invocation(), call.caller(), flow);
         } else {
             for (var reference : references.getOrDefault(target, List.of())) {
                 var invocation = directInvocation(reference);
                 if (invocation == null || !(reference instanceof Tree.BaseMemberExpression)) reject(reference);
-                else follow(invocation, null, flow);
+                else {
+                    if (pendingPrivateCalls != null) pendingPrivateCalls.add(new PrivateCall(target, invocation));
+                    follow(invocation, null, flow);
+                }
             }
         }
     }
@@ -893,6 +997,10 @@ final class SequenceViewUses {
     }
 
     private void reject(Node site) {
+        if (pendingPrivateCalls != null) {
+            pendingPrivateRejection = true;
+            return;
+        }
         if (reported.add(site))
             diagnostics.add(ScalarLowering.diagnostic(sources.get(site), site, Diagnostic.Origin.UNSUPPORTED,
                     chain != null ? "An Iterable.chain result requires traversal, a supported direct query, iterator(), another direct chain, or a direct typed helper"

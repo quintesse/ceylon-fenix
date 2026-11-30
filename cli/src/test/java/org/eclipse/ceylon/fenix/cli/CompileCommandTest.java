@@ -495,6 +495,114 @@ class CompileCommandTest {
                 "--java-dependency", model.toString());
     }
 
+    @Test
+    void upstreamIntegerRangeSurvivesReturnLocalAndParameter() throws Exception {
+        var bootstrap = upstreamBootstrap();
+        var language = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
+        var common = bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar");
+        var model = bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
+        var sources = Files.createDirectories(dir.resolve("sources/demo"));
+        for (var name : List.of("module.ceylon", "run.ceylon")) {
+            try (var input = getClass().getResourceAsStream("/programs/upstream-range/floor-stop/demo/" + name)) {
+                Files.copy(Objects.requireNonNull(input), sources.resolve(name));
+            }
+        }
+        var compiled = launch("--out", "app", "--entry", "demo::run", "--source-root", "sources",
+                "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon");
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var program = "org/eclipse/ceylon/fenix/generated/Program";
+        var emitted = Files.readString(dir.resolve("app/src/" + program + ".java"));
+        assertTrue(emitted.contains("static ceylon.language.Range "));
+        assertEquals(3, emitted.lines().filter(line -> line.contains("ceylon.language.Range ")).count());
+        assertEquals(1, emitted.lines().filter(line -> line.contains("ceylon.language.span_.span(")).count());
+        assertEquals(1, emitted.lines().filter(line -> line.contains(").span(")).count());
+        assertEquals(1, emitted.lines().filter(line -> line.contains(".iterator()")).count());
+        assertBatchExit("", packFixture("app.jar", "app/classes"));
+        var artifact = dir.resolve("app.jar");
+        assertEquals(Set.of(program + ".class"), jarClassDigests(artifact).keySet());
+        var classPath = String.join(File.pathSeparator, artifact.toString(), language.toString(), common.toString(), model.toString());
+        var executed = process("java", List.of("-cp", classPath, program.replace('/', '.')));
+        assertEquals(0, executed.exit(), executed.err());
+        assertEquals("8\n7\n6\n6\n7\n8\n", executed.out());
+        assertEquals("", executed.err());
+
+        Files.writeString(sources.resolve("mixed-range.ceylon"), """
+                Integer privateFirst(Range<Integer> range) => range.first;
+                Range<Integer> keepPrivate(Range<Integer> range) => range;
+                Range<Integer> relayPrivate(Range<Integer> range) => keepPrivate(range);
+                Range<Integer> keepUpstream(Range<Integer> range) => range;
+                Range<Integer> route() => keepUpstream(9..5);
+                Integer unusedEndpoint(Range<Integer> range) => range.first;
+                Integer unusedPrivateRelay(Range<Integer> range) => privateFirst(keepPrivate(range));
+                Range<Integer> unusedUpstreamRelay(Range<Integer> range) => keepUpstream(range);
+                Range<Integer> selectRange(Range<Integer> range, Range<Integer> spare) => range;
+                Range<Integer> unusedFirstArgument(Range<Integer> range) => selectRange(range, 9..5);
+                Range<Integer> unusedSecondArgument(Range<Integer> range) => selectRange(9..5, range);
+                Integer unusedRecursive(Range<Integer> range, Integer depth) {
+                    if (depth == 0) { return range.first; }
+                    return unusedRecursive(range, depth - 1);
+                }
+                Range<Integer> unusedRecursiveResult(Range<Integer> range, Integer depth) {
+                    if (depth == 0) {
+                        print(range.first);
+                        return range;
+                    }
+                    return unusedRecursiveResult(range, depth - 1);
+                }
+                Integer unusedMutualLeft(Range<Integer> range, Integer depth) {
+                    if (depth == 0) { return range.last; }
+                    return unusedMutualRight(range, depth - 1);
+                }
+                Integer unusedMutualRight(Range<Integer> range, Integer depth) => unusedMutualLeft(range, depth);
+                Range<Integer> unusedAlternative(Range<Integer> range, Boolean useRange) {
+                    if (useRange) { return range; }
+                    return 9..5;
+                }
+                Integer[] preserveItems(Integer[] items) => items;
+                Integer[] unusedPrivateSlice(Range<Integer> range, Boolean useRange) {
+                    if (useRange) {
+                        print(range.first);
+                        value middle = range[1..2];
+                        return preserveItems(middle);
+                    }
+                    return preserveItems([]);
+                }
+                Range<Integer> nativeRecursive(Range<Integer> range, Integer depth) {
+                    if (depth == 0) { return range; }
+                    return nativeRecursive(range, depth - 1);
+                }
+                void mixed(Integer offset) {
+                    value measured = 4:3;
+                    if (is Range<Integer> range = measured) {
+                        print(privateFirst(relayPrivate(range)));
+                        print(keepPrivate(range).first);
+                        print(keepPrivate(range)[offset] else -1);
+                    }
+                    value outbound = nativeRecursive(route(), 1);
+                    for (floor in keepUpstream(outbound)[1..3]) {
+                        print(floor);
+                    }
+                }
+                shared void mixedRange() { mixed(1); }
+                """);
+        var mixed = launch("--out", "mixed", "--entry", "demo::mixedRange", "--source-root", "sources",
+                "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/mixed-range.ceylon");
+        assertEquals(0, mixed.exit(), mixed.err());
+        assertEquals("", mixed.err());
+        var mixedJava = Files.readString(dir.resolve("mixed/src/" + program + ".java"));
+        assertTrue(mixedJava.contains("static $integerRange "));
+        assertTrue(mixedJava.contains("static ceylon.language.Range "));
+        var mixedClassPath = String.join(File.pathSeparator, dir.resolve("mixed/classes").toString(),
+                language.toString(), common.toString(), model.toString());
+        var mixedRun = process("java", List.of("-cp", mixedClassPath, program.replace('/', '.')));
+        assertEquals(0, mixedRun.exit(), mixedRun.err());
+        assertEquals("4\n4\n5\n8\n7\n6\n", mixedRun.out());
+        assertEquals("", mixedRun.err());
+    }
+
     private void assertUpstreamFormatterLibrary(Path language, Path common, Path model, String classPath) throws Exception {
         var sources = Files.createDirectories(dir.resolve("formatter-sources/consumer"));
         var resource = "/programs/language-slice/float-singleton/consumer/FormatterInputs.ceylon";

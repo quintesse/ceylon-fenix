@@ -1,6 +1,14 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-30. **The upstream 1.3.4-SNAPSHOT range application milestone
+Updated 2026-11-30. **Seven bootstrap milestones are closed.** The
+floor-stop report now compiles and runs on JDK 25 with the three pinned
+upstream JARs. Round 5 approved the frozen candidate after all 697 clean
+tests passed in 570.031 seconds. The label printer below is the proposed
+next milestone and awaits a separate decision.
+[Approval and closure](docs/history/r4-gate-audit.md#range-transport-round-5-approval-and-closure)
+[Validation and timing](docs/history/development-feedback.md#candidate-5-completion)
+
+**The upstream 1.3.4-SNAPSHOT range application milestone
 is closed after independent round 3 approval.** The original application
 ran against the supplied bootstrap JARs on JDK 25. Candidate 4's clean suite
 passed all 696 cases in 608.527 seconds, below the 630-second limit.
@@ -20,6 +28,78 @@ Read [AGENTS.md](AGENTS.md) for the project contract and [README.md](README.md)
 for the quick start. This file contains current status, next action and open
 decisions. Detailed contracts stay in specs; dated evidence stays in
 [docs/history/](docs/history/README.md). Read only the records relevant to the task.
+
+## Proposed next milestone — print a label one character per line
+
+This import-free `demo` application iterates a checked String parameter.
+
+```ceylon
+void printLabel(String label) {
+    for (letter in label) {
+        print(letter);
+    }
+}
+
+shared void run() {
+    printLabel("Fenix");
+}
+```
+
+The public CLI at the closed floor-stop candidate exits 1 at line 2,
+column 20 with `Traversal requires an exact admitted Iterable source`.
+The proposed acceptance is a public CLI build and stock JDK 25 launch
+against the pinned upstream JARs that prints `F`, `e`, `n`, `i`, and
+`x` on separate lines. Investigate the checked String traversal boundary
+if this milestone is selected.
+[Executable baseline](docs/history/r4-gate-audit.md#proposed-label-printer)
+
+## Seventh milestone — pass an upstream range through an application
+
+Use one milestone for the complete application. Local storage, parameters,
+returns and iteration are ordinary ways of using the same checked value.
+They belong in the same deliverable. The user-visible outcome is that
+extracting a range into a variable or function preserves program behavior.
+
+The unchanged `run.ceylon` in `module demo "1" {}` compiles through the
+public Fenix CLI.
+
+```ceylon
+Range<Integer> route(Integer first, Integer last) => first..last;
+
+void reportStops(Range<Integer> floors) {
+    for (floor in floors[1..3]) {
+        print(floor);
+    }
+}
+
+shared void run() {
+    value outbound = route(9, 5);
+    reportStops(outbound);
+    reportStops(route(5, 9));
+}
+```
+
+**Acceptance.** Run the generated application on stock JDK 25 with the three
+pinned upstream JARs. Require exit 0 and six lines in order, `8 7 6 6 7 8`.
+Also exercise the direct-expression, saved-local and function-parameter forms
+from the review. Each must print `8 7 6` on the descending route. Inspect the
+emitted Java to verify that the produced upstream range travels through the
+return, local and parameter to the shared slice and iterator calls. Use the
+existing [CLI and classpath procedure](docs/usage/jvm-execution.md#run-the-upstream-range-application).
+
+**Pruning.** Replace the restriction that selects upstream slicing only when
+the receiver has direct span-construction syntax. Trace the range representation
+through the relevant declaration and expression paths. Remove superseded
+recognition and projection code as existing callers migrate. Record a specific
+live caller for any targeted branch or product still required. The previous
+[pruning table](#product-code-to-prune) identifies wider range and Float slice
+dependencies.
+
+The [before and after results](docs/history/r4-gate-audit.md#2026-11-30-upstream-integer-range-transport)
+record the existing Iterable program, the three probes and this application.
+Round 5 accepted the output, shared emitted slice, private carrier controls,
+and the runtime growth investigation. Further range operators can wait until
+a program needs them.
 
 ## First milestone — transpile the 1.3.4 range application
 
@@ -70,7 +150,7 @@ shared void run() {
 | --- | --- |
 | Completed in the first milestone | Replaced the linked Character iteration branch and its special-purpose iterator recognition with ordinary `Iterable` dispatch. The existing linked Character loop and explicit cursor passed alongside the probe. Removed `LinkedCharacterSpan`. |
 | Formatter and mixed Float | The third milestone removed `CharacterSpanRuntimeProduct` and its build, verification and lowering references. Upstream-backed source libraries use a typed upstream range. Retained slices adapt the actual upstream cursor at the incompatible iteration boundary. |
-| In progress for the wider range implementation | The fourth milestone moves scalar reads of directly constructed Integer spans to upstream, and the sixth shares inclusive slice lowering. `PublicRangeProduct` still installs `PublicRangeSources` for retained indexes, slices and materialization callers. Delete templates and allocation records as their callers migrate. The whole product can be deleted once its last caller, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
+| In progress for the wider range implementation | The fourth milestone moves scalar reads of directly constructed Integer spans to upstream, and the sixth shares inclusive slice lowering. The seventh carries upstream Integer ranges through application declarations and removes direct-span recognition at linked slicing and indexing. `PublicRangeProduct` still installs `PublicRangeSources` for retained indexes, slices and materialization callers. Delete templates and allocation records as their callers migrate. The whole product can be deleted once its last caller, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
 | When retiring an intermediate build mode | Move its Ceylon behavior tests to the supported runtime, then remove the mode, its packaging-only checks and code with no remaining caller. For example, `--float-direct` and the mixed Float build both use `FloatDirectRuntimeProduct.slots()`. Removing the flag alone leaves a live caller. |
 
 [First application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)

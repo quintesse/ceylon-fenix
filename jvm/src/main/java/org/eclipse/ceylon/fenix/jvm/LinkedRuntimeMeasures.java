@@ -15,7 +15,6 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 /** Identifies immutable measure results whose only uses are guarded scalar reads. */
 final class LinkedRuntimeMeasures extends Visitor {
     static final ScalarIr.Reference RESULT = new ScalarIr.Reference(LanguageRuntime.SEQUENTIAL);
-    static final ScalarIr.Reference RANGE = new ScalarIr.Reference(LinkedRuntimeIteration.RANGE_OWNER);
 
     private final VerifiedSpan types;
     private final List<Tree.AttributeDeclaration> candidates = new ArrayList<>();
