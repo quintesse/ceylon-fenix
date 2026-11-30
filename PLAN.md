@@ -1,5 +1,23 @@
 # Ceylon Fenix: current implementation plan
 
+## Test priorities during the bootstrap
+
+Keep tests that can expose a Fenix compiler defect: wrong values or effects,
+lost types across a call, incorrect dispatch, bad diagnostics, or generated
+code that fails to compile, link or run. Existing black-box tests of Ceylon
+programs, the typechecker and the library can continue to provide coverage.
+Use upstream behavior as the reference when implementing a capability.
+
+Remove tests and assertions whose only failure would be a change to temporary
+Fenix scaffolding. Examples include the exact rows of an allocation report,
+private generated class names, or a particular intermediate slice's resource
+fingerprint. For a test with both kinds of assertions, keep the compiler
+regression and drop the scaffolding checks in place. Apply this now, including
+while the corresponding production code is still in use. Prioritize expensive
+fixture builds that serve only retired assertions. Keep upstream JAR identity
+and class-origin checks where they establish which implementation a program ran.
+[Pruning and validation record](docs/history/development-feedback.md#2026-11-30-compiler-focused-test-pruning)
+
 ## Ninth milestone — command-line word counter
 
 **Closed after independent round 2 approval.** The `demo/1` word counter

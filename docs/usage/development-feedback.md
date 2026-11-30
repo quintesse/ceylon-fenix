@@ -15,6 +15,13 @@ generation and staging may remain incremental. There are no milestone filters,
 tags or shards. Ordinary check uses the same coverage. Model currently has no
 test sources; cli, jvm and typechecker tests must all execute freshly.
 
+Choose coverage by the compiler defect it could reveal. In mixed integration
+tests, keep the executable Ceylon behavior, public boundary or wrong-code
+regression. Remove assertions and setup that only reproduce an interim
+builder's receipts, historical slice layouts or private names. Add a
+classfile or provenance assertion when output alone could hide a specific
+compiler bug, such as a call resolving to the wrong runtime.
+
 Reports are in each module's build/test-results/test/ and build/reports/tests/test/.
 Failed assertions fail Gradle. Filtered runs provide focused feedback, never
 full completion evidence.

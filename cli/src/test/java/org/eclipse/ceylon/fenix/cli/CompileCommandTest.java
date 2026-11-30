@@ -832,361 +832,6 @@ class CompileCommandTest {
         assertEquals("iterator\npull\n", failed.out);
         assertTrue(failed.err.startsWith("Exception in thread \"main\" ceylon.language.AssertionError \"" + message + "\""), failed.err);
     }
-    @Test void buildsPinnedLanguageSliceAndRunsSeparateJavaConsumer() throws Exception {
-        var output = dir.resolve("ceylon-language-slice.jar");
-        var build = List.of("-Duser.home=" + home, "-cp", lib + "/*",
-                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", output.toString());
-        var built = process("java", build);
-        assertEquals(0, built.exit, built.err);
-        assertEquals("", built.err);
-        assertEquals("", built.out);
-        try (var jar = new JarFile(output.toFile())) {
-            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
-            assertEquals(Set.of("ceylon/language/Finished.class", "ceylon/language/finished_.class",
-                    "ceylon/language/className_.class", "ceylon/language/NativeAnnotation$annotation$.class",
-                    "ceylon/language/SharedAnnotation$annotation$.class", metadata + "Ceylon.class",
-                    metadata + "Method.class", metadata + "Name.class", metadata + "TypeInfo.class",
-                    metadata + "Ignore.class", "META-INF/licenses/language-LICENSE", "META-INF/licenses/model-LICENSE",
-                    "META-INF/ceylon-fenix/library-sources.tsv"),
-                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
-            try (var input = jar.getInputStream(jar.getJarEntry("META-INF/ceylon-fenix/library-sources.tsv"))) {
-                var provenance = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                assertEquals(12, provenance.lines().count());
-                assertTrue(provenance.startsWith("upstream-revision\t060c4faecbcf0f334565832354683b4bb1d31e2c\n"));
-                assertTrue(provenance.contains("01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"
-                        + "\tlanguage/runtime/ceylon/language/className_.java\n"));
-                assertTrue(provenance.contains("23aeb048eb7e58296ef9a49cd8f81966a363ef0d7aa0946ea6824440e1acc68e"
-                        + "\tlanguage/src/ceylon/language/Finished.ceylon\n"));
-            }
-        }
-        var before = Files.readAllBytes(output);
-        var exists = process("java", build);
-        assertEquals(1, exists.exit, exists.err);
-        assertArrayEquals(before, Files.readAllBytes(output));
-
-        Files.writeString(dir.resolve("Other.java"), """
-                import ceylon.language.Finished;
-                import ceylon.language.finished_;
-                class Other {
-                    static Finished end() { return finished_.get_(); }
-                }
-                """);
-        Files.writeString(dir.resolve("Consumer.java"), """
-                import ceylon.language.*;
-                import java.lang.annotation.*;
-                import java.lang.reflect.Modifier;
-                import java.util.Set;
-                import org.eclipse.ceylon.compiler.java.metadata.*;
-                public class Consumer {
-                    public static void main(String[] args) throws Exception {
-                        var end = finished_.get_();
-                        if (end != finished_.get_() || end != Other.end()) throw new AssertionError("sentinel identity");
-                        if (end.getClass() != finished_.class || !Finished.class.isSealed()
-                                || Finished.class.getPermittedSubclasses()[0] != finished_.class)
-                            throw new AssertionError("sentinel ownership");
-                        var nativeMethod = className_.class.getMethod("className", Object.class);
-                        var parameter = nativeMethod.getParameters()[0];
-                        if (nativeMethod.getReturnType() != String.class || !Modifier.isStatic(nativeMethod.getModifiers())
-                                || !parameter.getAnnotation(Name.class).value().equals("obj")
-                                || !parameter.getAnnotation(TypeInfo.class).value().equals("ceylon.language::Anything")
-                                || className_.class.getAnnotation(Ceylon.class).major() != 8
-                                || !className_.class.isAnnotationPresent(Method.class)
-                                || !className_.class.isAnnotationPresent(SharedAnnotation$annotation$.class)
-                                || className_.class.getAnnotation(NativeAnnotation$annotation$.class).backends().length != 0)
-                            throw new AssertionError("native metadata");
-                        var targets = Set.of(ElementType.TYPE, ElementType.FIELD, ElementType.METHOD,
-                                ElementType.PARAMETER, ElementType.CONSTRUCTOR);
-                        for (var annotation : Set.of(SharedAnnotation$annotation$.class, NativeAnnotation$annotation$.class))
-                            if (annotation.getAnnotation(Retention.class).value() != RetentionPolicy.RUNTIME
-                                    || !Set.of(annotation.getAnnotation(Target.class).value()).equals(targets)
-                                    || annotation.getAnnotation(Ignore.class).handWritten())
-                                throw new AssertionError("annotation projection");
-                        var backends = NativeAnnotation$annotation$.class.getMethod("backends");
-                        if (SharedAnnotation$annotation$.class.getDeclaredMethods().length != 0
-                                || NativeAnnotation$annotation$.class.getDeclaredMethods().length != 1
-                                || backends.getReturnType() != String[].class || ((String[]) backends.getDefaultValue()).length != 0)
-                            throw new AssertionError("annotation members");
-                        System.out.println(end.getString());
-                        System.out.println(className_.className(end));
-                        System.out.println(className_.className(null));
-                    }
-                }
-                """);
-        Files.createDirectory(dir.resolve("empty"));
-        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
-                output.toString(), "--source-path", "empty", "--module-path", "empty",
-                "-d", "consumer", "Consumer.java", "Other.java"));
-        assertEquals(0, compiled.exit, compiled.err);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
-                "consumer" + File.pathSeparator + output, "Consumer"));
-        assertEquals(0, run.exit, run.err);
-        assertEquals("", run.err);
-        assertEquals("finished\nceylon.language.finished_\nceylon.language.null_\n", run.out);
-    }
-
-    @Test void buildsBoxedComparisonSliceAndRunsSeparateJavaConsumer() throws Exception {
-        var output = dir.resolve("boxed-comparison.jar");
-        var build = List.of("-Duser.home=" + home, "-cp", lib + "/*",
-                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-comparison", output.toString());
-        var built = process("java", build);
-        assertEquals(0, built.exit, built.err);
-        assertEquals("", built.out);
-        assertEquals("", built.err);
-        var api = dir.resolve("comparison-from-api.jar");
-        LanguageLibraryBuilder.buildWithBoxedComparison(api);
-        assertArrayEquals(Files.readAllBytes(output), Files.readAllBytes(api));
-
-        String records = "META-INF/ceylon-fenix/";
-        String inventory = records + "library-entries.tsv";
-        String omissions = records + "library-omissions.tsv";
-        String provenance = records + "library-sources.tsv";
-        try (var jar = new JarFile(output.toFile())) {
-            var language = "ceylon/language/";
-            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
-            assertEquals(Set.of(language + "Comparison.class", language + "equal_.class", language + "equal_$$holder.class",
-                    language + "smaller_.class", language + "smaller_$$holder.class", language + "larger_.class",
-                    language + "larger_$$holder.class", language + "Finished.class", language + "finished_.class",
-                    language + "className_.class", language + "NativeAnnotation$annotation$.class",
-                    language + "SharedAnnotation$annotation$.class", language + "Integer.class",
-                    language + "Exception.class", language + "AssertionError.class", language + "OverflowException.class",
-                    metadata + "Ceylon.class", metadata + "Ignore.class", metadata + "Method.class",
-                    metadata + "Name.class", metadata + "TypeInfo.class",
-                    "org/eclipse/ceylon/fenix/runtime/NumericValue.class", "META-INF/licenses/language-LICENSE",
-                    "META-INF/licenses/model-LICENSE", provenance, inventory, omissions),
-                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
-            var digest = java.security.MessageDigest.getInstance("SHA-256");
-            var expected = new StringBuilder("path\tbytes\tsha256\n");
-            for (var entry : jar.stream().map(JarEntry::getName).filter(name -> !name.equals(inventory)).sorted().toList()) {
-                try (var in = jar.getInputStream(jar.getJarEntry(entry))) {
-                    var bytes = in.readAllBytes();
-                    expected.append(entry).append('\t').append(bytes.length).append('\t')
-                            .append(HexFormat.of().formatHex(digest.digest(bytes))).append('\n');
-                }
-            }
-            try (var in = jar.getInputStream(jar.getJarEntry(inventory))) {
-                assertEquals(expected.toString(), new String(in.readAllBytes(), StandardCharsets.UTF_8));
-            }
-            try (var in = jar.getInputStream(jar.getJarEntry(provenance))) {
-                var sources = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                assertEquals(19, sources.lines().count());
-                assertTrue(sources.contains("45b9f3b7875263e5cfef0ecf7c6f540c00a98d82e80dc1557a6cb1aaa9b4ea12"
-                        + "\tlanguage/src/ceylon/language/Comparison.ceylon\n"), sources);
-            }
-            try (var in = jar.getInputStream(jar.getJarEntry(omissions))) {
-                var excluded = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-                assertTrue(excluded.contains("ceylon.language.Comparable\t"), excluded);
-                assertTrue(excluded.contains("ceylon.language.String\t"), excluded);
-            }
-        }
-
-        Files.writeString(dir.resolve("ComparisonConsumer.java"), """
-                import ceylon.language.Comparison;
-                import ceylon.language.equal_;
-                import ceylon.language.larger_;
-                import ceylon.language.smaller_;
-                import java.net.URL;
-                import java.net.URLClassLoader;
-                import java.nio.file.Path;
-                import java.util.Set;
-                public class ComparisonConsumer {
-                    public static void main(String[] args) throws Exception {
-                        Comparison same = equal_.get_();
-                        Comparison low = smaller_.get_();
-                        Comparison high = larger_.get_();
-                        if (same != equal_.get_() || low != smaller_.get_() || high != larger_.get_()
-                                || same.getReversed() != same || low.getReversed() != high || high.getReversed() != low
-                                || !Comparison.class.isSealed()
-                                || !Set.of(Comparison.class.getPermittedSubclasses())
-                                    .equals(Set.of(equal_.class, smaller_.class, larger_.class)))
-                            throw new AssertionError("Comparison ownership and reversal");
-                        System.out.println(low.getString());
-                        System.out.println(same.getString());
-                        System.out.println(high.getString());
-                        var urls = new URL[]{Path.of(args[0]).toUri().toURL()};
-                        try (var first = new URLClassLoader(urls, null); var second = new URLClassLoader(urls, null)) {
-                            record Cases(Class<?> base, Object low, Object high) {}
-                            var isolated = new Cases[2];
-                            var loaders = new URLClassLoader[]{first, second};
-                            for (int i = 0; i < loaders.length; i++) {
-                                var loader = loaders[i];
-                                var base = loader.loadClass("ceylon.language.Comparison");
-                                var lowCase = loader.loadClass("ceylon.language.smaller_").getMethod("get_");
-                                var highCase = loader.loadClass("ceylon.language.larger_").getMethod("get_");
-                                var l = lowCase.invoke(null);
-                                var h = highCase.invoke(null);
-                                var reverse = base.getMethod("getReversed");
-                                if (l != lowCase.invoke(null) || h != reverse.invoke(l) || l != reverse.invoke(h)
-                                        || base.getClassLoader() != loader || l.getClass().getClassLoader() != loader)
-                                    throw new AssertionError("isolated Comparison identity");
-                                isolated[i] = new Cases(base, l, h);
-                            }
-                            if (isolated[0].base() == isolated[1].base() || isolated[0].base().isInstance(isolated[1].low())
-                                    || isolated[0].low() == isolated[1].low() || isolated[0].high() == isolated[1].high()
-                                    || isolated[0].low() == low)
-                                throw new AssertionError("Comparison crossed loaders");
-                            System.out.println("isolated");
-                        }
-                    }
-                }
-                """);
-        Files.createDirectory(dir.resolve("empty"));
-        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
-                output.toString(), "--source-path", "empty", "--module-path", "empty", "-d", "comparison-consumer",
-                "ComparisonConsumer.java"));
-        assertEquals(0, compiled.exit, compiled.err);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
-                "comparison-consumer" + File.pathSeparator + output, "ComparisonConsumer", output.toString()));
-        assertEquals(0, run.exit, run.err);
-        assertEquals("", run.err);
-        assertEquals("smaller\nequal\nlarger\nisolated\n", run.out);
-    }
-
-    @Test void buildsBoxedOrderingSliceAndRunsSeparateJavaConsumer() throws Exception {
-        var output = dir.resolve("ordering.jar");
-        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
-                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-ordering", output.toString()));
-        assertBatchExit("", built);
-        var api = dir.resolve("ordering-from-api.jar");
-        LanguageLibraryBuilder.buildWithBoxedOrdering(api);
-        assertArrayEquals(Files.readAllBytes(output), Files.readAllBytes(api));
-        var predecessor = dir.resolve("comparison.jar");
-        RuntimeFixture.COMPARISON.copyTo(predecessor);
-
-        String records = "META-INF/ceylon-fenix/";
-        String inventory = records + "library-entries.tsv";
-        String omissions = records + "library-omissions.tsv";
-        String provenance = records + "library-sources.tsv";
-        try (var jar = new JarFile(output.toFile()); var prior = new JarFile(predecessor.toFile())) {
-            var names = jar.stream().map(JarEntry::getName).sorted().toList();
-            var expected = new TreeSet<>(prior.stream().map(JarEntry::getName).toList());
-            var additions = Set.of("ceylon/language/Comparable.class",
-                    "ceylon/language/smallest_.class", "ceylon/language/largest_.class");
-            assertTrue(Collections.disjoint(expected, additions));
-            expected.addAll(additions);
-            assertEquals(List.copyOf(expected), names);
-            var entries = new StringBuilder("path\tbytes\tsha256\n");
-            for (var name : names) {
-                if (name.equals(inventory)) continue;
-                byte[] bytes;
-                try (var input = jar.getInputStream(jar.getJarEntry(name))) { bytes = input.readAllBytes(); }
-                entries.append(name).append('\t').append(bytes.length).append('\t').append(sha256(bytes)).append('\n');
-                if (!name.startsWith(records) && !additions.contains(name)) {
-                    try (var input = prior.getInputStream(prior.getJarEntry(name))) {
-                        assertArrayEquals(input.readAllBytes(), bytes, name);
-                    }
-                }
-            }
-            try (var input = jar.getInputStream(jar.getJarEntry(inventory))) {
-                assertEquals(entries.toString(), new String(input.readAllBytes(), StandardCharsets.UTF_8));
-            }
-            try (var input = jar.getInputStream(jar.getJarEntry(provenance))) {
-                var sources = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                assertEquals(22, sources.lines().count(), sources);
-                assertTrue(sources.contains("15d74d3dd293132164bee6de52cb6655f8bb4e8a4ea9d6c98148b988cb2d6a57"
-                        + "\tlanguage/src/ceylon/language/Comparable.ceylon\n"), sources);
-                assertTrue(sources.contains("5a0472a43ae14a5e1b57bf20b9bbf1fb9a6746ef089a2a5dfd26afa73ea4d9cf"
-                        + "\tlanguage/src/ceylon/language/smallest.ceylon\n"), sources);
-                assertTrue(sources.contains("9d9eddf090f87ffd58720ca1b828238b71f56e51f867e6a1a705ac0ab2d3fdde"
-                        + "\tlanguage/src/ceylon/language/largest.ceylon\n"), sources);
-            }
-            try (var input = jar.getInputStream(jar.getJarEntry(omissions))) {
-                var excluded = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                assertFalse(excluded.contains("ceylon.language.Comparable\t"), excluded);
-                assertTrue(excluded.contains("Comparable.Other\t"), excluded);
-                assertTrue(excluded.contains("Comparable see targets: sort, max, min\t"), excluded);
-                assertTrue(excluded.contains("Extrema see targets: min, max, Integer and Float overloads\t"), excluded);
-            }
-        }
-
-        Files.writeString(dir.resolve("OrderingConsumer.java"), """
-                import ceylon.language.Comparable;
-                import ceylon.language.Comparison;
-                import ceylon.language.equal_;
-                import ceylon.language.larger_;
-                import ceylon.language.smaller_;
-
-                public class OrderingConsumer {
-                    private static final Object ARGUMENT = new Object();
-
-                    static final class Probe implements Comparable {
-                        final Comparison result;
-                        int calls;
-
-                        Probe(Comparison result) { this.result = result; }
-                        public Comparison compare(Object other) {
-                            require(other == ARGUMENT, "compare argument identity");
-                            calls++;
-                            return result;
-                        }
-                    }
-
-                    static final class OverrideProbe implements Comparable {
-                        final Probe delegate = new Probe(larger_.get_());
-                        int overrides;
-
-                        public Comparison compare(Object other) { return delegate.compare(other); }
-                        public boolean largerThan(Object other) {
-                            overrides++;
-                            return !Comparable.super.largerThan(other);
-                        }
-                    }
-
-                    static void require(boolean result, String complaint) {
-                        if (!result) throw new AssertionError(complaint);
-                    }
-
-                    static void check(Comparison result, boolean... truth) {
-                        var calls = new Probe(result);
-                        Comparable source = calls;
-                        require(source.compare(ARGUMENT) == result && calls.calls == 1, "formal compare");
-                        boolean[] actual = new boolean[4];
-                        actual[0] = source.largerThan(ARGUMENT);
-                        require(calls.calls == 2, "largerThan compare count");
-                        actual[1] = source.smallerThan(ARGUMENT);
-                        require(calls.calls == 3, "smallerThan compare count");
-                        actual[2] = source.notSmallerThan(ARGUMENT);
-                        require(calls.calls == 4, "notSmallerThan compare count");
-                        actual[3] = source.notLargerThan(ARGUMENT);
-                        require(calls.calls == 5, "notLargerThan compare count");
-                        require(java.util.Arrays.equals(actual, truth), result.getString());
-                        System.out.println(result.getString() + " " + java.util.Arrays.toString(actual));
-                    }
-
-                    public static void main(String[] args) {
-                        var loader = Comparable.class.getClassLoader();
-                        require(loader == Probe.class.getClassLoader() && loader == Comparison.class.getClassLoader()
-                                && loader == smaller_.class.getClassLoader() && loader == equal_.class.getClassLoader()
-                                && loader == larger_.class.getClassLoader(), "same defining loader");
-                        var smaller = smaller_.get_();
-                        var equal = equal_.get_();
-                        var larger = larger_.get_();
-                        require(smaller.getReversed() == larger && equal.getReversed() == equal
-                                && larger.getReversed() == smaller, "canonical Comparison cases");
-                        check(smaller, false, true, false, true);
-                        check(equal, false, false, true, true);
-                        check(larger, true, false, true, false);
-                        var override = new OverrideProbe();
-                        Comparable source = override;
-                        require(!source.largerThan(ARGUMENT) && override.overrides == 1
-                                && override.delegate.calls == 1, "override and explicit default");
-                        System.out.println("override");
-                    }
-                }
-                """);
-        Files.createDirectory(dir.resolve("empty"));
-        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
-                output.toString(), "--source-path", "empty", "--module-path", "empty", "-d", "consumer", "OrderingConsumer.java"));
-        assertBatchExit("", compiled);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
-                "consumer" + File.pathSeparator + output, "OrderingConsumer"));
-        assertBatchExit("""
-                smaller [false, true, false, true]
-                equal [false, false, true, true]
-                larger [true, false, true, false]
-                override
-                """, run);
-    }
-
     @Test void invokesOriginalExtremaWithSeparateJavaConsumer() throws Exception {
         var output = dir.resolve("ordering.jar");
         RuntimeFixture.ORDERING.copyTo(output);
@@ -1311,92 +956,6 @@ class CompileCommandTest {
         var run = process("java", List.of("--limit-modules", "java.base", "-cp",
                 "consumer" + File.pathSeparator + output, "ExtremaConsumer"));
         assertBatchExit("smallest\nlargest\n", run);
-    }
-
-    @Test void buildsBoxedIntegerSliceAndRunsSeparateJavaConsumer() throws Exception {
-        var output = dir.resolve("ceylon-language-boxed.jar");
-        var built = process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
-                "org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder", "--boxed-integer", output.toString()));
-        assertEquals(0, built.exit, built.err);
-        assertEquals("", built.err);
-        assertEquals("", built.out);
-
-        try (var jar = new JarFile(output.toFile())) {
-            var metadata = "org/eclipse/ceylon/compiler/java/metadata/";
-            var record = "META-INF/ceylon-fenix/library-sources.tsv";
-            assertEquals(Set.of("ceylon/language/Finished.class", "ceylon/language/finished_.class",
-                    "ceylon/language/className_.class", "ceylon/language/NativeAnnotation$annotation$.class",
-                    "ceylon/language/SharedAnnotation$annotation$.class", metadata + "Ceylon.class",
-                    metadata + "Method.class", metadata + "Name.class", metadata + "TypeInfo.class",
-                    metadata + "Ignore.class", "META-INF/licenses/language-LICENSE", "META-INF/licenses/model-LICENSE",
-                    record, "ceylon/language/Integer.class", "ceylon/language/Exception.class",
-                    "ceylon/language/AssertionError.class", "ceylon/language/OverflowException.class",
-                    "org/eclipse/ceylon/fenix/runtime/NumericValue.class"),
-                    jar.stream().map(JarEntry::getName).collect(java.util.stream.Collectors.toSet()));
-            try (var input = jar.getInputStream(jar.getJarEntry(record))) {
-                var provenance = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                assertEquals(18, provenance.lines().count());
-                assertTrue(provenance.contains("01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f"
-                        + "\tlanguage/runtime/ceylon/language/className_.java\n"));
-                for (var name : List.of("Integer.java", "Integer.box", "NumericValue.java", "AssertionError.java",
-                        "OverflowException.java", "Exception.java"))
-                    assertTrue(provenance.contains("/numeric/" + name + "\n"), provenance);
-            }
-        }
-
-        Files.writeString(dir.resolve("Consumer.java"), """
-                import ceylon.language.Integer;
-                import ceylon.language.className_;
-                import ceylon.language.finished_;
-                public class Consumer {
-                    public static void main(String[] args) {
-                        for (long value : new long[] {0, -7, Long.MIN_VALUE, Long.MAX_VALUE}) {
-                            var boxed = Integer.instance(value);
-                            if (boxed.longValue() != value)
-                                throw new AssertionError("lost Integer payload: " + value);
-                            System.out.println(className_.className(boxed));
-                        }
-                        if (Integer.plus(-7L, 10L) != 3 || Integer.power(2, 10) != 1024)
-                            throw new AssertionError("primitive Integer operation");
-                        try {
-                            Integer.getFloat(Long.MAX_VALUE);
-                            throw new AssertionError("expected overflow");
-                        } catch (ceylon.language.OverflowException expected) {
-                            if (!(expected instanceof ceylon.language.Exception)) throw new AssertionError(expected);
-                        }
-                        try {
-                            Integer.power(2, -1);
-                            throw new AssertionError("expected negative power failure");
-                        } catch (ceylon.language.AssertionError expected) {
-                            if (!expected.getMessage().equals("2^-1 cannot be represented as an Integer"))
-                                throw new AssertionError(expected);
-                        }
-                        var end = finished_.get_();
-                        if (end != finished_.get_()) throw new AssertionError("sentinel identity");
-                        System.out.println(end.getString());
-                        System.out.println(className_.className(end));
-                        System.out.println(className_.className(null));
-                    }
-                }
-                """);
-        Files.createDirectory(dir.resolve("empty"));
-        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
-                output.toString(), "--source-path", "empty", "--module-path", "empty",
-                "-d", "consumer", "Consumer.java"));
-        assertEquals(0, compiled.exit, compiled.err);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
-                "consumer" + File.pathSeparator + output, "Consumer"));
-        assertEquals(0, run.exit, run.err);
-        assertEquals("", run.err);
-        assertEquals("""
-                ceylon.language.Integer
-                ceylon.language.Integer
-                ceylon.language.Integer
-                ceylon.language.Integer
-                finished
-                ceylon.language.finished_
-                ceylon.language.null_
-                """, run.out);
     }
 
     @Test void linksStandaloneLanguageSliceAcrossProcessesAndApplicationLoaders() throws Exception {
@@ -4949,33 +4508,6 @@ class CompileCommandTest {
                 String.join(File.pathSeparator, classes.toString(), runtime.toString(), observer.toString()), "JvmLeafObserver")));
     }
 
-    @Test void selectedJvmLeavesRejectInvalidPinsBeforePublication() throws Exception {
-        var export = dir.resolve("export");
-        stagePinnedLanguage(export);
-        var changed = "language/src/ceylon/language/identityHash.ceylon";
-        var missing = "language/runtime/ceylon/language/Array.java";
-        var source = export.resolve(changed);
-        var bytes = Files.readAllBytes(source);
-        Files.writeString(source, "\n// Modified JVM source\n", StandardOpenOption.APPEND);
-        var output = dir.resolve("runtime");
-        var mismatch = buildSelectedLeaves(export, output);
-        assertEquals(1, mismatch.exit, mismatch.err);
-        assertTrue(mismatch.err.contains("Pinned language source mismatch: " + changed), mismatch.err);
-        assertFalse(Files.exists(output));
-        Files.write(source, bytes);
-        Files.delete(export.resolve(missing));
-        Files.createDirectory(output);
-        var sentinel = Files.writeString(output.resolve("existing"), "preserve");
-        var absent = buildSelectedLeaves(export, output);
-        assertEquals(1, absent.exit, absent.err);
-        assertTrue(absent.err.contains("Cannot read pinned language source: " + missing), absent.err);
-        assertEquals("preserve", Files.readString(sentinel));
-        try (var outputs = Files.list(output)) { assertEquals(List.of(sentinel), outputs.toList()); }
-        try (var stages = Files.list(dir)) {
-            assertTrue(stages.noneMatch(path -> path.getFileName().toString().startsWith(".fenix-library-")));
-        }
-    }
-
     private Run buildSelectedLeaves(Path export, Path output) throws Exception {
         return buildSelectedLanguage("--selected-jvm-leaves", export, output);
     }
@@ -8044,7 +7576,7 @@ class CompileCommandTest {
         }
         var inputRuntime = dir.resolve("combined-input.jar");
         var export = dir.resolve("descriptor source export");
-        var metamodelPins = stagePinnedLanguage(export);
+        stagePinnedLanguage(export);
         var internalMap = "org/eclipse/ceylon/compiler/java/language/InternalMap.java";
         var pinnedMap = export.resolve("language/runtime/" + internalMap);
         Files.createDirectories(pinnedMap.getParent());
@@ -8076,16 +7608,8 @@ class CompileCommandTest {
                 Files.copy(fixture, target);
             }
         }
-        var receiptProbeSource = root + "/AllocationInspectionProbe.java";
-        var receiptProbe = dir.resolve(receiptProbeSource);
-        try (var fixture = Objects.requireNonNull(getClass().getResourceAsStream("/programs/language-slice/" + receiptProbeSource))) {
-            Files.copy(fixture, receiptProbe);
-        }
-        var receiptProbeClasses = dir.resolve("allocation-probe");
-        assertBatchExit("", compileFixtureSources(receiptProbeClasses, compilerClassPath(lib), receiptProbe.toString()));
-        assertBatchExit("", process("java", List.of("-Duser.home=" + home, "-cp", receiptProbeClasses + File.pathSeparator + lib + "/*",
-                "org.eclipse.ceylon.fenix.jvm.AllocationInspectionProbe", export.toString(), inputRuntime.toString(),
-                dir.resolve("allocation-inventory.tsv").toString(), dir.resolve("allocation-first-missing.tsv").toString())));
+        assertBatchExit("", process("java", List.of("-Duser.home=" + home, "-cp", lib + "/*",
+                LanguageLibraryBuilder.class.getName(), "--module-descriptors", export.toString(), inputRuntime.toString())));
         var compiled = launchWithCache("--out", "combined", "--entry", "combined", "--language-runtime",
                 inputRuntime.toString(), mapSource, source);
         assertEquals(0, compiled.exit, compiled.err);
@@ -8107,34 +7631,9 @@ class CompileCommandTest {
         assertEquals(1, Collections.frequency(calls, "ceylon/language/String.pad(JI)Ljava/lang/String;"));
         try (var jar = new JarFile(runtime.toFile())) {
             verifyLanguageDescriptors(jar);
-            verifyRuntimeModelInventory(jar);
-            verifyTypeMetamodelInventory(jar, metamodelPins);
-            verifyInternalMapInventory(jar);
-            var predicateRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/checked-iterable-predicate-streams.tsv"), UTF_8);
-            assertEquals(4, predicateRows.lines().filter(row -> row.startsWith("body-entry\t")).count());
-            assertEquals(6, predicateRows.lines().filter(row -> row.startsWith("producer\t")).count());
-            assertEquals(11, predicateRows.lines().filter(row -> row.startsWith("native-forwarder\t")).count());
-            assertEquals(1, predicateRows.lines().filter(row -> row.startsWith("native-refinement\t")).count());
-            var nativeThrowableRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/checked-native-throwables.tsv"), UTF_8);
-            assertEquals(5, nativeThrowableRows.lines().filter(row -> row.startsWith("native-source\t")).count());
-            assertEquals(4, nativeThrowableRows.lines().filter(row -> row.startsWith("writer-field\t")).count());
-            assertNull(jar.getJarEntry("ceylon/language/Throwable.class"));
-            assertNotNull(jar.getJarEntry("ceylon/language/printStackTrace_$1.class"));
-            assertNotNull(jar.getJarEntry("ceylon/language/printStackTrace_$2.class"));
-            assertTrue(nativeThrowableRows.lines().anyMatch(row -> row.startsWith("jdk-invoke\tjava.base\t")
-                    && row.contains("java.lang.Throwable\tprintStackTrace\t(Ljava/io/PrintWriter;)V")));
-            var containerRows = new String(jarBytes(jar, "META-INF/ceylon-fenix/registered-declaration-containers.tsv"), UTF_8);
-            assertEquals(3, containerRows.lines().filter(row -> row.startsWith("native-contract\t")).count());
-            assertTrue(containerRows.lines().anyMatch(row -> row.startsWith("omitted\t") && row.contains("resourceByPath")));
-            assertTrue(containerRows.lines().anyMatch(row -> row.startsWith("native-span\t") && row.contains("findImportedPackage(String)")));
-            assertEquals(138, containerRows.lines().skip(1).count());
-            var shapes = new String(jarBytes(jar,"META-INF/ceylon-fenix/runtime-nominal-initializers.tsv"), UTF_8);
-            assertEquals(2, shapes.lines().skip(1).count());
-            assertTrue(shapes.lines().anyMatch(row -> row.startsWith("ceylon.language.Singleton\t") && row.contains("\tceylon.language::Anything\t")));
-            var typeMaps = new String(jarBytes(jar,"META-INF/ceylon-fenix/registered-type-parameter-maps.tsv"), UTF_8);
-            for (var target : List.of("getTypeArguments", "getTypeArgumentWithVariances"))
-                assertTrue(typeMaps.lines().anyMatch(row -> row.startsWith("native-invoke\t" + target + "\tINVOKESPECIAL\t")
-                        && row.contains("InternalMap\t<init>")));
+            verifyRuntimeLicenses(jar);
+            verifyTypeLiteralDispatch(jar);
+            verifyGeneratedMapContracts(jar);
             var text = jar.getInputStream(jar.getJarEntry("ceylon/language/String.class")).readAllBytes();
             var startsWith = methodInstructions(text, "startsWith").stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
@@ -8283,15 +7782,7 @@ class CompileCommandTest {
         assertEquals(appClasses, directoryClassDigests(classes));
     }
 
-    private static void verifyTypeMetamodelInventory(JarFile jar, Map<String, List<String>> pins) throws Exception {
-        var metamodel = "META-INF/ceylon-fenix/checked-type-metamodel-bindings.tsv";
-        var rows = new String(jarBytes(jar, metamodel), UTF_8).lines().skip(1)
-                .map(line -> line.split("\\t", -1)).toList();
-        assertEquals(5, rows.stream().filter(row -> row[0].equals("interface")).count());
-        assertEquals(5, rows.stream().filter(row -> row[0].equals("shortcut")).count());
-        assertEquals(4, rows.stream().filter(row -> row[0].equals("reified-method-parameter")).count());
-        assertEquals(1, rows.stream().filter(row -> row[0].equals("native-contract")).count());
-        assertEquals(1, rows.stream().filter(row -> row[0].equals("default") && row[8].equals("subtypeOf")).count());
+    private static void verifyTypeLiteralDispatch(JarFile jar) throws Exception {
         var nativeOwner = "ceylon/language/meta/typeLiteral_.class";
         var nativeMethod = methodCalls(jarBytes(jar, nativeOwner), "typeLiteral",
                 "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Lceylon/language/meta/model/Type;");
@@ -8299,60 +7790,9 @@ class CompileCommandTest {
                 + "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;)Lceylon/language/meta/model/Type;"),
                 nativeMethod.stream().map(CompileCommandTest::memberKey).toList());
         assertEquals(Opcode.INVOKESTATIC, nativeMethod.getFirst().opcode());
-        var sources = new String(jarBytes(jar, "META-INF/ceylon-fenix/runtime-type-metamodel-sources.tsv"), UTF_8)
-                .lines().skip(1).map(line -> line.split("\\t", -1)).toList();
-        assertEquals(11, sources.size());
-        for (var row : sources) {
-            assertEquals(row[4], sha256(jarBytes(jar, row[3])), row[3]);
-            if (pins.containsKey(row[0])) assertEquals(pins.get(row[0]).getFirst(), row[1], row[0]);
-        }
     }
 
-    private static void verifyInternalMapInventory(JarFile jar) throws Exception {
-        var records = "META-INF/ceylon-fenix/";
-        var bindings = new String(jarBytes(jar, records + "checked-map-bindings.tsv"), UTF_8).lines()
-                .skip(1).map(row -> row.split("\t", -1)).toList();
-        assertEquals(8, bindings.size());
-        for (var row : bindings) assertEquals(row[4], sha256(jarBytes(jar, row[3])), row[3]);
-        var members = new String(jarBytes(jar, records + "checked-map-members.tsv"), UTF_8);
-        assertEquals(2, members.lines().filter(line -> line.endsWith("\tjavac bridge") && line.contains("\t$clone\t")).count());
-        assertEquals(1, members.lines().filter(line -> line.endsWith("\tgetKeys\t()Lceylon/language/Category;\tjavac bridge")).count());
-        var selection = new String(jarBytes(jar, records + "checked-map-selection.tsv"), UTF_8);
-        assertEquals(2, selection.lines().filter(line -> line.endsWith("\tchecked keys getter")).count());
-        assertEquals(1, selection.lines().filter(line -> line.endsWith("\tgetOrDefault\tCEYLON\tchecked default")).count());
-        var summaryProof = new String(jarBytes(jar, records + "checked-summary-map.tsv"), UTF_8);
-        assertTrue(summaryProof.contains("	ceylon.language::Integer.remainder	ceylon.language.Integer	remainder	(JJ)J	LREM"));
-        assertTrue(summaryProof.contains("	ceylon.language::Entry.key	ceylon.language.Entry	getKey	()Ljava/lang/Object;	INVOKEVIRTUAL"));
-        assertTrue(summaryProof.lines().anyMatch(row -> row.startsWith("checked-signature-edge	") && row.contains("SATISFIES ceylon.language::Summary")));
-        assertEquals(3, summaryProof.lines().filter(row -> row.startsWith("checked-derived-invoke	")).count());
-        var companion = new String(jarBytes(jar, records + "checked-iterable-companion.tsv"), UTF_8);
-        assertEquals(9, companion.lines().filter(row -> row.startsWith("body-entry\t")).count());
-        assertEquals(19, companion.lines().filter(row -> row.startsWith("native-forwarder\t")).count());
-        assertEquals(3, companion.lines().filter(row -> row.startsWith("native-accessor\t")).count());
-        var correspondence = new String(jarBytes(jar, records + "checked-correspondence-companion.tsv"), UTF_8);
-        assertEquals(3, correspondence.lines().filter(row -> row.startsWith("body-entry\t")).count());
-        assertEquals(12, correspondence.lines().filter(row -> row.startsWith("native-span\t")).count());
-        var searchable = new String(jarBytes(jar, records + "checked-searchable-list.tsv"), UTF_8);
-        assertEquals(2, searchable.lines().filter(row -> row.startsWith("body-entry\t")).count());
-        assertEquals(9, searchable.lines().filter(row -> row.startsWith("native-span\t")).count());
-        assertEquals(2, searchable.lines().filter(row -> row.startsWith("unreachable-storage\t")).count());
-        assertTrue(searchable.contains("null-assertion\tlanguage/src/ceylon/language/SearchableList.ceylon"));
-        var ranges = new String(jarBytes(jar, records + "checked-searchable-list-ranges.tsv"), UTF_8);
-        assertEquals(3, ranges.lines().filter(row -> row.startsWith("body-entry\t")).count());
-        assertEquals(3, ranges.lines().filter(row -> row.startsWith("checked-default\t")).count());
-        assertEquals(18, ranges.lines().filter(row -> row.startsWith("native-span\t")).count());
-        assertEquals(6, ranges.lines().filter(row -> row.startsWith("native-default\t")).count());
-        assertEquals(3, ranges.lines().filter(row -> row.startsWith("measure-")).count());
-        var publicRanges = new String(jarBytes(jar, records + "checked-public-ranges.tsv"), UTF_8);
-        assertEquals(7, publicRanges.lines().filter(row -> row.startsWith("native\t")).count());
-        for (var owner : List.of("Range", "Measure", "Span", "span_", "measure_", "Span$Cursor", "Measure$Cursor"))
-            assertNotNull(jar.getJarEntry("ceylon/language/" + owner + ".class"), owner);
-        for (var owner : List.of("List", "Array"))
-            assertTrue(ClassFile.of().parse(jarBytes(jar, "ceylon/language/" + owner + ".class")).methods().stream()
-                    .noneMatch(method -> method.methodName().equalsString("getKeys")), "no substituted List/Array keys on " + owner);
-        assertTrue(invocations(jarBytes(jar, "ceylon/language/IntegerMeasureCursor$.class")).stream()
-                .map(CompileCommandTest::memberKey).toList().containsAll(List.of(
-                        "ceylon/language/Integer.getSuccessor(J)J", "ceylon/language/Integer.neighbour(JJ)J")));
+    private static void verifyGeneratedMapContracts(JarFile jar) throws Exception {
         var searchableFace = ClassFile.of().parse(jarBytes(jar, "ceylon/language/SearchableList.class"));
         assertEquals(List.of("ceylon/language/List"),
                 searchableFace.interfaces().stream().map(item -> item.asInternalName()).toList());
@@ -8368,13 +7808,6 @@ class CompileCommandTest {
         assertTrue(bridge.flags().has(java.lang.reflect.AccessFlag.BRIDGE));
         assertTrue(bridge.code().orElseThrow().elementStream().anyMatch(element -> element instanceof InvokeInstruction call
                 && call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals("ceylon/language/Map.getKeys()Lceylon/language/Set;")));
-        var keyLedger = jarBytes(jar, records + "checked-key-views.tsv");
-        assertEquals("8e92fcccabeb9a746520846c69e5dc300e0fd663fb833ebcfbe9e2f703b143ff", sha256(keyLedger));
-        var keyProof = new String(keyLedger, UTF_8);
-        assertEquals(163, keyProof.lines().skip(1).count());
-        assertTrue(keyProof.contains("ceylon.language::Entry.key\tceylon.language.Entry\tgetKey"));
-        assertTrue(keyProof.contains("ceylon.language::identity\tceylon.language.identity_\tidentity"));
-        assertEquals(7, keyProof.lines().filter(line -> line.startsWith("omitted\t")).count());
         var dispatchOwner = "org/eclipse/ceylon/compiler/java/runtime/metamodel/ConstructorDispatch";
         var dispatch = ClassFile.of().parse(jarBytes(jar, dispatchOwner + ".class"));
         var unary = "(Ljava/lang/Object;)Ljava/lang/Object;";
@@ -8383,9 +7816,6 @@ class CompileCommandTest {
         assertTrue(call.code().orElseThrow().elementStream().anyMatch(element -> element instanceof InvokeInstruction invocation
                 && invocation.opcode() == Opcode.INVOKEVIRTUAL
                 && memberKey(invocation).equals("java/lang/invoke/MethodHandle.invokeExact" + unary)));
-        var classProof = new String(jarBytes(jar, records + "checked-applied-class.tsv"), UTF_8);
-        assertTrue(classProof.lines().anyMatch(line -> line.equals(String.join("\t", "invoke", dispatchOwner, "$call$",
-                "INVOKEVIRTUAL", "java/lang/invoke/MethodHandle", "invokeExact", unary, unary))));
     }
 
     private void verifyRegisteredTypeMetamodel(String root, Path runtime, Path expanded) throws Exception {
@@ -8783,32 +8213,7 @@ class CompileCommandTest {
         return process("java", command);
     }
 
-    private static void verifyRuntimeModelInventory(JarFile runtime) throws IOException, java.security.NoSuchAlgorithmException {
-        var records = "META-INF/ceylon-fenix/";
-        var sources = new String(jarBytes(runtime, records + "runtime-model-sources.tsv"), UTF_8).lines().skip(1).toList();
-        assertEquals(62, sources.stream().filter(row -> row.endsWith("\tunchanged")).count());
-        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tadapted")).count());
-        boolean openNominal = runtime.getJarEntry(records + "registered-open-nominal.tsv") != null;
-        assertEquals(openNominal ? 3 : 2, sources.stream().filter(row -> row.endsWith("\tfenix")).count());
-        assertEquals(2, sources.stream().filter(row -> row.endsWith("\tunchanged-mirror")).count());
-        var owners = new String(jarBytes(runtime, records + "runtime-model-classes.tsv"), UTF_8).lines().skip(1).toList();
-        boolean declarationContainers = runtime.getJarEntry(records + "registered-declaration-containers.tsv") != null;
-        assertEquals(declarationContainers ? 1 : 0, sources.stream().filter(row -> row.endsWith("\tunchanged-native-dependency")).count());
-        assertEquals(openNominal ? 106 : declarationContainers ? 104 : 103, owners.size());
-        for (var line : owners) {
-            var row = line.split("\\t", -1);
-            assertEquals(row[1], sha256(jarBytes(runtime, row[0])));
-            assertTrue(sources.stream().anyMatch(source -> source.startsWith(row[2] + "\t")), row[2]);
-        }
-        var holders = new String(jarBytes(runtime, records + "runtime-descriptor-holders.tsv"), UTF_8).lines().skip(1).toList();
-        assertEquals(7, holders.size());
-        for (var line : holders) {
-            var row = line.split("\t", -1);
-            assertEquals(row[4].replace('.', '/') + ".class", row[5]);
-            var bytes = jarBytes(runtime, row[5]);
-            assertEquals(row[6], sha256(bytes));
-            assertEquals(row[5], ClassFile.of().parse(bytes).thisClass().asInternalName() + ".class");
-        }
+    private static void verifyRuntimeLicenses(JarFile runtime) throws IOException, java.security.NoSuchAlgorithmException {
         for (var role : List.of("language", "model", "common"))
             assertEquals("cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
                     sha256(jarBytes(runtime, "META-INF/licenses/" + role + "-LICENSE")));

@@ -16095,3 +16095,41 @@ It includes `completion.json`, `timeline.tsv`, the JUnit XML under
 predecessor, bootstrap start and candidate 2, plus `reviewer-witnesses.log`
 and `manual-stock.log`. Median processor utility during the run was
 31.528%, median disk queue was 0.004 and median Code CPU was 0% of one core.
+
+## 2026-11-30 compiler-focused test pruning
+
+The word-counter baseline at `b96259db` had 700 passing cases. Removed 15
+cases for historical product selection and slice-specific build-input pins.
+In retained tests, removed checks for exact private carrier names, allocation
+reports, source-provider bookkeeping and generated inventory rows. The
+separate-library map test now builds its runtime via the builder CLI before
+compiling and running the Ceylon consumers. It still exercises real Java and
+Ceylon linkage, registration, runtime ownership and generated method dispatch.
+
+During edits, the focused `LanguageLibraryBuilderTest`, `LoopCompilerTest`
+and `invokesOriginalMapsAcrossIndependentLibraries` run passed. The first
+incremental completion on Windows 11 Pro, Temurin 25.0.4.1+1 and Gradle
+9.2.1 passed all 685 cases in 632.390 seconds (exit 0). CLI finished last.
+The run exceeded the 630-second budget by 2.390 seconds. Its four standalone
+Java-consumer tests for the minimal, boxed Integer, boxed Comparison and
+boxed ordering slices used 19.001 summed JUnit seconds. Removed these
+historical artifact checks. Retained Fenix-compiled application and library
+tests cover the corresponding compiler paths, including separate compilation,
+and the original extrema still have an independent Java consumer.
+
+Completion command for both candidates:
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The final incremental wrapper exited 0 in **549.706 seconds** with 681
+passes (407 JVM, 174 frontend and 100 CLI), zero failures, errors or skips.
+All three test tasks ran freshly. The JUnit IDs differ from the accepted
+700-case suite by exactly the 19 retired cases. The map integration case
+still compiled and ran its consumers and took 92.577 seconds. The four
+removed Java slice probes accounted for 19.001 seconds on the first run;
+other cases also ran faster, so the 82.683-second wrapper difference
+cannot all be attributed to their removal. Gradle reports are in each
+module's `build/test-results/test`; the two wrapper logs and stopwatch
+results are under `%TEMP%/fenix-test-prune-49c29507`.

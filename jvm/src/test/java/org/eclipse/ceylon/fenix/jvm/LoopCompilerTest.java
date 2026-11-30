@@ -259,11 +259,6 @@ class LoopCompilerTest {
             singleton.setAccessible(true);
             assertSame(singleton.invoke(null), factory.invoke(null, 3L, 0L));
             assertSame(singleton.invoke(null), factory.invoke(null, 3L, -1L));
-            assertEquals("$integerMeasure", factory.invoke(null, 3L, 2L).getClass().getSimpleName());
-            var onlyCarriers = Arrays.stream(program.getDeclaredClasses())
-                    .filter(factory.getReturnType()::isAssignableFrom)
-                    .map(Class::getSimpleName).collect(java.util.stream.Collectors.toSet());
-            assertEquals(Set.of("$integerRangeOrEmpty", "$integerRange", "$integerMeasure", "$integerSpan", "$emptySequence"), onlyCarriers);
         }
     }
 
@@ -392,28 +387,6 @@ class LoopCompilerTest {
                 + "4\n5\n6\n-1\n8\n7\n6\n5\n7\n6\n5\n6\n7\n8\n5\n6\n7\n"
                 + "7\n6\n5\n6\n7\n5\n5\n6\n7\n13\n12\n", execution.output());
 
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            var program = loader.loadClass(result.mainClass());
-            var types = Arrays.stream(program.getDeclaredClasses()).collect(java.util.stream.Collectors.toMap(Class::getSimpleName, t -> t));
-            var range = types.get("$integerRange");
-            var sequential = types.get("$sequential");
-            var slice = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == sequential
-                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{range})).findFirst().orElseThrow();
-            var reverse = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == sequential
-                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{sequential})).findFirst().orElseThrow();
-            var spanFactory = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == range
-                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class})).findFirst().orElseThrow();
-            var measureFactory = Arrays.stream(program.getDeclaredMethods()).filter(m -> m.getReturnType() == types.get("$integerRangeOrEmpty")
-                    && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class})).findFirst().orElseThrow();
-            for (var method : List.of(slice, reverse, spanFactory, measureFactory)) method.setAccessible(true);
-            var span = slice.invoke(null, spanFactory.invoke(null, 9L, 5L));
-            var measure = slice.invoke(null, measureFactory.invoke(null, 5L, 4L));
-            assertEquals("$integerSpan", span.getClass().getSimpleName());
-            assertEquals("$integerSpan", reverse.invoke(null, span).getClass().getSimpleName());
-            assertEquals("$integerMeasure", measure.getClass().getSimpleName());
-            assertEquals("$reverse", reverse.invoke(null, measure).getClass().getSimpleName());
-            assertEquals("$reverse", reverse.invoke(null, spanFactory.invoke(null, Long.MAX_VALUE, Long.MIN_VALUE)).getClass().getSimpleName());
-        }
     }
 
     @Test void integerRangeSlicesKeepOriginalClippingAndSignedBoundaries() throws Exception {
