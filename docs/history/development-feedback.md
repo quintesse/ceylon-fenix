@@ -14942,3 +14942,132 @@ their separate and grouped forms and verified the source-launch cache and
 fallback. The staged computation inputs matched the approved manifest, and
 the milestone was committed locally.
 [Independent review and closure](r4-gate-audit.md#iterable-round-5-approval-and-closure)
+
+## 2026-11-30 formatter Character span ownership
+
+Temurin 25.0.4.1+1 on ESPERANZA. The three verified bootstrap JARs were
+provisioned in `%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`.
+Set `FENIX_BOOTSTRAP_LIB` to that directory for the test JVMs. No worker
+or deadline setting changed.
+
+~~~powershell
+$env:FENIX_BOOTSTRAP_LIB = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+.\gradlew.bat :cli:test --tests '*upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*transportsFloatThroughIndependentlyCompiledSingletonConsumers' --tests '*linksNativeStringToSelectedCategoryAndRelocatedCallers' --tests '*invokesOriginalMapsAcrossIndependentLibraries' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat :cli:test --tests '*linksNativeStringToSelectedCategoryAndRelocatedCallers' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first focused run passed the upstream, formatter and registered Maps
+cases. The selected String test needed its emitted/omitted branch totals
+updated because the formatter no longer publishes a local `Span.iterator`.
+Its final focused replay passed in a 28-second Gradle run (26.005 seconds
+in JUnit). The test's grouped negative float and rounded-to-zero value
+exercise the formatter's actual digit scan, which positive inputs skip.
+The observer checks that the upstream factory, range and cursor execute
+from the pinned language JAR. The existing standalone formatter case
+checks the same owners. The upstream case retains the original stock-JDK
+application and adds the independently compiled, typed formatter consumer.
+
+The normal clean candidate exited 0 in 606.4409188 seconds, 23.5590812
+seconds below the limit. All 28 tasks executed and all 696 case identities
+passed with zero failures or skips: 101 CLI, 421 JVM and 174 typechecker.
+CLI finished last at 606.364 seconds. It recorded 25 cached source launches
+and 16 external fixture compiles. The before and after computation manifests
+matched at `da8107f71bb3d614709bed61bf8c25e91563e1181b7ef9abeaea7bb3bfdac9d5`.
+
+The previous accepted clean run and batch-start baseline, Iterable
+candidate 5 at `4367231`, took 619.7555205 seconds on the same host,
+JDK and worker settings. The wrapper used 13.315 fewer seconds (2.148%).
+The expanded upstream case used 13.040 seconds versus 8.896. The
+standalone formatter case used 23.044 versus 23.598, and the selected
+mixed Float case used 23.945 versus 24.221. The 98 unchanged CLI cases
+used 523.909 summed JUnit seconds versus 537.938. The unchanged JVM and
+typechecker cases used 941.443 and 139.651 versus 976.909 and 142.045.
+No wrapper or case growth threshold fired. No test identity was added or
+removed.
+
+The accepted baseline is in `%TEMP%/fenix-upstream-iterable-candidate-5`.
+The new clean log, timeline, manifests, XML, timing comparison, focused
+results and artifact entry deltas are in
+`%TEMP%/fenix-upstream-character-span-candidate-1`.
+[Milestone evidence](r4-gate-audit.md#2026-11-30-formatter-character-span-ownership)
+
+### Correct the formatter compilation boundaries
+
+The same four-case focused command passed after restoring both established
+refusals (JUnit 143.642 seconds, Gradle reported 2m28s). The exact
+positioned refusal for an unrelated registered `{Object*}` loop and
+the established upstream application StringBuilder diagnostic run inside
+existing cases. Each verifies exit 1, empty stdout and absence of output.
+The original range application and typed consumer still compile and run.
+
+The normal clean command passed in 568.1217755 seconds with the same JDK,
+inputs and worker settings. It was 61.8782245 seconds below the
+limit. All 696 identities passed with zero skips and failures. CLI finished
+last at 568.045 seconds. Its computation manifests matched at
+`9180bd8d5db799b3dc29ae3f85011b0b48dbba713c90049a4a81672db5e51eef`. Candidate 2 changed only the scalar lowering and two tests within
+the existing CLI test class relative to candidate 1.
+
+The wrapper was 51.634 seconds faster than the
+accepted Iterable baseline and 38.319 seconds faster
+than candidate 1 (606.4409188 seconds). The full-suite case times were:
+
+- The upstream application and typed consumer took 14.647 seconds, versus 8.896 in the accepted baseline and 13.040 in candidate 1.
+- The standalone formatter took 24.038 seconds, versus 23.598 in the accepted baseline and 23.044 in candidate 1.
+- The selected mixed Float case took 20.669 seconds, versus 24.221 in the accepted baseline and 23.945 in candidate 1.
+- The registered Maps case took 86.693 seconds, versus 99.804 in the accepted baseline and 99.012 in candidate 1.
+
+The 97 unchanged CLI cases used 398.632
+summed seconds versus 438.134 in the accepted baseline.
+The unchanged JVM and checker groups used 780.335 and
+141.102, versus 976.909 and
+142.045. Neither baseline comparison triggered a
+wrapper growth threshold. The direct case triggered the individual threshold
+against the accepted Iterable baseline. Its increase was 5.751 seconds
+(64.6%). It grew 1.607 seconds versus candidate 1, below that threshold.
+
+#### Diagnose the expanded direct case
+
+Run `python "$env:TEMP/fenix-upstream-character-span-candidate-2/measure-phases.py"`
+from the checkout. This diagnostic compiles scratch copies of the accepted
+and current CLI test class with clocks around the existing phases. It
+runs both the expanded case and `isolatedDistributionCompileRunJdepsAndJar`
+against their corresponding compiler distributions in four separate JUnit
+JVMs, ordered accepted, candidate, candidate, accepted. The same JDK,
+pinned archives, test inputs and JVM options apply to each replay.
+All eight test invocations passed.
+
+The expanded case used 8.145 and 8.046 seconds with the accepted compiler
+and tests, versus 13.659 and 13.641 with candidate 2. The original range
+and Iterable tranche used 8.053 and 7.958 versus 7.955 and 8.019. The
+unchanged packaged-application peer used 4.074 and 4.042 versus 4.083
+and 4.036. The time increase is in the added work:
+
+- Direct typed library and observer took 3.485 and 3.438 seconds. The
+  fresh public `--library` source launches took 3.093 and 3.049. Compiling
+  the independent observer with the already-running stock JDK tool worker
+  took 0.127 and 0.124. Running it in a fresh JVM against the library and
+  bootstrap JARs took 0.221 and 0.227.
+- The upstream application refusal took 2.126 and 2.090 seconds. This is
+  one in-process compile verifying the original diagnostic and no
+  publication. It launches no additional JVM.
+
+The independent source-library compile verifies typed public descriptors
+and explicit pinned linking. Putting that consumer into the existing
+application's build or launch would remove its separate JAR and owner
+check. The refused application must independently compile under application
+options and leave no artifact, while the library must publish a usable JAR.
+The added probes already share the staged distribution. The independent
+observer uses the existing stock JDK worker for its compilation. The
+measured residual is attributable to the requested positive and negative
+coverage.
+
+The log, manifests, comparisons, phase measurements and XML are under
+`%TEMP%/fenix-upstream-character-span-candidate-2`.
+
+Independent round 2 approved candidate 2 and closed the individual
+growth finding. The matched replays accounted for the measured cost
+of the independent library, observer and exact ordinary application
+refusal. The staged computation inputs matched the approved clean
+manifest. The milestone was committed locally.
+[Approval and closure](r4-gate-audit.md#character-span-round-2-approval-and-closure)

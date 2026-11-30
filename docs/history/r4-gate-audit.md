@@ -672,3 +672,110 @@ changes and these milestone records. Work ends at this milestone.
 The review and clean evidence are under
 `%TEMP%/fenix-upstream-iterable-independent-review-round-5` and
 `%TEMP%/fenix-upstream-iterable-candidate-5`.
+
+## 2026-11-30 formatter Character span ownership
+
+The original checked formatter constructs a digit range for
+`StringBuilder.containsAny`. The standalone Float chain and selected/registered
+mixed Float builds used a private CharacterSpan class for that expression.
+The independently built `FormatterInputs` consumer also returned the
+private carrier from its checked `Range<Character>` method.
+
+Probes against the three local, pinned 1.3.4-SNAPSHOT archives established
+that the two library environments need separate owners. Putting a retained
+slice first on a combined classpath causes upstream `Range` construction
+to fail on a missing member of the slice's `TypeDescriptor`. Putting
+the upstream archive first selects its already compiled `Float` and
+`formatFloat_` over the source-built slice classes. The selected String
+archive shared 163 class names with upstream and the registered M236.26
+archive shared 293. The direct compiler path now compiles the unchanged
+`FormatterInputs.ceylon` against the supplied archives. Its exported
+descriptors are `(II)Lceylon/language/Range;` and
+`(Lceylon/language/Range;)Lceylon/language/Iterator;`.
+
+The retained Float slices still execute their checked formatter and the
+selected native Float implementation. They call the real upstream narrow
+span factory and use its cursor. Their range adapter verifies the same
+whole-archive hashes at first use. A platform-parent loader snapshots the
+supplied classes and records their source archive URLs. Its maximum
+retained class payload before definitions is 7,206,361 bytes over 1,360
+entries. It consumes each byte array on class definition. The adapter
+translates boxed code points, canonical Finished and Character overflow
+at the slice boundary. It keeps no files open and installs no global
+cleanup hooks. The registered public Range/Span/Measure projections
+continue to serve their existing checked indexing and materialization
+paths.
+
+The implementation deletes the private CharacterSpan product and
+replaces its generated classes, binding receipts, exact-entry indexes
+and lowering references. No upstream Ceylon or native-language source
+changed. The original independent consumer, formatter effects and mixed
+Float assertions remain part of the ordinary CLI tests.
+[Commands and provisioning](../usage/jvm-execution.md#compile-the-upstream-formatter-consumer)
+
+The focused direct observer ran all nine original methods in a fresh
+JDK 25 JVM. The retained formatter observer confirmed both endpoint
+directions, effects, supplementary values, repeatable Finished and
+Unicode overflow. The selected mixed Float observer added
+`-12,345.62` and `0.00` cases to the existing checks. Both runtime traces
+recorded the pinned language JAR as the source of `span_`, `Span` and
+`Span$1anonymous_0_`. A separate bounded lifetime probe created and
+exercised eight local product loaders. All eight became collectible.
+
+Archive entry comparison against the previous products found four new
+adapter classes and two removed CharacterSpan classes. The selected
+and registered artifacts changed only the formatter class bytes, the
+mixed Float receipt and the entry index in addition to that class
+inventory change. Their native Float and registered public range classes
+kept identical bytes.
+
+Candidate 1 passed all 696 identities in 606.4409188 seconds and
+triggered no timing-growth threshold.
+[Validation, manifest and timing](development-feedback.md#2026-11-30-formatter-character-span-ownership)
+
+### Character span review round 1
+
+The independent reviewer verified the typed consumer, the fresh registered
+formatter launch and the standalone and selected slice paths. The review
+confirmed refusal of absent provisioning and of each of the three archives
+when modified. It also confirmed that the new transport made an unrelated
+registered `{Object*}` loop compile. The accepted compiler refused that
+loop with a positioned stream element diagnostic. The review found
+that an ordinary upstream application progressed past the previous
+StringBuilder refusal and then failed with a carrier diagnostic while
+lowering `iterator()`. Round 1 required changes to retain both boundaries.
+
+The new local Iterable transport now requires a checked Character Range or
+Span receiver. The upstream Builder and formatter slots are enabled in
+source-library compilation. The ordinary upstream application keeps its
+established admission checks. Regression cases assert the prior diagnostic,
+exit status, empty stdout and absence of publication for both failures.
+The direct typed consumer and original Character dispatcher still run.
+
+Candidate 2 passed the four-case focused replay and all 696 normal clean
+cases in 568.1217755 seconds. The expanded direct case exceeded the
+individual growth threshold against the accepted Iterable baseline. The
+matched replay attributed the growth to a separate typed formatter library
+compile and launch and to the restored application refusal. The reused
+original range witness and unchanged peer had comparable costs.
+[Validation and timing](development-feedback.md#correct-the-formatter-compilation-boundaries)
+
+### Character span round 2 approval and closure
+
+The independent reviewer approved candidate 2 with manifest
+`9180bd8d5db799b3dc29ae3f85011b0b48dbba713c90049a4a81672db5e51eef`.
+Both located refusals matched the earlier accepted compiler. The direct
+consumer preserved the typed Range and Iterator descriptors and its
+artifact fingerprints. Stock JDK execution verified the supplied JAR
+ownership in the direct, retained and mixed Float paths. The registered
+public range family remained covered by the clean suite.
+
+The reviewer closed the individual timing finding using the four matched
+replays. The original witness and unchanged packaging peer retained their
+costs. The additional time came from the independently published
+source-library JAR, its fresh owner check, and the positioned refusal of an
+ordinary application. Candidate 2 kept the full clean gate at
+568.1217755 seconds for all 696 cases. The approved staged computation
+inputs matched the frozen manifest, including three additions and the
+deleted CharacterSpan product. The milestone closed with a local commit.
+[Timing and reproduction commands](development-feedback.md#diagnose-the-expanded-direct-case)

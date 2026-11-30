@@ -161,6 +161,11 @@ class CompileCommandTest {
                 .redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
         for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
+        if (tool.equals("java") && !builder.environment().containsKey("FENIX_BOOTSTRAP_LIB")
+                && System.getenv("LOCALAPPDATA") != null) {
+            builder.environment().put("FENIX_BOOTSTRAP_LIB",
+                    Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib").toString());
+        }
         var p = builder.start();
         if (!p.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
         return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
@@ -272,15 +277,19 @@ class CompileCommandTest {
         assertEquals(0, result.exit(), result.err());
     }
 
-    @Test
-    void upstreamRangesShareOneCheckedLoopInThePackagedApplication() throws Exception {
+    private static Path upstreamBootstrap() throws IOException {
         var configured = System.getenv("FENIX_BOOTSTRAP_LIB");
         var localData = System.getenv("LOCALAPPDATA");
         var directory = configured != null && !configured.isBlank() ? Path.of(configured)
                 : localData == null ? null : Path.of(localData, "ceylon-fenix", "bootstrap", "060c4faecb", "lib");
         assertTrue(directory != null && Files.isDirectory(directory),
                 "Provision the pinned upstream JARs and set FENIX_BOOTSTRAP_LIB to their directory. See docs/usage/jvm-execution.md.");
-        var bootstrap = directory.toRealPath();
+        return directory.toRealPath();
+    }
+
+    @Test
+    void upstreamRangesShareOneCheckedLoopInThePackagedApplication() throws Exception {
+        var bootstrap = upstreamBootstrap();
         var language = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
         var common = bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar");
         var model = bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
@@ -429,6 +438,54 @@ class CompileCommandTest {
                 + "0\n0\n0\n9\n31\n31\nword\nword\n", general.out());
         assertEquals("", general.err());
         assertObjectIterationDescriptors(generalClasspath, program.replace('/', '.'));
+        assertUpstreamFormatterLibrary(language, common, model, classPath);
+        assertGroupedApplicationRejections("upstream-builder", List.of(new Refusal(
+                "shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
+                "StringBuilder requires the verified StringBuilder runtime")),
+                "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                "--java-dependency", model.toString());
+    }
+
+    private void assertUpstreamFormatterLibrary(Path language, Path common, Path model, String classPath) throws Exception {
+        var sources = Files.createDirectories(dir.resolve("formatter-sources/consumer"));
+        var resource = "/programs/language-slice/float-singleton/consumer/FormatterInputs.ceylon";
+        try (var input = getClass().getResourceAsStream(resource)) {
+            Files.copy(Objects.requireNonNull(input), sources.resolve("FormatterInputs.ceylon"));
+        }
+        var artifact = dir.resolve("upstream-formatter-consumer.jar");
+        var compiled = launch("--library", "--source-root", "formatter-sources", "--out", artifact.toString(),
+                "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                "--java-dependency", model.toString(), sources.resolve("FormatterInputs.ceylon").toString());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        try (var jar = new JarFile(artifact.toFile())) {
+            var caller = jarBytes(jar, "consumer/FormatterInputs.class");
+            assertEquals(Set.of("consumer/FormatterInputs.class"), jarClassDigests(artifact).keySet());
+            var factory = "ceylon/language/span_.span(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;"
+                    + "Lceylon/language/Enumerable;Lceylon/language/Enumerable;)Lceylon/language/Range;";
+            assertTrue(methodCalls(caller, "span", "(II)Lceylon/language/Range;").stream()
+                    .anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC && memberKey(call).equals(factory)));
+            assertTrue(methodCalls(caller, "cursor", "(Lceylon/language/Range;)Lceylon/language/Iterator;").stream()
+                    .anyMatch(call -> memberKey(call).endsWith(".iterator()Lceylon/language/Iterator;")));
+        }
+        try (var input = getClass().getResourceAsStream("/programs/upstream-range/FormatterUpstreamObserver.java")) {
+            Files.copy(Objects.requireNonNull(input), dir.resolve("FormatterUpstreamObserver.java"));
+        }
+        var observerPath = artifact + File.pathSeparator + classPath;
+        assertBatchExit("", compileObserver(observerPath, "FormatterUpstreamObserver.java"));
+        assertBatchExit("upstream FormatterInputs owns real Character ranges and cursors\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        "observer" + File.pathSeparator + observerPath, "FormatterUpstreamObserver",
+                        language.toString(), artifact.toString())));
+    }
+
+    private void assertUpstreamCharacterSpanLoaded(String log) throws IOException {
+        var source = upstreamBootstrap().resolve("ceylon.language-1.3.4-SNAPSHOT.jar").toUri().toURL().toString();
+        var loaded = Files.readString(dir.resolve(log));
+        for (var owner : List.of("span_", "Span", "Span$1anonymous_0_")) {
+            assertTrue(loaded.lines().anyMatch(line -> line.contains("ceylon.language." + owner + " source: " + source)),
+                    () -> "Expected upstream runtime owner " + owner + " from " + source);
+        }
     }
 
     private void assertObjectIterationDescriptors(String classPath, String program) throws Exception {
@@ -1581,9 +1638,11 @@ class CompileCommandTest {
         assertBatchExit(replayOracle.toString(), verifiedFloatReplay(app, runtime, false));
         assertBatchExit(replayOracle.toString(), verifiedFloatReplay(app, runtime, true));
         assertBatchExit("independent Float Singleton transport preserves payload, descriptors and Finished\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                        "-Xlog:class+load=info:file=formatter-owners.log", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "FloatSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
+        assertUpstreamCharacterSpanLoaded("formatter-owners.log");
 
         verifyInferredJavaCatch(runtime, nativeCatch);
         verifyStringBuilderRefusal(runtime, root);
@@ -3173,6 +3232,9 @@ class CompileCommandTest {
         }
     }
 
+    private static final String UPSTREAM_CHARACTER_SPAN
+            = "org/eclipse/ceylon/fenix/runtime/UpstreamSpans.characters(II)Lceylon/language/Iterable;";
+
     private static void verifyFloatFormatterBytecode(Path runtime, Path consumer, byte[] program, String entry) throws IOException {
         var descriptor = "(DJJILceylon/language/Character;)Ljava/lang/String;";
         var top = "ceylon/language/formatFloat_.formatFloat";
@@ -3199,7 +3261,7 @@ class CompileCommandTest {
             var calls = body.elementList().stream().filter(InvokeInstruction.class::isInstance)
                     .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey).toList();
             assertTrue(calls.containsAll(List.of("ceylon/language/StringBuilder.containsAny(Lceylon/language/Iterable;)Z",
-                    "ceylon/language/CharacterSpan.<init>(II)V", "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;",
+                    UPSTREAM_CHARACTER_SPAN, "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;",
                     "ceylon/language/formatFloat_.halfEven(D)D", "ceylon/language/formatFloat_.scaleByPowerOfTen(DJ)D",
                     "ceylon/language/Character.getDigit(I)Z")));
             var floating = ClassFile.of().parse(jarBytes(jar, "ceylon/language/Float.class"));
@@ -3215,7 +3277,7 @@ class CompileCommandTest {
     private static void verifyFormatHelpersBytecode(Path runtime, Path consumer, byte[] program, String entry) throws IOException {
         var repeat = "ceylon/language/String.repeat(Ljava/lang/String;J)Ljava/lang/String;";
         var reversed = "ceylon/language/String.getReversed(Ljava/lang/String;)Ljava/lang/String;";
-        var span = "ceylon/language/CharacterSpan.<init>(II)V";
+        var span = UPSTREAM_CHARACTER_SPAN;
         var iterator = "ceylon/language/Iterable.iterator()Lceylon/language/Iterator;";
         assertTrue(floatProtocolCalls(program, entry).containsAll(List.of(repeat, reversed, span)));
         assertTrue(methodInstructions(program, entry).stream().filter(InvokeInstruction.class::isInstance)
@@ -3238,10 +3300,9 @@ class CompileCommandTest {
             assertTrue(floatProtocolCalls(helper, "scaleByPowerOfTen").containsAll(List.of(
                     "ceylon/language/formatFloat_.smallestInteger(JJ)J", "ceylon/language/formatFloat_.largestInteger(JJ)J",
                     "ceylon/language/formatFloat_.doScale(DJ)D")));
-            var cursor = jarBytes(jar, "ceylon/language/CharacterSpan$Cursor.class");
-            assertTrue(floatProtocolCalls(cursor, "next").containsAll(List.of(
-                    "ceylon/language/Character.getSuccessor(I)I", "ceylon/language/Character.getPredecessor(I)I",
-                    "ceylon/language/Character.offset(II)J")));
+            assertNotNull(jar.getJarEntry("org/eclipse/ceylon/fenix/runtime/UpstreamSpans.class"));
+            assertNull(jar.getJarEntry("ceylon/language/CharacterSpan.class"));
+            assertNull(jar.getJarEntry("ceylon/language/CharacterSpan$Cursor.class"));
         }
     }
 
@@ -3337,7 +3398,7 @@ class CompileCommandTest {
     private static List<String> floatProtocolCalls(byte[] owner, String method) {
         return methodInstructions(owner, method).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).map(CompileCommandTest::memberKey)
-                .filter(call -> call.startsWith("ceylon/language/")).toList();
+                .filter(call -> call.startsWith("ceylon/language/") || call.equals(UPSTREAM_CHARACTER_SPAN)).toList();
     }
 
     private static String genericSignature(MethodModel method) {
@@ -4861,7 +4922,7 @@ class CompileCommandTest {
         assertTrue(report.get("[sources]").contains(category + "\t" + pins.get(category).getFirst() + "\tdeclaration\t\t"));
         assertTrue(report.get("[sources]").contains(string + "\t" + pins.get(string).getFirst()
                 + "\tjava_counterpart\t\tlanguage/src/ceylon/language/String.ceylon"));
-        assertEquals(337, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
+        assertEquals(336, report.get("[branches]").stream().filter(line -> line.contains("\temitted\t")).count());
         assertCategoryBindings(report, "containsEvery", 88, 90, "1268-1273", "3350-3353");
         assertCategoryBindings(report, "containsAny", 103, 105, "1261-1266", "3345-3348");
 
@@ -5008,8 +5069,10 @@ class CompileCommandTest {
                 serialization.getFileName() + File.pathSeparator + jar.getFileName(), serializationOwner.replace('/', '.'),
                 jar.getFileName().toString(), serialization.getFileName().toString())));
         assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+                "-Xlog:class+load=info:file=mixed-float-owners.log",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), jar.toString()),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
+        assertUpstreamCharacterSpanLoaded("mixed-float-owners.log");
 
         assertGroupedApplicationRejections("unsupported-string-operands", List.of("containsEvery", "containsAny").stream()
                 .map(method -> new Refusal("shared void run() { print(\"A\"." + method + "([\"A\"])); }",
@@ -5980,7 +6043,9 @@ class CompileCommandTest {
             assertEquals(122, rows.stream().filter(row -> row.startsWith("classfile\t")).count());
             assertEquals(18, rows.stream().filter(row -> row.endsWith("\tsynthetic bridge")).count());
             assertEquals(38, rows.stream().filter(row -> row.startsWith("binding\t") && row.contains("\tchecked ")).count());
-            assertEquals(8, rows.stream().filter(row -> row.startsWith("helper\t")).count());
+            assertEquals(7, rows.stream().filter(row -> row.startsWith("helper\t")).count());
+            assertTrue(rows.stream().anyMatch(row -> row.startsWith("helper-link\tceylon/language/formatFloat_.formatFloat(")
+                    && row.contains("org/eclipse/ceylon/fenix/runtime/UpstreamSpans\tcharacters\t(II)Lceylon/language/Iterable;")));
             var targets = Set.copyOf(rows.stream().filter(row -> row.startsWith("shared-link\t")).map(row -> row.split("\t"))
                     .map(fields -> fields[2] + "." + fields[3] + fields[4]).toList());
             assertEquals(Set.of("ceylon/language/Exception.<init>(Lceylon/language/String;)V",
@@ -6175,7 +6240,7 @@ class CompileCommandTest {
         var setter = "(JLjava/lang/Object;)Ljava/lang/Object;";
         assertTrue(report.get("[build]").contains("checked_generic_interface_bindings\t" + binding));
         var branches = report.get("[branches]");
-        assertEquals(1320, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
+        assertEquals(1321, branches.stream().filter(row -> row.contains("\tCEYLON\t") && row.contains("\tomitted\t")).count());
         assertEquals(16, branches.stream().filter(row -> (row.startsWith(correspondence + "\t") || row.startsWith(gettable + "\t"))
                 && row.contains("\tCEYLON\t") && row.contains("\temitted\t")).count());
         assertTrue(branches.stream().anyMatch(row -> row.startsWith(correspondence + "\tCorrespondence\t35\t")
@@ -8390,6 +8455,10 @@ class CompileCommandTest {
         assertEquals(1, rejectedMap.exit, rejectedMap.err);
         assertTrue(rejectedMap.err.contains("Checked Summary and map require a registered Iterable carrier"), rejectedMap.err);
         assertFalse(Files.exists(dir.resolve("refused-combined")));
+        assertGroupedApplicationRejections("unselected-object-iteration", List.of(new Refusal(
+                "shared void show({Object*} inputs) { for (item in inputs) {} } shared void run() {}",
+                "Stream elements require an exact admitted scalar or concrete source reference")),
+                "--language-runtime", runtime.toString());
         var javaClasses = Files.createDirectory(dir.resolve("type metamodel Java"));
         assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "--release", "25", "-proc:none", "-implicit:none",
                 "-sourcepath", "empty", "--module-path", "empty", "-processorpath", "empty",

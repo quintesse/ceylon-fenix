@@ -10,11 +10,24 @@ final class LinkedRuntimeIteration {
     static final String BASE_ITERABLE = "ceylon.language.impl.BaseIterable";
     static final String BASE_ITERATOR = "ceylon.language.impl.BaseIterator";
     static final String OBJECT_DESCRIPTOR_OWNER = "ceylon.language.Object";
+    static final String RANGE_OWNER = "ceylon.language.Range";
+    static final ScalarIr.Reference CHARACTER_RANGE = new ScalarIr.Reference(RANGE_OWNER,
+            java.util.List.of(new ScalarIr.Reference(LanguageRuntime.CHARACTER)));
     private LinkedRuntimeIteration() {}
 
     static Type element(Type type, Unit unit) {
         var iterable = type == null ? null : type.getSupertype(unit.getIterableDeclaration());
         return iterable == null ? null : iterable.getTypeArgumentList().getFirst();
+    }
+
+    static boolean characterRange(Type type, Unit unit) {
+        if (type == null) return false;
+        var resolved = type.resolveAliases();
+        var owner = resolved.getDeclaration();
+        var arguments = resolved.getTypeArgumentList();
+        return (owner == unit.getRangeDeclaration() || owner == unit.getSpanDeclaration())
+                && resolved.getVarianceOverrides().isEmpty() && arguments.size() == 1
+                && arguments.getFirst().isExactly(unit.getCharacterType());
     }
 
     static boolean iterator(Tree.QualifiedMemberExpression member) {

@@ -1617,6 +1617,8 @@ final class JavaEmitter {
         if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (k == OBJECT) return reference(OBJECT.binding());
         if (k instanceof Reference r) {
+            if (r.equals(LinkedRuntimeIteration.CHARACTER_RANGE))
+                return reference(r.binding()) + "<" + reference(LanguageRuntime.CHARACTER) + ">";
             if (r.binding().equals(LinkedRuntimeIteration.BASE_ITERABLE) || r.binding().equals(LinkedRuntimeIteration.BASE_ITERATOR))
                 return reference(r.binding()) + "<" + r.arguments().stream().map(this::type).collect(java.util.stream.Collectors.joining(", ")) + ">";
             if (!comparisonOwners.isEmpty())

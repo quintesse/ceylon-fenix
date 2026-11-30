@@ -3157,7 +3157,6 @@ final class ScalarLowering {
     private boolean linkedFloatParse;
     private boolean linkedBuilder;
     private boolean linkedFormatHelpers;
-    private boolean linkedCharacterSpan;
     private boolean upstreamRuntime;
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
@@ -3599,6 +3598,8 @@ final class ScalarLowering {
         var t = specializedType(required(type)).resolveAliases();
         var d = required(t.getDeclaration());
         if (upstreamRuntime) {
+            if (sourceLibrary && LinkedRuntimeIteration.characterRange(t, unit))
+                return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
             if (upstreamApplication() && upstreamIterator(t, unit)) return LinkedMapRuntime.CURSOR;
             if (d == unit.getIterableDeclaration() && upstreamIterationElement(t, unit) != null)
@@ -3677,7 +3678,7 @@ final class ScalarLowering {
             return LinkedSummary.INTEGER_ARRAY;
         if (linkedFloatArray && LinkedFloatArray.exact(t, unit)) return LinkedFloatArray.CARRIER;
         if (linkedFloatIndexed && LinkedFloatIndex.list(t, unit)) return LinkedFloatIndex.LIST;
-        if (linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(t, unit)) return CharacterSpanRuntimeProduct.CARRIER;
+        if (linkedFormatHelpers && LinkedRuntimeIteration.characterRange(t, unit)) return LinkedMapRuntime.ITERABLE;
         if (linkedBuilder && LinkedStringBuilder.exact(t, unit)) return LinkedStringBuilder.CARRIER;
         if (linkedString) {
             var carrier = LinkedString.carrier(t, unit);
@@ -5056,6 +5057,14 @@ final class ScalarLowering {
             linkedFinished = Objects.requireNonNull(checked.executableFinishedUnit());
             linkedInteger = true;
             linkedCharacter = new LinkedCharacter(checked.units().getFirst().compilationUnit().getUnit());
+            if (sourceLibrary) {
+                linkedBuilder = true;
+                linkedFormatHelpers = true;
+                linkedFloatFormat = true;
+                var builder = LinkedStringBuilder.owner(checked.units().getFirst().compilationUnit().getUnit());
+                references.put(builder, LinkedStringBuilder.CARRIER);
+                referenceModels.put(LinkedStringBuilder.CARRIER, builder);
+            }
         } else if (runtime != null) {
             linkedEmptySequence = runtime.owns(LanguageRuntime.EMPTY);
             linkedTuple = runtime.owns(LanguageRuntime.TUPLE);
@@ -5113,7 +5122,6 @@ final class ScalarLowering {
             linkedFloatParse = runtime.hasFloatParse();
             linkedBuilder = runtime.hasStringBuilder();
             linkedFormatHelpers = runtime.hasFloatFormatHelpers();
-            linkedCharacterSpan = runtime.owns(CharacterSpanRuntimeProduct.OWNER);
             linkedFloatFormat = runtime.hasFloatFormat();
             linkedTypeMetamodel = runtime.hasTypeMetamodel();
             linkedAppliedInterface = runtime.hasAppliedInterface();
@@ -8133,11 +8141,11 @@ final class ScalarLowering {
                 var alternative=f.getElseClause()==null ? List.<Statement>of() : block(f.getElseClause().getBlock());
                 return new Statement("pack",bind(declaration),pack.element(),source,body,alternative,loc(s),null,target);
             }
-            if (!(input instanceof Tree.RangeOp) || upstreamRuntime
-                    || linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(input.getTypeModel(), unit)) {
+            var characterRange = legacyCharacterRange(input.getTypeModel());
+            if (!(input instanceof Tree.RangeOp) || upstreamRuntime || characterRange) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
-                if (nativeIterableReceiver(source)) {
+                if (nativeIterableReceiver(source) || characterRange && LinkedMapRuntime.ITERABLE.equals(source.type())) {
                     var element = LinkedRuntimeIteration.element(sourceType, unit);
                     return linkedRuntimeTraversal(f, single, input, publicIterable(source, input), required(element));
                 }
@@ -9942,8 +9950,12 @@ final class ScalarLowering {
 
     private boolean nativeIterableReceiver(Expr input) {
         return upstreamRuntime && (LinkedMapRuntime.ITERABLE.equals(input.type())
-                    || upstreamIterationTransport(input.type(), LinkedMapRuntime.ITERABLE))
-                || CharacterSpanRuntimeProduct.CARRIER.equals(input.type());
+                || LinkedRuntimeIteration.CHARACTER_RANGE.equals(input.type())
+                || upstreamIterationTransport(input.type(), LinkedMapRuntime.ITERABLE));
+    }
+
+    private boolean legacyCharacterRange(Type type) {
+        return !upstreamRuntime && linkedFormatHelpers && LinkedRuntimeIteration.characterRange(type, unit);
     }
 
     private Expr publicIterable(Expr input, Node site) {
@@ -10182,17 +10194,19 @@ final class ScalarLowering {
             consume(start, kind, range.getLeftTerm());
             consume(end, kind, range.getRightTerm());
             var at = loc(range);
-            return new RuntimeCall(LinkedMapRuntime.ITERABLE, "ceylon.language.span_", "span", List.of(
+            var carrier = sourceLibrary && kind == Kind.CHARACTER
+                    ? LinkedRuntimeIteration.CHARACTER_RANGE : LinkedMapRuntime.ITERABLE;
+            return new RuntimeCall(carrier, "ceylon.language.span_", "span", List.of(
                     new NominalDescriptor(owner, at),
                     new RuntimeCall(new Reference(owner), owner, "instance", List.of(start), at),
                     new RuntimeCall(new Reference(owner), owner, "instance", List.of(end), at)), at);
         }
-        if (linkedCharacterSpan && t instanceof Tree.RangeOp range && CharacterSpanRuntimeProduct.usesCarrier(range.getTypeModel(), unit)) {
+        if (linkedFormatHelpers && t instanceof Tree.RangeOp range && LinkedRuntimeIteration.characterRange(range.getTypeModel(), unit)) {
             var start = expr(range.getLeftTerm());
             var end = expr(range.getRightTerm());
             consume(start, Kind.CHARACTER, range.getLeftTerm());
             consume(end, Kind.CHARACTER, range.getRightTerm());
-            return new ConstructExpr(CharacterSpanRuntimeProduct.CARRIER, CharacterSpanRuntimeProduct.OWNER, List.of(start, end), loc(range));
+            return new RuntimeCall(LinkedMapRuntime.ITERABLE, UpstreamSpans.OWNER, "characters", List.of(start, end), loc(range));
         }
         if (linkedBuilder && t instanceof Tree.QualifiedMemberExpression member
                 && LinkedStringBuilder.slot(member) == LinkedStringBuilder.Slot.STRING)
@@ -12710,11 +12724,11 @@ final class ScalarLowering {
                 return new RuntimeCall(Kind.STRING, LanguageRuntime.STRING, "repeat", List.of(text, count), loc(c));
             }
         }
-        if ((upstreamRuntime || linkedCharacterSpan) && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+        if ((upstreamRuntime || linkedFormatHelpers) && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
                 && LinkedRuntimeIteration.iterator(member)
-                && (upstreamRuntime || CharacterSpanRuntimeProduct.usesCarrier(member.getPrimary().getTypeModel(), unit))) {
+                && (upstreamRuntime || legacyCharacterRange(member.getPrimary().getTypeModel()))) {
             var source = expr(member.getPrimary());
-            if (nativeIterableReceiver(source)) {
+            if (upstreamRuntime ? nativeIterableReceiver(source) : LinkedMapRuntime.ITERABLE.equals(source.type())) {
                 var cursor = new RuntimeMemberCall(upstreamRuntime ? LinkedMapRuntime.CURSOR : LinkedString.CURSOR,
                         publicIterable(source, member), "iterator", arguments(c), loc(c));
                 if (!upstreamRuntime) return cursor;
@@ -15737,7 +15751,7 @@ final class ScalarLowering {
             case ANY -> {
                 var site = linkedUnaryArgument(call, "StringBuilder.containsAny");
                 var type = site.getTypeModel();
-                if (linkedCharacterSpan && CharacterSpanRuntimeProduct.usesCarrier(type, unit)) yield List.of(expr(site));
+                if (linkedFormatHelpers && LinkedRuntimeIteration.characterRange(type, unit)) yield List.of(expr(site));
                 if (!LinkedStringBuilder.candidates(type, unit))
                     reject(site, "Linked StringBuilder.containsAny requires a public Character iterable or canonical Empty");
                 yield List.of(LinkedStringBuilder.exact(type, unit) ? expr(site) : linkedPairIterable(site));

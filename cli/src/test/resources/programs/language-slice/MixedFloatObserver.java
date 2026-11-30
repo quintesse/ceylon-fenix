@@ -27,8 +27,9 @@ public final class MixedFloatObserver {
                 ceylon.language.String.class, ceylon.language.StringBuilder.class, TypeDescriptor.class))
             CategoryObserver.origin(owner, runtime);
         for (var helper : List.of("parseFloat_", "parseFloatInternal_", "parseFloatInternal_$State", "formatFloat_",
-                "StringBuilder$Cursor", "CharacterSpan", "CharacterSpan$Cursor"))
+                "StringBuilder$Cursor"))
             CategoryObserver.origin(Class.forName("ceylon.language." + helper), runtime);
+        CategoryObserver.origin(Class.forName("org.eclipse.ceylon.fenix.runtime.UpstreamSpans"), runtime);
         check(!TypeDescriptor.nothing().containsNull() && TypeDescriptor.nothing() != NULL
                 && NULL.$withoutNull$() == TypeDescriptor.nothing(), "canonical distinct bottom descriptor");
 
@@ -107,6 +108,8 @@ public final class MixedFloatObserver {
         check(calls.format(23.5).equals("23.5") && Float.format(23.5, 2).equals("23.50")
                 && Float.format(1.25, 0, 1).equals("1.2") && Float.format(12.5, 1, 1, 0x066b).equals("12٫5")
                 && Float.format(12345.5, 1, 1, 0x066b, Character.instance(0x202f)).equals("12 345٫5"), "five native formatting arities");
+        check(Float.format(-12345.625, 2, 2, '.', Character.instance(',')).equals("-12,345.62")
+                && Float.format(-0.004, 2, 2, '.', null).equals("0.00"), "negative digit span and suppressed rounded minus");
         check(Float.format(Double.NaN).equals("NaN") && Float.format(Double.POSITIVE_INFINITY).equals("Infinity"), "special formatting");
         var carrier = new PrivateFloat(3.5);
         check(Float.equals(3.5, carrier) && !Float.instance(3.5).equals(carrier), "static private-carrier versus nominal equality");

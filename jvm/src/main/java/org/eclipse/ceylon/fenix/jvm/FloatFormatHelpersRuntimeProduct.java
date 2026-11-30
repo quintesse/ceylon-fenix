@@ -34,8 +34,8 @@ final class FloatFormatHelpersRuntimeProduct {
             largest.ceylon\tceylon.language.formatFloat_\tlargestInteger\t(JJ)J
             String.java\tceylon.language.String\trepeat\t(Ljava/lang/String;J)Ljava/lang/String;
             String.java\tceylon.language.String\tgetReversed\t(Ljava/lang/String;)Ljava/lang/String;
-            Span.ceylon\tceylon.language.CharacterSpan\t<init>\t(II)V
-            Span.ceylon\tceylon.language.CharacterSpan\titerator\t()Lceylon/language/Iterator;
+            Span.ceylon\torg.eclipse.ceylon.fenix.runtime.UpstreamSpans\tcharacters\t(II)Lceylon/language/Iterable;
+            Span.ceylon\tceylon.language.span_\tspan\t(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Enumerable;Lceylon/language/Enumerable;)Lceylon/language/Range;
             """;
 
     static final String FORMAT_BINDINGS = "float-format-bindings.tsv";
@@ -356,8 +356,8 @@ final class FloatFormatHelpersRuntimeProduct {
                     yield "(" + receiver + " == null ? " + expression(fallback.getRightTerm()) + " : " + receiver + ".toString())";
                 }
                 case Tree.RangeOp range -> {
-                    require(CharacterSpanRuntimeProduct.usesCarrier(range.getTypeModel(), unit), "checked formatter Character range");
-                    yield "new CharacterSpan(" + expression(range.getLeftTerm()) + ", " + expression(range.getRightTerm()) + ")";
+                    require(LinkedRuntimeIteration.characterRange(range.getTypeModel(), unit), "checked formatter Character range");
+                    yield UpstreamSpans.OWNER + ".characters(" + expression(range.getLeftTerm()) + ", " + expression(range.getRightTerm()) + ")";
                 }
                 case Tree.PostfixIncrementOp increment -> "(" + expression(increment.getTerm()) + "++)";
                 case Tree.PostfixDecrementOp decrement -> expression(decrement.getTerm()) + "--";

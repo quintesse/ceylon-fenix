@@ -1,6 +1,6 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-29. **The upstream 1.3.4-SNAPSHOT range application milestone
+Updated 2026-11-30. **The upstream 1.3.4-SNAPSHOT range application milestone
 is closed after independent round 3 approval.** The original application
 ran against the supplied bootstrap JARs on JDK 25. Candidate 4's clean suite
 passed all 696 cases in 608.527 seconds, below the 630-second limit.
@@ -9,7 +9,7 @@ passed all 696 cases in 608.527 seconds, below the 630-second limit.
 **The upstream Iterable argument milestone is closed after independent
 round 5 approval.** Empty input and a user-defined iterable run through
 the same checked `show` body. Candidate 5 passed all 696 tests in
-619.756 seconds, below the 630-second limit. Work ends at this milestone.
+619.756 seconds, below the 630-second limit.
 [Milestone evidence](docs/history/r4-gate-audit.md#upstream-empty-and-source-defined-iteration)
 [Validation and timing](docs/history/development-feedback.md#2026-11-29-upstream-empty-and-source-defined-iterable-application)
 [Approval and closure](docs/history/r4-gate-audit.md#iterable-round-5-approval-and-closure)
@@ -69,13 +69,11 @@ shared void run() {
 | When | Removal and evidence |
 | --- | --- |
 | Completed in the first milestone | Replaced the linked Character iteration branch and its special-purpose iterator recognition with ordinary `Iterable` dispatch. The existing linked Character loop and explicit cursor passed alongside the probe. Removed `LinkedCharacterSpan`. |
-| Once range construction also migrates | `CharacterSpanRuntimeProduct` emits the Fenix-specific `ceylon.language.CharacterSpan`. Migrate the formatter and mixed-runtime callers to the upstream span factory and cursor. When their behavior tests pass, delete the product, its emission and verifier calls in `LanguageLibraryBuilder`, the corresponding `LanguageRuntime` pins and the remaining carrier references. The first application alone cannot establish that those callers have migrated. |
+| Formatter and mixed Float | The third milestone removed `CharacterSpanRuntimeProduct` and its build, verification and lowering references. Upstream-backed source libraries use a typed upstream range. Retained slices adapt the actual upstream cursor at the incompatible iteration boundary. |
 | When replacing the wider range implementation | `PublicRangeProduct` installs `PublicRangeSources` templates for Range, Span and Measure. Migrate existing indexes, slices and materialization callers to upstream classes. Remove templates and their allocation records as each caller migrates. Delete the whole product once its last consumer, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
 | When retiring an intermediate build mode | Move its Ceylon behavior tests to the supported runtime, then remove the mode, its packaging-only checks and code with no remaining caller. For example, `--float-direct` and the mixed Float build both use `FloatDirectRuntimeProduct.slots()`. Removing the flag alone leaves a live caller. |
 
-The formatter's checked digit-range argument and the mixed-Float format
-helper consumers still construct the temporary Character carrier.
-[Fenix application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)
+[First application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)
 
 ### After the first application
 
@@ -101,6 +99,21 @@ upstream runtime supplies the empty singleton, iteration protocol bases
 and boxed values. Verify one compiled `show` body for all six calls and
 a fresh JDK 25 launch.
 [Commands](docs/usage/jvm-execution.md#pass-empty-and-source-defined-iterables)
+
+## Third milestone — remove the formatter Character span product
+
+The checked Float formatter and mixed Float build use the pinned upstream
+Character span factory and cursor. The upstream-backed `FormatterInputs`
+library exposes `Range<Character>` and `Iterator<Character>` through its
+public methods. The original formatter and consumer sources, upstream
+ownership and retained registered range behavior passed validation.
+Independent round 2 approved the milestone after all 696 clean cases
+passed in 568.122 seconds. The Character span product and its build,
+verification and lowering references are removed. Work stops at this
+milestone.
+[Approval and closure](docs/history/r4-gate-audit.md#character-span-round-2-approval-and-closure)
+[Validation and timing](docs/history/development-feedback.md#2026-11-30-formatter-character-span-ownership)
+[Provisioning and commands](docs/usage/jvm-execution.md#compile-the-upstream-formatter-consumer)
 
 ## R4 progress
 

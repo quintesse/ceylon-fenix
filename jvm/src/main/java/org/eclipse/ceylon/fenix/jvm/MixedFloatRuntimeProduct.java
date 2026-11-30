@@ -12,7 +12,6 @@ import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.BackendSelection;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSourceSet.Branch;
-import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 
 /** Records and verifies the complete Float and its links in the selected source-built artifact. */
 final class MixedFloatRuntimeProduct {
@@ -26,10 +25,12 @@ final class MixedFloatRuntimeProduct {
     private static final String FORMATTER = OWNER + "formatFloat_";
     private static final String JAVA_STRING = "Ljava/lang/String;";
     private static final String UTIL = "org/eclipse/ceylon/compiler/java/Util";
+    private static final String SPAN_LINK = UpstreamSpans.OWNER.replace('.', '/');
     private static final Map<String, String> HELPERS = Map.of(
-            "parseFloat_", "parseFloat", "parseFloatInternal_", "parseFloat", "parseFloatInternal_$State", "parseFloat",
-            "formatFloat_", "formatFloat", "StringBuilder", "StringBuilder", "StringBuilder$Cursor", "StringBuilder",
-            "CharacterSpan", "Span", "CharacterSpan$Cursor", "Span");
+            OWNER + "parseFloat_", "parseFloat", OWNER + "parseFloatInternal_", "parseFloat",
+            OWNER + "parseFloatInternal_$State", "parseFloat", FORMATTER, "formatFloat",
+            OWNER + "StringBuilder", "StringBuilder", OWNER + "StringBuilder$Cursor", "StringBuilder",
+            SPAN_LINK, "Span");
 
     private record Link(String caller, String target, String member, String descriptor) {}
     private static final List<Link> LINKS = List.of(
@@ -93,13 +94,6 @@ final class MixedFloatRuntimeProduct {
         bind(selection, output, "StringBuilder", "appendCharacter", "StringBuilder", "appendCharacter", "(I)Lceylon/language/StringBuilder;", BackendSelection.JVM);
         bind(selection, output, "StringBuilder", "string", "StringBuilder", "getString", "()" + JAVA_STRING, BackendSelection.JVM);
         bind(selection, output, "StringBuilder", "iterator", "StringBuilder", "iterator", "()Lceylon/language/Iterator;", BackendSelection.JVM);
-        var span = unit(selection, "Span");
-        var iteratorSource = (Tree.Declaration) selection.mixedFloat().span().spanBody("iterator");
-        int iteratorLine = iteratorSource.getIdentifier().getToken().getLine();
-        var iterator = span.declarations().stream().filter(branch -> "iterator".equals(branch.name()) && branch.line() == iteratorLine)
-                .findFirst().orElseThrow(() -> new IllegalStateException("Missing checked Character Span iterator"));
-        output.put(iterator, new LanguageSelectionReport.Binding("ceylon.language.CharacterSpan", "iterator", "()Lceylon/language/Iterator;",
-                "Checked Character specialization for the formatter"));
     }
 
     private static VerifiedLanguageSourceSet.UnitResult unit(VerifiedLanguageSourceSet.Result selection, String name) {
@@ -139,7 +133,7 @@ final class MixedFloatRuntimeProduct {
             row(rows, "binding", "language/src/ceylon/language/Float.ceylon", FLOAT, fields[1], fields[2], fields[3]);
         }
         for (var entry : new TreeMap<>(HELPERS).entrySet()) {
-            var binary = OWNER + entry.getKey();
+            var binary = entry.getKey();
             model(classes, models, binary);
             var source = LANGUAGE_SOURCE + entry.getValue() + ".ceylon";
             row(rows, "helper", source, binary, "<type>", "L" + binary + ";",
@@ -154,6 +148,8 @@ final class MixedFloatRuntimeProduct {
         verifyLink(rows, model(classes, models, PARSE_WRAPPER),
                 new Link(PARSE_WRAPPER, "java/lang/Double", "parseDouble", "(" + JAVA_STRING + ")D"), "java.base");
         verifyLink(rows, model(classes, models, FORMATTER), new Link(FORMATTER, "java/lang/Math", "log10", "(D)D"), "java.base");
+        verifyLink(rows, model(classes, models, FORMATTER),
+                new Link(FORMATTER, SPAN_LINK, "characters", "(II)Lceylon/language/Iterable;"), "helper-link");
         return rows.toString();
     }
 

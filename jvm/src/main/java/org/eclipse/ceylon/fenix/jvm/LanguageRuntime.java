@@ -15,6 +15,9 @@ import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 
 /** Byte-verified local build of a supported language slice. No input class is loaded. */
 final class LanguageRuntime {
+    static final String UPSTREAM_LANGUAGE_SHA = "7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250";
+    static final String UPSTREAM_COMMON_SHA = "8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4";
+    static final String UPSTREAM_MODEL_SHA = "a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab";
     static final String FINISHED = "ceylon.language.Finished";
     static final String SINGLETON = "ceylon.language.finished_";
     static final String COMPARISON = "ceylon.language.Comparison";
@@ -1441,12 +1444,14 @@ final class LanguageRuntime {
 
     private static Map<String, Pin> floatFormatHelpersPins() {
         var pins = new HashMap<>(STRING_BUILDER_PINS);
-        pins.put("ceylon/language/CharacterSpan$Cursor.class", new Pin(1401, "22e1b269bcf03aea7a6b901234926832a8adf871b53944f907b0ea2857ebc860"));
-        pins.put(classEntry(CharacterSpanRuntimeProduct.OWNER), new Pin(1020, "81af5a8525a33a8f61c6f56b900d7a2c5fc7fed31a2d12cdd8a865c614ca29dd"));
         pins.put(classEntry(FloatFormatHelpersRuntimeProduct.OWNER), new Pin(1696, "a449e2f35d2e14a155bc09fa6a443d2f769ec2abf8bbc21904ed65f20666e5df"));
         pins.put(classEntry(STRING), new Pin(7905, "80615a04cf3555f17b09c2cab071e94a54c168a097adc72c33d02b4b8ec39ac7"));
-        pins.put(FLOAT_FORMAT_HELPERS_RECORD, new Pin(831, "3fed8edf365760e40264369cd0fd33b22da272aea65e6b85043fda96d5c51058"));
-        pins.put(ENTRY_INDEX, new Pin(16227, "e7cad72df0a9104e3d7abc179768625cf9a7910e82486eca05d3639d5188ccec"));
+        pins.put("org/eclipse/ceylon/fenix/runtime/UpstreamSpans$Abi.class", new Pin(4373, "da28d0e5d3d4c43449a1dc5fdf1107360da1b733637c34a49dfb3aa224b93467"));
+        pins.put("org/eclipse/ceylon/fenix/runtime/UpstreamSpans$Bootstrap.class", new Pin(1647, "e19f8b82f00ba5091d53babc4a55204f651829268aab4360b41cce0b0a7a008f"));
+        pins.put("org/eclipse/ceylon/fenix/runtime/UpstreamSpans$SpanLoader.class", new Pin(3880, "0d3e7c18aa2197a4b1c5c215b7950510ea0368d3f653bf9fefa5ec479c846223"));
+        pins.put("org/eclipse/ceylon/fenix/runtime/UpstreamSpans.class", new Pin(2620, "fd47ee0355dafdb7e935fce5aad9b95064f2d36b2667cb507597d81fdc17a021"));
+        pins.put(FLOAT_FORMAT_HELPERS_RECORD, new Pin(981, "973082a8449244308db70ecd265d0a2c0e2f82c3d687bca4bfed04d3843e87b5"));
+        pins.put(ENTRY_INDEX, new Pin(16525, "325ef481d69a92356500d45cc976298732d265b1d7d9a689c7f457dd75f6bd3b"));
         return Map.copyOf(pins);
     }
 
@@ -1456,9 +1461,9 @@ final class LanguageRuntime {
         var pins = new HashMap<>(FLOAT_FORMAT_HELPERS_PINS);
         pins.put(classEntry(FLOAT), new Pin(15198, "b51e7bf2a90453d926fe9d15885255d9df61fe29c357a62caee48a9735c8494d"));
         pins.put(classEntry(FloatFormatHelpersRuntimeProduct.OWNER),
-                new Pin(5520, "5cf73b7aec53e011a1a31f2bbe5f3708d5e9f169ae0e6c61362c593e92151536"));
+                new Pin(5571, "33f22f0eac5633351906460893ac31633211dffc4803f470b614f1fc60f76825"));
         pins.put(FLOAT_FORMAT_RECORD, new Pin(1485, "03158d705a14b22aad4147c704943ed990116f4c5a99ffdfff14da04d2135e75"));
-        pins.put(ENTRY_INDEX, new Pin(16345, "9d1f12d175d71b914d4d552235e63e01c66aa781eab7ddc3fa89ef5e3ded206b"));
+        pins.put(ENTRY_INDEX, new Pin(16643, "211a2ccb56fa42ddbcbc5435102268fc787a3d9723bff8c4fbe211ff6fb90be9"));
         return Map.copyOf(pins);
     }
 
@@ -1479,7 +1484,7 @@ final class LanguageRuntime {
         pins.put("ceylon/language/Mapped.class", new Pin(1920, "4ce7778d7436db9d5731373dadf8434506f74df78ae3689b546eab867962d56d"));
         pins.put(FLOAT_INDEXED_RECORD, new Pin(556, "c97c605935eebdbafda082eb5c7ae92d4a09ac64572e6d66df3ea6bcf6580e01"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv", new Pin(9611, "aad532519e9754f5f9435d65c3511d2dc0eeb2c2a8f8a53c0a3660079babef7f"));
-        pins.put(ENTRY_INDEX, new Pin(16690, "034872334263c0b91ddc516769f34bf0bb3c3cfea354bf4b8f5fe9b0d453d222"));
+        pins.put(ENTRY_INDEX, new Pin(16988, "5b6d497399f5ba515480ca8cdf44c643afc21340a50f8d8b9090fe44403e2481"));
         return Map.copyOf(pins);
     }
 
@@ -1498,7 +1503,7 @@ final class LanguageRuntime {
         pins.put("org/eclipse/ceylon/compiler/java/metadata/ConstructorName.class",
                 new Pin(515, "57a653b9b4b24adafcfbf39c229c6c6e644260d4ac231df69284b0079a9bd623"));
         pins.put(FLOAT_ARRAY_RECORD, new Pin(1468, "2bbd503314ea4fdcb54578ca4b978562325574b0f9060bcde83fc83c9d76ba15"));
-        pins.put(ENTRY_INDEX, new Pin(17365, "90c63bc3d3f04a8f05465683758cce3449452438b77fdab59597dc2c8acab978"));
+        pins.put(ENTRY_INDEX, new Pin(17663, "7ee6dbbd3fcd90c55611fa9eecfc1174412c1e0b84afb2f0cadb6cdf61a0372a"));
         pins.put(PROVENANCE, new Pin(13075, "976a719cb39f0ef5eaae0269b296b604cf0bcfdb628b84c8a406e051c5e3c901"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
                 new Pin(10564, "747f6a3c674c44650b125da19a7d70d7f25373d0b0358c8f51b20fbb9a33c35c"));
@@ -1516,7 +1521,7 @@ final class LanguageRuntime {
         pins.put(classEntry(FloatArrayRuntimeProduct.OWNER + "$1$1"),
                 new Pin(1323, "1d55bf6af1caaa930498044c86db5ad4bcb2d902e221de7c6e2ed7fb9e6c7dbf"));
         pins.put(FLOAT_ARRAY_OPERATIONS, new Pin(108, "ea2313d077bf974ed64b5a766fc8518eebf57a1713cc61db733ceb18a66c46e1"));
-        pins.put(ENTRY_INDEX, new Pin(17685, "cde2286c020d7aa477abbc48e989506aa33319e5621d3a3ecf29db7ddeef2973"));
+        pins.put(ENTRY_INDEX, new Pin(17983, "e9df55d9930b75e73edefa0f7ebf37736b6aff9330fa938c5932868a61bccb12"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
                 new Pin(10561, "f48cf2d4dd5923035bcdd77be3044b2c21ce9b56d87b8cc69c517303b83f6704"));
         return Map.copyOf(pins);
@@ -1530,7 +1535,7 @@ final class LanguageRuntime {
         pins.put(FLOAT_NATIVE_AGGREGATES,
                 new Pin(302, "9d63a58cf9d64bb8ed04c1ac7655f4a8fcec72c68345ede04e32f97745bf9d56"));
         pins.put(ENTRY_INDEX,
-                new Pin(17692, "4337155d6e28d70aca96ed0e3beb865ab2af7bf7cbcc5180e46e1fe691d5b954"));
+                new Pin(17990, "1e1b298c71080bfe98db5e9aa54511bbdab33717b15d248325d9390671f02286"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
                 new Pin(10579, "2fd3665d8c7331fdf9560b3370b40ea733655947515e116fd42667bc9f10cd62"));
         pins.put(PROVENANCE,
@@ -1548,7 +1553,7 @@ final class LanguageRuntime {
         pins.put(FLOAT_NATIVE_EXTREMA,
                 new Pin(506, "d34c94d0170999ea52c157cf1ae03cd32a480ee05d5a23dd3cc269cc016a2298"));
         pins.put(ENTRY_INDEX,
-                new Pin(17692, "df9d4d2d73cb89968089391ce29f5b7098027b2936231df1ad3b895248499ab4"));
+                new Pin(17990, "76441149d5f7a013a0d30fd583781423645ff88d1ed0539ca3ef68661554bcb8"));
         pins.put("META-INF/ceylon-fenix/library-omissions.tsv",
                 new Pin(10459, "c540f40eea59613f489b53e0e7977f6be26af46ec3aed9502a116b0e616572df"));
         pins.put(PROVENANCE,
@@ -1567,7 +1572,7 @@ final class LanguageRuntime {
         pins.put(COMPLETE_FLOAT_OWNER,
                 new Pin(3684, "8222c20c1388555faa540515d0f97d341d4a72680e859e02286086dd4c5249a7"));
         pins.put(ENTRY_INDEX,
-                new Pin(17809, "f05953eff2549f4990fae8ffd769eaaa9ed8a4eb3f38efd6cea48ec03b917454"));
+                new Pin(18107, "0bf0ba99457f50aa0795510c794e63678bfa3e6936d9a2f58bbb2591e7f32834"));
         pins.put(COMPLETE_FLOAT_OMISSIONS,
                 new Pin(10384, "ac224aa46c0e6d056931d1093a1f1a10676aec56afa55df295614678bf29990d"));
         pins.put(PROVENANCE,
@@ -1580,7 +1585,7 @@ final class LanguageRuntime {
     private static Map<String, Pin> reconciledFloatPins() {
         var pins = new HashMap<>(INITIAL_COMPLETE_FLOAT_PINS);
         pins.put(ENTRY_INDEX,
-                new Pin(17809, "65b78d0c96bd186bb34bd128680a4e6272b7498b7c50bc18b53abf6cb67ad9c1"));
+                new Pin(18107, "8594e8d78a633afa43e06b9801c193ba9f7591fc1cd0d66e5033c3eff9bf97dd"));
         pins.put(COMPLETE_FLOAT_OMISSIONS,
                 new Pin(10233, "1b24875c3b320a8fa425210cfcb0cdd3dfcf7a68e88451b1a37cd9ee7e99537a"));
         return Map.copyOf(pins);
@@ -1686,7 +1691,7 @@ final class LanguageRuntime {
     private static final Pin ITERABLE_ACCUMULATORS_INDEX = new Pin(76651, "6f19121e3b36aad5e71f96bb24cef7edc7c19b1274d7c6ea84968dbc44945d4a");
     private static final Pin ITERABLE_TABLES_INDEX = new Pin(77917, "864dc7a7213d6d65849327cff31261833d1679a9cf0000da8c780f6879176fd2");
     private static final Pin ITERABLE_MATERIALIZATION_INDEX = new Pin(78589, "eaacc4ca08d05d10eaf7ac6d85ddf8594ffd71f56d2d04156c936661b9c96a76");
-    private static final Pin VARIADIC_SEQUENCES_INDEX = new Pin(80201, "ea1916586e2024e9631947114a5b155aa8de40ceddfca0e75b4fe56ca9e70719");
+    private static final Pin VARIADIC_SEQUENCES_INDEX = new Pin(80499, "1e81b878ba71d1be84a8108f3937370662f720717e6ee7c83d69d392bdc8e95f");
     private static final Pin CALLABLE_SEQUENCES_INDEX = new Pin(79841, "bf5828977b918768e23daea98da5c0a5d8c1564835523c2828871bbbdce323ba");
     private static final Pin PUBLIC_RANGES_INDEX = new Pin(79412, "097fa3b2933829c0bd93d5fa532ee6cb407c7a6681a6694e6251ed1acc4c4472");
     private static final Pin ITERABLE_PREDICATE_INDEX = new Pin(73787, "c7316841c89482bc98681da373cb330c2e4542d8efc35c46b510ef341e407c05");
@@ -1706,7 +1711,7 @@ final class LanguageRuntime {
     private static final Pin RUNTIME_BINARY_INDEX =
             new Pin(28286, "9e5d8a15ea044357655e210db773ca1d2a6206ffcd1382de222ed8f8ae063862");
     private static final String COMPLETE_INTEGER = "META-INF/ceylon-fenix/" + IntegerCompleteRuntimeProduct.BINDINGS;
-    private static final Pin COMPLETE_INTEGER_INDEX = new Pin(37341, "2ac59635e2d26bba28ce3692aed951184f4d1cd01064e969044be34c99127c73");
+    private static final Pin COMPLETE_INTEGER_INDEX = new Pin(37639, "3b7ee50178b56e95424bdb9ef2c20526b1a1e1460085d65b15e21e73e0514c87");
     private static final String INTEGER_PARSER = "META-INF/ceylon-fenix/" + IntegerParserRuntimeProduct.BINDINGS;
     private static final Pin INTEGER_PARSER_INDEX = new Pin(36913, "cca36464505a39d0abb16c50ec86bc881c42fd29e8b544952a5586df32070e89");
     private static final String MIXED_FLOAT = "META-INF/ceylon-fenix/" + MixedFloatRuntimeProduct.BINDINGS;
@@ -1837,7 +1842,7 @@ final class LanguageRuntime {
             int upstreamArchiveSize = 1_879_329;
             if (Files.size(path) == upstreamArchiveSize) try (var stream = Files.newInputStream(path)) {
                 var upstream = stream.readNBytes(upstreamArchiveSize + 1);
-                if (digest(upstream).equals("7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250"))
+                if (digest(upstream).equals(UPSTREAM_LANGUAGE_SHA))
                     return prepareUpstream(upstream, dependencies, supplied);
             }
             try (var jar = new JarFile(path.toFile(), false)) {
@@ -2022,9 +2027,7 @@ final class LanguageRuntime {
     // Whole-archive pins for the reviewed upstream bootstrap build at 060c4faecb.
     private static LanguageRuntime prepareUpstream(byte[] archive,
             PreparedJavaDependencies dependencies, Path supplied) throws IOException {
-        var expected = new HashSet<>(Set.of(
-                "8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4",
-                "a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab"));
+        var expected = new HashSet<>(Set.of(UPSTREAM_COMMON_SHA, UPSTREAM_MODEL_SHA));
         for (var dependency : dependencies.classPath())
             if (Files.isRegularFile(dependency))
                 expected.remove(digest(Files.readAllBytes(dependency)));
@@ -2140,10 +2143,10 @@ final class LanguageRuntime {
     boolean hasNativeFloatAggregates() { return entries.containsKey(FLOAT_NATIVE_AGGREGATES) || hasMixedFloat(); }
     boolean hasFloatArrayOperations() { return entries.containsKey(FLOAT_ARRAY_OPERATIONS); }
     boolean hasFloatIndexed() { return entries.containsKey(FLOAT_INDEXED_RECORD) || hasMixedFloat(); }
-    boolean hasFloatFormat() { return entries.containsKey(FLOAT_FORMAT_RECORD) || hasMixedFloat(); }
-    boolean hasFloatFormatHelpers() { return entries.containsKey(FLOAT_FORMAT_HELPERS_RECORD) || hasMixedFloat(); }
+    boolean hasFloatFormat() { return isUpstream() || entries.containsKey(FLOAT_FORMAT_RECORD) || hasMixedFloat(); }
+    boolean hasFloatFormatHelpers() { return isUpstream() || owns(UpstreamSpans.OWNER); }
 
-    boolean hasStringBuilder() { return entries.containsKey(STRING_BUILDER_RECORD); }
+    boolean hasStringBuilder() { return isUpstream() || entries.containsKey(STRING_BUILDER_RECORD); }
 
     boolean hasFloatParse() { return entries.containsKey(FLOAT_PARSE_RECORD) || hasMixedFloat(); }
 
@@ -2208,7 +2211,7 @@ final class LanguageRuntime {
     static boolean standaloneReference(String binding) {
         return FINISHED.equals(binding) || COMPARISON.equals(binding) || COMPARABLE.equals(binding)
                 || NominalRuntimeProduct.FAILURE.equals(binding)
-                || STRING.equals(binding) || STRING_BUILDER.equals(binding) || CharacterSpanRuntimeProduct.OWNER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
+                || STRING.equals(binding) || STRING_BUILDER.equals(binding) || UpstreamSpans.OWNER.equals(binding) || CHARACTER.equals(binding) || ORDINAL.equals(binding) || ENUMERABLE.equals(binding)
                 || LIST.equals(binding) || SEQUENTIAL.equals(binding) || EMPTY.equals(binding) || ITERATOR.equals(binding)
                 || TUPLE.equals(binding) || SEQUENCE.equals(binding) || TYPE_DESCRIPTOR.equals(binding) || INTEGER.equals(binding)
                 || PublicRangeProduct.RANGE.equals(binding)

@@ -816,7 +816,7 @@ public final class LanguageLibraryBuilder {
                     "language/src/ceylon/language/formatFloat.ceylon", VerifiedFormatHelpers.SHA256), resources), StandardCharsets.UTF_8) : null;
             formatterMembers = FloatFormatHelpersRuntimeProduct.emit(checked.formatHelpers(), checked.extrema(),
                     generated, floatFormat ? checked.nativeNumbers() : null, formatSource);
-            CharacterSpanRuntimeProduct.emit(checked.span(), generated);
+            UpstreamSpans.emit(generated);
         }
         var builderBindings = stringBuilder ? StringBuilderRuntimeProduct.emit(checked.stringBuilder(), generated) : null;
         var parse = floatParse ? FloatParseRuntimeProduct.project(checked.floatParser(), checked.nativeNumbers(), generated) : null;
@@ -825,7 +825,7 @@ public final class LanguageLibraryBuilder {
         if (mixedFloat != null) {
             FloatFormatHelpersRuntimeProduct.emit(mixedFloat.formatter(), mixedFloat.extrema(), generated,
                     mixedFloat.numbers(), new String(selectedNative.formatter(), StandardCharsets.UTF_8));
-            CharacterSpanRuntimeProduct.emit(mixedFloat.span(), generated);
+            UpstreamSpans.emit(generated);
             mixedBuilderBindings = StringBuilderRuntimeProduct.emit(mixedFloat.builder(), generated);
             var mixedParse = FloatParseRuntimeProduct.project(mixedFloat.parser(), mixedFloat.numbers(), generated);
             FloatParserRuntimeProduct.emit(mixedFloat.parser(), generated, mixedParse.wrapper());
@@ -1474,7 +1474,6 @@ public final class LanguageLibraryBuilder {
             if (product.ordinal() >= Product.FLOAT_FORMAT.ordinal()) FloatFormatHelpersRuntimeProduct.verifyFormat(loader);
             if (product.ordinal() >= Product.FLOAT_FORMAT_HELPERS.ordinal()) {
                 FloatFormatHelpersRuntimeProduct.verify(loader);
-                CharacterSpanRuntimeProduct.verify(loader);
                 StringRuntimeProduct.verifyFormatText(loader);
             }
             if (product.ordinal() >= Product.FIXED_UNARY_CALLABLE.ordinal()) CallableRuntimeProduct.verify(loader);
@@ -1485,7 +1484,6 @@ public final class LanguageLibraryBuilder {
                 FloatParserRuntimeProduct.verify(loader, true);
                 FloatFormatHelpersRuntimeProduct.verify(loader);
                 StringBuilderRuntimeProduct.verify(loader);
-                CharacterSpanRuntimeProduct.verify(loader);
                 AdditiveRuntimeProduct.verify(loader);
                 BinaryRuntimeProduct.verify(loader);
                 ByteRuntimeProduct.verify(loader);

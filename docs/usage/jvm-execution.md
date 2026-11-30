@@ -90,6 +90,37 @@ to `%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`, which survives
 Gradle clean. A missing bootstrap directory fails the execution case with
 the provisioning instruction.
 
+### Compile the upstream formatter consumer
+
+Use the same three bootstrap JARs and variables as in the range example.
+The unchanged `FormatterInputs.ceylon` source compiles as an independent
+library. Its `span` method returns upstream `Range<Character>` and its
+`cursor` method takes that range and returns upstream `Iterator<Character>`.
+
+~~~powershell
+$formatter = 'cli/src/test/resources/programs/language-slice/float-singleton'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $formatter --out build/upstream-formatter-consumer.jar --language-runtime $language --java-dependency $common --java-dependency $model "$formatter/consumer/FormatterInputs.ceylon"
+$observer = 'cli/src/test/resources/programs/upstream-range/FormatterUpstreamObserver.java'
+New-Item -ItemType Directory build/upstream-formatter-observer
+javac --release 25 -proc:none -cp "build/upstream-formatter-consumer.jar;$runtime" -d build/upstream-formatter-observer $observer
+java --limit-modules java.base -Xverify:all -cp "build/upstream-formatter-observer;build/upstream-formatter-consumer.jar;$runtime" FormatterUpstreamObserver $language build/upstream-formatter-consumer.jar
+~~~
+
+The observer checks all nine original methods and obtains a genuine upstream
+range and cursor for forward, reverse, supplementary and singleton ranges.
+It also checks the canonical `Finished` singleton and Unicode overflow.
+
+Retained Float formatter slices and mixed Float runtimes require
+`FENIX_BOOTSTRAP_LIB` in the **executing** JVM's environment when a
+Character range is first used. Keep those slices on the application
+classpath. The range adapter verifies the three supplied archives and
+loads their checked class bytes with the platform loader as parent,
+so the upstream range uses its own language classes. The adapter gives
+slice callers the local Iterable, Iterator, Character and Finished
+values their existing ABI expects. A missing or modified archive fails
+linkage. The registered runtime's separate public range family still uses
+its registered Range and Span implementation for its existing callers.
+
 ### Pass empty and source-defined iterables
 
 When an application passes a checked `Empty` into a supported upstream
