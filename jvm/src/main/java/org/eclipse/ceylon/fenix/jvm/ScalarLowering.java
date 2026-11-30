@@ -1005,6 +1005,11 @@ final class ScalarLowering {
         var singletons = new ArrayList<Tree.Term>();
         var rangeCandidate = linkedPublicRanges ? null : checked.executableSpan();
         var savedRanges = new ArrayList<Tree.Term>();
+        if (upstreamRuntime && !sourceLibrary && rangeCandidate != null) {
+            var measures = new LinkedRuntimeMeasures(rangeCandidate);
+            for (var u : units) if (!libraryUnits.contains(u)) visitDemand(u, measures);
+            upstreamMeasureSites = measures.select();
+        }
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
@@ -1396,8 +1401,8 @@ final class ScalarLowering {
                     return;
                 }
                 if (rangeCandidate != null) {
-                    if (n instanceof Tree.Term term && rangeCandidate.integerRangeOrEmpty(term.getTypeModel())
-                            || n instanceof Tree.Type type && rangeCandidate.integerRangeOrEmpty(type.getTypeModel()))
+                    if (!upstreamMeasureSite(n) && (n instanceof Tree.Term term && rangeCandidate.integerRangeOrEmpty(term.getTypeModel())
+                            || n instanceof Tree.Type type && rangeCandidate.integerRangeOrEmpty(type.getTypeModel())))
                         integerRangeOrEmpty = true;
                     if (n instanceof Tree.QualifiedMemberExpression member
                             && (rangeCandidate.integerRange(member.getPrimary().getTypeModel())
@@ -1621,7 +1626,7 @@ final class ScalarLowering {
                 super.visit(range);
             }
             @Override public void visit(Tree.SegmentOp measure) {
-                if (rangeCandidate != null && rangeCandidate.integerRangeOrEmpty(measure.getTypeModel()))
+                if (rangeCandidate != null && !upstreamMeasureSite(measure) && rangeCandidate.integerRangeOrEmpty(measure.getTypeModel()))
                     savedRanges.add(measure);
                 super.visit(measure);
             }
@@ -3418,6 +3423,9 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
+        if (test instanceof CaseTest check && check.tested().equals(LinkedRuntimeMeasures.RANGE)
+                && upstreamRuntime && check.operand().type().equals(LinkedRuntimeMeasures.RESULT))
+            return narrowed.isEmpty() ? LinkedEmptySequence.EMPTY : LinkedRuntimeMeasures.RANGE;
         if (linkedPublicRanges && test instanceof CaseTest check
                 && (check.tested().equals(LinkedPublicRanges.NONEMPTY)
                         || check.tested().equals(LinkedPublicRanges.EMPTY) && check.operand().type().equals(LinkedPublicRanges.RESULT))) {
@@ -3451,6 +3459,10 @@ final class ScalarLowering {
         return kind;
     }
     private Expr exactCaseTest(Expr value, Type input, Type tested, boolean negative, Node site) {
+        if (upstreamRuntime && value.type().equals(LinkedRuntimeMeasures.RESULT) && site instanceof Tree.IsCondition guard
+                && guard.getVariable() instanceof Tree.Variable binding
+                && upstreamMeasureSite(binding.getSpecifierExpression().getExpression()))
+            return new CaseTest(value, LinkedRuntimeMeasures.RANGE, negative, loc(site));
         if (linkedPublicRanges && (value.type().equals(LinkedPublicRanges.RESULT) || value.type().equals(LinkedPublicRanges.NONEMPTY))) {
             var range = LinkedPublicRanges.test(input, tested, unit);
             if (range == LinkedPublicRanges.NONEMPTY) {
@@ -8609,7 +8621,7 @@ final class ScalarLowering {
         var variable=(Tree.Variable)is.getVariable();
         var expression=required(variable.getSpecifierExpression()).getExpression();
         var value=expr(expression);
-        if (integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel()))
+        if (!upstreamMeasureSite(expression) && integerRangeOrEmpty && integerSpan.integerRangeOrEmpty(expression.getTypeModel()))
             value = boundary(value, RANGE_OR_EMPTY, is);
         var tested=is.getType().getTypeModel();
         var name="$s"+nextSnapshot++;
@@ -9870,6 +9882,11 @@ final class ScalarLowering {
     }
 
     private final Set<Tree.Term> upstreamEmptyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
+    private Set<Node> upstreamMeasureSites = Set.of();
+
+    private boolean upstreamMeasureSite(Node node) {
+        return !upstreamMeasureSites.isEmpty() && upstreamMeasureSites.contains(node);
+    }
 
     private boolean upstreamApplication() {
         return upstreamRuntime && !libraryUnits.contains(current);
@@ -9969,9 +9986,10 @@ final class ScalarLowering {
         if (index.getAssigned()
                 || !(index.getElementOrRange() instanceof Tree.Element key)) return false;
         var unit = index.getUnit();
-        return ungroup(index.getPrimary()) instanceof Tree.RangeOp range
-                && unit.getIntegerType().isExactly(upstreamIterationElement(range.getTypeModel(), unit))
-                && unit.getIntegerType().isExactly(key.getExpression().getTypeModel());
+        var receiver = ungroup(index.getPrimary());
+        return unit.getIntegerType().isExactly(key.getExpression().getTypeModel())
+                && (upstreamMeasureSite(receiver) || receiver instanceof Tree.RangeOp range
+                    && unit.getIntegerType().isExactly(upstreamIterationElement(range.getTypeModel(), unit)));
     }
 
     private Expr expr(Tree.Term t) {
@@ -10033,8 +10051,8 @@ final class ScalarLowering {
             return nativeTable(t, table);
         if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
             var receiver = expr(index.getPrimary());
-            if (upstreamRuntime)
-                receiver = new CastExpr(new Reference(LinkedRuntimeIteration.RANGE_OWNER), receiver, loc(index.getPrimary()));
+            if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeMeasures.RANGE))
+                receiver = new CastExpr(LinkedRuntimeMeasures.RANGE, receiver, loc(index.getPrimary()));
             var key = ((Tree.Element) index.getElementOrRange()).getExpression();
             return linkedIndexedRead(receiver, expr(key), index.getTypeModel(), index);
         }
@@ -10473,6 +10491,17 @@ final class ScalarLowering {
             return new DirectCall(IntegerSpanLowering.RANGE, bind(integerSpan.factory().getDeclarationModel()), List.of(first, last), loc(range));
         }
         if (t instanceof Tree.SegmentOp measure) {
+            if (upstreamMeasureSite(measure)) {
+                var first = expr(measure.getLeftTerm());
+                var size = expr(measure.getRightTerm());
+                consume(first, Kind.INTEGER, measure.getLeftTerm());
+                consume(size, Kind.INTEGER, measure.getRightTerm());
+                var at = loc(measure);
+                var boxed = new RuntimeCall(new Reference(LanguageRuntime.INTEGER), LanguageRuntime.INTEGER, "instance", List.of(first), at);
+                var result = new RuntimeCall(Kind.ERASED, "ceylon.language.measure_", "measure",
+                        List.of(new NominalDescriptor(LanguageRuntime.INTEGER, at), boxed, size), at);
+                return new CastExpr(LinkedRuntimeMeasures.RESULT, result, at);
+            }
             if (!integerRangeOrEmpty || !integerSpan.integerRangeOrEmpty(measure.getTypeModel())
                     || !measure.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType())
                     || !measure.getRightTerm().getTypeModel().isExactly(unit.getIntegerType()))
@@ -10922,6 +10951,7 @@ final class ScalarLowering {
         }
     }
     private Kind localKind(Value declaration, Tree.Type syntax, Tree.Term initializer, Expr value, Node site) {
+        if (upstreamMeasureSite(initializer)) return value.type();
         if (argumentSequences.value(declaration) || LinkedArgumentSequences.registered(value.type())) {
             var kind = argumentSequenceCarrier(declaration.getType(), site);
             if (kind != null) return kind;

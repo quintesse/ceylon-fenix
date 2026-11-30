@@ -15190,3 +15190,68 @@ for the signal as run-to-run variation. The host-level cause remains
 unidentified. All 696 clean results remain the completion evidence
 for the staged inputs.
 [Independent approval and closure](r4-gate-audit.md#integer-span-subscript-round-1-approval-and-closure)
+
+## 2026-11-30 upstream measured Integer range subscripts
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on ESPERANZA, Windows 11 Pro
+build 26200 and AMD Ryzen 9 5950X. The bootstrap JARs were provisioned
+outside the build tree. The focused run passed two CLI and 24 JVM
+tests. The upstream packaged application took 16.345 JUnit seconds
+and the retained registered Maps case took 93.823 seconds. The
+upstream case added four results, classfile and owner assertions
+to its existing processes and test identity.
+
+~~~powershell
+$env:FENIX_BOOTSTRAP_LIB = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+.\gradlew.bat :cli:test --tests '*upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*invokesOriginalMapsAcrossIndependentLibraries' :jvm:test --tests '*LoopCompilerTest' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The standalone, mixed and negative witnesses preserve the measured
+read, retained private routes and unguarded refusal respectively.
+[Ownership and stock reproduction](r4-gate-audit.md#2026-11-30-upstream-measured-integer-range-subscripts)
+
+The frozen clean wrapper exited 0 in 607.0735339 seconds. All 696
+test identities executed freshly and passed, including 101 CLI,
+421 JVM and 174 typechecker tests with zero failures, errors or
+skips. The CLI finished last in both runs. No worker or deadline
+setting changed.
+
+| Measure, seconds | Accepted subscript batch start | Measured subscript candidate | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 629.232 | 607.074 | -22.158 |
+| CLI check finished | 629.157 | 607.001 | -22.156 |
+| JVM check finished | 436.316 | 426.211 | -10.105 |
+| Typechecker check finished | 312.414 | 304.611 | -7.803 |
+| Expanded upstream CLI case | 14.520 | 13.875 | -0.645 |
+| Registered Maps CLI control | 101.712 | 99.841 | -1.871 |
+| All other CLI cases, summed | 487.849 | 470.042 | -17.807 |
+| JVM cases, summed | 968.857 | 940.645 | -28.212 |
+| Typechecker cases, summed | 141.295 | 137.624 | -3.671 |
+
+The preceding accepted run is the start of this single-milestone
+batch. The wrapper decreased by 3.521% and no individual case met
+both growth thresholds. The packaged Comparison, sequence views,
+explicit external inputs, and isolated distribution peers had a
+6.515-second median in the candidate. The earlier initial range
+checkpoint took 608.527 seconds. Its upstream case cost 5.479
+seconds before the later approved iteration and formatter coverage.
+The earlier Character span checkpoint took 568.122 seconds. The
+607.074-second run narrows the cumulative difference from that
+checkpoint to 38.952 seconds, compared with the independently
+reviewed 61.110-second difference at the batch start.
+
+All 1,258 computation inputs and the pinned bootstrap hashes matched
+the pre-run, post-run and handoff manifests with SHA-256
+`5ddbbb7f2a3720dcacc2352631a582b7de1f0d6ee59d768288fcb0b92cbd5347`
+at base `fe9a706cce0c7c762a34b3764b84f5667381f83c`. The manifest
+adds the checked measure-use selector and records no deletions.
+The wrapper log, timeline, XML, manifests and comparisons are
+under `%TEMP%/fenix-upstream-measured-index-candidate-1`.
+
+Independent round 1 approved the same frozen computation inputs and
+accepted the clean timings against the single-milestone batch start.
+The four extra measure outputs and their runtime ownership checks
+ran inside the existing CLI processes. All 696 clean results were
+accepted for closure. No timing investigation was required.
+[Independent approval and closure](r4-gate-audit.md#measured-integer-range-subscript-round-1-approval-and-closure)

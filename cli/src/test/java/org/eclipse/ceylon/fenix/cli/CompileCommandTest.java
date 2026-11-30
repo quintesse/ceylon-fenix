@@ -426,15 +426,26 @@ class CompileCommandTest {
         var generalClasses = dir.resolve("general-app/classes");
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
         assertSharedUpstreamLoop(generalBytes, program, 11);
-        var indexCalls = invocations(generalBytes).stream()
+        var generalCalls = invocations(generalBytes);
+        var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range"))
                 .toList();
-        assertEquals(List.of("ceylon/language/Range.getFromFirst(J)Lceylon/language/Enumerable;"),
-                indexCalls.stream().map(CompileCommandTest::memberKey).toList());
-        assertEquals(Opcode.INVOKEVIRTUAL, indexCalls.getFirst().opcode());
+        assertEquals(2, indexCalls.size());
+        for (var call : indexCalls) {
+            assertEquals("ceylon/language/Range.getFromFirst(J)Lceylon/language/Enumerable;", memberKey(call));
+            assertEquals(Opcode.INVOKEVIRTUAL, call.opcode());
+        }
+        var measures = generalCalls.stream()
+                .filter(call -> call.owner().asInternalName().equals("ceylon/language/measure_")).toList();
+        assertEquals(1, measures.size());
+        assertEquals(Opcode.INVOKESTATIC, measures.getFirst().opcode());
+        assertEquals("ceylon/language/measure_.measure(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;"
+                + "Lceylon/language/Enumerable;J)Ljava/lang/Object;", memberKey(measures.getFirst()));
         assertBatchExit("", packFixture("general-app.jar", "general-app/classes"));
         var inventory = jarClassDigests(dir.resolve("general-app.jar"));
         assertEquals(directoryClassDigests(generalClasses), inventory);
+        for (var privateOwner : List.of("$integerRange", "$integerMeasure", "$measureCursor"))
+            assertFalse(inventory.containsKey(program + "$" + privateOwner + ".class"), privateOwner);
         var scalarSupport = Set.of("org/eclipse/ceylon/fenix/runtime/NumericValue.class",
                 "org/eclipse/ceylon/fenix/runtime/ByteValue.class");
         assertTrue(inventory.keySet().stream().allMatch(name -> name.startsWith(program) || scalarSupport.contains(name)),
@@ -446,11 +457,11 @@ class CompileCommandTest {
         assertEquals("1\n2\n3\na\nb\nc\n100\n101\n1\n7\n11\n2\n7\n11\n"
                 + "255\n-0.0\ntrue\n42\né\ntext\n<null>\n255\n<null>\n255\nmixed\n"
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
-                + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n", general.out());
+                + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
-        for (var owner : List.of("span_", "Range", "Span", "Integer")) {
+        for (var owner : List.of("span_", "Range", "Span", "Integer", "measure_", "Measure", "empty_")) {
             assertTrue(generalLoads.lines().anyMatch(line -> line.endsWith("ceylon.language." + owner
                     + " source: " + languageSource)), owner);
         }

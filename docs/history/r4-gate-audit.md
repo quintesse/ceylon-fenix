@@ -907,3 +907,127 @@ and the phase-localized clean comparison. The host-level cause remains
 unidentified. The staged computation inputs matched the approved
 manifest, including the added witness. Closure was authorized under
 the approved batch and recorded in a local commit.
+
+## 2026-11-30 upstream measured Integer range subscripts
+
+The public CLI at `fe9a706cce0c7c762a34b3764b84f5667381f83c` compiled
+the measurable witness against the pinned three-JAR runtime. It
+printed `5`, `-7`, `-7`, and `-8`, with 26 emitted classes.
+The generated application loaded its private `$integerRange` and
+`$integerMeasure`, and the caller dispatched the read through the
+generated Range interface. The baseline source, application, disassembly, and
+load trace are under
+`%TEMP%/fenix-measured-index-baseline-181c8d56319f4c93a5f06a2e862acedb`.
+
+An immutable local initialized by an exact Integer measure uses the
+upstream carrier when every reference is a positive `is Range<Integer>`
+guard of that local in a single-condition `if` statement and each
+resulting view is used only for scalar
+Integer reads. The compiler selects this path by checked declaration
+identity and excludes its checked nodes from the two private allocation
+inputs, the union-type scan and the saved segment list. The caller
+constructs the native measure once, saves the result as a Sequential
+reference, and uses a JVM Range test to narrow that result. An exact
+producer guarantees the Integer argument when the result has the
+Range owner. The guarded read uses the same boxed-result conversion
+and virtual call as scalar span indexing. The checked body supplies
+the fallback on an out-of-bounds read and the distinct empty path.
+
+The original private producer still serves other clients, including
+uses of `.first`, traversal and measures with mixed consumers. In a
+single application the separate `.first` function and a guard using
+both `.first` and a scalar subscript retained their private dispatch.
+The independently selected measure in that application still used the
+upstream factory. That program printed `9`, `19`, `5`, `-7`, `-7`,
+and `-8`, and its private Measure loaded from its application JAR.
+The retained registered test still verifies its Range family.
+The unguarded `(2:4)[1]` probe exited 1 at line 1, column 27
+with its existing indexed-read refusal and no publication.
+
+The ordinary CLI test extends its existing packaged upstream program
+and asserts the native factory, virtual indexed read, four additional
+results, exact class origins, and absence of private measure and range
+carriers. Recompiling all generated Java using stock JDK 25 produces
+four classes for the measured witness, consisting of the Program,
+its scalar Integer box, and the ByteValue and NumericValue support
+classes. The disassembly has one `INVOKESTATIC ceylon.language.measure_.measure`,
+one `INSTANCEOF ceylon.language.Range` and one
+`INVOKEVIRTUAL ceylon.language.Range.getFromFirst(J)Lceylon/language/Enumerable;`.
+In the fresh JVM, `measure_`, `Measure`, `Range`, `empty_`, and
+`Integer` all loaded from the pinned language JAR.
+
+Use the provisioned bootstrap runtime and the staged public compiler
+from `:cli:prepareCompiler`. Run the following from the project root.
+
+~~~powershell
+$proof = Join-Path $env:TEMP ('fenix-measure-proof-' + [guid]::NewGuid().ToString('N'))
+$classes = New-Item -ItemType Directory "$proof/classes"
+$source = "$proof/run.ceylon"
+@'
+Integer indexed(Integer size, Integer offset) {
+    value measured = 4:size;
+    if (is Range<Integer> actual = measured) {
+        return actual[offset] else -7;
+    }
+    return -8;
+}
+shared void run() {
+    print(indexed(3, 1));
+    print(indexed(3, -1));
+    print(indexed(3, 3));
+    print(indexed(0, 0));
+}
+'@ | Set-Content -Encoding utf8NoBOM $source
+$lib = $env:FENIX_BOOTSTRAP_LIB
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --entry run --out "$proof/app" --language-runtime $language --java-dependency $common --java-dependency $model $source
+$emitted = Get-ChildItem "$proof/app/src" -Recurse -Filter *.java | ForEach-Object FullName
+javac --release 25 -proc:none -cp $runtime -d $classes.FullName @emitted
+jar --create --file "$proof/application.jar" -C $classes.FullName .
+$program = 'org.eclipse.ceylon.fenix.generated.Program'
+javap -c -p -cp "$proof/application.jar" $program
+java '-Xlog:class+load=info:file=build/upstream-measured-class-load.log' -cp "$proof/application.jar;$runtime" $program
+~~~
+
+The candidate command transcripts, source and class inventory, and
+both stock-JDK launches are under
+`%TEMP%/fenix-upstream-measured-index-candidate-1`.
+
+The public registered runtime compile and launch reproduced the four
+original results. Its generated Program class matched the base hash
+`63e9028ab3a358012308735defe3be62451a6f276a1cd5527389089bb9c4865a`.
+The frozen clean gate passed all 696 cases in 607.074 seconds, 22.158
+seconds faster than the accepted batch start. No timing threshold
+triggered.
+[Clean validation and runtime growth](development-feedback.md#2026-11-30-upstream-measured-integer-range-subscripts)
+
+### Measured Integer range subscript round 1 approval and closure
+
+Independent review approved the candidate with manifest
+`5ddbbb7f2a3720dcacc2352631a582b7de1f0d6ee59d768288fcb0b92cbd5347`.
+The reviewer built and ran the canonical and mixed applications on
+stock JDK 25. The canonical case used the pinned factory, Measure,
+Range, empty singleton and Integer. The mixed case loaded both the
+pinned Measure and the application-owned private Measure. The
+grouped probe verified once-in-order receiver and size evaluation,
+key evaluation only on a nonempty range, and fallback evaluation
+only on an indexed miss. Both zero and negative lengths took the
+empty branch. Two guarded reads reused one factory call and printed
+`11` and `0`.
+
+The shorthand guards with complementary size reads kept the private
+Measure and printed `5` and `100`. The aliased and multi-condition
+probes reproduced the base compiler's positioned TypeAliasDeclaration
+and ConditionList refusals. The comparison artifacts and class load
+paths are in
+`%TEMP%/fenix-measured-independent-2e9d0286137f450491a9e33f3e5ea807`.
+
+Review accepted the 607.0735339-second clean run with all 696 cases,
+compared with 629.2317887 seconds at the accepted batch start.
+No growth threshold triggered. The 1,258 staged computation inputs
+matched the approved manifest, which includes the added measure-use
+selector and records no deletions. The approved single milestone
+closed with a local commit.

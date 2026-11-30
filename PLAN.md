@@ -129,6 +129,21 @@ timing finding.
 [Validation and timing](docs/history/development-feedback.md#2026-11-30-upstream-integer-span-subscripts)
 [Approval and closure](docs/history/r4-gate-audit.md#integer-span-subscript-round-1-approval-and-closure)
 
+## Fifth milestone — upstream measured Integer range subscripts
+
+The ordinary CLI now uses the pinned measure factory when an immutable
+local Integer measure is consumed through exact Range guards in
+single-condition `if` statements and each
+guarded value is used only for a scalar Integer subscript. The checked
+hit, both misses and the empty case produce `5`, `-7`, `-7`, and
+`-8`. Other measure consumers retain their existing lowering, including
+different uses of the same saved measure. The clean gate passed all
+696 cases in 607.074 seconds. **Independent round 1 approved and closed
+the milestone.**
+[Ownership and reproduction](docs/history/r4-gate-audit.md#2026-11-30-upstream-measured-integer-range-subscripts)
+[Validation and timing](docs/history/development-feedback.md#2026-11-30-upstream-measured-integer-range-subscripts)
+[Approval and closure](docs/history/r4-gate-audit.md#measured-integer-range-subscript-round-1-approval-and-closure)
+
 ## R4 progress
 
 The following sections record the earlier source-built library roadmap and its
