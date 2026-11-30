@@ -1556,10 +1556,9 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.IndexExpression n) {
                 if (linkedCallableSequences && argumentSequences.sequenceValue(n.getPrimary()) && LinkedArgumentSequences.index(n)
-                        || linkedPublicRanges && (LinkedPublicRanges.indexed(n) || LinkedPublicRanges.slice(n) != null)
+                        || linkedIndexed(n) || linkedPublicRanges && LinkedPublicRanges.slice(n) != null
                         || linkedIterableMaterialization && LinkedIterableMaterialization.sortedIndex(n) && registeredSortedProducer(n.getPrimary())
-                        || linkedIterableTables && (LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
-                            || LinkedIterableTables.sequenceIndex(n))
+                        || linkedIterableTables && LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
                         || linkedOpenNominal && LinkedOpenNominal.index(n) || linkedModulesGetter != null && LinkedDeclarationContainers.index(n)
                         || linkedTypeParameterMaps && (LinkedTypeParameterMaps.sequenceIndex(n)
                             || LinkedTypeParameterMaps.map(n.getPrimary().getTypeModel(), n.getUnit()) != null)
@@ -9963,6 +9962,18 @@ final class ScalarLowering {
                 : new CastExpr(LinkedMapRuntime.ITERABLE, input, loc(site));
     }
 
+    private boolean linkedIndexed(Tree.IndexExpression index) {
+        if (!upstreamRuntime)
+            return linkedPublicRanges && LinkedPublicRanges.indexed(index)
+                    || linkedIterableTables && LinkedIterableTables.sequenceIndex(index);
+        if (index.getAssigned()
+                || !(index.getElementOrRange() instanceof Tree.Element key)) return false;
+        var unit = index.getUnit();
+        return ungroup(index.getPrimary()) instanceof Tree.RangeOp range
+                && unit.getIntegerType().isExactly(upstreamIterationElement(range.getTypeModel(), unit))
+                && unit.getIntegerType().isExactly(key.getExpression().getTypeModel());
+    }
+
     private Expr expr(Tree.Term t) {
         if (upstreamRuntime && upstreamEmptyInputs.contains(t)) return upstreamEmpty(t);
         if (t instanceof Tree.Tuple tuple && argumentSequences.selected(tuple)) return nativeArgumentTuple(tuple);
@@ -10002,10 +10013,6 @@ final class ScalarLowering {
                 if (LinkedPublicRanges.member(member) && member.getDeclaration() instanceof Value)
                     return publicRangeMember(member, expr(member.getPrimary()), member.getTypeModel(), List.of(), member);
             }
-            if (t instanceof Tree.IndexExpression index && LinkedPublicRanges.indexed(index)) {
-                var key = ((Tree.Element) index.getElementOrRange()).getExpression();
-                return publicRangeRead(expr(index.getPrimary()), expr(key), index.getTypeModel(), index);
-            }
             if (t instanceof Tree.IndexExpression index) {
                 var slice = LinkedPublicRanges.slice(index);
                 if (slice != null) {
@@ -10024,10 +10031,12 @@ final class ScalarLowering {
         var table = nativeTableCalls.get(t);
         if (table != null && table.operation() == IterableTableProduct.Operation.DISTINCT)
             return nativeTable(t, table);
-        if (linkedIterableTables && t instanceof Tree.IndexExpression index && LinkedIterableTables.sequenceIndex(index)) {
+        if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
+            var receiver = expr(index.getPrimary());
+            if (upstreamRuntime)
+                receiver = new CastExpr(new Reference(LinkedRuntimeIteration.RANGE_OWNER), receiver, loc(index.getPrimary()));
             var key = ((Tree.Element) index.getElementOrRange()).getExpression();
-            return linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, expr(index.getPrimary()), "getFromFirst",
-                    List.of(expr(key)), loc(index)), scalar(index.getTypeModel(), index), index);
+            return linkedIndexedRead(receiver, expr(key), index.getTypeModel(), index);
         }
         if (linkedIterableMaterialization && t instanceof Tree.IndexExpression index && LinkedIterableMaterialization.sortedIndex(index)
                 && registeredSortedProducer(index.getPrimary())) {
@@ -11664,7 +11673,7 @@ final class ScalarLowering {
         return measure ? new CastExpr(LinkedPublicRanges.RESULT, answer, loc(site)) : answer;
     }
 
-    private Expr publicRangeRead(Expr receiver, Expr key, Type checkedResult, Node site) {
+    private Expr linkedIndexedRead(Expr receiver, Expr key, Type checkedResult, Node site) {
         return linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, receiver, "getFromFirst", List.of(key), loc(site)),
                 scalar(checkedResult, site), site);
     }
@@ -11674,7 +11683,7 @@ final class ScalarLowering {
             reject(access, "Checked range operation requires the actual registered Range carrier");
         var name = access.getDeclaration().getName();
         if (name.equals("get") || name.equals("getFromFirst"))
-            return publicRangeRead(receiver, arguments.getFirst(), checkedResult, site);
+            return linkedIndexedRead(receiver, arguments.getFirst(), checkedResult, site);
         var member = access.getDeclaration() instanceof Value ? SourceLibrarySymbols.getter(name) : name;
         return switch (name) {
             case "first", "last" -> linkedBoxedRead(new RuntimeMemberCall(Kind.ERASED, receiver, member, List.of(), loc(site)),

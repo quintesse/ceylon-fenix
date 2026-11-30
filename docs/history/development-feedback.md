@@ -15071,3 +15071,122 @@ of the independent library, observer and exact ordinary application
 refusal. The staged computation inputs matched the approved clean
 manifest. The milestone was committed locally.
 [Approval and closure](r4-gate-audit.md#character-span-round-2-approval-and-closure)
+
+## 2026-11-30 upstream Integer span subscripts
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on ESPERANZA, Windows 11 Pro
+build 26200 and AMD Ryzen 9 5950X. The three pinned bootstrap JARs were provisioned
+outside the build tree. The focused run passed the two affected
+CLI cases with no failures, errors or skips. The upstream packaged
+application took 15.157 JUnit seconds and the retained registered Maps
+case took 93.749. The upstream case added the three offset results,
+bytecode and per-class owner checks to its existing public compile and
+packaged launch. There are no added processes or test identities.
+
+~~~powershell
+$env:FENIX_BOOTSTRAP_LIB = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+.\gradlew.bat :cli:test --tests '*upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*invokesOriginalMapsAcrossIndependentLibraries' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The separately compiled stock JDK witness produced the expected output
+from the pinned runtime classes. Its commands, bytecode and class load
+evidence are in the milestone record.
+[Stock reproduction](r4-gate-audit.md#2026-11-30-upstream-integer-span-subscripts)
+
+The frozen clean run exited 0 in 629.2317887 seconds. All 696 cases
+executed freshly and passed, with 101 CLI, 421 JVM and 174 typechecker
+cases, zero failures, errors or skips, and identical test IDs. The CLI
+finished last in both clean runs. The exact 1,257 computation paths and
+bootstrap hashes are in matching pre-run and post-run manifests with
+SHA-256 `6035881ef054017b3099f3de9751a03657c447612c787ba3a91af6c82245459b`
+at base `6a12d17a2bdcb1a6204c97c9f24edc140ea781a6`. Two paths changed,
+the upstream witness was added, and no computation path was deleted.
+
+| Measure, seconds | Accepted Character span candidate 2 | Integer span subscript candidate 1 | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 568.122 | 629.232 | +61.110 |
+| CLI check finished | 568.045 | 629.157 | +61.112 |
+| JVM check finished | 359.214 | 436.316 | +77.102 |
+| Typechecker check finished | 272.612 | 312.414 | +39.802 |
+| Expanded upstream CLI case | 14.647 | 14.520 | -0.127 |
+| Registered Maps CLI case | 86.693 | 101.712 | +15.019 |
+| Other CLI cases, summed | 443.339 | 487.849 | +44.510 |
+| JVM cases, summed | 780.335 | 968.857 | +188.522 |
+| Typechecker cases, summed | 141.102 | 141.295 | +0.193 |
+
+The wrapper increase of 10.756% against the preceding accepted gate
+opened a timing investigation. No matched individual case reached both
+growth thresholds. The packaging peers are isolated distribution,
+explicit external directory and JAR, packaged sequence views, and
+packaged Comparison. Their current median is 7.111 seconds. The
+expanded case took 0.127 seconds less than its own accepted run.
+Compared with the earlier accepted Iterable gate, the wrapper increased
+9.476 seconds (1.529%). Against the initial range application checkpoint
+the cumulative increase was 20.705 seconds (3.403%), also over the
+wrapper investigation threshold. The earlier expanded case's formatter
+and refusal coverage was already measured in the Character span review.
+
+The serial `CompileCommandTest` times account for 59.445 seconds of
+the overall increase. Using each suite's timestamp and the order
+and elapsed times in its XML, 34 cases that completed before the JVM
+check in both runs took 39.943 seconds more. The registered Maps case
+accounted for 15.019 of those seconds. Five cases that changed overlap
+or straddled the JVM check accounted for 7.285 additional seconds. The
+37 cases after the JVM check in both runs took 12.217 seconds more.
+These estimates describe process overlap. Summed test times from
+different Gradle workers cannot be added to predict wrapper time.
+
+With time aligned to the first CLI case, the typechecker worker
+finished at 133.52 seconds in the accepted run and 133.19 in the
+candidate. The third JVM test worker began at 134.2 and 133.9
+seconds respectively. For the 106 JVM and 13 CLI cases that finished
+before 130 seconds in both runs, summed times increased 1.5% and 1.9%.
+For the 308 JVM and 86 CLI cases starting after 134 seconds in both
+runs, sums increased from 507.421 to 691.652 seconds and from 410.085
+to 466.641 seconds. The later CLI and JVM slowdowns are widespread
+across cases unrelated to index lowering. The XML establishes when
+the change appears and leaves the host cause unresolved.
+
+### Matched timing replay
+
+Replayed four existing cases in accepted, candidate, candidate,
+accepted order without overlap from Gradle test workers. Each replay
+used one JUnit worker with thread concurrency disabled and retained
+the real CLI and packaged processes. The accepted distribution uses
+the exact base `ScalarLowering.java`. All 40 class paths match the
+candidate distribution and the remaining archive payloads are
+identical. The same standalone compilation reproduced all 40
+candidate lowering classfiles byte-for-byte. Each replay used its own
+revision's CLI test source and fixture set.
+
+| JUnit seconds | Accepted A1 | Candidate B1 | Candidate B2 | Accepted A2 | Median change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upstream packaged application | 15.159 | 14.918 | 14.996 | 13.781 | +0.487 |
+| Native String CLI control | 26.818 | 26.636 | 25.972 | 22.562 | +1.614 |
+| Registered Maps | 87.137 | 85.130 | 79.754 | 77.238 | +0.254 |
+| Hostile default bodies JVM control | 11.965 | 11.690 | 10.622 | 10.663 | -0.158 |
+
+All 16 replayed cases passed. The 15.019-second Maps increase
+in the clean suite did not recur in matched replay. The candidate
+median was 0.254 seconds higher and
+the accepted measurements differed by 9.898 seconds. The expanded
+upstream case grew by 0.487 seconds in matched median and was
+0.127 seconds faster in the clean suite. Both source launch
+and the packaged JDK run with the additional index assertions still
+execute. The unchanged native String and default-body controls also
+varied between accepted runs. Together with the clean timing cohorts,
+the matched runs associate the wrapper signal with variation across
+overlapping JVM and CLI work. No host-level cause was identified.
+
+The wrapper log, timeline, XML, frozen manifests, exact replay
+commands, staged distributions and comparison reports are preserved
+under `%TEMP%/fenix-upstream-range-subscript-candidate-1`.
+
+Independent round 1 approved the frozen candidate and closed the timing
+finding. The clean increase was widespread during the shared parallel
+phase. Matched replays and identical registered class bytes accounted
+for the signal as run-to-run variation. The host-level cause remains
+unidentified. All 696 clean results remain the completion evidence
+for the staged inputs.
+[Independent approval and closure](r4-gate-audit.md#integer-span-subscript-round-1-approval-and-closure)

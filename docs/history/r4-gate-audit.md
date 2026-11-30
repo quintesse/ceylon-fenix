@@ -779,3 +779,131 @@ ordinary application. Candidate 2 kept the full clean gate at
 inputs matched the frozen manifest, including three additions and the
 deleted CharacterSpan product. The milestone closed with a local commit.
 [Timing and reproduction commands](development-feedback.md#diagnose-the-expanded-direct-case)
+
+## 2026-11-30 upstream Integer span subscripts
+
+At `6a12d17a2bdcb1a6204c97c9f24edc140ea781a6`, the public compile
+command with the registered runtime accepted
+`Integer indexed(Integer offset) => (9..5)[offset] else -7;`. Its
+generated Java called the registered `span_.span` and `getFromFirst`.
+Calls with `1`, `-1`, and `5` printed `8`, `-7`, and `-7`.
+With the three pinned 1.3.4-SNAPSHOT archives the same public command
+exited 1 at line 1, column 36 with
+`Indexed reads require a Sequential, Sequence or Empty receiver and one Integer key`.
+The original source and registered output are in
+`%TEMP%/fenix-subscript-baseline-89d40c627a4d40c082de480d2c5adef5`.
+
+The shared linked index path now admits a read with one checked Integer
+key on a directly constructed upstream Integer span, including a
+parenthesized span. The lowering reuses the upstream factory, views
+its result as `Range` at the call site and passes the receiver and key
+to the same virtual `getFromFirst` emitter used for registered Range
+and the checked Iterable table Sequence. The existing boxed result
+conversion supplies the nullable result for `else`. The dedicated
+registered subscript lowering branch is removed. Source-library
+validation still uses `LinkedPublicRanges.indexed` for registered
+callers, including a checked Range obtained by narrowing a value.
+
+The existing upstream-range CLI case incorporates the migrated
+operation in its packaged application. Its classfile assertion confirms
+one `INVOKEVIRTUAL ceylon.language.Range.getFromFirst(J)Lceylon/language/Enumerable;`
+instruction. A separate stock JDK 25 compilation of the generated
+Java reproduced all three results. `javap` showed
+`INVOKESTATIC span_.span` and one virtual index call, followed by the
+Integer cast, null test, and unboxing of the hit. The fresh JVM loaded
+`span_`, `Range`, `Span`, `Integer`, and `print_` from the provisioned
+`ceylon.language-1.3.4-SNAPSHOT.jar`. The packaged witness contained
+only the generated Program, its private integer box, and Fenix's
+ByteValue and NumericValue support. The registered CLI case still runs
+`IndexRangeCalls.guarded` and typed range, slice, and index producers
+through `IndexRangeActuals`.
+
+Retained range and sequence users still require `PublicRangeProduct`
+and its generated `Range`, `Span`, and `Measure` bodies and allocation
+records. They include the registered subscript admission, explicit
+`get` and `getFromFirst` methods, slices, Range tests, and factories.
+The Iterable companion still implements `indexes()` through
+`measure_.measure`. Native Array and String indexing producers call
+through that companion. The Sequence companion's
+`indexes()` and `keys` use `span_.span`, while Sequential keys use
+`measure_.measure`. Native Tuple calls the Sequence companion, and
+the specialized String keys and indexes implementation constructs its
+own registered Span. `IterableMaterializationProduct` joins the Sequence
+range slots and companion into its sort/materialization writer.
+The registered templates also use their own indexed read when slicing.
+This milestone only migrates the direct Integer span read and leaves
+those owners available to retained callers.
+
+With the three pinned bootstrap JARs provisioned as in the
+[upstream application guide](../usage/jvm-execution.md#run-the-upstream-range-application),
+these commands recreate the stock proof from the project root. The
+verified compiler distribution is built by `:cli:prepareCompiler`.
+
+~~~powershell
+$proof = Join-Path $env:TEMP ('fenix-range-subscript-' + [guid]::NewGuid().ToString('N'))
+$source = New-Item -ItemType Directory "$proof/sources/demo"
+$classes = New-Item -ItemType Directory "$proof/classes"
+$emptyHome = New-Item -ItemType Directory "$proof/empty-home"
+$fixtures = 'cli/src/test/resources/programs/upstream-range/demo'
+Copy-Item "$fixtures/module.ceylon" $source.FullName
+(Get-Content -Raw "$fixtures/indexing.ceylon").Replace('void runIndexed()', 'shared void run()') |
+    Set-Content -Encoding utf8NoBOM "$proof/sources/demo/run.ceylon"
+$lib = $env:FENIX_BOOTSTRAP_LIB
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+java "-Duser.home=$($emptyHome.FullName)" -cp 'cli/build/parser/lib/*' cli/compile.java --source-root "$proof/sources" --entry demo::run --out "$proof/app" --language-runtime $language --java-dependency $common --java-dependency $model "$proof/sources/demo/module.ceylon" "$proof/sources/demo/run.ceylon"
+$emitted = Get-ChildItem "$proof/app/src" -Recurse -Filter *.java | ForEach-Object FullName
+javac --release 25 -proc:none -cp $runtime -d $classes.FullName @emitted
+jar --create --file "$proof/application.jar" -C $classes.FullName .
+$program = 'org.eclipse.ceylon.fenix.generated.Program'
+javap -c -p -cp "$proof/application.jar" $program
+java "-Duser.home=$($emptyHome.FullName)" '-Xlog:class+load=info:file=build/upstream-range-subscript-class-load.log' -cp "$proof/application.jar;$runtime" $program
+~~~
+
+The source launch and stock tools exited 0. Their output, bytecode,
+class inventory and full load log are under
+`%TEMP%/fenix-upstream-range-subscript-candidate-1`.
+
+The accepted compiler reconstructed from the base revision reproduced
+the original upstream diagnostic and left no output directory. A
+registered descriptor runtime rebuilt from the repository's pinned
+source resources was accepted by both distributions. Compiling the
+same witness against that JAR produced identical `Program.java` and
+`Program.class`, and both registered launches returned `8`, `-7`,
+and `-7`. Compiling `IndexRangeCalls.ceylon` as a separate library
+also produced identical `consumer/IndexRangeCalls.class` bytes.
+The refusal streams, registered runtime and hashes are in the same
+report directory.
+
+The clean suite passed all 696 cases in 629.232 seconds. The 61.110-second
+increase over the preceding accepted run triggered timing investigation.
+The matched replays passed and did not reproduce the clean increase in
+the directly affected cases.
+[Clean validation and runtime growth](development-feedback.md#2026-11-30-upstream-integer-span-subscripts)
+
+### Integer span subscript round 1 approval and closure
+
+Independent review approved candidate 1 with manifest
+`6035881ef054017b3099f3de9751a03657c447612c787ba3a91af6c82245459b`.
+The reviewer reproduced the base upstream refusal, accepted upstream
+launch, and both registered launches. The registered Program class
+matched SHA-256
+`43d1f0ec3151d62b6daab01bcfaae3040ee96f08417b10869cc591bfb4ed1c1b`.
+The upstream Range classes loaded from the pinned language JAR with
+SHA-256
+`7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250`.
+
+The reviewer verified that the span endpoints and key evaluate once in
+order and the fallback evaluates only on a miss. Grouped, ascending
+and singleton spans worked. Character span indexing, measure indexing
+and Integer span slicing gave their retained positioned refusals.
+Independent launch logs, class origins and bytecode are under
+`%TEMP%/fenix-upstream-range-subscript-independent-2c2928b559ed44f2986ee1d4038cc505`.
+
+Independent review closed the timing finding using the matched replays
+and the phase-localized clean comparison. The host-level cause remains
+unidentified. The staged computation inputs matched the approved
+manifest, including the added witness. Closure was authorized under
+the approved batch and recorded in a local commit.

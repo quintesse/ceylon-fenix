@@ -70,7 +70,7 @@ shared void run() {
 | --- | --- |
 | Completed in the first milestone | Replaced the linked Character iteration branch and its special-purpose iterator recognition with ordinary `Iterable` dispatch. The existing linked Character loop and explicit cursor passed alongside the probe. Removed `LinkedCharacterSpan`. |
 | Formatter and mixed Float | The third milestone removed `CharacterSpanRuntimeProduct` and its build, verification and lowering references. Upstream-backed source libraries use a typed upstream range. Retained slices adapt the actual upstream cursor at the incompatible iteration boundary. |
-| When replacing the wider range implementation | `PublicRangeProduct` installs `PublicRangeSources` templates for Range, Span and Measure. Migrate existing indexes, slices and materialization callers to upstream classes. Remove templates and their allocation records as each caller migrates. Delete the whole product once its last consumer, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
+| In progress for the wider range implementation | The fourth milestone moves scalar reads of directly constructed Integer spans to the upstream runtime and removes their dedicated registered lowering branch. `PublicRangeProduct` still installs `PublicRangeSources` for retained indexes, slices and materialization callers. Delete templates and allocation records as their callers migrate. The whole product can be deleted once its last caller, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
 | When retiring an intermediate build mode | Move its Ceylon behavior tests to the supported runtime, then remove the mode, its packaging-only checks and code with no remaining caller. For example, `--float-direct` and the mixed Float build both use `FloatDirectRuntimeProduct.slots()`. Removing the flag alone leaves a live caller. |
 
 [First application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)
@@ -109,11 +109,25 @@ public methods. The original formatter and consumer sources, upstream
 ownership and retained registered range behavior passed validation.
 Independent round 2 approved the milestone after all 696 clean cases
 passed in 568.122 seconds. The Character span product and its build,
-verification and lowering references are removed. Work stops at this
-milestone.
+verification and lowering references are removed.
 [Approval and closure](docs/history/r4-gate-audit.md#character-span-round-2-approval-and-closure)
 [Validation and timing](docs/history/development-feedback.md#2026-11-30-formatter-character-span-ownership)
 [Provisioning and commands](docs/usage/jvm-execution.md#compile-the-upstream-formatter-consumer)
+
+## Fourth milestone — upstream Integer span subscripts
+
+The ordinary CLI now lowers a scalar Integer subscript on a directly
+constructed Integer span against the pinned bootstrap runtime. The same
+checked descending-span witness runs with the valid offset and both
+out-of-bounds offsets. Linked sequence and retained range callers share
+the virtual indexed-read lowering. Upstream slices, range transport and
+materialization are outside this milestone. **Independent round 1 approved
+and closed the milestone.** The clean gate passed all 696 cases in 629.232
+seconds. Independent review accepted the matched replays and closed the
+timing finding.
+[Ownership, scope and reproduction](docs/history/r4-gate-audit.md#2026-11-30-upstream-integer-span-subscripts)
+[Validation and timing](docs/history/development-feedback.md#2026-11-30-upstream-integer-span-subscripts)
+[Approval and closure](docs/history/r4-gate-audit.md#integer-span-subscript-round-1-approval-and-closure)
 
 ## R4 progress
 

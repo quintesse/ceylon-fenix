@@ -342,8 +342,10 @@ class CompileCommandTest {
             assertTrue(loaded.lines().anyMatch(line -> line.contains("ceylon.language." + owner + " source: ")
                     && line.endsWith(language.getFileName().toString())), owner);
         }
-        try (var input = getClass().getResourceAsStream("/programs/upstream-range/demo/iteration.ceylon")) {
-            Files.copy(Objects.requireNonNull(input), sources.resolve("iteration.ceylon"));
+        for (var name : List.of("iteration.ceylon", "indexing.ceylon")) {
+            try (var input = getClass().getResourceAsStream("/programs/upstream-range/demo/" + name)) {
+                Files.copy(Objects.requireNonNull(input), sources.resolve(name));
+            }
         }
         Files.writeString(sources.resolve("print-scalars.ceylon"), """
                 void printByte(Byte? item) { print(item); }
@@ -374,6 +376,7 @@ class CompileCommandTest {
                     runGeneral();
                     printScalars();
                     preserveSequenceOperations();
+                    runIndexed();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -411,7 +414,7 @@ class CompileCommandTest {
         var generalCompile = launch("--out", "general-app", "--entry", "demo::runAll", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon",
-                "sources/demo/iteration.ceylon", "sources/demo/print-scalars.ceylon");
+                "sources/demo/iteration.ceylon", "sources/demo/indexing.ceylon", "sources/demo/print-scalars.ceylon");
         assertEquals(0, generalCompile.exit(), generalCompile.err());
         var generalJava = Files.readString(dir.resolve("general-app/src/" + program + ".java"));
         for (var type : List.of("Byte", "Float", "Boolean", "Integer", "Character", "String"))
@@ -421,7 +424,14 @@ class CompileCommandTest {
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterator<java.lang.Object>"));
         assertEquals(6, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
         var generalClasses = dir.resolve("general-app/classes");
-        assertSharedUpstreamLoop(Files.readAllBytes(generalClasses.resolve(program + ".class")), program, 11);
+        var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
+        assertSharedUpstreamLoop(generalBytes, program, 11);
+        var indexCalls = invocations(generalBytes).stream()
+                .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range"))
+                .toList();
+        assertEquals(List.of("ceylon/language/Range.getFromFirst(J)Lceylon/language/Enumerable;"),
+                indexCalls.stream().map(CompileCommandTest::memberKey).toList());
+        assertEquals(Opcode.INVOKEVIRTUAL, indexCalls.getFirst().opcode());
         assertBatchExit("", packFixture("general-app.jar", "general-app/classes"));
         var inventory = jarClassDigests(dir.resolve("general-app.jar"));
         assertEquals(directoryClassDigests(generalClasses), inventory);
@@ -430,13 +440,20 @@ class CompileCommandTest {
         assertTrue(inventory.keySet().stream().allMatch(name -> name.startsWith(program) || scalarSupport.contains(name)),
                 inventory::toString);
         var generalClasspath = dir.resolve("general-app.jar") + File.pathSeparator + classPath;
-        var general = process("java", List.of("-Dfile.encoding=UTF-8", "-cp", generalClasspath, program.replace('/', '.')));
+        var general = process("java", List.of("-Dfile.encoding=UTF-8", "-Xlog:class+load=info:file=general-class-load.log",
+                "-cp", generalClasspath, program.replace('/', '.')));
         assertEquals(0, general.exit(), general.err());
         assertEquals("1\n2\n3\na\nb\nc\n100\n101\n1\n7\n11\n2\n7\n11\n"
                 + "255\n-0.0\ntrue\n42\né\ntext\n<null>\n255\n<null>\n255\nmixed\n"
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
-                + "0\n0\n0\n9\n31\n31\nword\nword\n", general.out());
+                + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n", general.out());
         assertEquals("", general.err());
+        var languageSource = language.toUri().toURL().toString();
+        var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
+        for (var owner : List.of("span_", "Range", "Span", "Integer")) {
+            assertTrue(generalLoads.lines().anyMatch(line -> line.endsWith("ceylon.language." + owner
+                    + " source: " + languageSource)), owner);
+        }
         assertObjectIterationDescriptors(generalClasspath, program.replace('/', '.'));
         assertUpstreamFormatterLibrary(language, common, model, classPath);
         assertGroupedApplicationRejections("upstream-builder", List.of(new Refusal(
