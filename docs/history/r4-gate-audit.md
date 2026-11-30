@@ -1031,3 +1031,140 @@ No growth threshold triggered. The 1,258 staged computation inputs
 matched the approved manifest, which includes the added measure-use
 selector and records no deletions. The approved single milestone
 closed with a local commit.
+
+## 2026-11-30 upstream inclusive Integer span slices
+
+At `18b9b71ba57a7ecf9424b626cccbbaaef3186e5e`, the public CLI and
+registered runtime compiled the two-loop witness and printed
+`8`, `7`, `6`, `6`, `7`, and `8`. The same CLI with the three
+pinned upstream JARs exited 1 at line 2, column 18 with
+`Slicing requires a Sequential, Sequence or Empty receiver`.
+It published no output. The source, disassembly, diagnostics and
+registered class-load log are under
+`%TEMP%/fenix-inclusive-span-baseline-021f4323d9d4497ba01baa25384fa09d`.
+
+Both runtimes now use the linked range slice admission and lowering.
+The upstream path requires two Integer bounds and a directly
+constructed Integer span. It evaluates the receiver and then both
+bounds in order, boxes the bounds with upstream Integer, and
+dispatches to the real Range span slot. The existing Iterable path
+consumes the returned Sequential. The registered path passes
+primitive bounds to its existing slot. The dedicated registered
+bracket-lowering branch is removed. Registered bound forms and
+explicit range methods still use their slots. The registered
+range templates, allocation records, Iterable and Sequence
+companions, and materialization builders still have live consumers.
+
+Stock JDK 25 compiled and ran the emitted Java. The canonical
+application contains just `Program.class` and prints the same six
+lines as the baseline. Its two virtual instructions are
+`Range.span(Integer,Integer):Sequential`. Both loops call the
+pinned Sequential iterator. The factory, Range, Span, concrete
+`Span$1anonymous_0_` cursor, Sequential, and Integer all loaded from
+the pinned language JAR. A stock run with marked operands printed
+`9`, `5`, `1`, and `3` once each before printing `8`, `7`, and
+`6`. It also clipped `[-2..1]` to `9` and `8`. The disjoint
+slice `[6..9]` loaded upstream `empty_` and produced no items
+between markers `100` and `101`.
+
+All eight classfiles from the registered CLI matched the base.
+The Program class has SHA-256
+`d5b31e49b2ee815deecb5a60ce3a6bf7b3d7a1f5160f5a0bc83f67eb6e494ef7`.
+Its registered launch again printed the same six lines. Both
+positioned open-ended refusals, the measured slice refusal and
+refusals for Character, a counted producer, a saved range and a
+named span call match their base diagnostics. All seven exited
+1 without publishing an application.
+
+Run this from the project root after staging the compiler with
+`:cli:prepareCompiler` and provisioning the pinned bootstrap JARs.
+
+~~~powershell
+$proof = Join-Path $env:TEMP ('fenix-inclusive-slice-' + [guid]::NewGuid().ToString('N'))
+$classes = New-Item -ItemType Directory "$proof/classes"
+$source = "$proof/run.ceylon"
+@'
+shared void run() {
+    for (item in (9..5)[1..3]) { print(item); }
+    for (item in (9..5)[3..1]) { print(item); }
+}
+'@ | Set-Content -Encoding utf8NoBOM $source
+$lib = $env:FENIX_BOOTSTRAP_LIB
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --entry run --out "$proof/app" --language-runtime $language --java-dependency $common --java-dependency $model $source
+$emitted = Get-ChildItem "$proof/app/src" -Recurse -Filter *.java | ForEach-Object FullName
+javac --release 25 -proc:none -cp $runtime -d $classes.FullName @emitted
+jar --create --file "$proof/application.jar" -C $classes.FullName .
+$program = 'org.eclipse.ceylon.fenix.generated.Program'
+javap -c -p -cp "$proof/application.jar" $program
+java '-Xlog:class+load=info:file=build/upstream-inclusive-class-load.log' -cp "$proof/application.jar;$runtime" $program
+~~~
+
+The candidate's canonical and effect transcripts, class inventory,
+bytecode, class-load paths and all seven refusal streams are under
+`%TEMP%/fenix-upstream-inclusive-span-candidate-1`.
+
+The frozen clean suite passed all 696 cases in 552.982 seconds.
+The wrapper decreased by 54.091 seconds against the accepted
+measured-subscript run. The expanded case grew by 0.839 seconds.
+No timing threshold triggered. The milestone awaits independent review.
+[Clean validation and runtime growth](development-feedback.md#2026-11-30-upstream-inclusive-integer-span-slices)
+
+### Inclusive Integer span slice review round 1 and repair
+
+The reviewer reproduced the pinned runtime's canonical and mixed
+launches. The review returned **CHANGES REQUIRED** after private
+sequence slots on the linked slice reached javac. The slice's
+checked Ceylon type is Sequential. Its lowered upstream carrier
+supports the linked Iterable route, whose methods have a different
+ABI from the compiler's private sequence. A `.size` read and a
+nested bracket each generated a private JVM method call and returned
+internal exit 3. Scalar brackets, explicit `getFromFirst`, explicit
+`span`, and `rest` showed the same problem. The review witnesses are
+under `%TEMP%/fenix-inclusive-independent-fa0f19cd88ba4338b5b1ef3ab6657014`.
+
+The repair checks the physical carrier before private member,
+bracket and sequence-guard dispatch. A follow-up mixed probe
+showed that an `is [Integer+]` guard could silently compare the
+linked value with the private sequence class. The `nonempty` guard
+uses the same private representation. Direct slice producers in all
+eight positions restore the base slicing diagnostic at the slice site
+and exit 1 before publication. The existing grouped refusal check
+covers them in one compile. Direct loops, checked Iterable arguments, exact
+Iterable locals and returns, the explicit cursor, Object rendering,
+and a nested scalar index in a bound still use their existing
+upstream paths. The eight located refusals and successful controls
+were replayed against the staged compiler. The comparison logs
+are under `%TEMP%/fenix-upstream-inclusive-span-candidate-2-final`.
+
+The final candidate reproduced the canonical and effect stock-JDK
+launches, the seven adjacent refusals, and the baseline bytes of
+all eight registered classes. Clean validation passed all 696
+cases in 547.515 seconds with no growth threshold triggered.
+[Candidate 2 timing and identity](development-feedback.md#inclusive-slice-round-1-review-and-candidate-2)
+
+### Inclusive Integer span slice round 2 approval and closure
+
+Independent review approved the candidate with manifest
+`d7d6fe9a13d9629b33cbf5bf4697559bd9aebdd8dc2378a1093b807f6080ada0`.
+The reviewer reproduced all eight repaired and seven adjacent
+refusals, with source positions and exit 1. Postfix `nonempty` and
+the `is Empty` guard on a slice also kept the base refusal, and
+the additional switch probe kept the existing selector diagnostic.
+The mixed guard probe ran the retained private measure and printed
+`9` and `-8`. Typed Iterable transport, the explicit cursor,
+rendering, and mixed private and upstream consumers still ran.
+
+The independently compiled stock JDK application printed the six
+canonical slice values. Its exact language JAR origins include the
+concrete Span cursor. All eight registered classfile hashes matched
+the base. Fresh independent artifacts are under
+`%TEMP%/fenix-inclusive-independent-r2-33cc41145ff34173bf61e49a81fef38c`.
+
+Review accepted the 547.5154983-second clean run for all 696 cases.
+No growth threshold triggered. The 1,258 staged computation inputs
+matched the approved manifest, with no additions or deletions.
+The approved milestone closed with a local commit.

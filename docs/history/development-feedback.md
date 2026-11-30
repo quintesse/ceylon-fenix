@@ -15255,3 +15255,120 @@ The four extra measure outputs and their runtime ownership checks
 ran inside the existing CLI processes. All 696 clean results were
 accepted for closure. No timing investigation was required.
 [Independent approval and closure](r4-gate-audit.md#measured-integer-range-subscript-round-1-approval-and-closure)
+
+## 2026-11-30 upstream inclusive Integer span slices
+
+Temurin 25.0.4.1+1 and Gradle 9.2.1 on ESPERANZA, Windows 11 Pro
+build 26200 and AMD Ryzen 9 5950X. The bootstrap JARs were provisioned
+outside the build tree. The first focused run passed the registered
+Maps case in 95.505 JUnit seconds and all 24 loop cases. The upstream
+fixture used the reserved parameter name `value`. After correction
+to `operand`, its focused replay passed in 13.878 JUnit seconds.
+The upstream case extends the existing compiled and packaged
+application and exercises the two bound directions through its
+existing `show` body. No test identity or child process was added.
+
+~~~powershell
+$env:FENIX_BOOTSTRAP_LIB = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib'
+.\gradlew.bat :cli:test --tests '*upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*invokesOriginalMapsAcrossIndependentLibraries' :jvm:test --tests '*LoopCompilerTest' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat :cli:test --tests '*upstreamRangesShareOneCheckedLoopInThePackagedApplication' --offline --no-build-cache --console=plain --max-workers=4
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The stock JDK runs exercised direct Ceylon loops, both bound orders,
+observable operand order, clipping and the pinned empty case.
+Registered class bytes and the seven adjacent positioned refusals
+matched the base.
+[Ownership and stock reproduction](r4-gate-audit.md#2026-11-30-upstream-inclusive-integer-span-slices)
+
+The frozen clean wrapper exited 0 in 552.9820971 seconds. All
+696 test identities ran freshly and passed, with 101 CLI, 421 JVM
+and 174 typechecker cases, zero failures, errors or skips. The CLI
+finished last in both runs. The worker and deadline settings were
+the same.
+
+| Measure, seconds | Accepted measured-subscript batch start | Inclusive slice candidate | Change |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 607.074 | 552.982 | -54.091 |
+| CLI check finished | 607.001 | 552.909 | -54.092 |
+| JVM check finished | 426.211 | 329.306 | -96.905 |
+| Typechecker check finished | 304.611 | 234.508 | -70.103 |
+| Expanded upstream CLI case | 13.875 | 14.714 | +0.839 |
+| Registered Maps CLI control | 99.841 | 86.489 | -13.352 |
+| Other CLI cases, summed | 470.042 | 429.316 | -40.726 |
+| JVM cases, summed | 940.645 | 717.881 | -222.764 |
+| Typechecker cases, summed | 137.624 | 107.192 | -30.432 |
+
+The preceding accepted measured-subscript run is the start of this
+single-milestone batch. The wrapper decreased 8.910%. The expanded
+case took 6.047% longer and no individual case met both growth
+thresholds. The packaging peer group consists of packaged Comparison,
+sequence views, explicit external inputs, and isolated distribution.
+Its median was 6.141 seconds. Timing decreased broadly across unrelated
+cases. The suite retains both public compile launches and both packaged
+runs in the expanded CLI test.
+
+All 1,258 computation paths and the pinned bootstrap hashes matched
+the pre-run, post-run and handoff manifests with SHA-256
+`bfb38af9e739fbf49ea83dbb0e852e8142e78a36fcca699f6f9eb34780ed623b`
+at base `18b9b71ba57a7ecf9424b626cccbbaaef3186e5e`. Three computation
+paths changed and no path was added or deleted. The wrapper log,
+timeline, full JUnit XML, manifests, runtime transcripts, and
+timing comparisons are under
+`%TEMP%/fenix-upstream-inclusive-span-candidate-1`.
+
+### Inclusive slice round 1 review and candidate 2
+
+Independent round 1 found six member and bracket contexts that sent
+the linked Iterable result to private sequence dispatch. A follow-up
+type guard reproduced the carrier mismatch, and inspection showed
+that the nonempty guard also assumed the private carrier. The
+preliminary clean run stopped after the type guard reproduced it.
+Candidate 2 adds all eight refusals to the existing grouped compiler
+check and retains the real CLI and packaged positive runs. The preceding
+552.982-second clean result remains evidence for candidate 1.
+The final upstream-only focused replay passed in 14.177 JUnit seconds.
+It used the focused CLI command above. The staged public compiler
+matched all eight base refusal streams and existing exit statuses.
+[Review and repair](r4-gate-audit.md#inclusive-integer-span-slice-review-round-1-and-repair)
+
+The same clean command and environment completed on the final
+candidate in 547.5154983 seconds, exit 0. The 101 CLI, 421 JVM
+and 174 typechecker cases executed freshly with no failures,
+errors or skips. The identity set is unchanged. The CLI
+finished last in both candidate runs and the accepted baseline.
+
+| Measure, seconds | Accepted measured subscript | Inclusive slice round 1 | Inclusive slice round 2 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 607.074 | 552.982 | 547.515 |
+| CLI check finished | 607.001 | 552.909 | 547.441 |
+| JVM check finished | 426.211 | 329.306 | 319.108 |
+| Typechecker check finished | 304.611 | 234.508 | 230.208 |
+| Expanded upstream CLI case | 13.875 | 14.714 | 14.075 |
+| Registered Maps CLI control | 99.841 | 86.489 | 86.635 |
+| Other CLI cases, summed | 470.042 | 429.316 | 427.399 |
+| JVM cases, summed | 940.645 | 717.881 | 706.990 |
+| Typechecker cases, summed | 137.624 | 107.192 | 103.507 |
+
+The wrapper was 59.558 seconds faster than the accepted batch start
+and 5.467 seconds faster than round 1. The expanded case took
+0.200 seconds more than the accepted case and 0.639 fewer than
+round 1. The same packaging peer group had a 6.129-second median.
+No wrapper or individual growth threshold triggered in either
+comparison.
+
+All 1,258 computation paths and the pinned bootstrap hashes match
+manifest SHA-256
+`d7d6fe9a13d9629b33cbf5bf4697559bd9aebdd8dc2378a1093b807f6080ada0`
+at base `18b9b71ba57a7ecf9424b626cccbbaaef3186e5e`. Three computation
+paths changed and none was added or deleted. Pre-run, post-run and
+handoff manifests, test XML, wrapper log, timing comparisons, and
+all retained and upstream probes are under
+`%TEMP%/fenix-upstream-inclusive-span-candidate-2-final`.
+
+Independent round 2 approved the frozen candidate. It accepted
+all 696 clean results and the timing comparison to the 607.0735339-second
+batch start and 552.9820971-second first candidate. No growth
+threshold triggered. The reviewed inputs were verified against
+the staged files and committed locally.
+[Independent approval and closure](r4-gate-audit.md#inclusive-integer-span-slice-round-2-approval-and-closure)

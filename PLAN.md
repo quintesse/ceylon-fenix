@@ -70,7 +70,7 @@ shared void run() {
 | --- | --- |
 | Completed in the first milestone | Replaced the linked Character iteration branch and its special-purpose iterator recognition with ordinary `Iterable` dispatch. The existing linked Character loop and explicit cursor passed alongside the probe. Removed `LinkedCharacterSpan`. |
 | Formatter and mixed Float | The third milestone removed `CharacterSpanRuntimeProduct` and its build, verification and lowering references. Upstream-backed source libraries use a typed upstream range. Retained slices adapt the actual upstream cursor at the incompatible iteration boundary. |
-| In progress for the wider range implementation | The fourth milestone moves scalar reads of directly constructed Integer spans to the upstream runtime and removes their dedicated registered lowering branch. `PublicRangeProduct` still installs `PublicRangeSources` for retained indexes, slices and materialization callers. Delete templates and allocation records as their callers migrate. The whole product can be deleted once its last caller, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
+| In progress for the wider range implementation | The fourth milestone moves scalar reads of directly constructed Integer spans to upstream, and the sixth shares inclusive slice lowering. `PublicRangeProduct` still installs `PublicRangeSources` for retained indexes, slices and materialization callers. Delete templates and allocation records as their callers migrate. The whole product can be deleted once its last caller, including the Iterable companion and materialization builders, has migrated or its build mode has been retired. |
 | When retiring an intermediate build mode | Move its Ceylon behavior tests to the supported runtime, then remove the mode, its packaging-only checks and code with no remaining caller. For example, `--float-direct` and the mixed Float build both use `FloatDirectRuntimeProduct.slots()`. Removing the flag alone leaves a live caller. |
 
 [First application and pruning evidence](docs/history/r4-gate-audit.md#fenix-application-and-pruning)
@@ -143,6 +143,24 @@ the milestone.**
 [Ownership and reproduction](docs/history/r4-gate-audit.md#2026-11-30-upstream-measured-integer-range-subscripts)
 [Validation and timing](docs/history/development-feedback.md#2026-11-30-upstream-measured-integer-range-subscripts)
 [Approval and closure](docs/history/r4-gate-audit.md#measured-integer-range-subscript-round-1-approval-and-closure)
+
+## Sixth milestone — upstream inclusive Integer span slices
+
+The ordinary CLI routes `[from..to]` on a directly constructed Integer
+span to the pinned runtime. Forward and reversed bounds preserve the
+span's order and include both endpoints. The checked slice reaches
+ordinary Ceylon iteration, using the iterable result from the pinned
+runtime. Registered range slice callers share the linked lowering
+and their existing slots remain live. Round 1 found that private
+sequence operations could reach javac on a linked result. The repair
+restores the located refusals for private operations and sequence
+guards. The admitted iteration route remains available. **Independent
+round 2 approved and closed the milestone.** Clean validation passed
+all 696 cases on the repaired inputs in 547.515 seconds.
+[Ownership and reproduction](docs/history/r4-gate-audit.md#2026-11-30-upstream-inclusive-integer-span-slices)
+[Validation and timing](docs/history/development-feedback.md#2026-11-30-upstream-inclusive-integer-span-slices)
+[Review and repair](docs/history/r4-gate-audit.md#inclusive-integer-span-slice-review-round-1-and-repair)
+[Approval and closure](docs/history/r4-gate-audit.md#inclusive-integer-span-slice-round-2-approval-and-closure)
 
 ## R4 progress
 

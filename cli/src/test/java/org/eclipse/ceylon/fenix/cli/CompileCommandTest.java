@@ -377,6 +377,7 @@ class CompileCommandTest {
                     printScalars();
                     preserveSequenceOperations();
                     runIndexed();
+                    runInclusiveSlices();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -425,14 +426,25 @@ class CompileCommandTest {
         assertEquals(6, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
         var generalClasses = dir.resolve("general-app/classes");
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
-        assertSharedUpstreamLoop(generalBytes, program, 11);
+        assertSharedUpstreamLoop(generalBytes, program, 13);
         var generalCalls = invocations(generalBytes);
         var indexCalls = generalCalls.stream()
-                .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range"))
+                .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
+                        && call.name().equalsString("getFromFirst"))
                 .toList();
         assertEquals(2, indexCalls.size());
         for (var call : indexCalls) {
             assertEquals("ceylon/language/Range.getFromFirst(J)Lceylon/language/Enumerable;", memberKey(call));
+            assertEquals(Opcode.INVOKEVIRTUAL, call.opcode());
+        }
+        var inclusiveSlices = generalCalls.stream()
+                .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
+                        && call.name().equalsString("span"))
+                .toList();
+        assertEquals(2, inclusiveSlices.size());
+        for (var call : inclusiveSlices) {
+            assertEquals("ceylon/language/Range.span(Lceylon/language/Integer;Lceylon/language/Integer;)Lceylon/language/Sequential;",
+                    memberKey(call));
             assertEquals(Opcode.INVOKEVIRTUAL, call.opcode());
         }
         var measures = generalCalls.stream()
@@ -457,19 +469,28 @@ class CompileCommandTest {
         assertEquals("1\n2\n3\na\nb\nc\n100\n101\n1\n7\n11\n2\n7\n11\n"
                 + "255\n-0.0\ntrue\n42\né\ntext\n<null>\n255\n<null>\n255\nmixed\n"
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
-                + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n", general.out());
+                + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n"
+                + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
-        for (var owner : List.of("span_", "Range", "Span", "Integer", "measure_", "Measure", "empty_")) {
+        for (var owner : List.of("span_", "Range", "Span", "Span$1anonymous_0_", "Integer", "measure_", "Measure", "empty_")) {
             assertTrue(generalLoads.lines().anyMatch(line -> line.endsWith("ceylon.language." + owner
                     + " source: " + languageSource)), owner);
         }
         assertObjectIterationDescriptors(generalClasspath, program.replace('/', '.'));
         assertUpstreamFormatterLibrary(language, common, model, classPath);
-        assertGroupedApplicationRejections("upstream-builder", List.of(new Refusal(
-                "shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
-                "StringBuilder requires the verified StringBuilder runtime")),
+        var refusals = new ArrayList<Refusal>();
+        refusals.add(new Refusal("shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
+                "StringBuilder requires the verified StringBuilder runtime"));
+        for (var operation : List.of(".size", "[2..1]", "[0]", ".getFromFirst(0)", ".span(2, 1)", ".rest"))
+            refusals.add(new Refusal("shared void run() { print(((9..5)[1..3])" + operation + "); }",
+                    "Slicing requires a Sequential, Sequence or Empty receiver"));
+        for (var condition : List.of("is [Integer+] part", "nonempty part"))
+            refusals.add(new Refusal("shared void run() { print([].size); if (" + condition
+                    + " = (9..5)[1..3]) { print(8); } else { print(0); } }",
+                    "Slicing requires a Sequential, Sequence or Empty receiver"));
+        assertGroupedApplicationRejections("upstream-outside-slots", refusals,
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString());
     }

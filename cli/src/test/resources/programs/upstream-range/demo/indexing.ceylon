@@ -17,3 +17,13 @@ void runIndexed() {
     print(indexedMeasure(3, 3));
     print(indexedMeasure(0, 0));
 }
+
+Integer traceSliceOperand(Integer operand) {
+    print(operand);
+    return operand;
+}
+
+void runInclusiveSlices() {
+    show((traceSliceOperand(9)..traceSliceOperand(5))[traceSliceOperand(1)..traceSliceOperand(3)]);
+    show((9..5)[3..1]);
+}
