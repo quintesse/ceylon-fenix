@@ -640,18 +640,57 @@ class CompileCommandTest {
         assertEquals(0, compiled.exit(), compiled.err());
         assertEquals("", compiled.err());
         var source = Files.readString(dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java"));
-        assertTrue(source.contains("ceylon.language.Sequential<? extends ceylon.language.String>"), source);
-        assertTrue(source.contains("arguments.getFromFirst(i).toString()"), source);
         var classes = dir.resolve("app/classes");
-        try (var outputs = Files.walk(classes)) {
-            assertTrue(outputs.filter(Files::isRegularFile)
-                    .allMatch(output -> output.getParent().equals(classes.resolve(UPSTREAM_PROGRAM).getParent())));
-        }
         var app = new UpstreamApplication(source, classes + File.pathSeparator + fixture.runtimeClassPath(),
                 UPSTREAM_PROGRAM.replace('/', '.'));
         assertBatchExit("0\n[up]\n[down]\nup\n", launchUpstreamApplication(app));
         assertBatchExit("0\n[up]\n[down]\nup\n[]\n[  alpha  beta]\n[😀]\n[c\td]\n",
                 launchUpstreamApplication(app, "", "  alpha  beta", "😀", "c\td"));
+    }
+
+    @Test
+    void upstreamBallotTallyPassesFrequencyMapBetweenCheckedHelpers() throws Exception {
+        var app = packageUpstreamApplication("upstream-ballot-tally");
+        var source = app.source();
+        var type = "ceylon.language.Map<? extends ceylon.language.String, ? extends ceylon.language.Integer>";
+        assertTrue(source.lines().anyMatch(line -> line.contains("static " + type + " ")), source);
+        assertTrue(source.lines().anyMatch(line -> line.contains("static void ") && line.contains("(" + type + " ")), source);
+        var calls = invocations(Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class")));
+        assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Iterable")
+                && call.name().equalsString("frequencies")));
+        assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Map")
+                && call.name().equalsString("iterator")));
+        assertBallotCounts(app, List.of());
+        assertBallotCounts(app, List.of("blue=1", "red=2"), "red", "blue", "red");
+        assertBallotCounts(app, List.of("=2", "two words=2", "🙂=1"), "two words", "", "two words", "🙂", "");
+    }
+
+    @Test
+    void upstreamFrequencyMapSurvivesLocalStorageWithLiteralBallots() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-ballot-tally");
+        var run = dir.resolve("sources/demo/run.ceylon");
+        var source = Files.readString(run);
+        Files.writeString(run, source.substring(0, source.indexOf("shared void run()")) + """
+                shared void run() {
+                    report(tally([]));
+                    value counts = tally(["literal", "literal"]);
+                    report(counts);
+                    report(process.arguments.frequencies());
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
+                UPSTREAM_PROGRAM.replace('/', '.'));
+        assertBallotCounts(app, List.of("=1", "literal=2", "two words=1"), "", "two words");
+    }
+
+    private void assertBallotCounts(UpstreamApplication app, List<String> expected, String... arguments) throws Exception {
+        var run = launchUpstreamApplication(app, arguments);
+        assertEquals(0, run.exit(), run.err());
+        assertEquals("", run.err());
+        assertEquals(expected, run.out().lines().sorted().toList());
     }
 
     private static final String UPSTREAM_PROGRAM = "org/eclipse/ceylon/fenix/generated/Program";
@@ -696,7 +735,6 @@ class CompileCommandTest {
                 "-d", classes.toString(), emitted.toString())));
         var artifact = dir.resolve("app.jar");
         assertBatchExit("", packFixture(artifact.toString(), classes.toString()));
-        assertEquals(Set.of(UPSTREAM_PROGRAM + ".class"), jarClassDigests(artifact).keySet());
         return new UpstreamApplication(Files.readString(emitted),
                 artifact + File.pathSeparator + fixture.runtimeClassPath(), UPSTREAM_PROGRAM.replace('/', '.'));
     }

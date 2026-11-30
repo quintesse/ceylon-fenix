@@ -1011,6 +1011,7 @@ final class ScalarLowering {
             upstreamMeasureSites = measures.select();
         }
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
+        var terminalCalls = Collections.newSetFromMap(new IdentityHashMap<Tree.InvocationExpression, Boolean>());
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         if (linkedCompleteFloat && !sourceLibrary && linkedIterable != null) {
@@ -1104,6 +1105,12 @@ final class ScalarLowering {
             private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
+                if (upstreamRuntime && !sourceLibrary && UpstreamFrequencies.call(call)) {
+                    terminalCalls.add(call);
+                    var input = ungroup(((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary());
+                    if (processArguments(input)) nativeProcessArguments.add(input);
+                    else demand[1] = true;
+                }
                 var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(call) : null;
                 if (correspondence != null && !libraryUnits.contains(u)) {
                     correspondence.member().getPrimary().visit(this);
@@ -1607,7 +1614,7 @@ final class ScalarLowering {
                     fixedTuples = true;
                 var expression = iterator.getSpecifierExpression().getExpression();
                 var input = ungroup(expression);
-                if (processArguments(input) && !libraryUnits.contains(u)) directProcessArguments.add(input);
+                if (processArguments(input) && !libraryUnits.contains(u)) nativeProcessArguments.add(input);
                 if (input instanceof Tree.RangeOp) {
                     directRanges.add(input);
                     try { super.visit(n); } finally { directRanges.remove(input); }
@@ -1622,7 +1629,7 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.QualifiedMemberExpression n) {
-                if (!libraryUnits.contains(u) && processArguments(n) && !directProcessArguments.contains(n)) {
+                if (!libraryUnits.contains(u) && processArguments(n) && !nativeProcessArguments.contains(n)) {
                     // This value enters the same sequence operations as literals and other producers.
                     sequences = sequenceCandidate;
                     copiesProcessArguments = true;
@@ -1811,6 +1818,7 @@ final class ScalarLowering {
                     proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 // The checked Empty.rest returns the existing singleton; it does not produce a private view.
                 if (linkedEmptySequence) proof.recognizeSingletonTails(LinkedEmptySequence::exactEmptyRest);
+                proof.allowTerminalCalls(terminalCalls);
                 proof.trackViewCopies(copies);
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
@@ -1820,6 +1828,7 @@ final class ScalarLowering {
             if (fixedTuples) {
                 selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
                 var proof = new SequenceViewUses(tupleUses, sequenceSlots, diagnostics);
+                proof.allowTerminalCalls(terminalCalls);
                 var materialized = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
                 materialized.addAll(linkedFloatInputs);
                 materialized.addAll(linkedInitializerTuples);
@@ -3175,7 +3184,8 @@ final class ScalarLowering {
     private boolean upstreamRuntime;
     private boolean readsProcessArguments;
     private boolean copiesProcessArguments;
-    private final Set<Tree.Term> directProcessArguments = Collections.newSetFromMap(new IdentityHashMap<>());
+    private IterableBridge stringIterableBridge;
+    private final Set<Tree.Term> nativeProcessArguments = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
     private boolean linkedAppliedInterface;
@@ -3631,6 +3641,8 @@ final class ScalarLowering {
         if (upstreamRuntime) {
             if (upstreamApplication() && LinkedRuntimeIteration.integerRange(t, unit))
                 return LinkedRuntimeIteration.RANGE;
+            if (!sourceLibrary && upstreamApplication() && UpstreamFrequencies.map(t, unit))
+                return UpstreamFrequencies.MAP;
             if (sourceLibrary && LinkedRuntimeIteration.characterRange(t, unit))
                 return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
@@ -5469,7 +5481,7 @@ final class ScalarLowering {
         if (!unusedLocalExtrema.isEmpty()) lowered.removeIf(function -> unusedLocalExtrema.contains(function.binding()));
         var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner(),
-                readsProcessArguments, copiesProcessArguments);
+                readsProcessArguments, copiesProcessArguments, stringIterableBridge);
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
         try {
             return new ExpressionRegions(integerCells).lower(application);
@@ -8183,12 +8195,12 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || upstreamRuntime || characterRange) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
+                if (UpstreamFrequencies.MAP.equals(source.type()) || LinkedRuntimeIteration.STRINGS.equals(source.type()))
+                    return linkedRuntimeTraversal(f, single, input, source, required(LinkedRuntimeIteration.element(sourceType, unit)));
                 if (nativeIterableReceiver(source) || characterRange && LinkedMapRuntime.ITERABLE.equals(source.type())) {
                     var element = LinkedRuntimeIteration.element(sourceType, unit);
                     return linkedRuntimeTraversal(f, single, input, publicIterable(source, input), required(element));
                 }
-                if (LinkedRuntimeIteration.STRINGS.equals(source.type()))
-                    return linkedRuntimeTraversal(f, single, input, source, unit.getStringType());
                 if (linkedVariadicSequences && argumentSequences.sequenceValue(input)
                         && source.type().equals(LinkedArgumentSequences.SEQUENCE))
                     return linkedRuntimeTraversal(f, single, input, source, unit.getSequentialElementType(sourceType));
@@ -9873,16 +9885,21 @@ final class ScalarLowering {
 
     private Statement linkedRuntimeTraversal(Tree.ForStatement loop, Tree.Variable variable, Tree.Term input, Expr source, Type element) {
         var cursor = new RuntimeMemberCall(LinkedMapRuntime.CURSOR, source, "iterator", List.of(), loc(input));
-        return linkedIteratorTraversal(loop, variable, cursor, element);
+        var carrier = UpstreamFrequencies.MAP.equals(source.type()) ? UpstreamFrequencies.ENTRY : null;
+        return linkedIteratorTraversal(loop, variable, cursor, element, carrier);
     }
 
     private Statement linkedIteratorTraversal(Tree.ForStatement loop, Tree.Variable variable, Expr cursor, Type element) {
+        return linkedIteratorTraversal(loop, variable, cursor, element, null);
+    }
+
+    private Statement linkedIteratorTraversal(Tree.ForStatement loop, Tree.Variable variable, Expr cursor, Type element, Kind carrier) {
         if (variable == null) reject(loop, "Checked collection traversal requires one immutable element");
         var model = variable.getDeclarationModel();
         if (model.isVariable() || !model.getType().isExactly(element))
             reject(variable, "Checked collection traversal requires the exact element");
         annotations(variable, false);
-        var payload = scalar(element, variable);
+        var payload = carrier == null ? scalar(element, variable) : carrier;
         bindingKinds.put(model, payload);
         var binding = bind(model);
         var target = new Loop(nextLoop++);
@@ -10013,6 +10030,19 @@ final class ScalarLowering {
                 : new CastExpr(LinkedMapRuntime.ITERABLE, input, loc(site));
     }
 
+    private Expr upstreamStringIterable(Tree.Term input) {
+        var source = expr(input);
+        if (LinkedRuntimeIteration.STRINGS.equals(source.type())) return source;
+        var iterable = references.get(originalIterable);
+        if (iterable == null) reject(input, "Upstream frequencies requires a checked String iterable");
+        consume(source, iterable, input);
+        stringIterableBridge = new IterableBridge(iterable,
+                memberBinding(originalIterable.getDirectMember("iterator", null, false)),
+                memberBinding(originalIterator.getDirectMember("next", null, false)));
+        return new RuntimeCall(UpstreamFrequencies.STRINGS, CeylonJvmCompiler.MAIN_CLASS, UpstreamFrequencies.VIEW,
+                List.of(boundary(source, iterable, input)), loc(input));
+    }
+
     private boolean linkedIndexed(Tree.IndexExpression index) {
         if (!upstreamRuntime)
             return linkedPublicRanges && LinkedPublicRanges.indexed(index)
@@ -10050,7 +10080,7 @@ final class ScalarLowering {
             var at = loc(t);
             var singleton = new RuntimeCall(owner, owner.binding(), "get_", List.of(), at);
             var arguments = new RuntimeMemberCall(LinkedRuntimeIteration.STRINGS, singleton, "getArguments", List.of(), at);
-            if (directProcessArguments.contains(t)) return arguments;
+            if (nativeProcessArguments.contains(t)) return arguments;
             return new RuntimeCall(SEQUENTIAL, CeylonJvmCompiler.MAIN_CLASS, LinkedRuntimeIteration.COPY_ARGUMENTS,
                     List.of(arguments), at);
         }
@@ -12557,6 +12587,11 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
+        if (!sourceLibrary && upstreamApplication() && UpstreamFrequencies.call(c)) {
+            var input = ((Tree.QualifiedMemberExpression) c.getPrimary()).getPrimary();
+            return new RuntimeMemberCall(UpstreamFrequencies.MAP, upstreamStringIterable(input),
+                    "frequencies", arguments(c), loc(c));
+        }
         if (linkedCallableSequences) {
             var slice = linkedVariadicSequences ? LinkedArgumentSequences.slice(c) : null;
             if (slice != null) return checkedSequenceSlice(c, slice);
@@ -14867,7 +14902,9 @@ final class ScalarLowering {
 
     private Expr entryRead(Tree.QualifiedMemberExpression member) {
         var receiverType = member.getPrimary().getTypeModel().resolveAliases();
-        if (linkedEntryTuple && (EntryTupleMetamodelProduct.entry(receiverType, unit)
+        var receiver = expr(member.getPrimary());
+        boolean upstream = UpstreamFrequencies.ENTRY.equals(receiver.type());
+        if (upstream || linkedEntryTuple && (EntryTupleMetamodelProduct.entry(receiverType, unit)
                 || linkedTypeParameterMaps && LinkedTypeParameterMaps.entry(receiverType, unit))) {
             var model = unit.getEntryDeclaration();
             var declaration = member.getDeclaration();
@@ -14875,7 +14912,8 @@ final class ScalarLowering {
             if (declaration != model.getDirectMember(name, null, false)
                     || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference())
                 reject(member, "Expected checked public Entry getter");
-            var receiver = expr(member.getPrimary());
+            if (upstream && !"key".equals(name) && !"item".equals(name))
+                reject(member, "Upstream Entry supports direct key and item reads");
             var at = loc(member);
             return switch (name) {
                 case "pair" -> new RuntimeMemberCall(EntryTupleMetamodelProduct.PAIR_TYPE, receiver, "getPair", List.of(), at);
@@ -14895,7 +14933,6 @@ final class ScalarLowering {
         boolean pair = declaration == originalEntry.pair().getDeclarationModel();
         if (!pair && !entryStoredMember(declaration))
             reject(member, "Entry supports direct key, item and pair reads");
-        var receiver = expr(member.getPrimary());
         consume(receiver, carrier, member);
         return entryMemberRead(receiverType, (Value) declaration, member.getTypeModel(), receiver, member);
     }

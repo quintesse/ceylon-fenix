@@ -1673,3 +1673,144 @@ The independent commands and outputs are in
 `E:/fenix-validation/word-counter-candidate-3-20261130/evidence/reviewer/review.log`.
 The closure manifests are in the parent evidence directory.
 [Approved clean run and timing](development-feedback.md#word-counter-candidate-3)
+
+## 2026-11-30 ballot tally baseline
+
+Reviewed `b96259db`. Recompiled the word-counter fixture with the public Fenix
+CLI and packaged its classes once with stock `jar`. Two JDK 25 launches of that
+artifact with the three supplied runtime JARs printed `0` for no arguments
+and `5` for four arguments (`blue  sky`, the empty string, `snow<TAB>day`
+with a literal tab, and `🙂`). Both exited 0.
+[Word-counter commands](../usage/jvm-execution.md#count-words-in-command-line-arguments)
+
+The [next application](../../PLAN.md#next-milestone--tally-command-line-ballots-with-the-upstream-library)
+uses the original language library's `Iterable.frequencies()`. Using the
+same Fenix command with its demo sources exited 1 at 1:1, 3:13 and 10:12
+with `Unsupported JVM scalar type: Map<String,Integer>`. These diagnostics
+establish the first visible blocker. Later emission and linkage remain untested
+in Fenix.
+
+The upstream compiler built the identical source offline using the
+[1.3.4 bootstrap setup](#2026-11-29-upstream-134-bootstrap). On JDK 25,
+`java -cp "<demo-1.car>;<language.jar>;<common.jar>;<model.jar>" demo.run_`
+exited 0 for each of the three argument sets in the plan. The empty launch
+printed nothing. The second printed `red=2` and `blue=1`. The third printed
+`=2`, `🙂=1` and `two words=2`. Acceptance compares complete output lines
+with multiplicity and permits different iteration orders. This review used
+focused program runs. The 700-test, 629.139-second full-suite result is the
+preceding milestone's recorded validation.
+
+## 2026-12-01 upstream ballot tally
+
+The compiler matches the checked refinement of `Iterable.frequencies()` for
+the application result `Map<String,Integer>`. It emits the zero-argument
+upstream interface call and carries both generic component types across the
+tally return and report parameter. The common upstream Iterator and
+Finished traversal handles the returned Map. The checked Entry getter
+results drive String and Integer unboxing.
+
+The existing private String iterable carrier still accepts tuples, the empty
+value and arguments passed through ordinary helpers. At the upstream
+method call, a lazy view boxes strings as the private iterator yields them.
+Direct calls on `process.arguments` can use its upstream sequence. At a
+private helper boundary the argument conversion from the word counter
+remains in use. The JVM collection-use proof accepts the checked upstream
+call as a terminal read so a literal can pass through that helper. The
+language sources, typechecker and runtime JARs were unchanged.
+
+The public CLI compiled the approved fixture once, followed by stock
+`javac --release 25 -proc:none` and `jar --create`. The table lists complete
+stdout from launches of that same application JAR with the three pinned
+upstream JARs. The check compares sorted lines and preserves multiplicity.
+
+| Arguments | Stdout in observed order | Exit |
+| --- | --- | --- |
+| No arguments | No lines | 0 |
+| `"red" "blue" "red"` | `red=2`, `blue=1` | 0 |
+| `"two words" "" "two words" "🙂" ""` | `=2`, `🙂=1`, `two words=2` | 0 |
+
+Stock `javap` showed `ceylon/language/Iterable.frequencies:()Lceylon/language/Map;`,
+`ceylon/language/Map.iterator:()Lceylon/language/Iterator;` and the upstream
+`Entry.getKey` and `Entry.getItem` calls. An additional program passes both a
+saved inferred result from a literal and a saved explicitly typed result from
+process arguments to the reporter. The literal produced `literal=2`. The
+saved result and a direct frequencies call each produced the three expected
+argument counts, and the empty literal produced no output. The launch exited
+0. [CLI commands](../usage/jvm-execution.md#tally-command-line-ballots)
+
+The final focused CLI run passed the packaged tally, saved-result and literal
+regression, word counter and argument-boundary witness. The earlier broader
+checkpoint passed seven CLI cases and 39 JVM Entry and loop cases. The
+word counter and argument-boundary programs still checked the same
+observable results. The argument-boundary test dropped assertions on the
+private conversion source and class layout. The tally test checks the
+upstream method owners in the stock classfile as well as output and exit
+status.
+
+The frozen candidate has 1,268 computation paths, including three added
+paths, in `expected-inputs.json` with SHA-256
+`71ea5addb607492d7cf8807775d1dc5bb69f3adc36dd43dd74aa8ff7641ee29c`.
+The manifest, stock commands, compiler output, launches, disassembly and
+focused reports are under
+`E:/fenix-validation/ballot-tally-candidate-1-20261201/evidence`.
+See `manual.ps1`, `manual-stock-fixed.log` and `final-focus-fixed.xml`.
+
+The frozen candidate completed clean offline validation in 558.134 seconds
+with all 683 tests passing. The original checkout matches the inputs in the
+clean run. [Validation and runtime growth review](development-feedback.md#2026-12-01-upstream-ballot-tally)
+
+### Ballot tally round 1 approval and closure
+
+On 2026-12-01 the independent reviewer returned **APPROVED** for the frozen
+candidate with manifest SHA-256
+`71ea5addb607492d7cf8807775d1dc5bb69f3adc36dd43dd74aa8ff7641ee29c`.
+The reviewer reconciled all 1,268 computation paths, the isolated replica
+and the three pinned runtime JARs. The approved candidate passed 683 fresh
+tests in 558.134 seconds. The timing review accepted both previously
+explained batch-start case increases.
+
+The reviewer reproduced all three launches with a single stock-packaged
+JAR and confirmed upstream class origins. An independent probe forwarded
+saved maps, read strongly typed entry components and used the count in
+arithmetic. It verified empty input, repeated literals, spaces and Unicode.
+The review reproduced the word counter and argument-boundary witness and
+checked that the wider `Map<Integer,Integer>` example retained its
+unsupported diagnostic.
+
+The user authorized local closure after approval. The working tree and
+index matched the reviewed computation inputs, with three additions and
+zero deletions. The closure included the plan, baseline, usage and
+development records. The two untracked draft specifications retained
+their original bytes.
+
+The independent verdict, commands and outputs are in
+`E:/fenix-validation/ballot-tally-candidate-1-20261201/review-round-1`.
+The closure manifests are in the sibling `evidence` directory.
+[Approved clean run and timing](development-feedback.md#2026-12-01-upstream-ballot-tally)
+
+## 2026-12-01 ballot tally investigation
+
+At `4cca4a32`, the checker accepted the unchanged application. A visitor
+on its checked tree found the original `Iterable.frequencies` declaration
+on `{String*}` and the applied result `Map<String,Integer>`. The map's
+Iterable supertype supplied `String->Integer` to the loop. The resolved
+`Entry.key` and `Entry.item` getters had types `String` and `Integer`.
+The checked type of `process.arguments` was `String[]`. The public CLI
+reproduced the three unsupported Map diagnostics at 1:1, 3:13 and 10:12.
+
+Stock JDK 25 `javap` on the pinned language JAR showed that `frequencies()`
+takes no arguments and returns a covariant Map of boxed keys and Integers.
+A Java probe compiled with `javac --release 25 -proc:none -Xlint:all`
+accepted the upstream argument sequence as an `Iterable<? extends
+ceylon.language.String,?>`. It passed the saved map to a second method,
+then used the map's iterator and Entry getters. The three specified launches
+against the pinned JARs produced the expected lines. This probe establishes
+the JVM signature and runtime behavior; Fenix emission remained open.
+
+An additional baseline Ceylon helper with a `{String*}` formal iterated
+over both a two-String tuple and an empty tuple. Public CLI compilation and
+launch against the pinned JARs succeeded and printed `left` and `right`.
+This supplies a regression witness for the existing private Iterable path
+alongside the word counter and its argument-boundary program. Probe sources
+and checker output are in
+`E:/fenix-validation/ballot-investigation-4cca4a32`.

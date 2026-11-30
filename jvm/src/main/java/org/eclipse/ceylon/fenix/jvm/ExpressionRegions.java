@@ -52,7 +52,8 @@ final class ExpressionRegions {
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
                     p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing())).toList(),
-                app.array(), app.fixedTuple(), app.readsProcessArguments(), app.copiesProcessArguments());
+                app.array(), app.fixedTuple(), app.readsProcessArguments(), app.copiesProcessArguments(),
+                app.stringIterableBridge());
     }
     private SuperInvocation superInvocation(SuperInvocation invocation) {
         if (invocation == null) return null;

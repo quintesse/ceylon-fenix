@@ -1,5 +1,65 @@
 # Ceylon Fenix: current implementation plan
 
+<a id="next-milestone--tally-command-line-ballots-with-the-upstream-library"></a>
+
+## Tenth milestone — tally command-line ballots with the upstream library
+
+**Closed after independent round 1 approval.** The next application remains
+an open decision.
+
+At `b96259db` the word counter accepts real process arguments and uses the
+upstream String iterator. The next application adds a capability useful to
+other programs: call an inherited library method and pass its typed collection
+result between ordinary Ceylon functions. [Progress review and baseline](docs/history/r4-gate-audit.md#2026-11-30-ballot-tally-baseline)
+
+Each command-line argument is one ballot, including an empty argument or one
+containing spaces. Compile this `run.ceylon` in `module demo "1" {}` once:
+
+```ceylon
+Map<String,Integer> tally({String*} ballots) => ballots.frequencies();
+
+void report(Map<String,Integer> counts) {
+    for (entry in counts) {
+        print("``entry.key``=``entry.item``");
+    }
+}
+
+shared void run() {
+    report(tally(process.arguments));
+}
+```
+
+| Launch arguments | Required stdout lines (in any order) |
+| --- | --- |
+| No arguments | No lines |
+| `"red" "blue" "red"` | `red=2`, `blue=1` |
+| `"two words" "" "two words" "🙂" ""` | `two words=2`, `=2`, `🙂=1` |
+
+Use the public CLI and stock JDK 25. Launch the same packaged artifact against
+the three pinned upstream JARs, require exit 0 and exactly one line per distinct
+key. Inspect the emitted Java or bytecode for the upstream `frequencies()`
+call and traversal of its returned map. Retain the checked key and item types
+across the return and parameter. Also pass a saved result to the reporting
+helper. Lookup, sorting and the wider Map API can wait for an application
+that needs them.
+
+Investigate the checked method, receiver and result together, including the
+existing conversion between upstream arguments and Fenix's private String
+sequence. Reuse shared declaration and type lowering where possible. Keep
+counting in the upstream implementation. Remove superseded branches when their
+callers migrate. Preserve the word counter and argument-boundary witness.
+Use focused checks during edits and the normal validation and runtime-growth
+review at closure. The word-counter clean run had 0.861 seconds of headroom;
+factor that measured cost into test design from the outset.
+
+The approved implementation passed all three stock JDK 25 launches and the
+saved-result probe. The clean offline suite passed all 683 tests in 558.134
+seconds.
+[CLI procedure](docs/usage/jvm-execution.md#tally-command-line-ballots)
+[Ballot tally evidence](docs/history/r4-gate-audit.md#2026-12-01-upstream-ballot-tally)
+[Validation and timing](docs/history/development-feedback.md#2026-12-01-upstream-ballot-tally)
+[Approval and closure](docs/history/r4-gate-audit.md#ballot-tally-round-1-approval-and-closure)
+
 ## Test priorities during the bootstrap
 
 Keep tests that can expose a Fenix compiler defect: wrong values or effects,
@@ -32,13 +92,13 @@ helper parameter and result. The first review found regressions in existing
 String sequence programs. The revised implementation keeps their existing
 carrier and converts upstream arguments when they enter those sequence
 operations. Frozen candidate 3 passed all 700 tests in 629.139 seconds.
-The next milestone remains a separate decision.
+The ballot tally above follows this closure.
 [Implementation and stock-tool verification](docs/history/r4-gate-audit.md#2026-11-30-upstream-command-line-word-counter)
 [CLI commands](docs/usage/jvm-execution.md#count-words-in-command-line-arguments)
 [Validation and timing](docs/history/development-feedback.md#word-counter-candidate-3)
 [Approval and closure](docs/history/r4-gate-audit.md#word-counter-round-2-approval-and-closure)
 
-Updated 2026-11-30. **Nine bootstrap milestones are closed.** The label
+Updated 2026-12-01. **Ten bootstrap milestones are closed.** The label
 printer uses upstream String iteration both directly and through a
 `{Character*}` parameter. Round 3 approved the frozen candidate after
 all 698 tests passed in 625.168 seconds on JDK 25 with the pinned JARs.

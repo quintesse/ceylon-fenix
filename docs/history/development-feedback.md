@@ -16133,3 +16133,72 @@ other cases also ran faster, so the 82.683-second wrapper difference
 cannot all be attributed to their removal. Gradle reports are in each
 module's `build/test-results/test`; the two wrapper logs and stopwatch
 results are under `%TEMP%/fenix-test-prune-49c29507`.
+
+## 2026-12-01 upstream ballot tally
+
+The frozen candidate at baseline `4cca4a32` passed the clean offline suite
+on Windows 11 Pro 10.0.26200, AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and
+Gradle 9.2.1 using four maximum workers. The checkout was a byte-identical
+replica with no sibling legacy checkout. The original, staged, before-run
+and after-run manifests match all 1,268 computation paths and all three
+pinned upstream JAR hashes.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **558.134 seconds** with **683 passes** across
+102 CLI, 407 JVM and 174 frontend cases and zero failures, errors or skips.
+Each test task ran freshly. The CLI check finished last at 558.063 seconds.
+The [19 earlier retirements](#2026-11-30-compiler-focused-test-pruning)
+account for the drop from the 700-case word-counter suite before the two
+new ballot cases. Both new cases run the generated program. The packaged
+case checks the upstream calls and the three acceptance launches. The
+saved-result case exercises a different String iterable producer and the
+direct argument receiver. The helper-boundary regression retains its
+real JVM launches after removing private code and layout assertions.
+
+### Ballot tally runtime growth review
+
+| Measure, seconds | Accepted word counter | Ballot tally |
+| --- | ---: | ---: |
+| Clean wrapper | 629.139 | 558.134 |
+| CLI check finished | 629.049 | 558.063 |
+| JVM check finished | 406.253 | 328.364 |
+| Typechecker check finished | 310.252 | 239.963 |
+| Packaged word counter | 4.295 | 4.115 |
+| Packaged String traversal | 3.744 | 3.735 |
+| Argument boundaries through helpers | 1.813 | 1.368 |
+
+The wrapper was 71.005 seconds (11.286%) faster than
+[word-counter candidate 3](#word-counter-candidate-3) and 50.393 seconds
+(8.281%) faster than the [608.527-second bootstrap start](#2026-11-29-upstream-134-range-application).
+The comparison uses clean runs with the same command, JDK and worker limit.
+The 549.706-second test-pruning run above was incremental.
+
+The packaged tally took 4.306 seconds. The median for the existing
+packaged word counter and String traversal cases was 3.925 seconds.
+Those cases use the same staged compiler, stock Java compilation and
+packaging helper. The saved-result case took 1.262 seconds, compared with
+1.368 seconds for the argument-boundary case, which also compiles in process
+and launches a JVM against the pinned runtime. The changed and new cases
+remain below the growth thresholds. Median change for the same cases
+outside the edited CLI cases was −0.102 seconds for 97 CLI cases, −0.344 for
+407 JVM cases and −0.041 for 174 frontend cases against the accepted word
+counter. JUnit seconds measure work under overlapping forks.
+
+Two case screens remain visible against the older bootstrap start. The
+expanded range case took 5.479 seconds at the start, 14.524 in the accepted
+word counter and 15.633 in this run. The accepted case includes additional
+range and refusal witnesses. The boxed Comparison linkage case took 10.766,
+15.951 and 15.766 seconds. It includes the first compiler startup-cache
+recording, as measured in the [preceding clean and matched focused runs](#word-counter-candidate-3).
+Both cases retain their accepted workloads. The range case's latest change
+was 1.109 seconds and the Comparison case was 0.185 seconds faster than its
+accepted result.
+
+Evidence is in `E:/fenix-validation/ballot-tally-candidate-1-20261201/evidence`.
+It includes `completion.json`, `completion.log`, `timeline.tsv`, JUnit XML
+under `cli`, `jvm` and `typechecker`, and the numerical comparisons in
+`comparison-vs-word-counter.json` and `comparison-vs-bootstrap-start.json`.
+[Stock-tool reproduction](r4-gate-audit.md#2026-12-01-upstream-ballot-tally)

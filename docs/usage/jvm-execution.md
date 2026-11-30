@@ -194,6 +194,28 @@ entering Ceylon. The checked `process.arguments` value can pass through a
 contents of the individual arguments, including empty strings, spaces, tabs
 and supplementary Unicode characters.
 
+### Tally command-line ballots
+
+Use the same pinned runtime classpath and JDK 25 as the upstream range
+example. Each argument is one ballot.
+
+~~~powershell
+$ballots = 'cli/src/test/resources/programs/upstream-ballot-tally'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $ballots --entry demo::run --out build/upstream-ballot-app --language-runtime $language --java-dependency $common --java-dependency $model "$ballots/demo/module.ceylon" "$ballots/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-ballot-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-ballot-classes build/upstream-ballot-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-ballot-app.jar -C build/upstream-ballot-classes .
+$app = "build/upstream-ballot-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'red' 'blue' 'red'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'two words' '' 'two words' '🙂' ''
+~~~
+
+The first launch prints no lines. The second prints `red=2` and `blue=1`.
+The third prints `two words=2`, `=2` and `🙂=1`. The program prints one
+complete line per key in the upstream map's iteration order.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the
