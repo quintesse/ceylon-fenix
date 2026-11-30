@@ -12,6 +12,9 @@ final class LinkedRuntimeIteration {
     static final String OBJECT_DESCRIPTOR_OWNER = "ceylon.language.Object";
     static final String RANGE_OWNER = "ceylon.language.Range";
     static final ScalarIr.Reference RANGE = new ScalarIr.Reference(RANGE_OWNER);
+    static final ScalarIr.Reference STRINGS = new ScalarIr.Reference(LanguageRuntime.SEQUENTIAL,
+            java.util.List.of(LinkedString.BOX));
+    static final String COPY_ARGUMENTS = "$copyProcessArguments";
     static final ScalarIr.Reference CHARACTER_RANGE = new ScalarIr.Reference(RANGE_OWNER,
             java.util.List.of(new ScalarIr.Reference(LanguageRuntime.CHARACTER)));
     private LinkedRuntimeIteration() {}

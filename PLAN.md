@@ -1,6 +1,26 @@
 # Ceylon Fenix: current implementation plan
 
-Updated 2026-11-30. **Eight bootstrap milestones are closed.** The label
+## Ninth milestone — command-line word counter
+
+**Closed after independent round 2 approval.** The `demo/1` word counter
+compiled through the public CLI and was packaged on JDK 25. Three
+separate launches of that artifact against the pinned upstream runtime
+JARs printed `0`, `0` and `5` for no arguments, one empty argument and
+the specified whitespace and Unicode inputs.
+
+The pinned upstream application now passes all three stock JDK 25 launches.
+A second packaged application preserves each argument through a saved local,
+helper parameter and result. The first review found regressions in existing
+String sequence programs. The revised implementation keeps their existing
+carrier and converts upstream arguments when they enter those sequence
+operations. Frozen candidate 3 passed all 700 tests in 629.139 seconds.
+The next milestone remains a separate decision.
+[Implementation and stock-tool verification](docs/history/r4-gate-audit.md#2026-11-30-upstream-command-line-word-counter)
+[CLI commands](docs/usage/jvm-execution.md#count-words-in-command-line-arguments)
+[Validation and timing](docs/history/development-feedback.md#word-counter-candidate-3)
+[Approval and closure](docs/history/r4-gate-audit.md#word-counter-round-2-approval-and-closure)
+
+Updated 2026-11-30. **Nine bootstrap milestones are closed.** The label
 printer uses upstream String iteration both directly and through a
 `{Character*}` parameter. Round 3 approved the frozen candidate after
 all 698 tests passed in 625.168 seconds on JDK 25 with the pinned JARs.

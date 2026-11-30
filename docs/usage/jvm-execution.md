@@ -168,6 +168,32 @@ on its own line. Each path prints five lines for `Fenix`, zero for the empty
 String and three for `A😀B`. Both use the actual String iterator in the
 supplied language JAR, which returns the emoji as a single Character.
 
+### Count words in command-line arguments
+
+Use PowerShell 7.3 or later and the same three bootstrap JARs and variables
+from the upstream range example. Compile the Ceylon source once, then
+compile and package the emitted Java with JDK 25.
+
+~~~powershell
+$words = 'cli/src/test/resources/programs/upstream-word-count'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $words --entry demo::run --out build/upstream-words-app --language-runtime $language --java-dependency $common --java-dependency $model "$words/demo/module.ceylon" "$words/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-words-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-words-classes build/upstream-words-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-words-app.jar -C build/upstream-words-classes .
+$app = "build/upstream-words-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program '  one  two' 'A😀B' "three`tfour"
+~~~
+
+These launches print `0`, `0` and `5` respectively, one line per launch.
+The generated main publishes its arguments to the upstream runtime before
+entering Ceylon. The checked `process.arguments` value can pass through a
+`String[]` local, parameter or result. Iteration preserves the order and
+contents of the individual arguments, including empty strings, spaces, tabs
+and supplementary Unicode characters.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

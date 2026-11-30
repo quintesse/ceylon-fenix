@@ -1543,3 +1543,133 @@ manifest `07bc6d0a20667ef14c6465d8fb4d907f6ca01891d378834bae67200eadc703b3`.
 The manifest includes the two new source fixture paths and no deletions.
 The unrelated draft specifications were left untouched.
 [Approved clean run and timing comparison](development-feedback.md#isolated-checkout-clean-completion)
+
+## 2026-11-30 upstream command-line word counter
+
+The ninth bootstrap milestone starts at `0a19c7d5`. It uses the same three
+local 1.3.4-SNAPSHOT JARs from upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Independent investigation
+verified the reference program and the argument contract against the
+upstream `Util.storeArgs` and `process_.get_().getArguments()` ABI. The
+checked `process.arguments` member is declared in the bootstrap sources.
+The JVM backend now handles that resolved declaration on the actual
+language object. The checker and language sources required no changes.
+
+The generated entry point for an application that reads the member invokes
+`Util.storeArgs(args)` before entering Ceylon. The lowered read uses the
+runtime singleton and getter. In candidates 1 and 2, the backend used
+`Sequential<? extends ceylon.language.String>`. The same carrier flows
+through ordinary locals, parameters and results, and the loop uses the
+existing Iterator, Finished and boxed-read operations. The upstream
+getter and runtime handle converting the supplied Java arguments into
+the runtime sequence of Strings. Application entry points that do not
+read the member retain their existing startup and runtime dependencies.
+
+Selecting the upstream String sequence type in the initial candidates bypassed private sequence
+selection for `String[]` and `Sequential<String>`. The initial backend
+iteration accepted the helper but emitted unused private array, iterator
+and sequence owners alongside the upstream value. The focused packaging
+assertion caught these owners. After the selection fix, both new JARs
+contain only `Program.class`. Private sequence selection remains live for
+the standalone fixed-tuple and sequence-view applications. The specialized
+Float parser String cursor and StringBuilder iterator from the preceding
+milestone retain their established callers.
+
+The public CLI compiled the unchanged word counter once. Stock
+`javac --release 25 -proc:none` and `jar --create` compiled and packaged the
+emitted Java. Each launch used the same generated `Program`, application
+JAR and pinned three-JAR runtime classpath. No arguments, one empty
+argument and the three arguments `"  one  two"`, `"A😀B"` and
+`"three<TAB>four"` printed a single line, respectively `0`, `0` and
+`5`, with exit 0. The third argument contained an actual tab. A separate
+program saved the argument sequence, returned it from a helper and passed
+it to a second helper. Its four argument lines were `[]`,
+`[  alpha  beta]`, `[😀]` and `[c<TAB>d]` in that order, with exit 0.
+Emitted Java shows the upstream carrier in both signatures and the
+value passed unchanged through the calls. Six focused CLI cases passed,
+including both new artifacts, the existing String, range/Iterable and
+range transport applications, and a standalone distribution control.
+
+The reproduced commands, launch arguments and results are in
+`E:/fenix-validation/word-counter-candidate-1-20261130/evidence/manual.ps1`
+and `manual-stock.log`. That directory also contains the emitted Java and
+JARs, `focused.xml` and candidate manifest `expected-inputs.json`.
+[CLI procedure](../usage/jvm-execution.md#count-words-in-command-line-arguments)
+
+The first clean suite passed all 700 tests in 631.912 seconds. A second
+candidate keeps the word counter's packaging assertions and checks helper
+transport through the in-process CLI and a real generated Java launch.
+Candidate 2 passed all 700 tests in 628.074 seconds and is ready for
+independent review. Its compiler bytes, source fixtures and independently
+packaged outputs match the behavior above. The review inputs and the
+reproduced stock-tool launches are in
+`E:/fenix-validation/word-counter-candidate-2-20261130/evidence`.
+[Validation and timing](development-feedback.md#word-counter-candidate-2)
+
+### Word counter review round 1 and sequence compatibility fix
+
+The independent reviewer returned changes required. Selecting the upstream
+carrier for every checked `String[]` changed the representation of existing
+values. An unchanged empty sequence assignment was rejected at the local
+boundary. Passing a String tuple to an iterating or indexing helper also
+failed. The same programs on the accepted label-printer baseline exited 0
+and printed `0`, `up` and `down`, or `up` respectively.
+
+The revised backend retains the existing private carrier selection for
+checked sequence declarations. A direct loop over `process.arguments`
+uses upstream Iterator, Finished and element unboxing as before. When the
+value flows into ordinary sequence operations, the compiler converts the
+runtime getter result at the read. The conversion reads each boxed String
+once into the existing private ArraySequence backing and reuses the
+private empty singleton for empty input. Private sequence operations
+and String literals can then share the same helper with process arguments.
+The stock word counter requires no generated private sequence types.
+
+The integrated helper probe now includes an empty sequence assignment,
+String tuple iteration and indexed String tuple lookup. The same
+iterating helper receives both a literal and arguments forwarded through
+a saved local and a return value. The probe checks no-argument and mixed
+argument launches. This directly covers the review regressions and the
+interaction between the two value producers.
+
+The six focused CLI cases passed. The separate review witnesses compiled
+through the public CLI and exited 0 with baseline outputs. The two
+stock-compiled applications passed their output checks. The unchanged
+word counter's generated Java matched candidate 2 at SHA-256
+`568a12ba6e76c7f001f607756bfe2de10fd23eda9e23145908b93255dc77341e`.
+Candidate 3 evidence is in
+`E:/fenix-validation/word-counter-candidate-3-20261130/evidence`.
+The relevant files are `reviewer-witnesses.log`, `manual-stock.log` and
+`focused.xml`. The two PowerShell scripts in that directory reproduce the
+manual results.
+
+The revised candidate passed the complete clean suite with all 700 tests,
+finishing in 629.139 seconds.
+[Validation and timing](development-feedback.md#word-counter-candidate-3)
+
+### Word counter round 2 approval and closure
+
+On 2026-11-30 the retained independent reviewer returned **APPROVED**
+with no findings for frozen candidate
+`4062abcc9ff0dfcc74e269f78c3c33b7bf86e9f7021b80ac0d4d5643c90bfa00`.
+The reviewer reconciled the replica and original inputs, confirmed the
+700 fresh test results and accepted the runtime growth comparison.
+Independent stock CLI, javac, jar and JVM runs reproduced the reference
+outputs and accepted an additional whitespace and Unicode launch that
+printed `4`. The independent sequence probe verified literal and empty
+sequences, size and indexed reads, and argument order and boundaries
+through both direct iteration and the private sequence carrier. It
+included consecutive empty arguments, embedded quotes and a trailing
+backslash. The packaged label-printer control retained its output.
+
+The user authorized local closure after approval. The working tree and
+index matched the approved 1,266 computation paths, including four added
+fixtures and zero deletions. The three pinned archives matched the
+validated hashes. The two unrelated untracked draft specifications
+retained their previous bytes. The next milestone remains a separate
+decision.
+
+The independent commands and outputs are in
+`E:/fenix-validation/word-counter-candidate-3-20261130/evidence/reviewer/review.log`.
+The closure manifests are in the parent evidence directory.
+[Approved clean run and timing](development-feedback.md#word-counter-candidate-3)

@@ -1607,6 +1607,7 @@ final class ScalarLowering {
                     fixedTuples = true;
                 var expression = iterator.getSpecifierExpression().getExpression();
                 var input = ungroup(expression);
+                if (processArguments(input) && !libraryUnits.contains(u)) directProcessArguments.add(input);
                 if (input instanceof Tree.RangeOp) {
                     directRanges.add(input);
                     try { super.visit(n); } finally { directRanges.remove(input); }
@@ -1618,6 +1619,14 @@ final class ScalarLowering {
                         && checked.units().stream().anyMatch(user -> user.compilationUnit().getUnit() == t.getDeclaration().getUnit()))
                         && t.getSupertype(originalIterable) != null
                         && !(upstreamRuntime && upstreamIterationElement(t, n.getUnit()) != null)) demand[1] = true;
+                super.visit(n);
+            }
+            @Override public void visit(Tree.QualifiedMemberExpression n) {
+                if (!libraryUnits.contains(u) && processArguments(n) && !directProcessArguments.contains(n)) {
+                    // This value enters the same sequence operations as literals and other producers.
+                    sequences = sequenceCandidate;
+                    copiesProcessArguments = true;
+                }
                 super.visit(n);
             }
             @Override public void visit(Tree.RangeOp range) {
@@ -3164,6 +3173,9 @@ final class ScalarLowering {
     private boolean linkedBuilder;
     private boolean linkedFormatHelpers;
     private boolean upstreamRuntime;
+    private boolean readsProcessArguments;
+    private boolean copiesProcessArguments;
+    private final Set<Tree.Term> directProcessArguments = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
     private boolean linkedAppliedInterface;
@@ -5456,7 +5468,8 @@ final class ScalarLowering {
             if (!localExtremaUses.contains(declaration)) unusedLocalExtrema.add(bind(declaration));
         if (!unusedLocalExtrema.isEmpty()) lowered.removeIf(function -> unusedLocalExtrema.contains(function.binding()));
         var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
-                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner());
+                nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner(),
+                readsProcessArguments, copiesProcessArguments);
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
         try {
             return new ExpressionRegions(integerCells).lower(application);
@@ -8174,6 +8187,8 @@ final class ScalarLowering {
                     var element = LinkedRuntimeIteration.element(sourceType, unit);
                     return linkedRuntimeTraversal(f, single, input, publicIterable(source, input), required(element));
                 }
+                if (LinkedRuntimeIteration.STRINGS.equals(source.type()))
+                    return linkedRuntimeTraversal(f, single, input, source, unit.getStringType());
                 if (linkedVariadicSequences && argumentSequences.sequenceValue(input)
                         && source.type().equals(LinkedArgumentSequences.SEQUENCE))
                     return linkedRuntimeTraversal(f, single, input, source, unit.getSequentialElementType(sourceType));
@@ -10017,8 +10032,28 @@ final class ScalarLowering {
         return upstreamRuntime && slice != null && !slice.member().equals("span") ? null : slice;
     }
 
+    private boolean processArguments(Tree.Term term) {
+        return upstreamRuntime && !sourceLibrary && term instanceof Tree.QualifiedMemberExpression member
+                && member.getMemberOperator() instanceof Tree.MemberOp
+                && !member.getStaticMethodReference()
+                && member.getPrimary() instanceof Tree.BaseMemberExpression receiver
+                && receiver.getDeclaration() instanceof Value process
+                && process == member.getUnit().getLanguageModuleDeclaration("process")
+                && member.getDeclaration() == process.getType().getDeclaration().getDirectMember("arguments", null, false);
+    }
+
     private Expr expr(Tree.Term t) {
         if (upstreamRuntime && upstreamEmptyInputs.contains(t)) return upstreamEmpty(t);
+        if (processArguments(t) && upstreamApplication()) {
+            readsProcessArguments = true;
+            var owner = new Reference("ceylon.language.process_");
+            var at = loc(t);
+            var singleton = new RuntimeCall(owner, owner.binding(), "get_", List.of(), at);
+            var arguments = new RuntimeMemberCall(LinkedRuntimeIteration.STRINGS, singleton, "getArguments", List.of(), at);
+            if (directProcessArguments.contains(t)) return arguments;
+            return new RuntimeCall(SEQUENTIAL, CeylonJvmCompiler.MAIN_CLASS, LinkedRuntimeIteration.COPY_ARGUMENTS,
+                    List.of(arguments), at);
+        }
         if (t instanceof Tree.Tuple tuple && argumentSequences.selected(tuple)) return nativeArgumentTuple(tuple);
         if (linkedCallableSequences && t instanceof Tree.IndexExpression index && argumentSequences.sequenceValue(index.getPrimary())
                 && LinkedArgumentSequences.index(index)) {

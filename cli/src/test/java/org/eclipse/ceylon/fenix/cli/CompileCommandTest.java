@@ -605,6 +605,68 @@ class CompileCommandTest {
 
     @Test
     void upstreamStringTraversesDirectlyAndAsAnIterableArgument() throws Exception {
+        var app = packageUpstreamApplication("upstream-string");
+        var source = app.source();
+        for (var slot : List.of(".iterator()", ".next()",
+                "== ceylon.language.finished_.get_()")) {
+            assertEquals(2, source.lines().filter(line -> line.contains(slot)).count(), slot);
+        }
+        assertEquals(2, source.lines().filter(line -> line.contains("ceylon.language.Iterable")
+                && line.contains("ceylon.language.String.instance(")).count());
+        assertFalse(source.contains(".storeArgs("), source);
+        assertBatchExit("direct\nF\ne\nn\ni\nx\niterable\nF\ne\nn\ni\nx\n"
+                        + "direct\niterable\ndirect\nA\n😀\nB\niterable\nA\n😀\nB\n",
+                launchUpstreamApplication(app));
+    }
+
+    @Test
+    void upstreamWordCounterUsesTheArgumentsOfEachPackagedLaunch() throws Exception {
+        var app = packageUpstreamApplication("upstream-word-count");
+        var source = app.source();
+        assertTrue(source.contains("org.eclipse.ceylon.compiler.java.Util.storeArgs(args);"), source);
+        assertTrue(source.contains("(ceylon.language.process_.get_()).getArguments()"), source);
+        for (var slot : List.of(".iterator()", ".next()", "== ceylon.language.finished_.get_()")) {
+            assertEquals(2, source.lines().filter(line -> line.contains(slot)).count(), slot);
+        }
+        assertBatchExit("0\n", launchUpstreamApplication(app));
+        assertBatchExit("0\n", launchUpstreamApplication(app, ""));
+        assertBatchExit("5\n", launchUpstreamApplication(app, "  one  two", "A😀B", "three\tfour"));
+    }
+
+    @Test
+    void upstreamArgumentsKeepBoundariesAndOrderThroughCheckedHelpers() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-word-count/argument-boundaries");
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var source = Files.readString(dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java"));
+        assertTrue(source.contains("ceylon.language.Sequential<? extends ceylon.language.String>"), source);
+        assertTrue(source.contains("arguments.getFromFirst(i).toString()"), source);
+        var classes = dir.resolve("app/classes");
+        try (var outputs = Files.walk(classes)) {
+            assertTrue(outputs.filter(Files::isRegularFile)
+                    .allMatch(output -> output.getParent().equals(classes.resolve(UPSTREAM_PROGRAM).getParent())));
+        }
+        var app = new UpstreamApplication(source, classes + File.pathSeparator + fixture.runtimeClassPath(),
+                UPSTREAM_PROGRAM.replace('/', '.'));
+        assertBatchExit("0\n[up]\n[down]\nup\n", launchUpstreamApplication(app));
+        assertBatchExit("0\n[up]\n[down]\nup\n[]\n[  alpha  beta]\n[😀]\n[c\td]\n",
+                launchUpstreamApplication(app, "", "  alpha  beta", "😀", "c\td"));
+    }
+
+    private static final String UPSTREAM_PROGRAM = "org/eclipse/ceylon/fenix/generated/Program";
+
+    private record UpstreamApplicationFixture(String runtimeClassPath, String[] compileArguments) {}
+
+    private record UpstreamApplication(String source, String classPath, String mainClass) {}
+
+    private Run launchUpstreamApplication(UpstreamApplication app, String... arguments) throws Exception {
+        var command = new ArrayList<>(List.of("-cp", app.classPath(), app.mainClass()));
+        command.addAll(List.of(arguments));
+        return process("java", command);
+    }
+
+    private UpstreamApplicationFixture prepareUpstreamApplication(String fixture) throws IOException {
         var bootstrap = upstreamBootstrap();
         var language = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
         var common = bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar");
@@ -612,34 +674,31 @@ class CompileCommandTest {
         var classPath = String.join(File.pathSeparator, language.toString(), common.toString(), model.toString());
         var sources = Files.createDirectories(dir.resolve("sources/demo"));
         for (var name : List.of("module.ceylon", "run.ceylon")) {
-            try (var input = getClass().getResourceAsStream("/programs/upstream-string/demo/" + name)) {
+            try (var input = getClass().getResourceAsStream("/programs/" + fixture + "/demo/" + name)) {
                 Files.copy(Objects.requireNonNull(input), sources.resolve(name));
             }
         }
-        var compiled = launch("--out", "app", "--entry", "demo::run", "--source-root", "sources",
+        var arguments = new String[]{"--out", "app", "--entry", "demo::run", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
-                "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon");
+                "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon"};
+        return new UpstreamApplicationFixture(classPath, arguments);
+    }
+
+    private UpstreamApplication packageUpstreamApplication(String name) throws Exception {
+        var fixture = prepareUpstreamApplication(name);
+        var compiled = launch(fixture.compileArguments());
         assertEquals(0, compiled.exit(), compiled.err());
         assertEquals("", compiled.err());
 
-        var program = "org/eclipse/ceylon/fenix/generated/Program";
-        var emitted = dir.resolve("app/src/" + program + ".java");
-        var source = Files.readString(emitted);
-        for (var slot : List.of(".iterator()", ".next()",
-                "== ceylon.language.finished_.get_()")) {
-            assertEquals(2, source.lines().filter(line -> line.contains(slot)).count(), slot);
-        }
-        assertEquals(2, source.lines().filter(line -> line.contains("ceylon.language.Iterable")
-                && line.contains("ceylon.language.String.instance(")).count());
+        var emitted = dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java");
         var classes = Files.createDirectory(dir.resolve("stock-classes"));
-        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-cp", classPath,
+        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-cp", fixture.runtimeClassPath(),
                 "-d", classes.toString(), emitted.toString())));
         var artifact = dir.resolve("app.jar");
         assertBatchExit("", packFixture(artifact.toString(), classes.toString()));
-        assertEquals(Set.of(program + ".class"), jarClassDigests(artifact).keySet());
-        assertBatchExit("direct\nF\ne\nn\ni\nx\niterable\nF\ne\nn\ni\nx\n"
-                        + "direct\niterable\ndirect\nA\n😀\nB\niterable\nA\n😀\nB\n",
-                process("java", List.of("-cp", artifact + File.pathSeparator + classPath, program.replace('/', '.'))));
+        assertEquals(Set.of(UPSTREAM_PROGRAM + ".class"), jarClassDigests(artifact).keySet());
+        return new UpstreamApplication(Files.readString(emitted),
+                artifact + File.pathSeparator + fixture.runtimeClassPath(), UPSTREAM_PROGRAM.replace('/', '.'));
     }
 
     private void assertUpstreamFormatterLibrary(Path language, Path common, Path model, String classPath) throws Exception {

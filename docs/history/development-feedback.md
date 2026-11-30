@@ -15893,3 +15893,205 @@ Independent round 3 accepted the frozen run and closed the timing
 finding. The staged and committed inputs were reconciled with the same
 reviewed manifest.
 [Approval and closure](r4-gate-audit.md#string-traversal-round-3-approval-and-closure)
+## 2026-11-30 upstream command-line word counter
+
+The milestone began at `0a19c7d5`. Candidate 1 used Temurin JDK
+25.0.4.1+1, Gradle 9.2.1, four global Gradle workers, and the same
+three pinned upstream JARs as the accepted String traversal case.
+The clean command ran from a fresh replica outside the editor workspace
+on the same Windows 11 host and E: volume.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **631.912 seconds**, above the 630-second cap.
+All 700 tests freshly ran with zero failures, errors or skips. Totals
+were 105 CLI, 421 JVM and 174 typechecker. The 1,266 computation
+paths and three bootstrap archives matched before and after the
+replica run and in the original working tree. Candidate 1 is manifest
+`0cd36106f88f489935524b2aea33eee8fed2ce1e67f0be8347e50c170a8d26b8`.
+
+| Measure, seconds | Bootstrap range candidate 4 | Accepted String traversal | Word counter candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 625.168 | 631.912 |
+| CLI check finished last | 608.487 | 625.066 | 631.834 |
+| JVM check finished | 345.498 | 428.566 | 423.541 |
+| Typechecker check finished | 242.998 | 305.666 | 301.634 |
+| Packaged word counter | | | 4.176 |
+| Packaged argument boundary probe | | | 4.189 |
+| Packaged String traversal | | 3.733 | 3.718 |
+
+The wrapper grew 6.745 seconds (1.079%) over String traversal and
+23.386 seconds (3.843%) from the batch start. The latter triggers
+investigation. The two new cases took 8.365 seconds together on the
+last task. Their peer median was 6.247 seconds across the packaged
+String traversal, isolated distribution, explicit inputs, sequence views
+and linked comparison cases. The other 102 CLI cases took 594.959
+summed seconds versus 595.206 before, with median change −0.001 seconds.
+The unchanged JVM and typechecker totals fell 10.723 and 2.951 summed
+seconds respectively compared with String traversal. The only case
+flagged against batch start was the expanded range case (5.479 to
+14.247 seconds). It took 14.672 seconds in the accepted String traversal
+run after adding the source-defined Iterable and formatter consumers, and
+did not grow in this milestone. The JVM and typechecker work remained
+more expensive than at batch start, even with no test changes in those
+projects. Their unchanged work explains part of the wider host difference
+without changing which task finished last.
+
+The new CLI work explains the observed increase on the critical path
+since String traversal. The word counter requires a public compiler
+subprocess, stock Java compilation, packaging and three launches.
+The argument boundary case also made a compiler subprocess, second
+Java compilation and JAR, though its distinct observable contract is
+value transport through a helper and correct arguments in a real Java
+launch. The timing fix keeps the word counter's packaging contract and
+uses the ordinary in-process CLI command for the helper's checked
+compilation. The helper launches the generated classes directly with
+the same three runtime JARs. It still checks the exact carrier, output
+inventory and argument contents. The independent stock-tool helper
+package remains reproducible with `manual.ps1`.
+
+Candidate 1 evidence is in
+`E:/fenix-validation/word-counter-candidate-1-20261130/evidence`.
+See `completion.json`, `timeline.tsv`, the JUnit XML under `cli`,
+`jvm` and `typechecker`, `comparison-vs-predecessor.json`,
+`comparison-vs-bootstrap-start.json` and the manifest copies. System
+sampling during completion measured 27.914% median processor utility,
+0.004 median disk queue and 0% median Code CPU on one core. Neither
+the completion log nor the sampled host shows a stall to correct.
+
+### Word counter candidate 2
+
+The second frozen candidate is
+`d197e8697bc9844ff39433aaf1f91cc998dff94e3016e585edbaf8492523fe73`.
+Its only computation change from candidate 1 is the CLI test wiring
+described above. The same six focused cases passed. In these runs the
+helper case fell from 3.728 to 1.964 seconds (−1.764), while the stock
+word counter moved from 3.965 to 3.910 and the stock label printer
+from 3.755 to 3.688 seconds. This is a focused comparison, before the
+clean wrapper measurement.
+
+The same clean command in the second fresh replica exited 0 in
+**628.074 seconds**, 1.926 seconds under the cap. All 700 tests ran
+freshly with zero failures, errors or skips. Totals were 105 CLI,
+421 JVM and 174 typechecker. The 1,266 computation paths and all
+three archive hashes matched in the replica before and after the
+run and in the original working tree.
+
+| Measure, seconds | Candidate 1 | Candidate 2 |
+| --- | ---: | ---: |
+| Clean wrapper | 631.912 | 628.074 |
+| CLI check finished last | 631.834 | 628.001 |
+| JVM check finished | 423.541 | 427.259 |
+| Typechecker check finished | 301.634 | 300.544 |
+| Word counter with stock Java compilation and packaging | 4.176 | 4.145 |
+| Argument boundaries through helpers | 4.189 | 1.775 |
+| Packaged String traversal | 3.718 | 3.658 |
+
+The helper case saved 2.414 seconds in the matched clean comparison.
+The wrapper saved 3.839 seconds. Both candidates kept the same four
+argument examples and exact outputs through the helper, one fresh JVM
+launch for that behavior, and identical parser and backend code.
+The permanent word-counter case still uses the real CLI and launches
+the same stock-compiled JAR in three fresh JVMs. Independently repeating
+the stock-tool helper packaging on candidate 2 confirmed all four
+argument boundaries and their order. The packaged peer median was
+6.635 seconds.
+
+The clean wrapper grew 2.906 seconds (0.465%) over accepted String
+traversal. The 102 other CLI cases took 593.122 summed seconds, down
+from 595.206. The unchanged JVM and typechecker cases also took less
+summed time. No case triggered the growth screen against that candidate.
+Compared with the bootstrap start, wrapper growth remained 19.547
+seconds (3.212%). The expanded range case measured 14.076 seconds
+against 5.479 at the batch start and 14.672 at String traversal. The
+four cases added since the bootstrap start total 16.633 seconds
+across range transport, String traversal, word counting and argument
+transport. Those cases and the earlier expanded range cover distinct
+behaviors. Other shared CLI cases show no broad increase against
+either baseline. The helper's duplicated tooling was the removable
+critical-path cost found in this milestone. The named package and
+launch contracts account for its remaining measured work.
+
+Candidate 2 evidence is in
+`E:/fenix-validation/word-counter-candidate-2-20261130/evidence`.
+See `completion.json`, `timeline.tsv`, the JUnit XML under `cli`,
+`jvm` and `typechecker`, `comparison-vs-predecessor.json`,
+`comparison-vs-bootstrap-start.json`, `comparison-vs-candidate-1.json`,
+and `manual-stock.log`. Median processor utility was 27.750% and
+median Code CPU was 0% of one core, close to the first replica run.
+
+### Word counter candidate 3
+
+The first review found three `String[]` compatibility regressions in
+candidate 2. The revised sequence boundary shares the private carrier
+with existing sequence values. The test reuses the saved-argument
+probe to exercise ordinary empty, listed and indexed sequences as
+well as a single helper called with both sources. CLI coverage remains
+105 cases, with the mixed case now also launching once without arguments.
+
+The same six focused cases passed. The helper increased from 1.964
+seconds in candidate 2 to 2.566 seconds, reflecting its extra sequence
+operations and empty launch. The reference word counter's emitted
+Java was byte-identical to candidate 2. The reviewer’s exact three
+separate sources and both stock-packaged applications were also
+verified outside the timed suite.
+
+Candidate 3 used the same clean command, Temurin JDK 25.0.4.1+1,
+Gradle 9.2.1, four workers, and pinned jars in a fresh replica on the
+same Windows host. It exited 0 in **629.139 seconds**, 0.861 seconds
+under the cap. The 1,266 computation paths and three bootstrap archives
+matched in the replica before and after the run and in the original
+workspace. The frozen manifest SHA-256 is
+`4062abcc9ff0dfcc74e269f78c3c33b7bf86e9f7021b80ac0d4d5643c90bfa00`.
+All 700 tests ran freshly without failures, errors or skips.
+Totals were 105 CLI, 421 JVM and 174 typechecker.
+
+| Measure, seconds | Candidate 2 | Candidate 3 |
+| --- | ---: | ---: |
+| Clean wrapper | 628.074 | 629.139 |
+| CLI check finished last | 628.001 | 629.049 |
+| JVM check finished | 427.259 | 406.253 |
+| Typechecker check finished | 300.544 | 310.252 |
+| Word counter with stock Java compilation and packaging | 4.145 | 4.295 |
+| Argument boundaries through helpers | 1.775 | 1.813 |
+| Packaged String traversal | 3.658 | 3.744 |
+
+The expanded helper grew 0.038 seconds in the paired clean runs.
+It now verifies the three original sequence behaviors and two
+actual JVM launches. Its case still avoids duplicate stock packaging.
+The packaged peer median for the reference word counter was 6.608 seconds.
+The wrapper grew 1.065 seconds (0.170%) over candidate 2 and 3.971 seconds
+(0.635%) over accepted String traversal. The 102 other CLI cases took
+593.657 summed seconds against 595.206 in String traversal. No existing
+case crossed the growth threshold against either recent candidate.
+
+Against the bootstrap start, the wrapper grew 20.612 seconds (3.387%).
+The expanded range case measured 14.524 seconds against 5.479 at the
+start and 14.672 at String traversal. The four cases added since the
+bootstrap start total 17.556 seconds. The accumulated CLI case work
+is comparable to candidate 2, where the duplicated helper packaging
+was removed. The other batch-only case flag is discussed below.
+
+The batch comparison also flagged boxed Comparison linkage at 15.951
+seconds versus 10.766 at the start. Since the Iterable milestone this
+case performs the first genuine compiler startup-cache recording for
+later source launches. The same case took 15.590 seconds in the
+[accepted Iterable run](#2026-11-29-upstream-empty-and-source-defined-iterable-application),
+14.936 at String traversal, 14.943 in word-counter candidate 1, and
+14.691 in candidate 2. It builds and exercises a source-built runtime,
+so both upstream argument branches stay inactive. A matched focused
+run in the candidate 2 and 3 replicas ran the same case in 13.630
+and 13.509 seconds. Both kept the subprocess, JAR and loader checks.
+The clean and focused results attribute the 1.260-second case increase
+in the latest clean run to timing variation rather than the sequence
+fix. The `focused-comparison-linkage.xml` reports preserve the pair.
+
+Evidence is in
+`E:/fenix-validation/word-counter-candidate-3-20261130/evidence`.
+It includes `completion.json`, `timeline.tsv`, the JUnit XML under
+`cli`, `jvm` and `typechecker`, comparison reports against the accepted
+predecessor, bootstrap start and candidate 2, plus `reviewer-witnesses.log`
+and `manual-stock.log`. Median processor utility during the run was
+31.528%, median disk queue was 0.004 and median Code CPU was 0% of one core.

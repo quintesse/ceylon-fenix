@@ -894,9 +894,25 @@ final class JavaEmitter {
         for (var f : app.functions()) function(f, true, false);
         if (app.usesFirstAccess()) firstAccess(true);
         for (var value : app.values()) topLevelValue(value);
-        line("public static void main(" + reference("java.lang.String") + "[] args) { " + app.entry() + "(); }", null);
+        if (app.copiesProcessArguments()) emitProcessArgumentCopy(app.array());
+        var storeArguments = app.readsProcessArguments()
+                ? reference("org.eclipse.ceylon.compiler.java.Util") + ".storeArgs(args); " : "";
+        line("public static void main(" + reference("java.lang.String") + "[] args) { "
+                + storeArguments + app.entry() + "(); }", null);
         line("}", null);
         return output();
+    }
+    private void emitProcessArgumentCopy(ArrayOwner array) {
+        var sequence = array.sequence();
+        line("private static " + type(sequence.sequential()) + " " + LinkedRuntimeIteration.COPY_ARGUMENTS
+                + "(" + type(LinkedRuntimeIteration.STRINGS) + " arguments) {", null);
+        line("if (arguments.getEmpty()) return " + singleton(sequence.empty()) + ";", null);
+        var object = reference("java.lang.Object");
+        line(object + "[] elements = new " + object + "[" + reference("java.lang.Math")
+                + ".toIntExact(arguments.getSize())];", null);
+        line("for (int i = 0; i < elements.length; i++) elements[i] = arguments.getFromFirst(i).toString();", null);
+        line("return new " + type(sequence.arraySequence()) + "(new " + type(array.type()) + "(elements, false));", null);
+        line("}", null);
     }
     private String implementedInterface(Reference owner) {
         return LinkedIterable.projected(owner) ? linkedIterableType(owner, false) : type(owner);
@@ -1607,6 +1623,8 @@ final class JavaEmitter {
             return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
         if (LinkedNativeThrowables.SUPPRESSED.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
+        if (LinkedRuntimeIteration.STRINGS.equals(k))
+            return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
         if (LinkedSummary.INTEGER_ARRAY.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
         if (LinkedSearchableList.CHARACTERS.equals(k))
