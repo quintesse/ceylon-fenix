@@ -501,7 +501,8 @@ final class JavaEmitter {
     }
     private void nativeClosure(Closure closure) {
         if (LinkedArgumentSequences.registered(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
-                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
+                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())
+                || LinkedUpstreamMap.collecting(closure.signature())) {
             summaryClosure(closure);
             return;
         }
@@ -1652,6 +1653,7 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
+            if (LinkedUpstreamMap.refinementCollecting(c)) return reference(LanguageRuntime.CALLABLE) + "<?>";
             if (LinkedCallable.nativeSignature(c))
                 return reference(LanguageRuntime.CALLABLE) + "<" + (LinkedIterableLoops.upstreamPredicate(c) ? "? extends " : "")
                         + reference(LinkedCallable.javaResult(c)) + ">";
@@ -1983,6 +1985,10 @@ final class JavaEmitter {
                 if (LinkedIterablePredicates.callback(x.callable().type())) {
                     var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
                     yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ").booleanValue()");
+                }
+                if (LinkedUpstreamMap.refinementCollecting(x.callable().type())) {
+                    var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
+                    yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ")");
                 }
                 if (LinkedCallable.binary(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");

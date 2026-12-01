@@ -342,6 +342,33 @@ the predicate during traversal and starts a fresh traversal on each iteration.
 A source `actual filter` on an application class backed by the upstream
 Iterable also dispatches through a typed Iterable helper.
 
+### Display Unicode code point numbers from command-line arguments
+
+Use PowerShell 7.3 or later, JDK 25 and the same three pinned upstream JARs
+as the range example. The application saves the mapped view of each
+argument and prints its Unicode code point numbers, one per line.
+
+~~~powershell
+$map = 'cli/src/test/resources/programs/upstream-character-map'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $map --entry demo::run --out build/upstream-map-app --language-runtime $language --java-dependency $common --java-dependency $model "$map/demo/module.ceylon" "$map/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-map-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-map-classes build/upstream-map-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-map-app.jar -C build/upstream-map-classes .
+$app = "build/upstream-map-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂' '' "x`ty"
+~~~
+
+All three launches exit 0. The first two print no lines. The third prints
+`65`, `128578`, `120`, `9` and `121` in order. Checked upstream
+`Iterable.map<Result>()` supports possibly empty Character iterables mapped
+to Integer and possibly empty Integer iterables mapped to Character. The
+inherited implementation calls the mapper as the result is traversed.
+A source `actual map` dispatches both on the source class and through a typed
+Iterable helper.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

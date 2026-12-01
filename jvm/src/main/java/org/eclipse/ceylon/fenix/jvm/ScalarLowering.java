@@ -633,7 +633,9 @@ final class ScalarLowering {
     private boolean replacingNullElements;
     private boolean streamProtocol(Declaration declaration) { return declaration==originalIterator || declaration==originalIterable; }
     private boolean streamMember(Declaration declaration) { return declaration.getContainer() instanceof ClassOrInterface c && streamProtocol(c); }
-    private boolean streamDispatch(Declaration declaration) { return members.contains(declaration) && streamMember(root(declaration)); }
+    private boolean streamDispatch(Declaration declaration) {
+        return members.contains(declaration) && streamMember(root(declaration)) && upstreamMapRefinement(declaration) == null;
+    }
     private boolean elementAccess(Declaration declaration) {
         return members.contains(declaration) && elementAccessRoots.contains(root(declaration));
     }
@@ -683,7 +685,8 @@ final class ScalarLowering {
         element(type,site);
     }
     private boolean projectionResult(org.eclipse.ceylon.model.typechecker.model.Function f) {
-        if(originalIterable==null || !genericMember(f) || ordinaryGenericOwnerMember(f))return false;
+        if(originalIterable==null || !genericMember(f) || ordinaryGenericOwnerMember(f)
+                || upstreamMapRefinement(f) != null)return false;
         var result=f.getType().resolveAliases();
         if(result.getDeclaration()!=originalIterable || !result.getVarianceOverrides().isEmpty())return false;
         var arguments=result.getTypeArgumentList();
@@ -706,6 +709,16 @@ final class ScalarLowering {
             return;
         }
         if(t.isConstrained())reject(site,"Generic members require one invariant implicit-bound parameter");
+        var mapInput = upstreamMapRefinement(f);
+        if (mapInput != null) {
+            var parameters = f.getFirstParameterList().getParameters();
+            if (!f.getType().isExactly(unit.getIterableType(t.getType())) || parameters.size() != 1
+                    || parameters.getFirst().isDefaulted() || parameters.getFirst().isSequenced()
+                    || !LinkedUpstreamMap.exactCallback(parameterType(parameters.getFirst()),
+                            LinkedUpstreamMap.element(((ClassOrInterface) f.getContainer()).getType(), unit), t.getType(), unit))
+                reject(site, "Upstream Iterable.map refinement requires one required collecting callable and its checked Iterable result");
+            return;
+        }
         // The pinned root is verified before selection. Source actuals must
         // pass the ordinary exact refinement check after owner substitution.
         if(reduction(f))return;
@@ -1496,7 +1509,7 @@ final class ScalarLowering {
                 if (n.getDeclarationModel() == originalIterator && !publicFloatProtocolType(n)
                         && !(upstreamRuntime && upstreamIterator(n.getTypeModel(), n.getUnit()))) demand[0] = true;
                 if (n.getDeclarationModel() == originalIterable && !publicFloatProtocolType(n)
-                        && !(upstreamRuntime && upstreamIterationElement(n.getTypeModel(), n.getUnit()) != null)) demand[1] = true;
+                        && !(upstreamRuntime && upstreamIterable(n.getTypeModel(), n.getUnit()))) demand[1] = true;
                 var arguments = n.getTypeArgumentList();
                 if (arguments != null && !arguments.getTypes().isEmpty() && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(arguments.getTypes().getFirst());
@@ -1511,7 +1524,7 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.IterableType n) {
                 if (!publicFloatProtocolType(n)
-                        && !(upstreamRuntime && upstreamIterationElement(n.getTypeModel(), n.getUnit()) != null)) demand[1] = true;
+                        && !(upstreamRuntime && upstreamIterable(n.getTypeModel(), n.getUnit()))) demand[1] = true;
                 if (n.getElementType() instanceof Tree.SequencedType element && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(element.getType());
                 super.visit(n);
@@ -1566,6 +1579,15 @@ final class ScalarLowering {
                     var term = ungroup(n.getExpression());
                     if (directEmpty(term) && upstreamIterable(parameterType(n.getParameter()), n.getUnit()))
                         upstreamEmptyInputs.add(term);
+                }
+                super.visit(n);
+            }
+            @Override public void visit(Tree.Return n) {
+                if (upstreamRuntime && !sourceLibrary && n.getExpression() != null
+                        && n.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f
+                        && LinkedUpstreamMap.refinementResult(f.getType(), n.getUnit())) {
+                    var term = ungroup(n.getExpression());
+                    if (directEmpty(term)) upstreamEmptyInputs.add(term);
                 }
                 super.visit(n);
             }
@@ -3657,7 +3679,7 @@ final class ScalarLowering {
                 return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
             if (upstreamApplication() && upstreamIterator(t, unit)) return LinkedMapRuntime.CURSOR;
-            if (d == unit.getIterableDeclaration() && upstreamIterationElement(t, unit) != null)
+            if (upstreamIterable(t, unit))
                 return LinkedMapRuntime.ITERABLE;
         }
         if (linkedCallableSequences) {
@@ -3907,6 +3929,8 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        var mapInput = upstreamMapRefinement(p.getDeclaration());
+        if (mapInput != null) return LinkedUpstreamMap.refinementSignature(mapInput);
         if (privateRangeBinding(p.getModel())) return IntegerSpanLowering.RANGE;
         if (argumentSequences.value(p.getModel())) {
             var carrier = argumentSequenceCarrier(parameterType(p), n);
@@ -9960,7 +9984,7 @@ final class ScalarLowering {
     private static boolean upstreamIterable(Type type, Unit unit) {
         var iterable = type == null ? null : type.resolveAliases();
         return iterable != null && iterable.getDeclaration() == unit.getIterableDeclaration()
-                && upstreamIterationElement(iterable, unit) != null;
+                && (upstreamIterationElement(iterable, unit) != null || LinkedUpstreamMap.refinementResult(iterable, unit));
     }
 
     private static boolean directEmpty(Tree.Term term) {
@@ -10021,11 +10045,44 @@ final class ScalarLowering {
         var operation = LinkedIterableLoops.PredicateOperation.of(method.getName());
         if (operation == null || !LinkedRuntimeIteration.slot(method, unit, operation.method)
                 || LinkedIterableLoops.upstreamPredicateElement(model.getType(), unit) == null) return null;
-        TypeDeclaration runtimeOwner = model;
-        while (runtimeOwner instanceof ClassOrInterface source && sourceOwners.contains(source)
-                && upstreamIterationBase(source, unit) == null)
-            runtimeOwner = source.getExtendedType().getDeclaration();
-        return runtimeOwner instanceof ClassOrInterface source && upstreamIterationBase(source, unit) != null ? operation : null;
+        return upstreamIterableOwner(model) ? operation : null;
+    }
+
+    private boolean upstreamIterableOwner(ClassOrInterface model) {
+        var base = upstreamLinkedIterationBase(model, unit);
+        return base != null && base.binding().equals(LinkedRuntimeIteration.BASE_ITERABLE);
+    }
+
+    private Reference upstreamLinkedIterationBase(ClassOrInterface model, Unit unit) {
+        TypeDeclaration declaration = model;
+        while (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Class source && sourceOwners.contains(source)) {
+            var base = upstreamIterationBase(source, unit);
+            if (base != null) return base;
+            declaration = source.getExtendedType().getDeclaration();
+        }
+        return null;
+    }
+
+    private Kind upstreamMapRefinement(Declaration method) {
+        if (!"map".equals(method.getName()) || !method.isActual() || !upstreamApplication() || sourceLibrary
+                || !(method.getContainer() instanceof ClassOrInterface model)
+                || !LinkedRuntimeIteration.slot(method, unit, "map")) return null;
+        var input = LinkedUpstreamMap.scalar(LinkedUpstreamMap.element(model.getType(), unit), unit);
+        return input != null && upstreamIterableOwner(model) ? input : null;
+    }
+
+    private Function upstreamMapOverride(Tree.AnyMethod syntax, Function implementation) {
+        var input = upstreamMapRefinement(syntax.getDeclarationModel());
+        if (input == null) return null;
+        var at = loc(syntax);
+        // The JVM slot takes the reified argument and an erased callable. The body keeps the checker-proven Result type.
+        var callable = new Parameter(new Reference(LanguageRuntime.CALLABLE), "$collecting");
+        var receiver = self(syntax);
+        var result = new MemberCall(LinkedMapRuntime.ITERABLE, receiver, implementation.binding(),
+                List.of(new LocalRead(callable.type(), callable.binding(), at)), at);
+        return new Function("map", LinkedMapRuntime.ITERABLE,
+                List.of(new Parameter(NominalDescriptor.TYPE, "$reifiedResult"), callable),
+                List.of(stmt("return", null, LinkedMapRuntime.ITERABLE, result, List.of(), List.of(), syntax)), at);
     }
 
     private Function upstreamPredicateOverride(ClassOrInterface model, Tree.AnyMethod syntax, Function implementation) {
@@ -10055,7 +10112,7 @@ final class ScalarLowering {
                 && (LinkedRuntimeIteration.RANGE.equals(from) || LinkedRuntimeIteration.CHARACTER_RANGE.equals(from))) return true;
         var model = referenceModels.get(reference);
         if (!(model instanceof ClassOrInterface owner)) return false;
-        var base = upstreamIterationBase(owner, unit);
+        var base = upstreamLinkedIterationBase(owner, unit);
         return base != null && (base.binding().equals(LinkedRuntimeIteration.BASE_ITERATOR) ? target.equals(LinkedMapRuntime.CURSOR)
                 : target.equals(LinkedMapRuntime.ITERABLE));
     }
@@ -12652,6 +12709,22 @@ final class ScalarLowering {
         return new RuntimeMemberCall(operation.result, target, operation.method, List.of(predicate), loc(call));
     }
 
+    private Expr upstreamMapCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Expr receiver, Type element) {
+        var result = LinkedUpstreamMap.element(call.getTypeModel(), unit);
+        var checkedResult = member.getTarget().getTypeArgumentList().getFirst();
+        var inputKind = LinkedUpstreamMap.scalar(element, unit);
+        var resultKind = LinkedUpstreamMap.scalar(result, unit);
+        var argument = CheckedArguments.single(call);
+        if (resultKind == null || resultKind == inputKind || !result.isExactly(checkedResult)
+                || argument == null || !LinkedUpstreamMap.exactCallback(argument.getTypeModel(), element, result, unit))
+            reject(call, "Upstream Iterable.map requires a checked Character-to-Integer or Integer-to-Character callable");
+        var at = loc(call);
+        var callback = boundary(expr(argument), LinkedUpstreamMap.collecting(inputKind, resultKind), argument);
+        var descriptor = new NominalDescriptor(LinkedSummary.box(resultKind), at);
+        var target = new CastExpr(LinkedIterableLoops.PREDICATE_RECEIVER, receiver, at);
+        return new RuntimeMemberCall(LinkedMapRuntime.ITERABLE, target, "map", List.of(descriptor, callback), at);
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         var frequencyMap = !sourceLibrary && upstreamApplication() ? UpstreamFrequencies.call(c) : null;
         if (frequencyMap != null) {
@@ -12669,6 +12742,16 @@ final class ScalarLowering {
             return upstreamMapLookup(member.getPrimary(), key, c.getTypeModel(), c);
         }
         if (!sourceLibrary && upstreamApplication() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            if (!member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
+                    && LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "map")) {
+                var element = LinkedUpstreamMap.element(member.getPrimary().getTypeModel(), unit);
+                if (LinkedUpstreamMap.scalar(element, unit) != null) {
+                    var source = expr(member.getPrimary());
+                    if (nativeIterableReceiver(source)) return upstreamMapCall(c, member, source, element);
+                    if (source.type() == Kind.STRING && LinkedString.exact(member.getPrimary().getTypeModel(), unit))
+                        return upstreamMapCall(c, member, linkedStringBox(source, member), element);
+                }
+            }
             var operation = LinkedIterableLoops.upstreamPredicateOperation(member);
             var element = operation == null ? null : LinkedIterableLoops.upstreamPredicateElement(member.getPrimary().getTypeModel(), unit);
             if (element != null && !(member.getDeclaration().isActual()
@@ -17555,6 +17638,8 @@ final class ScalarLowering {
                     } else if (declaration instanceof Tree.AnyMethod method) {
                         var implementation = function(method);
                         lowered.add(implementation);
+                        var mapOverride = upstreamMapOverride(method, implementation);
+                        if (mapOverride != null) lowered.add(mapOverride);
                         var predicateOverride = upstreamPredicateOverride(model, method, implementation);
                         if (predicateOverride != null) lowered.add(predicateOverride);
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {

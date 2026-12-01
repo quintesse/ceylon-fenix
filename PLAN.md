@@ -1,5 +1,36 @@
 # Ceylon Fenix: current implementation plan
 
+## Sixteenth milestone — display Unicode code point numbers from command-line arguments
+
+**Closed after independent round 2 approval.** Frozen candidate 4
+passed all 691 clean offline tests in 612.506 seconds, 17.494 seconds below
+budget. The correction follows source superclasses to the verified upstream
+base so subclass-typed values cross the Iterable boundary.
+The [Character application](cli/src/test/resources/programs/upstream-character-map/demo/run.ceylon)
+saves `letters.map(codePoint)`, passes it to a typed Integer display helper,
+and prints a supplementary Unicode character as one code point. The same
+package prints no lines for zero arguments and for one empty argument.
+
+The [Integer witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+save a mapped view with a bound method, consume zero or one element, then
+traverse the same view from the start. Both direct and typed helper calls
+to a source `actual map<Result>` run its body and call its mapper without
+opening its iterator. Subclass-typed calls cover both an overriding and an
+inherited actual, and a subclass instance crosses a typed Iterable helper.
+
+Checked upstream `Iterable.map<Result>` covers Character-to-Integer and
+Integer-to-Character on possibly empty iterables. Other element pairs and
+nonempty result transport remain open.
+[CLI procedure](docs/usage/jvm-execution.md#display-unicode-code-point-numbers-from-command-line-arguments)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-map)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-map-candidate-1)
+[Candidate 3 clean confirmation](docs/history/development-feedback.md#map-candidate-3-clean-confirmation)
+[Review handoff](docs/history/r4-gate-audit.md#iterable-map-candidate-3-handoff)
+[Round 1 correction](docs/history/r4-gate-audit.md#iterable-map-round-1-source-inheritance-correction)
+[Candidate 4 clean confirmation](docs/history/development-feedback.md#map-candidate-4-clean-confirmation)
+[Round 2 review handoff](docs/history/r4-gate-audit.md#iterable-map-candidate-4-handoff)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-map-round-2-approval-and-closure)
+
 ## Fifteenth milestone — display non-whitespace characters from command-line arguments
 
 **Closed after independent round 1 approval.** Frozen candidate 2 passed all 690

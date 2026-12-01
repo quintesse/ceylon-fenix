@@ -305,7 +305,7 @@ class CompileCommandTest {
                 Files.copy(Objects.requireNonNull(input), sources.resolve(name));
             }
         }
-        var compiled = launch("--out", "app", "--entry", "demo::run", "--source-root", "sources",
+        var compiled = launchWithCache("--out", "app", "--entry", "demo::run", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon");
         assertEquals(0, compiled.exit(), compiled.err());
@@ -388,6 +388,8 @@ class CompileCommandTest {
                     runCountOverrides();
                     runFilters();
                     runFilterOverrides();
+                    runMaps();
+                    runMapOverrides();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -422,7 +424,7 @@ class CompileCommandTest {
                     show(WordStream());
                 }
                 """);
-        var generalCompile = launch("--out", "general-app", "--entry", "demo::runAll", "--source-root", "sources",
+        var generalCompile = launchWithCache("--out", "general-app", "--entry", "demo::runAll", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon",
                 "sources/demo/iteration.ceylon", "sources/demo/indexing.ceylon", "sources/demo/print-scalars.ceylon");
@@ -433,14 +435,15 @@ class CompileCommandTest {
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterable<ceylon.language.Integer, ceylon.language.Null>"));
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterator<ceylon.language.Integer>"));
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterator<java.lang.Object>"));
-        assertEquals(7, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
+        assertEquals(9, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
         var generalClasses = dir.resolve("general-app/classes");
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
-        assertSharedUpstreamLoops(generalBytes, program, 6L, 15L);
+        assertSharedUpstreamLoops(generalBytes, program, 6L, 8L, 15L);
         var generalCalls = invocations(generalBytes);
-        assertUpstreamIterableSlices(generalCalls, 2, 6);
+        assertUpstreamIterableSlices(generalCalls, 2, 8);
         assertUpstreamIterablePredicate(generalClasses, "count", "J", "Integer", "longValue()J");
         assertUpstreamIterableFilter(generalClasses, "Integer", "longValue()J");
+        assertUpstreamIterableMap(generalBytes, "Character", 4);
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -486,7 +489,9 @@ class CompileCommandTest {
                 + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\nready\n1\n21\n2\n21\ndone\n"
                 + "3\n4\n5\n2\n0\n30\n42\n30\n42\n30\n9\n42\n"
                 + "ready\n2\n3\n4\n14\n2\n3\n4\n14\ndone\n"
-                + "override\n9\n40\n41\noverride\n9\n40\n41\n", general.out());
+                + "override\n9\n40\n41\noverride\n9\n40\n41\n"
+                + "ready\n1\nA\nagain\n1\nA\n2\nB\n3\nB\ndone\n"
+                + "override\n90\noverride\n90\nchild\n91\noverride\n90\nchild\n91\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -523,7 +528,7 @@ class CompileCommandTest {
                 Files.copy(Objects.requireNonNull(input), sources.resolve(name));
             }
         }
-        var compiled = launch("--out", "app", "--entry", "demo::run", "--source-root", "sources",
+        var compiled = launchWithCache("--out", "app", "--entry", "demo::run", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/run.ceylon");
         assertEquals(0, compiled.exit(), compiled.err());
@@ -603,7 +608,7 @@ class CompileCommandTest {
                 }
                 shared void mixedRange() { mixed(1); }
                 """);
-        var mixed = launch("--out", "mixed", "--entry", "demo::mixedRange", "--source-root", "sources",
+        var mixed = launchWithCache("--out", "mixed", "--entry", "demo::mixedRange", "--source-root", "sources",
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/mixed-range.ceylon");
         assertEquals(0, mixed.exit(), mixed.err());
@@ -690,6 +695,33 @@ class CompileCommandTest {
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("", launchUpstreamApplication(app, "", "  "));
         assertBatchExit("A\n🙂\nB\nx\ny\n", launchUpstreamApplication(app, "A🙂 B", "", "x\ty", "  "));
+    }
+
+    @Test
+    void upstreamCharacterMapDisplaysArgumentCodePoints() throws Exception {
+        var app = packageUpstreamApplication("upstream-character-map");
+        var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        assertUpstreamIterableMap(program, "Integer", 1);
+        assertBatchExit("", launchUpstreamApplication(app));
+        assertBatchExit("", launchUpstreamApplication(app, ""));
+        assertBatchExit("65\n128578\n120\n9\n121\n", launchUpstreamApplication(app, "A🙂", "", "x\ty"));
+    }
+
+    private static void assertUpstreamIterableMap(byte[] program, String element, int expected) {
+        var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var slot = "ceylon/language/Iterable.map(" + descriptor + "Lceylon/language/Callable;)Lceylon/language/Iterable;";
+        long matching = 0;
+        for (var method : ClassFile.of().parse(program).methods()) {
+            var code = method.code().stream().flatMap(body -> body.elementStream()).toList();
+            long calls = code.stream().filter(instruction -> instruction instanceof InvokeInstruction call
+                    && call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals(slot)).count();
+            if (calls == 0) continue;
+            matching += calls;
+            assertEquals(calls, code.stream().filter(instruction -> instruction instanceof java.lang.classfile.instruction.ConstantInstruction load
+                    && load.constantValue() instanceof java.lang.constant.ClassDesc type
+                    && type.descriptorString().equals("Lceylon/language/" + element + ";")).count(), element);
+        }
+        assertEquals(expected, matching, slot);
     }
 
     private static void assertUpstreamIterableFilter(Path classes, String element, String unbox) throws IOException {
@@ -901,7 +933,7 @@ class CompileCommandTest {
 
     private UpstreamApplication packageUpstreamApplication(String name) throws Exception {
         var fixture = prepareUpstreamApplication(name);
-        var compiled = launch(fixture.compileArguments());
+        var compiled = launchWithCache(fixture.compileArguments());
         assertEquals(0, compiled.exit(), compiled.err());
         assertEquals("", compiled.err());
 
@@ -921,7 +953,7 @@ class CompileCommandTest {
             Files.copy(Objects.requireNonNull(input), sources.resolve("FormatterInputs.ceylon"));
         }
         var artifact = dir.resolve("upstream-formatter-consumer.jar");
-        var compiled = launch("--library", "--source-root", "formatter-sources", "--out", artifact.toString(),
+        var compiled = launchWithCache("--library", "--source-root", "formatter-sources", "--out", artifact.toString(),
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), sources.resolve("FormatterInputs.ceylon").toString());
         assertEquals(0, compiled.exit(), compiled.err());

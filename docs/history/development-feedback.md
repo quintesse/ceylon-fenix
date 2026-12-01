@@ -17040,3 +17040,273 @@ The remaining growth against batch start was smaller than the growth
 already reviewed at M14.
 [Independent verdict](<E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/review-round-1/verdict.md>)
 [Approval and closure](r4-gate-audit.md#iterable-filter-round-1-approval-and-closure)
+
+## 2026-12-01 upstream Iterable map candidate 1
+
+The sibling-free replica completed this command with Gradle 9.2.1,
+Temurin 25.0.4.1+1, Windows 11 Pro build 26200 and an AMD Ryzen 9 5950X:
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **644.2905203 seconds**, **14.2905203 seconds
+over budget**. All **691 tests** executed freshly, with 110 CLI, 407 JVM
+and 174 frontend passes and zero failures, errors or skips. Coverage adds
+one packaged Character map case. The packaged range case adds a bound
+Integer mapper, repeat traversal, and a source map override through
+both entry paths. The original checkout, staged replica and pre/post
+validation replica match the 1,281-path manifest and three pinned JARs
+with SHA-256 `1188699981f36d78be7ba4c43967b31d373eb5c66f5ebb467edf2f0f5d8da377`.
+The pinned JARs came from
+`%LOCALAPPDATA%/ceylon-fenix/bootstrap/060c4faecb/lib`.
+
+| Measure, seconds | Batch-start range | Accepted M15 | Map candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 627.020 | 644.291 |
+| CLI check finished last | 608.487 | 626.938 | 644.217 |
+| JVM check finished | 345.498 | 433.338 | 430.341 |
+| Frontend check finished | 242.998 | 302.938 | 307.534 |
+| Packaged range case | 5.479 | 14.044 | 14.403 |
+| Packaged Character map case | | | 3.753 |
+
+The new case was 0.139 seconds faster than the 3.892-second median
+for the eight other packaged upstream examples. The expanded range
+case grew by 0.359 seconds (2.556%) against M15. No case crossed the
+growth screen against that baseline. The wrapper grew by 17.270 seconds
+(2.754%), with 75 of 108 unchanged CLI cases slower and unchanged CLI
+work accumulating 13.514 more summed seconds. The aggregate unchanged
+JVM and frontend case durations fell by 1.554 and 3.358 seconds.
+
+Against the batch-start range run, the clean wrapper grew 35.764
+seconds (5.877%) and crossed the growth screen. The expanded range
+case contains the previously reviewed additional range work. The
+unchanged boxed Comparison case also reached the screen at 16.597 seconds
+versus 10.766. Among unchanged cases, 395 of 407 JVM cases, 144 of 174
+frontend cases, and 56 of 95 CLI cases were slower. The shared CLI cases
+used 5.774 fewer summed seconds than at batch start. A matched CLI
+replay checks the expanded range case, boxed Comparison and other
+upstream packaging controls.
+
+The wrapper log, task timeline, fresh JUnit XML and manifest are under
+`E:/fenix-validation/iterable-map-candidate-1-20261201/evidence`.
+[Comparison with M15](<E:/fenix-validation/iterable-map-candidate-1-20261201/evidence/comparison-vs-m15.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-map-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Candidate handoff](r4-gate-audit.md#iterable-map-candidate-1-handoff)
+
+### Map candidate 1 matched CLI replay
+
+The matched replay used accepted M15 and map candidate 1 in A1, B1,
+B2, A2 order. The wrappers ran the same six `CompileCommandTest`
+cases with `:cli:test --rerun --offline --no-build-cache --console=plain
+--max-workers=4`. All 24 case executions passed.
+
+| Seconds | M15 A1 | Map B1 | Map B2 | M15 A2 | Map median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 42.966 | 41.767 | 41.892 | 43.703 | −1.505 |
+| Boxed Comparison across processes and loaders | 11.469 | 11.091 | 11.057 | 11.672 | −0.497 |
+| Packaged range, expanded by the Integer map witnesses | 13.684 | 13.774 | 13.658 | 14.744 | −0.498 |
+| Count, Filter, Excerpt and Ballot Lookup packaging, summed | 14.816 | 14.930 | 15.321 | 15.454 | −0.010 |
+
+The batch-start Comparison case used 10.766 seconds. Both map
+replay measurements were within 0.325 seconds of it. The expanded
+range case retained its additional execution coverage and held
+its cost across comparable focused runs. The four unchanged
+packaging controls also held their median aggregate time. This
+points to variation in the unchanged CLI cases and the small
+measured cost of the new coverage.
+[Matched replay](<E:/fenix-validation/iterable-map-candidate-1-20261201/evidence/matched-cli/comparison.json>)
+
+### Map candidate 1 same-input clean confirmation
+
+The same clean command in a fresh sibling-free replica exited 0 in
+**640.5267317 seconds**, **10.5267317 seconds over budget**. The report
+again contains 691 fresh passes, 110 CLI, 407 JVM and 174 frontend,
+and zero failures, errors or skips. The frozen manifest matches the
+staged, pre-run and post-run inputs.
+
+| Measure, seconds | Map first | Map confirmation |
+| --- | ---: | ---: |
+| Clean wrapper | 644.291 | 640.527 |
+| CLI check finished last | 644.217 | 640.452 |
+| JVM check finished | 430.341 | 434.867 |
+| Frontend check finished | 307.534 | 309.167 |
+| Packaged range case | 14.403 | 14.466 |
+| Packaged Character map case | 3.753 | 3.702 |
+| Boxed Comparison across processes and loaders | 16.597 | 15.247 |
+
+The repeat was 3.764 seconds faster than the first run, 13.506
+seconds (2.154%) slower than M15 and 32.000 seconds (5.259%) slower
+than batch start. The new Character case was below the 3.906-second
+packaging-peer median. No case crossed a growth screen against M15.
+The source-backed range case was the only batch-start case to screen.
+The unchanged CLI cases used 6.143 more summed seconds than M15 and
+12.812 fewer seconds than batch start. The result remains over budget.
+[Comparison with M15](<E:/fenix-validation/iterable-map-candidate-1-clean-20261201/evidence/comparison-vs-m15.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-map-candidate-1-clean-20261201/evidence/comparison-vs-range.json>)
+[Comparison with the first map run](<E:/fenix-validation/iterable-map-candidate-1-clean-20261201/evidence/comparison-vs-first.json>)
+
+### Map packaged CLI startup investigation
+
+The CLI task finished last in both clean invocations. The two
+Map witnesses held their timings, and the 3.7-second Character
+case was below the median of the existing packaged applications.
+The stock launches start fresh JVMs for the public compiler source
+script before running JDK tools and the packaged application.
+Eight isolated invocations of the Character compiler script gave
+a 3.050-second ordinary median and 2.894 seconds with C1-only
+compilation. The 0.155-second gain did not justify adding a new
+VM option to the tests.
+[Isolated source-launch diagnostic](<E:/fenix-validation/iterable-map-candidate-2-20261201/evidence/source-launch-diagnostic.json>)
+
+The alternate test wiring reuses the suite's existing HotSpot AOT
+startup cache for each of the nine intact-distribution upstream
+packaging fixtures and two compiles in the packaged range case.
+Each invocation still starts a fresh stock Java source launcher
+with explicit inputs and isolated outputs. Javac and jar still run
+in the existing stock-tool worker, and the packages still launch in
+fresh JVMs. The cache's existing fallback keeps these tests runnable
+on JDK 25 builds without the optional HotSpot feature.
+
+The four warm wrappers selected the same 11 `CompileCommandTest`
+cases. They ran the original and modified wiring in A1, B1, B2, A2
+order. All 44 executions passed.
+
+| Seconds | A1 | B1 | B2 | A2 | Modified median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 58.658 | 47.727 | 50.523 | 63.077 | −11.742 |
+| Nine packaged upstream examples, summed | 31.980 | 23.342 | 26.540 | 33.165 | −7.631 |
+| Packaged range | 13.140 | 11.103 | 11.223 | 15.370 | −3.092 |
+| Character map | 3.652 | 2.631 | 2.817 | 3.608 | −0.906 |
+| Boxed Comparison control | 11.225 | 11.326 | 10.842 | 12.556 | −0.806 |
+
+Against the first control alone, the first modified run reduced
+the packaged examples by 8.638 summed seconds and the range
+case by 2.037 seconds, while the Comparison control increased
+0.101 seconds. Sharing startup work retained the application and
+packaging boundaries and reduced their measured cost.
+[Matched startup-cache replay](<E:/fenix-validation/iterable-map-candidate-2-20261201/evidence/matched-startup/comparison.json>)
+
+The final wiring applies the same cache to three additional intact
+compiler launches in the upstream range and formatter cases. A second
+warm replay used the previous wiring as A and the final wiring as B,
+in A1, B1, B2, A2 order. The three selected cases passed all 12
+executions.
+
+| Seconds | A1 | B1 | B2 | A2 | Final median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 31.344 | 29.895 | 27.577 | 31.132 | −2.502 |
+| Packaged range and formatter | 11.526 | 10.978 | 10.152 | 11.102 | −0.749 |
+| Range transport across helper boundaries | 6.662 | 4.698 | 4.629 | 6.683 | −2.009 |
+| Boxed Comparison control | 11.440 | 11.096 | 11.042 | 11.648 | −0.475 |
+
+The first final wrapper rebuilt the updated Java tests. The individual
+case durations retain the comparison. The compiler source, expected
+output, package and classfile checks, and pinned files are identical
+to candidate 1. The final candidate has manifest SHA-256
+`f72bf98667d69abd97e752a8aac562b7175c758b81668d7f1ba50cca9d91868d`.
+[Matched range replay](<E:/fenix-validation/iterable-map-candidate-3-20261201/evidence/range-comparison.json>)
+
+### Map candidate 3 clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration exited 0 with **691 freshly executed passes** in
+**612.4956033 seconds**, **17.5043967 seconds below budget**. The totals
+are 110 CLI, 407 JVM and 174 frontend tests, with zero failures, errors
+or skips. The working checkout and sibling-free replica matched the
+candidate 3 manifest before and after the run. The report recorded 39
+fresh compiler source launches using the existing startup cache.
+
+| Measure, seconds | Batch-start range | Accepted M15 | Map candidate 1 confirmation | Map candidate 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 627.020 | 640.527 | 612.496 |
+| CLI check finished last | 608.487 | 626.938 | 640.452 | 612.425 |
+| JVM check finished | 345.498 | 433.338 | 434.867 | 431.035 |
+| Frontend check finished | 242.998 | 302.938 | 309.167 | 306.836 |
+| Eight unchanged-coverage packaged upstream examples, summed | | 30.460 | 30.926 | 22.249 |
+| Packaged range case | 5.479 | 14.044 | 14.466 | 10.856 |
+| Range transport across helper boundaries | | 7.085 | 7.049 | 4.904 |
+| Packaged Character map case | | | 3.702 | 2.693 |
+
+Candidate 3 finished 14.525 seconds (2.316%) faster than M15 and
+28.031 seconds (4.376%) faster than the candidate 1 confirmation.
+The eight existing packaged cases used 8.677 fewer summed seconds
+than the candidate 1 confirmation. The expanded range and range
+transport cases improved by 3.610 and 2.145 seconds, respectively.
+The 2.693-second Character map case was 0.162 seconds below the
+median of its eight packaged peers. The matched replays confirm
+that sharing startup work contributes to these gains.
+
+The wrapper was 3.969 seconds (0.652%) above batch start, below the
+growth screen. No case crossed a screen against M15 or the candidate 1
+confirmation. The only batch-start case screen was the expanded range
+case, which carries the previously reviewed additional coverage and
+now takes 3.188 fewer seconds than at M15. The 95 unchanged CLI cases
+common to batch start used 20.488 fewer summed seconds, with 37 taking
+longer. The unchanged JVM and frontend work remained slower than at
+batch start in 396 and 145 cases respectively. Against M15, 39 of
+99 unchanged CLI cases were slower and the group used 1.839 fewer
+summed seconds. Independent timing review is pending.
+
+The wrapper log, task timeline, fresh JUnit XML, source and JAR manifest,
+and comparisons are under `E:/fenix-validation/iterable-map-candidate-3-20261201/evidence`.
+[Comparison with M15](<E:/fenix-validation/iterable-map-candidate-3-20261201/evidence/comparison-vs-m15.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-map-candidate-3-20261201/evidence/comparison-vs-range.json>)
+[Comparison with the candidate 1 confirmation](<E:/fenix-validation/iterable-map-candidate-3-20261201/evidence/comparison-vs-map1.json>)
+[Candidate handoff](r4-gate-audit.md#iterable-map-candidate-3-handoff)
+
+### Map candidate 4 clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration exited 0 with **691 freshly executed passes** in
+**612.505808 seconds**, **17.494192 seconds below budget**. The totals
+are 110 CLI, 407 JVM and 174 frontend, with zero failures, errors
+or skips. The existing packaged range test adds direct subclass
+override, direct inherited actual and typed helper transport witnesses.
+It preserves the previously tested base calls and laziness checks.
+The 1,281-path manifest and three pinned JARs match before and after
+the clean run, at SHA-256
+`f946fa6c70f3bbbf3c4a0edfba518f3aa7b494524685510f3da8b18c7c4e12b1`.
+
+| Measure, seconds | Batch-start range | Accepted M15 | Map candidate 3 | Map candidate 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 627.020 | 612.496 | 612.506 |
+| CLI check finished last | 608.487 | 626.938 | 612.425 | 612.430 |
+| JVM check finished | 345.498 | 433.338 | 431.035 | 422.429 |
+| Frontend check finished | 242.998 | 302.938 | 306.836 | 305.330 |
+| Packaged range case | 5.479 | 14.044 | 10.856 | 11.007 |
+| Packaged Character map case | | | 2.693 | 2.750 |
+
+The wrapper grew by 0.010 seconds (0.002%) against candidate 3,
+improved by 14.514 seconds (2.315%) against M15, and was 3.979
+seconds (0.654%) above batch start. The expanded case used 0.151
+seconds more than candidate 3. The Character map test used 2.750
+seconds, below the 2.853-second median of its eight packaged peers.
+No case crossed the growth screen against M15 or candidate 3.
+The expanded range was the only batch-start case screen and still
+took 3.037 seconds less than at M15. The 109 unchanged CLI cases
+common to candidate 3 used 3.248 fewer summed seconds, although
+63 took longer. The unchanged JVM and frontend work used 18.379
+and 5.708 fewer summed seconds than candidate 3, respectively.
+
+The wrapper log, task timeline, fresh JUnit XML and manifests are
+under `E:/fenix-validation/iterable-map-candidate-4-20261201/evidence`.
+[Comparison with candidate 3](<E:/fenix-validation/iterable-map-candidate-4-20261201/evidence/comparison-vs-map3.json>)
+[Comparison with M15](<E:/fenix-validation/iterable-map-candidate-4-20261201/evidence/comparison-vs-m15.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-map-candidate-4-20261201/evidence/comparison-vs-range.json>)
+[Candidate handoff](r4-gate-audit.md#iterable-map-candidate-4-handoff)
+
+### Map candidate 4 round 2 timing approval
+
+The independent reviewer approved candidate 4 on 2026-12-01. The
+612.505808-second clean run passed all 691 tests, 17.494192 seconds
+below budget, and was 0.010205 seconds slower than candidate 3.
+The packaged range case retained the previously reviewed traversal
+coverage and the three subclass dispatch paths. It took 11.007
+seconds, 0.151 seconds more than candidate 3 and 3.037 seconds less
+than M15. The reviewer closed the timing finding using the matched
+startup-cache replay and the passing fresh suite. The 1,281 input
+paths and three pinned JARs were verified against the approved
+candidate before staging and at the Git index.
+[Independent verdict](<E:/fenix-validation/iterable-map-candidate-4-20261201/review-round-2/verdict.md>)
+[Approval and closure](r4-gate-audit.md#iterable-map-round-2-approval-and-closure)

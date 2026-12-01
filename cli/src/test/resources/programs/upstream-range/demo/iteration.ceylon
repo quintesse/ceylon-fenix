@@ -105,6 +105,67 @@ void runFilterOverrides() {
     show(selected(source, predicate));
 }
 
+{Character*} mapped({Integer*} numbers, Character(Integer) convert)
+    => numbers.map<Character>(convert);
+
+class Marker(Integer limit) {
+    shared Character mark(Integer n) {
+        print(n);
+        if (n > limit) { return 'B'; }
+        return 'A';
+    }
+}
+
+void displayMarks({Character*} marks) {
+    for (mark in marks) {
+        print(mark);
+    }
+}
+
+void runMaps() {
+    value convert = Marker(1).mark;
+    value saved = mapped(1..3, convert);
+    print("ready");
+    displayMarks(saved.take(0));
+    displayMarks(saved.take(1));
+    print("again");
+    displayMarks(saved);
+    print("done");
+}
+
+class MappingSteps() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator() {
+        print(-1);
+        return StepsIterator();
+    }
+
+    shared default actual {Result*} map<Result>(Result collecting(Integer element)) {
+        print("override");
+        collecting(90);
+        return [];
+    }
+}
+
+class CustomMappingSteps() extends MappingSteps() {
+    shared actual {Result*} map<Result>(Result collecting(Integer element)) {
+        print("child");
+        collecting(91);
+        return [];
+    }
+}
+
+class InheritedMappingSteps() extends MappingSteps() {}
+
+void runMapOverrides() {
+    value source = MappingSteps();
+    value convert = Marker(1).mark;
+    displayMarks(source.map(convert));
+    displayMarks(mapped(source, convert));
+    displayMarks(CustomMappingSteps().map(convert));
+    displayMarks(InheritedMappingSteps().map(convert));
+    displayMarks(mapped(CustomMappingSteps(), convert));
+}
+
 shared void runGeneral() {
     run();
     print(100);

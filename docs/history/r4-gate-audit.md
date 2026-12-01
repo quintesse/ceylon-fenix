@@ -2321,3 +2321,170 @@ in 627.0202496 seconds. The reviewer closed the timing finding after
 checking the measured stock tool startup savings, the passing clean
 run and the previously reviewed batch-start growth.
 [Independent verdict](<E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/review-round-1/verdict.md>)
+
+## 2026-12-01 upstream Iterable map
+
+The [Character application](../../cli/src/test/resources/programs/upstream-character-map/demo/run.ceylon)
+uses the public CLI and a standalone `demo "1"` module. The inferred
+`letters.map(codePoint)` result crosses a typed helper boundary and is
+saved and traversed as `{Integer*}`. The [Integer witnesses](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+use explicit `map<Character>` and a saved bound method. The mapper
+prints each input and converts it to `A` or `B` using the captured
+threshold. Saving the view and consuming `take(0)` leave the mapper
+uncalled. A later traversal starts at the first input again.
+
+The checked receiver is the upstream Iterable slot with a possibly
+empty input. The checker supplies the applied Result type, which selects
+the JVM descriptor and the mapper adapter. This reuses the native
+`AbstractCallable` bridge with Character or Integer unboxing and boxing.
+The linked runtime creates and traverses the lazy view. The Ceylon
+typechecker retains the corresponding element type through the result,
+local, helper parameter and loop. The source `actual map<Result>`
+emits a JVM entry with the upstream erased callable ABI. Its body reads
+the original callable and applies it to its own Integer argument. Direct
+and typed helper calls both reach the source override through the
+upstream interface. Only the two cross-scalar applications are in scope.
+
+The focused Character map, packaged range, Character count and
+Character filter cases passed in 32.645 seconds. The command was:
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstreamCharacterMapDisplaysArgumentCodePoints' --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.upstreamCharacterFilterDisplaysOnlyVisibleCodePoints' --tests '*CompileCommandTest.upstreamCharacterCountUsesTheCheckedPredicateForEachArgument' --offline --console=plain --max-workers=4
+~~~
+
+Both standalone cases compiled through `cli/compile.java` in the
+sibling-free checkout. Stock JDK 25 `javac` and `jar` produced one
+package per fixture. Each launch used its package and the three pinned
+upstream JARs, with exit 0 and empty stderr. Stock `javac` emitted
+the unchecked-operation note for the generated Integer application's
+erased override boundary.
+
+| Application and inputs | Exact stdout lines in order |
+| --- | --- |
+| Character, no arguments | Empty |
+| Character, one empty argument | Empty |
+| Character, `A🙂`, empty argument, `x` followed by a literal tab and `y` | `65`, `128578`, `120`, `9`, `121` |
+| Integer laziness and repeat traversal | `ready`, `1`, `A`, `again`, `1`, `A`, `2`, `B`, `3`, `B`, `done` |
+| Integer direct and typed helper override | `override`, `90`, `override`, `90` |
+
+Stock `javap` confirmed `invokeinterface` on
+`ceylon.language.Iterable.map(TypeDescriptor, Callable): Iterable`,
+with the Integer descriptor for the Character mapper and the Character
+descriptor for the Integer mapper. The classfiles also show the checked
+consumer unboxing, callable input unboxing and result boxing, and the
+source override on the generated Integer producer class.
+[Commands and output](<E:/fenix-validation/iterable-map-candidate-1-20261201/stock-map/commands.json>)
+[CLI procedure](../usage/jvm-execution.md#display-unicode-code-point-numbers-from-command-line-arguments)
+
+### Iterable map candidate 1 handoff
+
+The candidate is based on `8e01b02a`. Its 1,281 computation paths and
+three pinned JARs have manifest SHA-256
+`1188699981f36d78be7ba4c43967b31d373eb5c66f5ebb467edf2f0f5d8da377`.
+The original checkout, staged replica, pre-run replica and post-run
+replica match it. The first clean run passed 691 tests in 644.291
+seconds. The timing finding remains open.
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-upstream-iterable-map-candidate-1)
+
+### Iterable map candidate 3 handoff
+
+The final candidate keeps the lowering and Ceylon fixtures from
+candidate 1. Its existing startup cache now serves the nine packaged
+upstream cases and additional range and formatter compiler launches.
+Each compiler launch still uses the public Java source script in a
+fresh process. The stock JDK packaging checks and isolated program
+launches retain their original inputs and assertions.
+The standalone stock-tool replay repeated the three Character launches
+and the Integer launch successfully from the sibling-free checkout.
+
+The clean wrapper passed all 691 fresh tests in 612.4956033 seconds,
+17.5043967 seconds below budget. The manifest covers 1,281 computation
+paths and three pinned JARs with SHA-256
+`f72bf98667d69abd97e752a8aac562b7175c758b81668d7f1ba50cca9d91868d`.
+The original checkout, staged replica, pre-run replica and post-run
+replica all match it. Both untracked draft specs retained the hashes
+recorded before validation. Independent review is pending.
+[Final stock-tool replay](<E:/fenix-validation/iterable-map-candidate-3-20261201/stock-map/commands.json>)
+[Timing and candidate manifest](development-feedback.md#map-candidate-3-clean-confirmation)
+
+### Iterable map round 1 source inheritance correction
+
+The independent reviewer returned **CHANGES REQUIRED** for candidate
+3. Direct calls on subclass-typed receivers and a subclass value
+passed to an Iterable helper failed JVM lowering. The review accepted
+the clean suite and timing evidence for that candidate.
+[Independent verdict](<E:/fenix-validation/iterable-map-candidate-3-20261201/review-round-1/verdict.md>)
+
+The compiler now follows admitted source superclasses to the verified
+upstream iteration base when checking JVM transport. Source refinements
+use the same base lookup. Object emission still selects the native
+base only on its direct owner, which preserves the source subclass's
+JVM superclass. The checked map call keeps its existing element,
+result and absence checks before dispatching to the upstream interface.
+
+The existing packaged range fixture keeps the two base-class calls
+and adds three paths through subclass-typed receivers. The direct
+override prints `child`, `91`. The direct call on an inheriting
+subclass prints `override`, `90`. Passing the overriding subclass
+directly through the typed helper prints `child`, `91`. All three
+return an empty iterable without an iterator trace. The classfile
+assertion counts each upstream map call and its reified result descriptor,
+including multiple applications from the same function.
+
+The packaged range and the standalone Character map, count and filter
+cases all passed in a 30.239-second focused wrapper. Candidate 4 uses
+manifest SHA-256
+`f946fa6c70f3bbbf3c4a0edfba518f3aa7b494524685510f3da8b18c7c4e12b1`.
+[Focused run](<E:/fenix-validation/iterable-map-candidate-4-20261201/evidence/focused.log>)
+
+The final stock-tool replay repeated the three Character launches
+and the expanded standalone Integer launch. Stock `javap` found
+four Integer-receiver map call sites with the Character result
+descriptor and one Character-receiver call site with the Integer
+result descriptor. The source and inherited actuals produced the
+same output as in the integrated case. All launches exited 0 with
+empty stderr.
+
+The four independent round 1 reproducers also compiled through the
+public CLI and were packaged and run with stock JDK 25 on the three
+pinned upstream JARs. The minimal Integer override printed `child`,
+`91`. The Character direct override and named helper printed `31`,
+`128578`, and the direct inherited Character call printed `30`,
+`81`. None printed an iterator trace. Stock javac emitted the
+unchecked-operation note for the generated source overrides.
+[Stock application replay](<E:/fenix-validation/iterable-map-candidate-4-20261201/stock-map/commands.json>)
+[Stock review reproducer replay](<E:/fenix-validation/iterable-map-candidate-4-20261201/stock-review-reproducers/commands.json>)
+
+### Iterable map candidate 4 handoff
+
+The frozen candidate differs from the round 1 candidate in the
+lowerer, the shared CLI test and its range fixture. The 1,281-path
+input manifest and three pinned JARs match the original checkout,
+staged replica and before and after reports. Both unrelated untracked
+draft specs retain their original SHA-256 values.
+
+The clean wrapper passed all 691 fresh tests in 612.505808 seconds,
+17.494192 seconds below budget and 0.010205 seconds above candidate 3.
+The expanded case added 0.151 seconds while retaining all existing
+witnesses. The candidate is ready for independent round 2 review.
+[Timing and candidate manifest](development-feedback.md#map-candidate-4-clean-confirmation)
+
+### Iterable map round 2 approval and closure
+
+The independent reviewer approved candidate 4 on 2026-12-01 at
+manifest SHA-256
+`f946fa6c70f3bbbf3c4a0edfba518f3aa7b494524685510f3da8b18c7c4e12b1`.
+The reviewer reran the four round 1 reproducers with stock JDK 25
+and verified direct and named-helper calls on a grandchild, including
+a cursor subclass crossing the checked Iterator boundary. The original
+stock packages retained the expected output, lazy callback evaluation,
+virtual dispatch and reified result descriptors.
+
+The reviewer accepted the clean result of **691 passes in 612.505808
+seconds** and closed the timing finding on the matched startup-cache
+measurements, the fresh run and the comparison with the batch start.
+The approved computation inputs matched the working tree and the
+staged commit. Both untracked draft specs retained their recorded
+hashes.
+[Independent verdict](<E:/fenix-validation/iterable-map-candidate-4-20261201/review-round-2/verdict.md>)
+[Approved timing and coverage](development-feedback.md#map-candidate-4-round-2-timing-approval)
