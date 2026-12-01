@@ -12623,6 +12623,20 @@ final class ScalarLowering {
             if (key == null) reject(c, "Upstream Map.get requires one checked key argument");
             return upstreamMapLookup(member.getPrimary(), key, c.getTypeModel(), c);
         }
+        if (!sourceLibrary && upstreamApplication() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var slice = LinkedRuntimeIteration.slice(member);
+            if (slice != null) {
+                var source = expr(member.getPrimary());
+                if (nativeIterableReceiver(source)) {
+                    var argument = CheckedArguments.single(c);
+                    if (argument == null) reject(c, "Upstream Iterable." + slice + " requires one checked count argument");
+                    var count = expr(argument);
+                    consume(count, Kind.INTEGER, c);
+                    return new RuntimeMemberCall(LinkedMapRuntime.ITERABLE, publicIterable(source, member),
+                            slice, List.of(count), loc(c));
+                }
+            }
+        }
         if (linkedCallableSequences) {
             var slice = linkedVariadicSequences ? LinkedArgumentSequences.slice(c) : null;
             if (slice != null) return checkedSequenceSlice(c, slice);

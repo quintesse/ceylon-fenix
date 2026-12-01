@@ -332,7 +332,7 @@ class CompileCommandTest {
         var invocations = invocations(bytes);
         var rangeCalls = invocations.stream().filter(call -> call.owner().asInternalName().equals("ceylon/language/span_")).toList();
         assertEquals(2, rangeCalls.size());
-        assertSharedUpstreamLoop(bytes, program, 2);
+        assertSharedUpstreamLoops(bytes, program, 2L);
         var artifact = dir.resolve("application.jar");
         var packaged = process("jar", List.of("--create", "--file", artifact.toString(), "-C", classes.toString(), "."));
         assertEquals(0, packaged.exit(), packaged.err());
@@ -383,6 +383,7 @@ class CompileCommandTest {
                     preserveSequenceOperations();
                     runIndexed();
                     runInclusiveSlices();
+                    runPages();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -431,8 +432,9 @@ class CompileCommandTest {
         assertEquals(6, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
         var generalClasses = dir.resolve("general-app/classes");
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
-        assertSharedUpstreamLoop(generalBytes, program, 13);
+        assertSharedUpstreamLoops(generalBytes, program, 3L, 13L);
         var generalCalls = invocations(generalBytes);
+        assertUpstreamIterableSlices(generalCalls);
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -475,7 +477,7 @@ class CompileCommandTest {
                 + "255\n-0.0\ntrue\n42\né\ntext\n<null>\n255\n<null>\n255\nmixed\n"
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
                 + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n"
-                + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\n", general.out());
+                + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\nready\n1\n21\n2\n21\ndone\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -651,6 +653,23 @@ class CompileCommandTest {
         assertBatchExit("0\n[up]\n[down]\nup\n", launchUpstreamApplication(app));
         assertBatchExit("0\n[up]\n[down]\nup\n[]\n[  alpha  beta]\n[😀]\n[c\td]\n",
                 launchUpstreamApplication(app, "", "  alpha  beta", "😀", "c\td"));
+    }
+
+    @Test
+    void upstreamCharacterExcerptSlicesEachArgumentByCodePoint() throws Exception {
+        var app = packageUpstreamApplication("upstream-character-excerpt");
+        var main = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        assertUpstreamIterableSlices(invocations(main));
+        assertBatchExit("", launchUpstreamApplication(app));
+        assertBatchExit("", launchUpstreamApplication(app, ""));
+        assertBatchExit("🙂\nB\ny\n", launchUpstreamApplication(app, "A🙂BC", "", "xy"));
+    }
+
+    private static void assertUpstreamIterableSlices(List<InvokeInstruction> calls) {
+        for (var operation : List.of("skip", "take")) {
+            assertEquals(1, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Iterable." + operation + "(J)Lceylon/language/Iterable;")).count(), operation);
+        }
     }
 
     @Test
@@ -926,16 +945,16 @@ class CompileCommandTest {
                 "IterationDescriptors", program)));
     }
 
-    private static void assertSharedUpstreamLoop(byte[] bytes, String program, int calls) {
+    private static void assertSharedUpstreamLoops(byte[] bytes, String program, Long... expectedCalls) {
         var loops = ClassFile.of().parse(bytes).methods().stream().filter(method -> method.code().stream()
                 .flatMap(code -> code.elementList().stream()).filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
                         && call.owner().asInternalName().equals("ceylon/language/Iterable")
                         && call.name().equalsString("iterator"))).toList();
-        assertEquals(1, loops.size());
-        var loopName = loops.getFirst().methodName().stringValue();
-        assertEquals(calls, invocations(bytes).stream().filter(call -> call.owner().asInternalName().equals(program)
-                && call.name().equalsString(loopName)).count());
+        var calls = invocations(bytes).stream().filter(call -> call.owner().asInternalName().equals(program)).toList();
+        assertEquals(List.of(expectedCalls), loops.stream()
+                .map(loop -> calls.stream().filter(call -> call.name().equalsString(loop.methodName().stringValue())).count())
+                .sorted().toList());
     }
     private static final String FIRST_ASSERTION = "iterator for nonempty iterable must produce at \nleast one element";
     private static final String SEQUENCE_ASSERTION = "nonempty stream has no elements";

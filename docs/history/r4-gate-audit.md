@@ -2029,3 +2029,88 @@ computation inputs matched the working tree, index and clean replicas.
 Both untracked spec drafts retained their original hashes.
 [Independent verdict](<E:/fenix-validation/frequency-map-lookup-candidate-1-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#frequency-map-lookup-round-1-timing-approval)
+
+## 2026-12-01 upstream Iterable excerpts
+
+The [Character application](../../cli/src/test/resources/programs/upstream-character-excerpt/demo/run.ceylon)
+passes each command-line String to a `{Character*}` helper. The helper
+chains `skip(offset).take(limit)`, returns the result to a local, and passes
+that value to a typed display helper. Both calls dispatch to the checked
+upstream Iterable slots when the receiver uses the upstream representation.
+The linked carrier uses the checked result type to recover the Character
+or Integer element during traversal. The existing private sequence calls
+continue through their selected source methods and view lowering.
+
+### Stock JDK 25 application
+
+The CLI integration case compiled the Ceylon fixture with the public Fenix
+CLI, then compiled the emitted Java with `javac --release 25 -proc:none`
+and built one package with the JDK `jar` tool. All three launches used that
+package and the three pinned upstream JARs. Each returned 0 with empty stderr.
+
+| Arguments | Exact stdout lines in order |
+| --- | --- |
+| No arguments | Empty |
+| One empty string | Empty |
+| `A🙂BC`, an empty string, `xy` | `🙂`, `B`, `y` |
+
+`javap -s` on the pinned language JAR shows `skip(long)` and `take(long)`,
+each with descriptor `(J)Lceylon/language/Iterable;`. Both Character and
+Integer classfile checks find one `invokeinterface` instruction per slot
+with that descriptor and the owner `ceylon/language/Iterable`.
+[CLI procedure](../usage/jvm-execution.md#display-excerpts-from-command-line-arguments)
+
+### Integer witness and private sequences
+
+The [range fixture](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+reuses `Steps` and `StepsIterator`. Its typed `page` result is saved before
+printing `ready`. Two traversals print `1`, `21`, `2`, `21`. The cursor
+opens twice and the second element contributes `11 + 10` on each pass.
+The zero-length page requests no source cursor before `done`. The witness
+runs in the existing packaged range test alongside its sequence coverage.
+
+The following focused CLI rerun passed all three cases in 30.087 seconds.
+The 24 `SequenceCompilerTest` cases passed in the preceding focused run.
+The CLI rerun updated the bytecode assertion to account for the added
+Integer traversal while continuing to require the original shared loop.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstreamCharacterExcerptSlicesEachArgumentByCodePoint' --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.upstreamIntegerRangeSurvivesReturnLocalAndParameter' --offline --console=plain --max-workers=4
+~~~
+
+The focused logs, JUnit XML and pinned signature inspection are in
+`E:/fenix-validation/character-excerpt-candidate-1-20261201/evidence`.
+The standalone stock-tool replay against the clean compiler produced the
+same three results. Its exact commands, streams, artifact and bytecode
+are in `E:/fenix-validation/character-excerpt-candidate-1-20261201/stock-excerpt`.
+
+### Iterable excerpt candidate handoff
+
+The frozen candidate at `31decd1b` has 1,274 computation paths and three
+pinned JARs. The manifest SHA-256 is
+`0755b89dd2573abc134f9e888dfbe33a6153f6e4b38800593418b1d274a9505a`.
+The same-input clean confirmation passed all 688 cases in 627.850 seconds
+and left 2.150 seconds of budget headroom. The first 643.592-second run
+and the matched timing investigation remain in the record. The candidate
+is ready for independent review of the implementation, execution and
+timing evidence.
+[Clean confirmation and runtime growth review](development-feedback.md#iterable-excerpt-same-input-clean-confirmation)
+
+### Iterable excerpt round 1 approval and closure
+
+On 2026-12-01 the independent reviewer returned **APPROVED** for the
+1,274-path candidate with manifest SHA-256
+`0755b89dd2573abc134f9e888dfbe33a6153f6e4b38800593418b1d274a9505a`.
+The reviewer reproduced all three Character launches and the standalone
+Integer witness with stock JDK 25. Additional packaged probes exercised
+private `Integer[]` slicing alongside upstream slicing, unrelated source
+functions with the same names, receiver and named bound evaluation exactly
+once in order, and traversal with a negative or past-end skip.
+
+The reviewer closed the timing finding using both clean runs, the matched
+CLI replay, and the unchanged case timings. The confirmation passed all
+688 tests in 627.850 seconds. The reviewed computation inputs matched the
+working checkout and staged files. Both untracked spec drafts retained
+their original hashes.
+[Independent verdict](<E:/fenix-validation/character-excerpt-clean-retry-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#iterable-excerpt-round-1-timing-approval)

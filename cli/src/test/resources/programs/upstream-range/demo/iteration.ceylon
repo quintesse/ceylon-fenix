@@ -16,6 +16,25 @@ class Steps() satisfies {Integer*} {
     }
 }
 
+{Integer*} page({Integer*} numbers, Integer offset, Integer limit)
+    => numbers.skip(offset).take(limit);
+
+void displayPage({Integer*} numbers) {
+    for (number in numbers) {
+        print(number + 10);
+    }
+}
+
+void runPages() {
+    value steps = Steps();
+    value saved = page(steps, 1, 1);
+    print("ready");
+    displayPage(saved);
+    displayPage(saved);
+    displayPage(page(steps, 1, 0));
+    print("done");
+}
+
 shared void runGeneral() {
     run();
     print(100);

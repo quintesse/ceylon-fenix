@@ -1,5 +1,28 @@
 # Ceylon Fenix: current implementation plan
 
+## Thirteenth milestone — display excerpts from command-line arguments
+
+**Closed after independent round 1 approval.** The same-input clean
+confirmation passed all 688 cases in 627.850 seconds with 2.150 seconds
+of budget headroom. The reviewer closed the timing finding after
+examining both clean runs and the matched replay.
+The [excerpt application](cli/src/test/resources/programs/upstream-character-excerpt/demo/run.ceylon)
+passes each String through a `{Character*}` helper that skips the first
+code point and takes the next two. It saves the result and passes it to a
+typed display helper. With no arguments or a single empty argument it
+prints nothing. With `"A🙂BC" "" "xy"` it prints `🙂`, `B` and `y`, one per line.
+
+Checked upstream `Iterable.skip(Integer)` and `take(Integer)` use the pinned
+JVM interface for Character and Integer streams. The
+[Integer witness](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+traverses a saved page twice and uses each Integer in arithmetic. It also
+checks that requesting a zero-length page leaves the source unopened.
+Additional upstream element carriers and Iterable operations remain open.
+[CLI procedure](docs/usage/jvm-execution.md#display-excerpts-from-command-line-arguments)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-excerpts)
+[Clean validation and runtime growth review](docs/history/development-feedback.md#iterable-excerpt-same-input-clean-confirmation)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-excerpt-round-1-approval-and-closure)
+
 ## Twelfth milestone — look up selected command-line ballot counts
 
 **Closed after independent round 1 approval.** The clean offline

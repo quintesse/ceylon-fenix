@@ -16563,3 +16563,141 @@ review accepted the previously accounted-for range packaging cost, which
 fell from 13.632 to 13.251 seconds against the preceding run. The first
 649.215-second run remains in the retained validation record.
 [Review and closure](r4-gate-audit.md#frequency-map-lookup-round-1-approval-and-closure)
+
+## 2026-12-01 upstream Iterable excerpt candidate 1
+
+The sibling-free replica at base `31decd1b` ran on Windows 11 Pro
+10.0.26200, AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+The 1,274 computation paths and three pinned JARs have manifest SHA-256
+`0755b89dd2573abc134f9e888dfbe33a6153f6e4b38800593418b1d274a9505a`.
+The staged, pre-run and post-run manifests match.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 with **688 freshly executed passes** in **643.592
+seconds**, 13.592 seconds above the 630-second budget. The totals are 107
+CLI, 407 JVM and 174 frontend tests, with zero failures, errors or skips.
+The suite adds the stock-packaged Character excerpt and expands the
+packaged range case with the lazy, repeatable Integer page witness.
+[Execution evidence](r4-gate-audit.md#2026-12-01-upstream-iterable-excerpts)
+
+| Measure, seconds | Accepted lookup | Batch-start range | Excerpt candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 539.488 | 608.527 | 643.592 |
+| CLI check finished last | 539.418 | 608.487 | 643.510 |
+| JVM check finished | 316.732 | 345.498 | 442.262 |
+| Typechecker check finished | 231.533 | 242.998 | 316.263 |
+
+The wrapper grew by 104.104 seconds (19.297%) against the preceding
+[lookup](#frequency-map-lookup-same-input-clean-confirmation) and 35.065
+seconds (5.762%) against the [batch-start range](#2026-11-29-upstream-134-range-application).
+Both wrapper growth screens apply. Compared with the lookup run, 104 of
+105 unchanged CLI cases, 403 of 407 JVM cases, and 140 of 174 frontend
+cases took longer. Their summed durations rose from 503.436 to 597.075,
+691.662 to 967.851, and 105.193 to 142.580 seconds, respectively.
+
+The new excerpt took 5.688 seconds against a 4.059-second median for the
+packaged String traversal, word counter, ballot tally, histogram and
+ballot lookup. The expanded range case took 14.219 seconds, 0.968 seconds
+above the lookup run. Its 5.479-second batch-start reference predates the
+range packaging work accounted for at lookup approval. The unchanged
+Float transport case crossed the individual screen at 24.331 seconds,
+up from 18.735. The unchanged Original Maps case had the largest absolute
+increase, 18.292 seconds (22.824%). Both clean runs report 25 cached source
+launches and 16 compiler fixture requests.
+
+The first lookup clean run recorded 23.939 seconds for the same unchanged
+Float transport case, 0.392 seconds below the excerpt run. The excerpt
+wrapper was 5.623 seconds faster than that lookup run, which had identical
+inputs to the accepted lookup confirmation. Those two lookup measurements
+give context for the spread seen in unchanged cases.
+
+The wrapper log, timeline, fresh JUnit XML and baseline comparisons are in
+`E:/fenix-validation/character-excerpt-candidate-1-20261201/evidence`.
+
+### Iterable excerpt matched CLI replay
+
+The expanded range case, flagged Float case, isolated-stream control and
+stock-packaged lookup control ran in lookup, excerpt, excerpt, lookup
+order. All 16 cases passed. The frozen replicas used the same host, JDK,
+four-worker limit and runtime archives. The driver selected the four cases
+with `:cli:test --rerun --offline --no-build-cache --console=plain
+--max-workers=4` and left the CLI test fork limit in effect.
+
+| Seconds | Lookup A1 | Excerpt B1 | Excerpt B2 | Lookup A2 | Excerpt median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 75.086 | 71.507 | 70.864 | 67.837 | −0.277 |
+| Packaged range and Integer page | 15.373 | 15.825 | 16.177 | 14.867 | +0.881 |
+| Float transport across singleton consumers | 25.882 | 26.753 | 25.713 | 24.436 | +1.074 |
+| Isolated source streams | 26.715 | 22.754 | 23.015 | 22.821 | −1.883 |
+| Packaged ballot lookup | 4.295 | 4.085 | 4.152 | 3.935 | +0.003 |
+
+The targeted comparison preserves all four executable cases. The Float
+median increase is smaller than the spread of the accepted input pair.
+The expanded range witness adds 0.881 seconds in the matched replay,
+close to its 0.968-second increase in the clean comparison. The focused
+wrappers and unchanged controls support run-to-run variation for the
+larger clean increase. A clean run within budget is still required.
+The four logs, XML files, receipt times and comparison JSON are under
+`evidence/matched-cli` in the candidate directory.
+
+### Iterable excerpt same-input clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration passed all **688 tests in 627.850 seconds**, with 2.150
+seconds of budget headroom. There were 107 CLI, 407 JVM and 174 frontend
+passes and no failures, errors or skips. The fresh sibling-free replica
+and the working checkout matched the candidate 1 manifest. Both clean
+runs reported 25 cached source launches and 16 compiler fixture requests.
+
+| Measure, seconds | Accepted lookup | Batch-start range | Excerpt first clean | Excerpt confirmation |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 539.488 | 608.527 | 643.592 | 627.850 |
+| CLI check finished last | 539.418 | 608.487 | 643.510 | 627.746 |
+| JVM check finished | 316.732 | 345.498 | 442.262 | 430.545 |
+| Typechecker check finished | 231.533 | 242.998 | 316.263 | 313.546 |
+
+The confirmation grew by 88.362 seconds (16.379%) against accepted lookup
+and 19.324 seconds (3.175%) against the batch start. Both wrapper screens
+apply. It was 15.742 seconds faster than the first run on identical inputs.
+Against accepted lookup, 94 of 105 unchanged CLI cases, 396 of 407 JVM
+cases, and 142 of 174 frontend cases grew. Summed durations for those
+cohorts were 503.436 to 580.266, 691.662 to 938.090, and 105.193 to
+140.491 seconds, respectively. Relative to the batch start, unchanged
+CLI work fell from 563.939 to 547.190 summed seconds, while JVM and
+frontend work grew from 752.479 to 938.090 and 111.371 to 140.491 seconds.
+
+The Character excerpt took 5.660 seconds against a 3.984-second median
+across the same five packaged peers. The expanded case took 14.580
+seconds, 1.329 seconds above accepted lookup. Its increase against the
+5.479-second batch-start reference includes the previously reviewed
+range packaging cost. Float transport took 23.534 seconds, 4.799 seconds
+above accepted lookup and 0.405 seconds below the first lookup clean run.
+No individual case crosses a screen against accepted lookup in this run.
+
+The same-input differences across unchanged work, the first lookup run,
+and the matched CLI replay support run-to-run variation for the observed
+wrapper growth. The short excerpt application and the measured 0.881-second
+increase for the Integer witness in the matched replay account for the
+added coverage. The timing finding is ready for independent review.
+
+The wrapper log, timeline, fresh JUnit XML, manifest copies and comparisons
+against both baselines and the first run are in
+`E:/fenix-validation/character-excerpt-clean-retry-20261201/evidence`.
+
+### Iterable excerpt round 1 timing approval
+
+The independent reviewer closed the finding on 2026-12-01. The
+627.850-second confirmation met the 630-second budget by 2.150 seconds.
+The 643.592-second first run remains in the record. The reviewer
+recalculated both clean comparisons and verified the matched CLI replay.
+The replay's 0.881-second increase for the expanded range case measured
+the added Integer witness, with the wrapper median 0.277 seconds faster.
+The unchanged Float case's 1.074-second median increase was within the
+accepted pair's 1.446-second spread. The Character excerpt and expanded
+range case both stayed below their individual screens against accepted
+lookup. The timing variation across unchanged tasks and cases accounts
+for the remaining wrapper growth.
+[Review and closure](r4-gate-audit.md#iterable-excerpt-round-1-approval-and-closure)

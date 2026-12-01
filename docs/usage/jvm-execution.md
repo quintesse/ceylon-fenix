@@ -261,6 +261,31 @@ The three launches print `0` then `0`, `2` then `1`, and `1` then `0`,
 respectively. `counts[choice]` and `counts.get(choice)` both return `Integer?`
 on the supported frequency maps, and `else` evaluates its fallback on a miss.
 
+### Display excerpts from command-line arguments
+
+Use PowerShell 7.3 or later, JDK 25 and the same three pinned upstream JARs
+as the range example. The application skips the first code point of each
+argument and prints up to two following code points, one per line.
+
+~~~powershell
+$excerpt = 'cli/src/test/resources/programs/upstream-character-excerpt'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $excerpt --entry demo::run --out build/upstream-excerpt-app --language-runtime $language --java-dependency $common --java-dependency $model "$excerpt/demo/module.ceylon" "$excerpt/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-excerpt-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-excerpt-classes build/upstream-excerpt-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-excerpt-app.jar -C build/upstream-excerpt-classes .
+$app = "build/upstream-excerpt-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂BC' '' 'xy'
+~~~
+
+The first two launches print no lines. The third prints `🙂`, `B` and `y`
+in order. All three exit 0. The checked Character or Integer result of
+upstream `Iterable.skip()` and `take()` can pass through a typed return, a
+local and a helper parameter. Upstream iteration determines when the
+source opens and how subsequent traversals behave.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the
