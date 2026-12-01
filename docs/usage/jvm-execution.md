@@ -315,6 +315,33 @@ leaves it uncalled on an empty view. A source `actual count` on an
 application class backed by the upstream Iterable also dispatches through
 a typed Iterable helper.
 
+### Display non-whitespace characters from command-line arguments
+
+Use PowerShell 7.3 or later, JDK 25 and the same three pinned upstream JARs
+as the range example. The application saves the filtered view of each
+argument and prints its non-whitespace code points, one per line.
+
+~~~powershell
+$filter = 'cli/src/test/resources/programs/upstream-character-filter'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $filter --entry demo::run --out build/upstream-filter-app --language-runtime $language --java-dependency $common --java-dependency $model "$filter/demo/module.ceylon" "$filter/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-filter-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-filter-classes build/upstream-filter-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-filter-app.jar -C build/upstream-filter-classes .
+$app = "build/upstream-filter-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program '' '  '
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂 B' '' "x`ty" '  '
+~~~
+
+All three launches exit 0. The first two print no lines. The third prints
+`A`, `🙂`, `B`, `x` and `y` in order. Checked upstream `Iterable.filter()`
+accepts a unary `Boolean(Character)` or `Boolean(Integer)` predicate on
+the corresponding upstream receiver. The inherited implementation evaluates
+the predicate during traversal and starts a fresh traversal on each iteration.
+A source `actual filter` on an application class backed by the upstream
+Iterable also dispatches through a typed Iterable helper.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

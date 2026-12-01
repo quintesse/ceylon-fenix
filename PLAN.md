@@ -1,5 +1,35 @@
 # Ceylon Fenix: current implementation plan
 
+## Fifteenth milestone — display non-whitespace characters from command-line arguments
+
+**Closed after independent round 1 approval.** Frozen candidate 2 passed all 690
+clean offline tests in 627.020 seconds, 2.980 seconds below budget.
+The first candidate took 644.707 seconds. Sharing the stock Java tool
+worker reduced the summed packaging case time by 3.759 seconds in the
+matched replay.
+
+The [Character application](cli/src/test/resources/programs/upstream-character-filter/demo/run.ceylon)
+passes each String through a `{Character*}` helper that calls the upstream
+`Iterable.filter()` with the top-level `nonblank` function. It saves the
+filtered view and passes it to a typed display helper. With no arguments,
+or an empty argument followed by two spaces, it prints nothing. The mixed
+launch with `A🙂 B`, an empty argument, `x` followed by a tab and `y`, and
+two spaces prints `A`, `🙂`, `B`, `x` and `y` on separate lines.
+
+The [Integer witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+pass a bound predicate through a typed helper, show that saving an inherited
+filter or taking zero items leaves the predicate uncalled, and demonstrate
+fresh traversal with Integer arithmetic. Direct and typed helper calls to
+a source `actual filter` run its body without opening its iterator.
+The checked slot covers Character and Integer. Additional element carriers
+and predicate operations remain open.
+[CLI procedure](docs/usage/jvm-execution.md#display-non-whitespace-characters-from-command-line-arguments)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-filter)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-filter-candidate-1)
+[Matched stock tool replay](docs/history/development-feedback.md#filter-candidate-2-matched-stock-tool-replay)
+[Clean confirmation](docs/history/development-feedback.md#filter-candidate-2-clean-confirmation)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-filter-round-1-approval-and-closure)
+
 ## Fourteenth milestone — count non-whitespace characters in command-line arguments
 
 **Closed after independent round 2 approval.** Candidate 2 preserves

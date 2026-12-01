@@ -16,9 +16,30 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class LinkedIterableLoops {
     static final Reference STREAM = new Reference(LanguageRuntime.ITERABLE);
     static final Reference ARRAY = LinkedSummary.INTEGER_ARRAY;
-    static final Reference COUNT_RECEIVER = new Reference(LanguageRuntime.ITERABLE, List.of(Kind.ERASED, Kind.ERASED));
+    static final Reference PREDICATE_RECEIVER = new Reference(LanguageRuntime.ITERABLE, List.of(Kind.ERASED, Kind.ERASED));
     private static final String CALLBACK = "$iterableLoopCallback";
-    private static final String COUNT_PREDICATE = "$upstreamCountPredicate";
+    private static final String UPSTREAM_PREDICATE = "$upstreamIterablePredicate";
+
+    enum PredicateOperation {
+        COUNT("count", Kind.INTEGER),
+        FILTER("filter", LinkedMapRuntime.ITERABLE);
+
+        final String method;
+        final Kind result;
+
+        PredicateOperation(String method, Kind result) {
+            this.method = method;
+            this.result = result;
+        }
+
+        static PredicateOperation of(String method) {
+            return switch (method) {
+                case "count" -> COUNT;
+                case "filter" -> FILTER;
+                case null, default -> null;
+            };
+        }
+    }
 
     private LinkedIterableLoops() {}
 
@@ -93,26 +114,28 @@ final class LinkedIterableLoops {
     }
 
     static boolean callback(Kind kind) {
-        return kind instanceof Callable signature && (signature.binding().equals(CALLBACK) || countPredicate(kind));
+        return kind instanceof Callable signature && (signature.binding().equals(CALLBACK) || upstreamPredicate(kind));
     }
 
-    static boolean countPredicate(Kind kind) {
-        return kind instanceof Callable signature && signature.binding().equals(COUNT_PREDICATE);
+    static boolean upstreamPredicate(Kind kind) {
+        return kind instanceof Callable signature && signature.binding().equals(UPSTREAM_PREDICATE);
     }
 
-    static Callable countPredicate(Type type, Unit unit) {
+    static Callable upstreamPredicate(Type type, Unit unit) {
         var predicate = LinkedIterablePredicates.callback(type, unit);
-        return new Callable(COUNT_PREDICATE, predicate.result(), predicate.parameters());
+        return new Callable(UPSTREAM_PREDICATE, predicate.result(), predicate.parameters());
     }
 
-    static Type upstreamCountElement(Tree.QualifiedMemberExpression member) {
-        var unit = member.getUnit();
+    static PredicateOperation upstreamPredicateOperation(Tree.QualifiedMemberExpression member) {
+        var declaration = member.getDeclaration();
         if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || !LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "count")) return null;
-        return upstreamCountElement(member.getPrimary().getTypeModel(), unit);
+                || declaration == null) return null;
+        var operation = PredicateOperation.of(declaration.getName());
+        return operation != null && LinkedRuntimeIteration.slot(declaration, member.getUnit(), operation.method)
+                ? operation : null;
     }
 
-    static Type upstreamCountElement(Type type, Unit unit) {
+    static Type upstreamPredicateElement(Type type, Unit unit) {
         var element = LinkedRuntimeIteration.element(type, unit);
         return element != null && (element.isExactly(unit.getCharacterType()) || element.isExactly(unit.getIntegerType()))
                 ? element : null;

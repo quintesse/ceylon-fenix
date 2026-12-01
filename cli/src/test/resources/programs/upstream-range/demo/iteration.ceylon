@@ -73,6 +73,38 @@ void runCountOverrides() {
     print(matches(CountingSteps(true), predicate));
 }
 
+{Integer*} selected({Integer*} items, Boolean(Integer) predicate)
+    => items.filter(predicate);
+
+void runFilters() {
+    value saved = selected(2..6, Above(3).test);
+    print("ready");
+    displayPage(saved.take(0));
+    displayPage(saved.take(1));
+    displayPage(saved.take(1));
+    print("done");
+}
+
+class FilteringSteps() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator() {
+        print(-1);
+        return StepsIterator();
+    }
+
+    shared actual {Integer*} filter(Boolean selecting(Integer element)) {
+        print("override");
+        if (selecting(9)) { return 40..41; }
+        return [];
+    }
+}
+
+void runFilterOverrides() {
+    value source = FilteringSteps();
+    value predicate = Above(3).test;
+    show(source.filter(predicate));
+    show(selected(source, predicate));
+}
+
 shared void runGeneral() {
     run();
     print(100);

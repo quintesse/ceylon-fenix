@@ -2250,3 +2250,74 @@ tree and Git index. Both untracked draft specs retained their recorded
 hashes.
 [Independent verdict](<E:/fenix-validation/iterable-count-candidate-2-20261201/review-round-2/verdict.md>)
 [Approved timing and coverage](development-feedback.md#predicate-count-override-round-2-timing-approval)
+## 2026-12-01 upstream Iterable filter
+
+The Character application is a standalone `demo "1"` module. Its
+`visible()` helper returns `letters.filter(nonblank)`. The entry point
+saves the result and passes it to a typed `display()` helper. The same
+artifact prints no lines for no arguments or for `"" "  "`. It prints
+`A`, `🙂`, `B`, `x` and `y` in order for `"A🙂 B" "" "x<TAB>y" "  "`,
+where the third argument contains a literal tab.
+
+The compiler lowers checked Character and Integer applications to the
+upstream `Iterable.filter(Callable)` slot, using the same callable
+conversion as `count` and the same result carrier as `skip` and `take`.
+The helper result and local retain their checked element types. The
+stock classfile has an `invokeinterface` call to the upstream slot, a
+checked element unbox in the consuming code, and a callable adapter that
+unboxes the input and boxes the Boolean result. The upstream implementation
+owns construction and traversal of the lazy view.
+
+The existing packaged range test also executes the inherited Integer view
+and a source refinement. The inherited case prints `ready`, then two
+copies of `2`, `3`, `4`, `14`, then `done`. Traversing the zero-length
+view after `ready` contributes no lines. Both the direct and typed helper
+paths to the source override print `override`, `9`, `40`, `41`, with no
+source cursor trace. The directly resolved source call retains its declared
+result type. The JVM override for a call through the typed helper adapts
+the upstream callable back to the source method's calling convention.
+
+The Character filter, Character count regression and expanded packaged range
+test passed in a 26.939-second focused wrapper. The underlying JUnit cases
+took 4.299, 4.155 and 15.711 seconds, respectively.
+
+The sibling-free replica also compiled the Character application and
+standalone Integer witness through `cli/compile.java`. JDK 25 `javac`
+and `jar` produced one package per fixture. Each launch used that package
+and the three pinned upstream JARs, with exit 0 and empty stderr.
+Stock `javac` issued the usual unchecked-operation note for the
+Integer source override's Java Iterable return bridge. `javap`
+confirmed the callable ABI, the typed element conversion, and the
+override on the generated source class.
+[Commands and output](<E:/fenix-validation/iterable-filter-candidate-1-20261201/stock-filter/commands.json>)
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-upstream-iterable-filter-candidate-1)
+
+### Iterable filter candidate 2 handoff
+
+The final candidate keeps the lowering and Ceylon fixtures from
+candidate 1. Its stock JDK tool worker recompiles the upstream
+application fixtures with isolated outputs and explicit pinned
+dependencies. The matched replay passed all 36 case executions.
+The final stock-tool replay repeated the three Character launches
+and the Integer launch successfully from the sibling-free checkout.
+
+The clean wrapper passed all 690 freshly executed tests in 627.0202496
+seconds, 2.9797504 seconds below budget. The manifest covers 1,278
+computation paths and three pinned JARs with SHA-256
+`6803ad51571cbe9a2fac7e7f87240f22030ef481266743c2857f2937c1bb49c6`.
+The original checkout, staged replica, pre-run replica and post-run
+replica all match it. Both untracked draft specs retained the hashes
+recorded before validation.
+[Final stock-tool replay](<E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/stock-filter/commands.json>)
+[Timing and candidate manifest](development-feedback.md#filter-candidate-2-clean-confirmation)
+
+### Iterable filter round 1 approval and closure
+
+The independent reviewer approved candidate 2 on 2026-12-01. The
+review verified the frozen inputs and stock-tool replays, and ran a
+separate Character probe covering named predicate arguments and
+virtual dispatch to a source subclass override. All 690 tests passed
+in 627.0202496 seconds. The reviewer closed the timing finding after
+checking the measured stock tool startup savings, the passing clean
+run and the previously reviewed batch-start growth.
+[Independent verdict](<E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/review-round-1/verdict.md>)

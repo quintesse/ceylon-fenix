@@ -7307,7 +7307,7 @@ final class ScalarLowering {
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
         if (projectionResult(slot) || replacement(slot)) return required(references.get(originalIterable));
-        var declaration = ordinarySourceSlot(slot) ? method : slot;
+        var declaration = ordinarySourceSlot(slot) || upstreamPredicateRefinement(method) != null ? method : slot;
         return scalar(declaration.getType(), site);
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
@@ -10015,31 +10015,37 @@ final class ScalarLowering {
         return LinkedRuntimeIteration.slot(member, member.getUnit(), slot) ? slot : null;
     }
 
-    private Function upstreamCountOverride(ClassOrInterface model, Tree.AnyMethod syntax, Function implementation) {
-        var method = syntax.getDeclarationModel();
+    private LinkedIterableLoops.PredicateOperation upstreamPredicateRefinement(Declaration method) {
         if (!upstreamApplication() || sourceLibrary || !method.isActual()
-                || !LinkedRuntimeIteration.slot(method, unit, "count")) return null;
-        var element = LinkedIterableLoops.upstreamCountElement(model.getType(), unit);
-        if (element == null) return null;
+                || !(method.getContainer() instanceof ClassOrInterface model)) return null;
+        var operation = LinkedIterableLoops.PredicateOperation.of(method.getName());
+        if (operation == null || !LinkedRuntimeIteration.slot(method, unit, operation.method)
+                || LinkedIterableLoops.upstreamPredicateElement(model.getType(), unit) == null) return null;
         TypeDeclaration runtimeOwner = model;
         while (runtimeOwner instanceof ClassOrInterface source && sourceOwners.contains(source)
                 && upstreamIterationBase(source, unit) == null)
             runtimeOwner = source.getExtendedType().getDeclaration();
-        if (!(runtimeOwner instanceof ClassOrInterface source) || upstreamIterationBase(source, unit) == null) return null;
+        return runtimeOwner instanceof ClassOrInterface source && upstreamIterationBase(source, unit) != null ? operation : null;
+    }
 
+    private Function upstreamPredicateOverride(ClassOrInterface model, Tree.AnyMethod syntax, Function implementation) {
+        var method = syntax.getDeclarationModel();
+        var operation = upstreamPredicateRefinement(method);
+        if (operation == null) return null;
+        var element = LinkedIterableLoops.upstreamPredicateElement(model.getType(), unit);
         var checked = parameterType(method.getFirstParameterList().getParameters().getFirst());
         if (!LinkedIterablePredicates.exactCallback(checked, element, unit)
-                || implementation.result() != Kind.INTEGER || implementation.parameters().size() != 1
+                || !operation.result.equals(implementation.result()) || implementation.parameters().size() != 1
                 || !(implementation.parameters().getFirst().type() instanceof Callable))
-            reject(syntax, "Upstream Iterable.count refinement requires a checked Boolean predicate for the receiver element");
-        var predicate = LinkedIterableLoops.countPredicate(checked, unit);
+            reject(syntax, "Upstream Iterable." + operation.method + " refinement requires a checked Boolean predicate for the receiver element");
+        var predicate = LinkedIterableLoops.upstreamPredicate(checked, unit);
         var at = loc(syntax);
         var input = new Parameter(predicate, "$predicate");
         var argument = boundary(new LocalRead(predicate, input.binding(), at), implementation.parameters().getFirst().type(), syntax);
         var receiver = new ThisExpr(required(references.get(model)), at);
-        var result = new MemberCall(Kind.INTEGER, receiver, implementation.binding(), List.of(argument), at);
-        return new Function("count", Kind.INTEGER, List.of(input),
-                List.of(stmt("return", null, Kind.INTEGER, result, List.of(), List.of(), syntax)), at);
+        var result = new MemberCall(operation.result, receiver, implementation.binding(), List.of(argument), at);
+        return new Function(operation.method, operation.result, List.of(input),
+                List.of(stmt("return", null, operation.result, result, List.of(), List.of(), syntax)), at);
     }
 
     private boolean upstreamIterationTransport(Kind from, Kind target) {
@@ -12635,14 +12641,15 @@ final class ScalarLowering {
         return value;
     }
 
-    private Expr upstreamCount(Tree.InvocationExpression call, Expr receiver, Type element) {
+    private Expr upstreamPredicateCall(Tree.InvocationExpression call, Expr receiver,
+            LinkedIterableLoops.PredicateOperation operation, Type element) {
         var argument = CheckedArguments.single(call);
         if (argument == null || !LinkedIterablePredicates.exactCallback(argument.getTypeModel(), element, unit))
-            reject(call, "Upstream Iterable.count requires one checked Boolean predicate for the receiver element");
+            reject(call, "Upstream Iterable." + operation.method + " requires one checked Boolean predicate for the receiver element");
         var signature = LinkedIterablePredicates.callback(argument.getTypeModel(), unit);
         var predicate = boundary(expr(argument), signature, argument);
-        var target = new CastExpr(LinkedIterableLoops.COUNT_RECEIVER, receiver, loc(call));
-        return new RuntimeMemberCall(Kind.INTEGER, target, "count", List.of(predicate), loc(call));
+        var target = new CastExpr(LinkedIterableLoops.PREDICATE_RECEIVER, receiver, loc(call));
+        return new RuntimeMemberCall(operation.result, target, operation.method, List.of(predicate), loc(call));
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
@@ -12662,13 +12669,14 @@ final class ScalarLowering {
             return upstreamMapLookup(member.getPrimary(), key, c.getTypeModel(), c);
         }
         if (!sourceLibrary && upstreamApplication() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
-            var countElement = LinkedIterableLoops.upstreamCountElement(member);
-            if (countElement != null && !(member.getDeclaration().isActual()
+            var operation = LinkedIterableLoops.upstreamPredicateOperation(member);
+            var element = operation == null ? null : LinkedIterableLoops.upstreamPredicateElement(member.getPrimary().getTypeModel(), unit);
+            if (element != null && !(member.getDeclaration().isActual()
                     && sourceOwners.contains(member.getDeclaration().getContainer()))) {
                 var source = expr(member.getPrimary());
-                if (nativeIterableReceiver(source)) return upstreamCount(c, source, countElement);
+                if (nativeIterableReceiver(source)) return upstreamPredicateCall(c, source, operation, element);
                 if (source.type() == Kind.STRING && LinkedString.exact(member.getPrimary().getTypeModel(), unit))
-                    return upstreamCount(c, linkedStringBox(source, member), countElement);
+                    return upstreamPredicateCall(c, linkedStringBox(source, member), operation, element);
             }
             var slice = LinkedRuntimeIteration.slice(member);
             if (slice != null) {
@@ -17547,8 +17555,8 @@ final class ScalarLowering {
                     } else if (declaration instanceof Tree.AnyMethod method) {
                         var implementation = function(method);
                         lowered.add(implementation);
-                        var count = upstreamCountOverride(model, method, implementation);
-                        if (count != null) lowered.add(count);
+                        var predicateOverride = upstreamPredicateOverride(model, method, implementation);
+                        if (predicateOverride != null) lowered.add(predicateOverride);
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {
                         lowered.add(blockGetter(getter));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {

@@ -386,6 +386,8 @@ class CompileCommandTest {
                     runPages();
                     runMatches();
                     runCountOverrides();
+                    runFilters();
+                    runFilterOverrides();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -431,13 +433,14 @@ class CompileCommandTest {
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterable<ceylon.language.Integer, ceylon.language.Null>"));
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterator<ceylon.language.Integer>"));
         assertTrue(generalJava.contains("extends ceylon.language.impl.BaseIterator<java.lang.Object>"));
-        assertEquals(6, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
+        assertEquals(7, generalJava.lines().filter(line -> line.contains("ceylon.language.empty_.get_()")).count());
         var generalClasses = dir.resolve("general-app/classes");
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
-        assertSharedUpstreamLoops(generalBytes, program, 3L, 13L);
+        assertSharedUpstreamLoops(generalBytes, program, 6L, 15L);
         var generalCalls = invocations(generalBytes);
-        assertUpstreamIterableSlices(generalCalls, 2, 3);
-        assertUpstreamIterableCount(generalClasses, "Integer", "longValue()J");
+        assertUpstreamIterableSlices(generalCalls, 2, 6);
+        assertUpstreamIterablePredicate(generalClasses, "count", "J", "Integer", "longValue()J");
+        assertUpstreamIterableFilter(generalClasses, "Integer", "longValue()J");
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -481,7 +484,9 @@ class CompileCommandTest {
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
                 + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n"
                 + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\nready\n1\n21\n2\n21\ndone\n"
-                + "3\n4\n5\n2\n0\n30\n42\n30\n42\n30\n9\n42\n", general.out());
+                + "3\n4\n5\n2\n0\n30\n42\n30\n42\n30\n9\n42\n"
+                + "ready\n2\n3\n4\n14\n2\n3\n4\n14\ndone\n"
+                + "override\n9\n40\n41\noverride\n9\n40\n41\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -672,16 +677,34 @@ class CompileCommandTest {
     @Test
     void upstreamCharacterCountUsesTheCheckedPredicateForEachArgument() throws Exception {
         var app = packageUpstreamApplication("upstream-character-count");
-        assertUpstreamIterableCount(dir.resolve("stock-classes"), "Character", "intValue()I");
+        assertUpstreamIterablePredicate(dir.resolve("stock-classes"), "count", "J", "Character", "intValue()I");
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("0\n", launchUpstreamApplication(app, ""));
         assertBatchExit("3\n0\n2\n0\n", launchUpstreamApplication(app, "A🙂 B", "", "x\ty", "  "));
     }
 
-    private static void assertUpstreamIterableCount(Path classes, String element, String unbox) throws IOException {
+    @Test
+    void upstreamCharacterFilterDisplaysOnlyVisibleCodePoints() throws Exception {
+        var app = packageUpstreamApplication("upstream-character-filter");
+        assertUpstreamIterableFilter(dir.resolve("stock-classes"), "Character", "intValue()I");
+        assertBatchExit("", launchUpstreamApplication(app));
+        assertBatchExit("", launchUpstreamApplication(app, "", "  "));
+        assertBatchExit("A\n🙂\nB\nx\ny\n", launchUpstreamApplication(app, "A🙂 B", "", "x\ty", "  "));
+    }
+
+    private static void assertUpstreamIterableFilter(Path classes, String element, String unbox) throws IOException {
+        assertUpstreamIterablePredicate(classes, "filter", "Lceylon/language/Iterable;", element, unbox);
+        var program = Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class"));
+        assertTrue(invocations(program).stream().anyMatch(call ->
+                memberKey(call).equals("ceylon/language/" + element + "." + unbox)));
+    }
+
+    private static void assertUpstreamIterablePredicate(Path classes, String name, String result,
+            String element, String unbox) throws IOException {
         var program = classes.resolve(UPSTREAM_PROGRAM + ".class");
+        var slot = "ceylon/language/Iterable." + name + "(Lceylon/language/Callable;)" + result;
         assertEquals(1, invocations(Files.readAllBytes(program)).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
-                && memberKey(call).equals("ceylon/language/Iterable.count(Lceylon/language/Callable;)J")).count());
+                && memberKey(call).equals(slot)).count(), slot);
         var unboxKey = "ceylon/language/" + element + "." + unbox;
         var boxKey = "ceylon/language/Boolean.instance(Z)Lceylon/language/Boolean;";
         try (var siblings = Files.list(program.getParent())) {
@@ -884,8 +907,7 @@ class CompileCommandTest {
 
         var emitted = dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java");
         var classes = Files.createDirectory(dir.resolve("stock-classes"));
-        assertBatchExit("", process("javac", List.of("--release", "25", "-proc:none", "-cp", fixture.runtimeClassPath(),
-                "-d", classes.toString(), emitted.toString())));
+        assertBatchExit("", compileFixtureSources(classes, fixture.runtimeClassPath(), emitted.toString()));
         var artifact = dir.resolve("app.jar");
         assertBatchExit("", packFixture(artifact.toString(), classes.toString()));
         return new UpstreamApplication(Files.readString(emitted),

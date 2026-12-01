@@ -16904,3 +16904,139 @@ range case held its prior cost and that the unchanged controls did
 not reproduce the clean-run increases.
 [Independent verdict](<E:/fenix-validation/iterable-count-candidate-2-20261201/review-round-2/verdict.md>)
 [Approval and closure](r4-gate-audit.md#iterable-predicate-count-round-2-approval-and-closure)
+
+## 2026-12-01 upstream Iterable filter candidate 1
+
+The sibling-free replica at `f13f547f` used Windows 11 Pro 10.0.26200,
+AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. The 1,278
+computation inputs and three pinned JARs have manifest SHA-256
+`dc44c06d4abee0cb76f8c468e18b426ab34e1024a04d3748c9ffa7c014cb9577`.
+The staging, pre-run, post-run and working-tree manifests match.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The clean wrapper exited 0 with **690 freshly executed passes** in
+**644.7066154 seconds**, 14.707 seconds over budget. The totals are
+109 CLI, 407 JVM and 174 frontend tests, with zero failures, errors
+or skips. The Character filter adds one CLI test. The existing packaged
+range test adds the lazy Integer filter and source override paths.
+[Implementation and stock-tool checks](r4-gate-audit.md#2026-12-01-upstream-iterable-filter)
+
+| Measure, seconds | Batch-start range | Accepted M14 | Filter candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 629.849 | 644.707 |
+| CLI check finished last | 608.487 | 629.768 | 644.627 |
+| JVM check finished | 345.498 | 437.468 | 431.334 |
+| Frontend check finished | 242.998 | 308.762 | 308.936 |
+
+The wrapper grew by 14.857 seconds (2.359%) from M14 and 36.180
+seconds (5.946%) from batch start. The latter crosses the wrapper
+screen. The packaged range case used 14.616 seconds versus 14.401
+for M14. Its 5.479-second batch-start reference predates the previously
+reviewed packaging expansion. The Character case took 4.513 seconds,
+0.177 above the 4.336-second median for the existing packaged String,
+word count, ballot tally, histogram, ballot lookup, excerpt and count
+applications. No case crossed a screen against M14.
+
+Against M14, 70 of 107 unchanged CLI cases were slower. Their duration rose
+from 589.892 to 600.365 summed seconds, alongside a 4.513-second new case
+and a 0.215-second increase in the expanded range case. The largest
+unchanged CLI increase was Original Maps across independent libraries,
+from 94.441 to 97.549 seconds. The common CLI cohort remained 7.221
+summed seconds below batch start. Unchanged JVM and frontend case
+durations decreased by 6.036 and 2.083 summed seconds from M14.
+The changed range case shares its existing compile, package and launch.
+The Character case adds an isolated Fenix compile, stock Java compile and
+package, and three Java launches. The repeated stock Java tool startup
+across the existing upstream application family is the measured fix
+candidate for the CLI critical path.
+
+The wrapper log, timeline, fresh JUnit XML and comparisons are under
+`E:/fenix-validation/iterable-filter-candidate-1-20261201/evidence`.
+
+### Filter candidate 2 matched stock tool replay
+
+The upstream packaging family now uses the suite's existing temporary
+stock JDK tool worker to recompile each emitted application. Stock
+`javac` still receives each application's independent source file,
+runtime classpath and classes directory. The worker applies release 25
+and UTF-8 with annotation processing disabled. Each test still runs
+the public compiler CLI in a fresh Java process, prepares its own JAR
+and starts a new JVM for every checked argument list.
+
+The focused command selected the eight independently packaged upstream
+applications and the upstream range test as an unchanged control.
+It ran in candidate 1, candidate 2, candidate 2, candidate 1 order.
+All 36 executions passed. The CLI wrapper used `:cli:test --rerun
+--offline --no-build-cache --console=plain --max-workers=4` and the
+same nine `--tests` selectors each time.
+
+| Seconds | Candidate 1 A1 | Candidate 2 B1 | Candidate 2 B2 | Candidate 1 A2 |
+| --- | ---: | ---: | ---: | ---: |
+| Eight packaged cases | 32.665 | 28.739 | 28.591 | 32.183 |
+| Expanded range control | 15.853 | 15.737 | 15.825 | 15.848 |
+| Character filter | 4.175 | 3.733 | 3.714 | 4.198 |
+| Focused wrapper | 50.753 | 69.136 | 46.638 | 50.050 |
+
+Each package case used 0.379 to 0.547 fewer median seconds. Their
+summed case duration fell 3.759 seconds, while the control moved
+−0.070 seconds. The first candidate 2 wrapper also built the fresh
+checkout, so only its case times are comparable. The second candidate 2
+wrapper finished 3.413 seconds faster than the immediately following
+warm candidate 1 wrapper. The stage removes repeated Java tool startups
+for this family with the same coverage. Candidate 2 has manifest SHA-256
+`6803ad51571cbe9a2fac7e7f87240f22030ef481266743c2857f2937c1bb49c6`.
+[Matched replay](<E:/fenix-validation/iterable-filter-candidate-2-20261201/evidence/matched-cli/comparison.json>)
+
+### Filter candidate 2 clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration exited 0 with **690 freshly executed passes** in
+**627.0202496 seconds**, **2.9797504 seconds below budget**. The totals
+are 109 CLI, 407 JVM and 174 frontend tests, with zero failures, errors
+or skips. The working checkout and the sibling-free replica matched
+the candidate 2 manifest before and after the run.
+
+| Measure, seconds | Batch-start range | Accepted M14 | Filter candidate 1 | Filter candidate 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 629.849 | 644.707 | 627.020 |
+| CLI check finished last | 608.487 | 629.768 | 644.627 | 626.938 |
+| JVM check finished | 345.498 | 437.468 | 431.334 | 433.338 |
+| Frontend check finished | 242.998 | 308.762 | 308.936 | 302.938 |
+
+Candidate 2 finished 2.829 seconds (0.449%) faster than M14 and
+17.686 seconds (2.743%) faster than candidate 1. The eight packaged
+cases took 30.460 summed seconds, down from 35.075 in candidate 1.
+The unchanged CLI cases fell from 569.803 to 557.951 summed seconds.
+The paired replay measures 3.759 seconds of the packaging reduction
+with an unchanged range control. The wider clean-run reduction also
+accompanied faster unchanged CLI work.
+
+The Character filter took 3.862 seconds, 0.053 above the 3.809-second
+median of its seven packaged peers. The expanded range case took
+14.044 seconds versus M14's 14.401. No test crosses a growth screen
+against M14 or candidate 1. The batch-start delta of 18.494 seconds
+(3.039%) crosses the wrapper screen and is below the 21.323 seconds
+previously accepted at M14. The sole batch-start case screen is
+the previously reviewed range expansion from 5.479 to 14.044 seconds.
+The 95 unchanged CLI cases common to batch start fell from 563.939 to
+545.238 summed seconds, with 403 of 407 unchanged JVM cases and
+147 of 174 unchanged frontend cases slower.
+
+In the final replica, the wrapper log, timeline, fresh JUnit XML,
+source and JAR manifest, and comparisons are under
+`E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/evidence`.
+[Candidate handoff](r4-gate-audit.md#iterable-filter-candidate-2-handoff)
+
+### Filter candidate 2 round 1 timing approval
+
+The independent reviewer closed the timing finding on 2026-12-01.
+The 627.0202496-second clean run passed all 690 tests with 2.9797504
+seconds of budget headroom. The matched replay verified the packaging
+savings and preserved every isolated compile and packaged launch.
+The remaining growth against batch start was smaller than the growth
+already reviewed at M14.
+[Independent verdict](<E:/fenix-validation/iterable-filter-candidate-2-clean-20261201/review-round-1/verdict.md>)
+[Approval and closure](r4-gate-audit.md#iterable-filter-round-1-approval-and-closure)
