@@ -17517,3 +17517,73 @@ M18. Its cumulative increase over batch start falls within the
 previously reviewed range coverage cost.
 [Independent verdict](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approval and closure](r4-gate-audit.md#nonempty-iterable-round-1-approval-and-closure)
+
+## 2026-12-01 generic first candidate 1
+
+The source-only replica ran the standard clean command on Windows 11 Pro
+build 26200 with Temurin JDK 25.0.4.1+1 LTS and the three pinned upstream
+JARs. The replica had no sibling legacy checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **547.4071727 seconds**, **82.5928273 seconds**
+below the limit. The run freshly passed **695** tests, with 114 CLI,
+407 JVM and 174 frontend tests, and zero failures, errors or skips.
+All 694 accepted M19 test identifiers remain. The added CLI case
+compiles and packages the canonical module and checks the public
+getter and both calls to its single erased helper. It exercises the
+frontend and backend refusal paths with separate compile invocations.
+The existing range case adds a choice between two nonempty inputs and
+passes concrete scalars through an erased element parameter in the same
+package and launch.
+
+| Measure, seconds | Batch-start range | Accepted M19 candidate 1 | M20 candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 546.908 | 547.407 |
+| CLI check finished last among project checks | 608.487 | 546.834 | 547.330 |
+| JVM check finished | 345.498 | 315.133 | 314.436 |
+| Frontend check finished | 242.998 | 225.634 | 228.134 |
+| Packaged range case | 5.479 | 10.482 | 10.647 |
+| Packaged generic first case | | | 4.442 |
+
+`:cli:prepareCompiler` was the final task at 547.336 seconds.
+The wrapper took 0.499 seconds (0.091%) longer than M19 and
+61.119 seconds (10.044%) less than batch start. The new package took
+1.716 seconds above the 2.726-second median of twelve upstream CLI
+packages covering String traversal, word count, ballot tally and
+lookup, Character histogram, excerpt, count, filter, map and fold,
+UTF-8 byte count and range squares. The new case falls below the
+growth threshold.
+
+The expanded range case took 0.165 seconds longer than M19 and
+5.168 seconds longer than batch start. The batch comparison flags
+only that case. Its cumulative cost remains below the 5.469-second
+increase reviewed in M18 and the 5.826-second increase reviewed in
+M17. The choice and scalar parameter witnesses reuse the existing
+compile, package and launch. The comparison with M19 flags no case.
+
+Against M19, common unchanged cases used 5.161 fewer summed JUnit
+seconds in CLI, 0.474 more in JVM and 1.698 more in frontend.
+Against batch start, the common unchanged cases used 97.821, 70.925
+and 8.195 fewer seconds, respectively. Test forks overlap, and the
+CLI still determines wrapper time.
+[Wrapper log](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/timeline.tsv>)
+[JUnit XML and manifest](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence>)
+[Comparison with M19](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/comparison-vs-m19.json>)
+[Comparison with batch start](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Review handoff](r4-gate-audit.md#generic-first-candidate-1-handoff)
+
+### Generic first candidate 1 round 1 timing approval
+
+The independent reviewer approved the verified clean run of 695 tests
+in 547.4071727 seconds, 82.5928273 seconds below budget. The new
+package took 4.442 seconds against a 2.726-second peer median. The
+expanded range case took 10.647 seconds, 0.165 seconds more than M19.
+The 5.168-second increase over batch start remains within the
+cumulative cost reviewed in earlier milestones. The reviewer reported
+no new timing findings.
+[Independent verdict](<E:/fenix-validation/generic-first-candidate-1-20261201/review-round-1/verdict.md>)
+[Approval and closure](r4-gate-audit.md#generic-first-round-1-approval-and-closure)

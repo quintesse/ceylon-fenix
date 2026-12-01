@@ -393,6 +393,7 @@ class CompileCommandTest {
                     runFolds();
                     runSameTypeMapAndFold();
                     runNonemptyMapAndFold();
+                    runGenericFirstChoices();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -497,7 +498,8 @@ class CompileCommandTest {
                 + "ready\n1\nA\nagain\n1\nA\n2\nB\n3\nB\ndone\n"
                 + "override\n90\noverride\n90\nchild\n91\noverride\n90\nchild\n91\n"
                 + "1\n2\n3\n🙂\nZ\noverride\n9\n🙂\noverride\n9\n🙂\n"
-                + "receiver\naccumulating\ninitial\n2\n🙂\n!\n_\n🙂\n123\n321\n294\n90\n6\n", general.out());
+                + "receiver\naccumulating\ninitial\n2\n🙂\n!\n_\n🙂\n123\n321\n294\n90\n6\n"
+                + "4000000010\n128578\n4000000012\n128578\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -751,6 +753,47 @@ class CompileCommandTest {
                 bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
                 bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
                 bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toString());
+    }
+
+    @Test
+    void upstreamNonemptyFirstUsesOneGenericBodyForIntegerAndCharacter() throws Exception {
+        var app = packageUpstreamApplication("upstream-generic-first");
+        var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        var first = "ceylon/language/Iterable.getFirst()Ljava/lang/Object;";
+        var methods = ClassFile.of().parse(program).methods();
+        var readers = methods.stream().filter(method -> method.code().stream()
+                .flatMap(body -> body.elementStream()).filter(InvokeInstruction.class::isInstance)
+                .map(InvokeInstruction.class::cast)
+                .anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals(first))).toList();
+        assertEquals(1, readers.size(), first);
+        var beginning = readers.getFirst();
+        var signature = "(Lceylon/language/Iterable;)Ljava/lang/Object;";
+        assertEquals(signature, beginning.methodType().stringValue());
+        var entry = UPSTREAM_PROGRAM + "." + beginning.methodName().stringValue() + signature;
+        var calls = invocations(program);
+        assertEquals(1, calls.stream().filter(call -> memberKey(call).equals(first)).count(), first);
+        assertEquals(2, calls.stream().filter(call -> call.opcode() == Opcode.INVOKESTATIC
+                && memberKey(call).equals(entry)).count(), entry);
+        assertBatchExit("4000000002\n🙂\n128578\n", launchUpstreamApplication(app));
+
+        var bootstrap = upstreamBootstrap();
+        var runtime = new String[]{"--language-runtime",
+                bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
+                bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
+                bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toString()};
+        assertGroupedApplicationRejections("upstream-possibly-empty-first", List.of(new Refusal(
+                "Element beginning<Element>({Element+} items) => items.first; "
+                        + "Element relay<Element>({Element*} items) => beginning(items); shared void run() {}",
+                "argument must be assignable")), runtime);
+        assertGroupedApplicationRejections("upstream-generic-first-outside-carriers", List.of(
+                new Refusal("Element beginning<Element>({Element+} items) => items.first; "
+                        + "String outside({String+} items) => beginning(items); shared void run() {}",
+                        "Generic nonempty Iterable helpers require Character or Integer elements"),
+                new Refusal("{Element+} mapped<Element>({Element+} items) => items.map((Element item) => item);",
+                        "Upstream Iterable.map requires a checked Character or Integer iterable"),
+                new Refusal("Element folded<Element>({Element+} items, Element seed) "
+                        + "=> items.fold(seed, (Element partial, Element item) => item);",
+                        "Upstream Iterable.fold requires a checked Character or Integer iterable")), runtime);
     }
 
     private static void assertUpstreamIterableFold(byte[] program, Map<String, Integer> expected) {

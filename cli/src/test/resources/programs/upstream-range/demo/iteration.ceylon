@@ -266,6 +266,26 @@ void runNonemptyMapAndFold() {
     print((1..3).fold(0, sum));
 }
 
+{Item+} chooseNonempty<Item>(Boolean left, {Item+} first, {Item+} second)
+        => if (left) then first else second;
+
+Item firstOf<Item>({Item+} items) => items.first;
+
+Item firstOfChoice<Item>(Boolean left, {Item+} first, {Item+} second) {
+    {Item+} selected = chooseNonempty(left, first, second);
+    Item item = firstOf(selected);
+    return item;
+}
+
+Item preserveItem<Item>({Item+} items, Item saved) => saved;
+
+void runGenericFirstChoices() {
+    print(firstOfChoice(true, 4_000_000_009..4_000_000_010, 1..2) + 1);
+    print(firstOfChoice(false, 'a'..'b', '\{#01F642}'..'\{#01F643}').integer);
+    print(preserveItem(1..2, 4_000_000_011) + 1);
+    print(preserveItem('a'..'b', '\{#01F642}').integer);
+}
+
 shared void runGeneral() {
     run();
     print(100);

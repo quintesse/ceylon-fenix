@@ -444,6 +444,28 @@ return `{Integer+}`. The checker rejects assigning a mapped
 `{Integer*}` to `{Integer+}`. A nonempty Integer range can also call
 `fold` directly, as in `(1..3).fold(0, add)`.
 
+### Read the first item through one generic helper
+
+`beginning<Element>({Element+} items)` reads `items.first`. The same
+helper body receives the Integer range through `relay` and receives the
+lazy mapped Character range directly. Use JDK 25 and the range example's
+three pinned upstream JARs.
+
+~~~powershell
+$source = 'cli/src/test/resources/programs/upstream-generic-first'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $source --entry demo::run --out build/upstream-first-app --language-runtime $language --java-dependency $common --java-dependency $model "$source/demo/module.ceylon" "$source/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-first-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-first-classes build/upstream-first-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-first-app.jar -C build/upstream-first-classes .
+$app = "build/upstream-first-app.jar;$runtime"
+java -Dfile.encoding=UTF-8 -cp $app org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The launch exits 0 and prints `4000000002`, `🙂` and `128578` on
+separate lines. The mapper prints the character when `first` reads it.
+A possibly empty `{Element*}` argument produces a type error at the
+call to `beginning`.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

@@ -1,5 +1,28 @@
 # Ceylon Fenix: current implementation plan
 
+## Twentieth milestone — read the first item through one generic helper
+
+**Closed after independent round 1 approval.** Frozen candidate 1
+passed all 695 clean offline tests in 547.407 seconds, 82.593 seconds
+below budget.
+The [application](cli/src/test/resources/programs/upstream-generic-first/demo/run.ceylon)
+uses the same erased `beginning<Element>({Element+} items)` body for an
+Integer range passed through `relay` and a lazy mapped Character range.
+The [packaged range witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+choose one of two nonempty inputs and carry it through a generic return,
+local and helper call. The frontend rejects a possibly empty input
+at the call to `beginning`.
+
+The implementation covers direct top-level helpers on checked upstream
+Character and Integer nonempty Iterable values. Open element descriptors
+for generic `map` and `fold`, first-class references to these helpers,
+and broader generic stream representations remain open.
+[CLI procedure](docs/usage/jvm-execution.md#read-the-first-item-through-one-generic-helper)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-generic-first-on-upstream-nonempty-iterable)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-generic-first-candidate-1)
+[Review handoff](docs/history/r4-gate-audit.md#generic-first-candidate-1-handoff)
+[Approval and closure](docs/history/r4-gate-audit.md#generic-first-round-1-approval-and-closure)
+
 ## Nineteenth milestone — print the first square and the sum of squares in a range
 
 **Closed after independent round 1 approval.** Frozen candidate 1

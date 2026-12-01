@@ -836,7 +836,8 @@ final class ScalarLowering {
     private void exactStreams(Tree.Term expression,Type expected,Node n,boolean nonemptyOnly) {
         var sourceType = expression.getTypeModel();
         if (sourceType == null || expected == null) return;
-        if (upstreamApplication() && (upstreamIterator(expected, n.getUnit()) || upstreamIterable(expected, n.getUnit()))
+        if (upstreamApplication() && (upstreamIterator(expected, n.getUnit()) || upstreamIterable(expected, n.getUnit())
+                || !sourceLibrary && openUpstreamNonemptyElement(expected, n.getUnit()) != null)
                 && sourceType.isSubtypeOf(expected)) return;
         if (linkedEntryTuple && (EntryTupleMetamodelProduct.entry(expected, unit)
                 || EntryTupleMetamodelProduct.pair(expected, unit)) && sourceType.isSubtypeOf(expected)) return;
@@ -1520,7 +1521,7 @@ final class ScalarLowering {
                 if (n.getDeclarationModel() == originalIterator && !publicFloatProtocolType(n)
                         && !(upstreamRuntime && upstreamIterator(n.getTypeModel(), n.getUnit()))) demand[0] = true;
                 if (n.getDeclarationModel() == originalIterable && !publicFloatProtocolType(n)
-                        && !(upstreamRuntime && upstreamIterable(n.getTypeModel(), n.getUnit()))) demand[1] = true;
+                        && !publicIterableType(n)) demand[1] = true;
                 var arguments = n.getTypeArgumentList();
                 if (arguments != null && !arguments.getTypes().isEmpty() && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(arguments.getTypes().getFirst());
@@ -1534,11 +1535,15 @@ final class ScalarLowering {
                 super.visit(n);
             }
             @Override public void visit(Tree.IterableType n) {
-                if (!publicFloatProtocolType(n)
-                        && !(upstreamRuntime && upstreamIterable(n.getTypeModel(), n.getUnit()))) demand[1] = true;
+                if (!publicFloatProtocolType(n) && !publicIterableType(n)) demand[1] = true;
                 if (n.getElementType() instanceof Tree.SequencedType element && pairStreamType(n.getTypeModel(), n.getUnit()))
                     admitPairStreamLength(element.getType());
                 super.visit(n);
+            }
+            private boolean publicIterableType(Tree.Type n) {
+                return upstreamRuntime && (upstreamIterable(n.getTypeModel(), n.getUnit())
+                        || !sourceLibrary && !libraryUnits.contains(u)
+                            && openUpstreamNonemptyElement(n.getTypeModel(), n.getUnit()) != null);
             }
             private void admitPairStreamLength(Tree.Type element) {
                 while (element instanceof Tree.GroupedType group) element = group.getType();
@@ -3690,7 +3695,8 @@ final class ScalarLowering {
                 return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
             if (upstreamApplication() && upstreamIterator(t, unit)) return LinkedMapRuntime.CURSOR;
-            if (upstreamIterable(t, unit))
+            if (upstreamIterable(t, unit) || !sourceLibrary && upstreamApplication()
+                    && openUpstreamNonemptyElement(t, unit) != null)
                 return LinkedMapRuntime.ITERABLE;
         }
         if (linkedCallableSequences) {
@@ -4576,6 +4582,9 @@ final class ScalarLowering {
             if (open(logical)) reject(n, "Open bound receivers are unsupported");
         }
         if(!f.getTypeParameters().isEmpty()) {
+            if (!sourceLibrary && upstreamApplication()
+                    && f.getTypeParameters().stream().anyMatch(parameter -> upstreamNonemptyVariable(parameter, unit)))
+                reject(n, "Generic nonempty Iterable helpers require direct calls");
             if(!(n instanceof Tree.StaticMemberOrTypeExpression member) || !(member.getTypeArguments() instanceof Tree.TypeArgumentList)
                     || member.getTypeArguments().getTypeModels().size()!=f.getTypeParameters().size()
                     || member.getTarget().getDeclaration()!=f) reject(n,"Generic function values require explicit complete type arguments");
@@ -10004,6 +10013,39 @@ final class ScalarLowering {
                 && (upstreamIterationElement(iterable, unit) != null || LinkedUpstreamMap.refinementResult(iterable, unit));
     }
 
+    private static TypeParameter nonemptyIterableParameter(Type type, Unit unit) {
+        var iterable = type == null ? null : type.resolveAliases();
+        if (iterable == null || iterable.getDeclaration() != unit.getIterableDeclaration()
+                || !iterable.getVarianceOverrides().isEmpty()) return null;
+        var arguments = iterable.getTypeArgumentList();
+        return arguments.size() == 2 && arguments.getLast().isNothing()
+                && arguments.getFirst().getDeclaration() instanceof TypeParameter parameter ? parameter : null;
+    }
+
+    private static TypeParameter openUpstreamNonemptyElement(Type type, Unit unit) {
+        var parameter = nonemptyIterableParameter(type, unit);
+        return parameter != null && upstreamNonemptyVariable(parameter, unit) ? parameter : null;
+    }
+
+    private static boolean upstreamNonemptyVariable(TypeParameter parameter, Unit unit) {
+        if (!(parameter.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Function function)
+                || !function.isToplevel() || function.getParameterLists().size() != 1
+                || function.isDeclaredVoid() || parameter.isDefaulted() || parameter.isConstrained()
+                || parameter.isTypeConstructor()) return false;
+        var parameters = function.getFirstParameterList().getParameters();
+        return parameters.stream().noneMatch(p -> p.isDefaulted() || p.isSequenced())
+                && parameters.stream().anyMatch(p -> p.getModel() instanceof Value
+                        && nonemptyIterableParameter(p.getType(), unit) == parameter);
+    }
+
+    private Kind upstreamNonemptyScalar(Type variable, Type actual) {
+        if (!sourceLibrary && upstreamApplication()
+                && variable.resolveAliases().getDeclaration() instanceof TypeParameter parameter
+                && upstreamNonemptyVariable(parameter, unit))
+            return LinkedUpstreamMap.scalar(actual, unit);
+        return null;
+    }
+
     private static boolean directEmpty(Tree.Term term) {
         return term instanceof Tree.BaseMemberExpression read && read.getDeclaration() != null
                     && read.getDeclaration().getName().equals("empty")
@@ -10287,6 +10329,8 @@ final class ScalarLowering {
             if (iterable != null && iterable.getTypeArgumentList().getLast().isNothing()) {
                 var element = iterable.getTypeArgumentList().getFirst();
                 var kind = LinkedUpstreamMap.scalar(element, unit);
+                if (kind == null && openUpstreamNonemptyElement(input.getTypeModel(), unit) != null)
+                    kind = scalar(element, t);
                 if (kind != null && t.getTypeModel().isExactly(element)) {
                     var source = expr(input);
                     if (nativeIterableReceiver(source)) {
@@ -11431,6 +11475,12 @@ final class ScalarLowering {
         }
         var transientCarrier=n instanceof Tree.IfExpression conditional?conditionalBooleanCarrier(conditional,semanticType,yes,no):null;
         var semantic = transientCarrier!=null?transientCarrier:scalar(semanticType, n);
+        if (n instanceof Tree.IfExpression conditional && !sourceLibrary && upstreamApplication()
+                && openUpstreamNonemptyElement(semanticType, unit) != null
+                && conditional.getIfClause().getExpression().getTypeModel().isExactly(semanticType)
+                && conditional.getElseClause().getExpression().getTypeModel().isExactly(semanticType)
+                && LinkedMapRuntime.ITERABLE.equals(yes.type()) && yes.type().equals(no.type()))
+            return new SelectExpr(semantic, test, yes, no, loc(n));
         if (accumulatorCallback && functionResult instanceof OptionalValue result && semantic instanceof OptionalValue inferred
                 && result.present() == inferred.present()) semantic = result;
         if ((insideArraySequenceBody() || insideSequenceViewBody() || insideJoinedSliceBody()) && semantic.equals(SEQUENTIAL)
@@ -12850,6 +12900,8 @@ final class ScalarLowering {
             if (!member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
                     && LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "map")) {
                 var iterable = LinkedUpstreamMap.iterable(member.getPrimary().getTypeModel(), unit);
+                if (openUpstreamNonemptyElement(member.getPrimary().getTypeModel(), unit) != null)
+                    reject(c, "Upstream Iterable.map requires a checked Character or Integer iterable");
                 if (iterable != null && LinkedUpstreamMap.scalar(iterable.getTypeArgumentList().getFirst(), unit) != null) {
                     var source = expr(member.getPrimary());
                     if (nativeIterableReceiver(source)) return upstreamMapCall(c, member, source, iterable);
@@ -13675,8 +13727,21 @@ final class ScalarLowering {
             nonNull(argument, c); scalarValue(argument, c);
             return new PrintExpr(argument.type()==Kind.BYTE?nativeOperation("toString",argument,List.of(),Kind.STRING,c):argument, loc(c));
         }
-        if (!function.getTypeParameters().isEmpty())
-            for (var argument : required(member.getTarget()).getTypeArgumentList()) if(!numericFunction(function) || !nativeType(argument)) validateGenericArgument(argument, c);
+        if (!function.getTypeParameters().isEmpty()) {
+            var actuals = required(member.getTarget()).getTypeArgumentList();
+            for (int i = 0; i < actuals.size(); i++) {
+                var argument = actuals.get(i);
+                if (!sourceLibrary && upstreamApplication()
+                        && upstreamNonemptyVariable(function.getTypeParameters().get(i), unit)) {
+                    if (LinkedUpstreamMap.scalar(argument, unit) == null
+                            && !(argument.resolveAliases().getDeclaration() instanceof TypeParameter open
+                                && upstreamNonemptyVariable(open, unit)))
+                        reject(c, "Generic nonempty Iterable helpers require Character or Integer elements");
+                } else if (!numericFunction(function) || !nativeType(argument)) {
+                    validateGenericArgument(argument, c);
+                }
+            }
+        }
         orderingActual(function, required(member.getTarget()).getTypeArgumentList(), c);
         if(ordering(function)) {
             var actual=member.getTarget().getTypeArgumentList().getFirst();
@@ -13721,6 +13786,10 @@ final class ScalarLowering {
             raw = completeCall(c, result, d, formals, supplied);
         }
         if (raw instanceof RuntimeCall && !statement) return boundary(raw, scalar(c.getTypeModel(), c), c);
+        if (!statement && !function.isDeclaredVoid() && result instanceof Variable) {
+            var kind = upstreamNonemptyScalar(function.getType(), c.getTypeModel());
+            if (kind != null) return linkedBoxedRead(raw, kind, c);
+        }
         return function.isDeclaredVoid() || statement || result == NonReturning.INSTANCE ? raw : adapt(raw, c.getTypeModel(), c);
     }
 
@@ -13995,6 +14064,12 @@ final class ScalarLowering {
         if (parameter == Identity.IDENTIFIABLE && !expression.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
+        if (!sourceLibrary && upstreamApplication()
+                && openUpstreamNonemptyElement(parameterType(formal), unit) != null) {
+            if (!nativeIterableReceiver(value) || !expression.getTypeModel().isSubtypeOf(applied))
+                reject(expression, "Generic nonempty Iterable arguments require the checked public Iterable carrier");
+            return publicIterable(value, expression);
+        }
         value = upstreamEmptyBoundary(value, expression, parameter);
         value = upstreamStringArgument(value, expression, parameter, applied);
         if (upstreamRuntime && LinkedMapRuntime.ITERABLE.equals(parameter)
@@ -14023,6 +14098,8 @@ final class ScalarLowering {
                 && LinkedCallable.nativeSignature(parameter) && expression.getTypeModel().isSubtypeOf(applied))
             return boundary(value, parameter, site);
         consume(value, expected, site);
+        if (parameter instanceof Variable && upstreamNonemptyScalar(parameterType(formal), applied) != null)
+            return new CastExpr(parameter, upstreamObjectValue(value, site), loc(site));
         return boundary(value, parameter, site);
     }
 

@@ -2757,3 +2757,98 @@ the two squares module files and has no deletions. The two draft specs
 retain their recorded hashes and remain untracked.
 [Independent verdict](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#nonempty-iterable-candidate-1-round-1-timing-approval)
+
+## 2026-12-01 generic first on upstream nonempty Iterable
+
+The [module](../../cli/src/test/resources/programs/upstream-generic-first/demo/run.ceylon)
+calls `beginning<Element>({Element+} items)` through an inferred generic
+`relay` with an Integer range and applies `beginning<Character>` to a
+lazy mapped Character range. The mapper prints the character when
+`getFirst` consumes it.
+
+Lowering recognizes the exact checked `Iterable<Element,Nothing>`
+carrier when the open element is declared by a top-level helper with
+a required parameter of that type. The JVM parameter is the public
+Iterable and the element travels erased through the body. The caller
+recovers the checked scalar from its upstream Ceylon box at a concrete
+application. The body of `beginning` invokes
+`ceylon.language.Iterable.getFirst()Ljava/lang/Object;`.
+Both applications invoke that same physical helper.
+
+The [range witnesses](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+select the first Integer stream and the second Character stream from
+two distinct nonempty inputs. The selected stream passes through a
+generic return and local before another helper reads its first item.
+The same package also passes a concrete Integer and Character across an
+erased element parameter and result. The public CLI checks a located
+frontend error for a possibly empty generic input and located backend
+refusals for the open `map` and `fold` callbacks and a String application.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstreamNonemptyFirstUsesOneGenericBodyForIntegerAndCharacter' --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --offline --console=plain --max-workers=4
+~~~
+
+Both focused package cases passed on the frozen inputs. The generic
+reference and callable test families also passed during implementation.
+[Focused CLI results](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/focused-cli.xml>)
+
+### Stock JDK generic first replay
+
+The public CLI compiled the exact `demo "1"` module and a standalone
+extraction of the choice witness. Stock JDK 25 `javac` and `jar`
+packaged the emitted Java. Both launches used the application JAR and
+the three pinned runtime JARs, exited 0 and wrote empty stderr.
+The canonical launch printed `4000000002`, `🙂` and `128578`.
+The choice launcher printed `4000000010`, `128578`, `4000000012`
+and `128578`, with each value on its own line.
+
+Stock `javap` found one `invokeinterface` instruction to
+`Iterable.getFirst` in the canonical package. Its containing method
+has descriptor `(Lceylon/language/Iterable;)Ljava/lang/Object;`.
+Two `invokestatic` instructions target that method. The canonical
+package calls upstream `Iterable.map` once. The class-load logs record
+the language JAR as the source of `Iterable`, `Iterable$impl`, `Span`,
+`Integer`, `Character` and `print_`.
+
+The possibly empty witness failed at the call on line 2. The CLI
+exited 1 with empty stdout and left the requested output absent.
+[Stock replay commands and streams](<E:/fenix-validation/generic-first-candidate-1-20261201/stock-replay/commands.json>)
+[Disassemblies and class-load logs](<E:/fenix-validation/generic-first-candidate-1-20261201/stock-replay>)
+
+### Generic first candidate 1 handoff
+
+Candidate 1 is based on `018f6a66`. Its 1,290 computation inputs and
+three pinned JARs match manifest SHA-256
+`7d738bf1118674c0847531efbf080de68ffaea538fabc5ae602575172e062826`.
+The source-only replica matched before and after the clean run. The same
+inputs matched in the working tree at staging and after the run. Both
+untracked draft specs retained their recorded hashes.
+
+All 695 tests passed in 547.407 seconds, 82.593 seconds below budget.
+The run took 0.499 seconds longer than M19. The expanded range case
+took 0.165 seconds longer than M19 and remains within the cumulative
+cost reviewed in M17 and M18. The 4.442-second canonical package was
+1.716 seconds above its packaging peer median. The candidate is ready
+for independent review.
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-generic-first-candidate-1)
+[Frozen inputs](<E:/fenix-validation/generic-first-candidate-1-20261201/evidence/expected-inputs.json>)
+
+### Generic first round 1 approval and closure
+
+The independent reviewer approved candidate 1 on 2026-12-01 at
+manifest SHA-256
+`7d738bf1118674c0847531efbf080de68ffaea538fabc5ae602575172e062826`.
+The reviewer reproduced the canonical output with JDK 25 using
+`-Xverify:all` and `java.base`. Additional packages verified alternate
+branch choices, lazy consumption of only the selected mapped view,
+coexistence with source-reference generics, and independent
+substitution of two element parameters. The reviewer confirmed
+located errors for a possibly empty input and a function reference
+to the direct-call helper.
+
+Closure matched the 1,290 computation inputs and three pinned JARs
+against the approved manifest. The computation path inventory adds
+the two canonical module files and has no deletions. The two draft
+specs retain their recorded hashes and remain untracked.
+[Independent verdict](<E:/fenix-validation/generic-first-candidate-1-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#generic-first-candidate-1-round-1-timing-approval)
