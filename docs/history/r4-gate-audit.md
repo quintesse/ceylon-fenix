@@ -2114,3 +2114,139 @@ working checkout and staged files. Both untracked spec drafts retained
 their original hashes.
 [Independent verdict](<E:/fenix-validation/character-excerpt-clean-retry-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#iterable-excerpt-round-1-timing-approval)
+
+## 2026-12-01 upstream Iterable predicate counts
+
+The [Character application](../../cli/src/test/resources/programs/upstream-character-count/demo/run.ceylon)
+passes a String through a `{Character*}` helper. Its top-level
+`nonblank` function tests the upstream `Character.whitespace` property.
+The [Integer witness](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+stores the bound method `above.test` and passes it through a
+`Boolean(Integer)` helper parameter. The predicate prints `3`, `4`
+and `5` as it receives them. The two counts print `2` and `0`.
+The combined packaged range case runs the witness alongside the
+previous traversal, slice and scalar coverage.
+
+Lowering identifies the checked upstream `Iterable.count` slot and
+verifies that the unary Boolean callable's input matches the checked
+Character or Integer element. The existing callable conversion preserves
+the local callable and captures it in an upstream `AbstractCallable`.
+The existing closure bridge unboxes the Character or Integer argument and
+boxes the Boolean result. The linked call receives a reifiable
+`Iterable<?, ?>` view of the receiver. The first focused run exposed
+an unchecked raw-receiver call in the emitted Java. The reifiable view
+allows stock `javac` to compile the Character application without that
+warning while preserving checked dispatch and receiver evaluation order.
+
+The following focused rerun passed all three cases in 29.452 seconds.
+The Character case compiled through the public CLI and packaged its stock
+JDK 25 classes once. Its three launches exited 0 with empty stderr.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstreamCharacterCountUsesTheCheckedPredicateForEachArgument' --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.upstreamCharacterExcerptSlicesEachArgumentByCodePoint' --offline --console=plain --max-workers=4
+~~~
+
+| Arguments | Exact stdout lines in order |
+| --- | --- |
+| No arguments | Empty |
+| One empty string | `0` |
+| `A🙂 B`, an empty string, `x` followed by a tab and `y`, two spaces | `3`, `0`, `2`, `0` |
+
+Both classfile checks find `invokeinterface` on
+`ceylon/language/Iterable.count(Lceylon/language/Callable;)J` and confirm
+the respective `Character.intValue()` or `Integer.longValue()`
+unboxing and `Boolean.instance(boolean)` boxing in the native callable.
+[CLI procedure](../usage/jvm-execution.md#count-non-whitespace-characters-in-command-line-arguments)
+
+A standalone replay used the clean compiler and ran stock `javac`,
+`jar`, `java` and `javap` against the three pinned upstream JARs.
+The same Character package passed its three launches. The extracted
+Integer witness ran alone and printed `3`, `4`, `5`, `2`, `0`
+with exit 0 and empty stderr. Both listings show the same checked
+`Iterable.count` invocation and the matching primitive bridge. The
+reports, package bytes and command receipts are under `stock-count` and
+`stock-integer` in
+`E:/fenix-validation/iterable-count-candidate-1-20261201`.
+
+### Iterable predicate count candidate handoff
+
+The 1,276-path computation manifest and three pinned JARs have SHA-256
+`6f9d48d812129bdc3f2f849b91862cdb534b0b7c77033d1b4c5bfc803002f54f`.
+The sibling-free clean run passed 689 fresh tests in 601.160 seconds
+and left 28.840 seconds of budget headroom. It was faster than the
+preceding and batch-start runs. A matched CLI replay covered both
+cases that screened against the batch start and the unchanged packaged
+excerpt control. The working tree and the replica matched the frozen
+inputs. Both untracked draft specs retained their original hashes.
+The candidate is ready for independent review.
+[Clean run and runtime growth review](development-feedback.md#2026-12-01-upstream-iterable-predicate-count-candidate-1)
+
+### Iterable predicate count round 1 dispatch correction
+
+The independent reviewer returned **CHANGES REQUIRED** for candidate 1.
+A direct call to a source `actual count` reached the inherited JVM
+implementation, as did a call through a `{Integer*}` helper. The
+reproducers printed the iterator and predicate traces in place of
+the source override's `30`, `42`.
+[Round 1 verdict](<E:/fenix-validation/iterable-count-candidate-1-20261201/review-round-1/verdict.md>)
+
+The direct call now uses the existing source-member path. A source
+refinement on a linked upstream Iterable class emits a JVM
+`count(Callable<? extends Boolean>)` override calling the ordinary
+source body. The reverse callable conversion retains the supplied
+upstream predicate and adapts it to the private scalar calling convention.
+Typed helper dispatch therefore reaches the source body and lets that body
+decide whether to invoke the predicate.
+
+The existing packaged range case now covers direct and typed calls
+that print `30`, `42` without opening a cursor or invoking the predicate.
+A third typed call prints `30`, `9`, `42` to show the override can
+invoke the predicate with its own argument. It retains the inherited range,
+bound method, slicing and zero-length witness. The same three focused CLI
+cases passed in 28.681 seconds.
+
+The same Character package passed its three stock launches and the
+standalone Integer witness retained `3`, `4`, `5`, `2`, `0`.
+Both exact Integer reproducers from review round 1 were compiled through
+the public CLI, recompiled and packaged with stock JDK 25, then printed
+`30`, `42` with exit 0 and empty stderr. The standalone stock
+replay includes the emitted numeric support in the Integer override
+application JAR. A Character override replay invoked a supplied
+predicate on `🙂` through both paths and printed `actual`, `🙂`, `1`
+twice, with no cursor trace. The classfiles show the native
+`count(Callable)` override and an upstream `invokeinterface` at the
+typed helper call. The direct repro uses the existing local method.
+Stock receipts, packages and listings are under `stock-count` and
+`stock-overrides-replay` in
+`E:/fenix-validation/iterable-count-candidate-2-20261201`.
+
+### Iterable predicate count round 2 candidate handoff
+
+Candidate 2 retains 1,276 computation inputs and three pinned JARs.
+The SHA-256 manifest is
+`7df55db562f3a26d93bdbd4b55666e27defe9c5070d8d62a3e1608d35617ee2c`.
+The 629.849-second clean confirmation passed all 689 fresh tests,
+with 0.151 seconds below budget. The first 634.850-second run and the
+matched CLI replay are retained for independent timing review.
+The replica and working checkout matched the frozen inputs. Both
+untracked draft specs retained their original hashes.
+[Clean confirmation and runtime growth review](development-feedback.md#predicate-count-override-same-input-clean-confirmation)
+
+### Iterable predicate count round 2 approval and closure
+
+On 2026-12-01 the independent reviewer returned **APPROVED** for the
+1,276-input candidate with manifest SHA-256
+`7df55db562f3a26d93bdbd4b55666e27defe9c5070d8d62a3e1608d35617ee2c`.
+The reviewer confirmed the original stock launches and both Integer
+reproducers. A separate stock Character inheritance probe verified that
+direct and typed calls dispatch to the correct base or subclass
+override, including calls to the predicate supplied by the caller.
+
+The reviewer closed the timing finding after checking the first
+634.850-second run, the 629.8494947-second confirmation and the matched
+replay. The confirmation passed all 689 fresh tests and met the
+630-second budget. The approved computation inputs matched the working
+tree and Git index. Both untracked draft specs retained their recorded
+hashes.
+[Independent verdict](<E:/fenix-validation/iterable-count-candidate-2-20261201/review-round-2/verdict.md>)
+[Approved timing and coverage](development-feedback.md#predicate-count-override-round-2-timing-approval)

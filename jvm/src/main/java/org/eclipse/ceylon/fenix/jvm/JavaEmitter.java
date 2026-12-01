@@ -1653,7 +1653,8 @@ final class JavaEmitter {
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
             if (LinkedCallable.nativeSignature(c))
-                return reference(LanguageRuntime.CALLABLE) + "<" + reference(LinkedCallable.javaResult(c)) + ">";
+                return reference(LanguageRuntime.CALLABLE) + "<" + (LinkedIterableLoops.countPredicate(c) ? "? extends " : "")
+                        + reference(LinkedCallable.javaResult(c)) + ">";
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
@@ -1664,6 +1665,8 @@ final class JavaEmitter {
             return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
         if (LinkedRuntimeIteration.STRINGS.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
+        if (LinkedIterableLoops.COUNT_RECEIVER.equals(k))
+            return reference(LanguageRuntime.ITERABLE) + "<?, ?>";
         if (UpstreamFrequencies.map(k)) {
             var applied = (Reference) k;
             return reference(applied.binding()) + "<" + applied.arguments().stream()

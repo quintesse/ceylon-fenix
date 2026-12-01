@@ -16701,3 +16701,206 @@ range case both stayed below their individual screens against accepted
 lookup. The timing variation across unchanged tasks and cases accounts
 for the remaining wrapper growth.
 [Review and closure](r4-gate-audit.md#iterable-excerpt-round-1-approval-and-closure)
+
+## 2026-12-01 upstream Iterable predicate count candidate 1
+
+The sibling-free replica at base `2fb0225f` ran on Windows 11 Pro
+10.0.26200, AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+The 1,276 computation inputs and three pinned JARs have manifest SHA-256
+`6f9d48d812129bdc3f2f849b91862cdb534b0b7c77033d1b4c5bfc803002f54f`.
+The staging, pre-run, post-run and working-tree manifests match.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 with **689 freshly executed passes** in **601.160
+seconds**, 28.840 seconds below the 630-second budget. The totals are
+108 CLI, 407 JVM and 174 frontend tests, with zero failures, errors or
+skips. Coverage adds a stock-packaged Character count application and
+extends the packaged range case with a stored bound Integer predicate.
+[Implementation and stock-tool checks](r4-gate-audit.md#2026-12-01-upstream-iterable-predicate-counts)
+
+| Measure, seconds | Accepted excerpt | Batch-start range | Count candidate |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 627.850 | 608.527 | 601.160 |
+| CLI check finished last | 627.746 | 608.487 | 601.088 |
+| JVM check finished | 430.545 | 345.498 | 394.339 |
+| Typechecker check finished | 313.546 | 242.998 | 296.140 |
+
+The wrapper improved by 26.690 seconds (4.251%) from the preceding
+[excerpt](#iterable-excerpt-same-input-clean-confirmation) and by 7.366
+seconds (1.211%) from the [batch-start range](#2026-11-29-upstream-134-range-application).
+The new case used 4.371 JUnit seconds against a 4.163-second median
+for packaged String traversal, word count, ballot tally, histogram,
+ballot lookup and Character excerpt. The expanded range case moved
+from 14.580 to 14.381 seconds. No case crossed a screen against the
+accepted excerpt. The summed durations of unchanged cases fell from
+585.926 to 558.218 seconds in CLI and from 938.090 to 864.113 in JVM,
+and rose from 140.491 to 142.756 in the frontend.
+
+Two case screens remain visible against the batch start. The earlier
+range packaging cost was accounted for at preceding approvals and is
+within that accepted workload at 14.381 seconds against 5.479 at the
+batch start. The unchanged boxed Comparison across processes and
+application loaders rose to 16.234 seconds from 10.766 at the batch
+start and 15.102 in the excerpt. The earlier
+[ballot tally review](#2026-12-01-upstream-ballot-tally)
+recorded that this case includes the first compiler startup-cache
+recording, a cost introduced before M14. The wrapper log, timeline,
+baseline comparisons and fresh JUnit XML are in
+`E:/fenix-validation/iterable-count-candidate-1-20261201/evidence`.
+
+### Predicate count matched CLI replay
+
+The boxed Comparison case, expanded range case and packaged Character
+excerpt control ran in excerpt, count, count, excerpt order. The
+replicas used the same host, JDK, pinned JARs and four-worker limit.
+Each invocation selected those three cases with
+`:cli:test --rerun --offline --no-build-cache --console=plain --max-workers=4`.
+All 12 executions passed.
+
+| Seconds | Excerpt A1 | Count B1 | Count B2 | Excerpt A2 | Count median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 30.531 | 29.898 | 29.279 | 28.648 | −0.001 |
+| Boxed Comparison across processes and loaders | 10.619 | 10.724 | 10.670 | 10.068 | +0.354 |
+| Packaged range and bound Integer predicate | 13.240 | 13.110 | 12.621 | 12.591 | −0.050 |
+| Packaged Character excerpt | 4.468 | 4.205 | 4.264 | 4.320 | −0.159 |
+
+The Comparison increase from the batch start did not recur at the same
+scale in the matched replay. The 0.354-second median increase is within
+the 0.551-second spread of the accepted input pair. The expanded range
+retains the earlier packaging and range checks. Its matched median
+improved by 0.050 seconds with the bound-predicate witness. These
+measurements, the prior analysis of compiler startup-cache recording
+and the 601.160-second clean run are ready for independent review.
+The four logs, XML files, receipts and comparison are in
+`evidence/matched-cli` in the candidate directory.
+
+## 2026-12-01 upstream Iterable predicate count candidate 2
+
+The round 1 correction adds direct and typed dispatch coverage for
+source `actual count` and exercises the callable supplied to the
+override. The test count is unchanged. The sibling-free replica at
+`2fb0225f` used the same Windows 11 Pro 10.0.26200 host, AMD Ryzen 9
+5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1. The 1,276 computation inputs
+and three pinned JARs have manifest SHA-256
+`7df55db562f3a26d93bdbd4b55666e27defe9c5070d8d62a3e1608d35617ee2c`.
+The staging, pre-run and post-run manifests match.
+[Round 1 dispatch correction](r4-gate-audit.md#iterable-predicate-count-round-1-dispatch-correction)
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first wrapper exited 0 with **689 freshly executed passes** in
+**634.850 seconds**, 4.850 seconds over budget. No test failed, errored
+or skipped. The totals are 108 CLI, 407 JVM and 174 frontend tests.
+
+| Measure, seconds | Accepted excerpt | Batch-start range | Count candidate 1 | Count candidate 2 first clean |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 627.850 | 608.527 | 601.160 | 634.850 |
+| CLI check finished last | 627.746 | 608.487 | 601.088 | 634.746 |
+| JVM check finished | 430.545 | 345.498 | 394.339 | 433.646 |
+| Typechecker check finished | 313.546 | 242.998 | 296.140 | 307.139 |
+
+The wrapper grew by 7.000 seconds (1.115%) from the accepted excerpt,
+26.324 seconds (4.326%) from the batch start and 33.690 seconds
+(5.604%) from count candidate 1. The latter two comparisons cross
+the wrapper screen. The changed packaged range case used 14.430
+seconds versus 14.381 for candidate 1 and 14.580 in the accepted
+excerpt. The Character count took 4.365 seconds, 0.006 below candidate
+1 and 0.252 above its 4.114-second packaged peer median. No case
+crossed a screen against the accepted excerpt or candidate 1.
+The batch-start Comparison and packaged range case screens remain
+visible at 15.889 versus 10.766 and 14.430 versus 5.479 seconds.
+
+Against candidate 1, unchanged CLI and JVM cohort durations rose
+562.589 to 596.476 and 864.113 to 953.100 summed seconds. The frontend
+cohort went from 142.756 to 140.806. The largest increases for unchanged
+CLI cases were 3.697 seconds in the isolated source streams test and
+3.612 seconds in Byte transport through independent singleton consumers.
+Both remained below the case threshold. The frozen replica's logs,
+timeline, JUnit XML and comparisons are in
+`E:/fenix-validation/iterable-count-candidate-2-20261201/evidence`.
+
+### Predicate count override matched CLI replay
+
+The expanded range case, boxed Comparison and isolated source stream
+controls ran from the frozen count candidate 1, candidate 2, candidate 2
+and candidate 1 replicas. Each invocation selected the same three cases
+with `:cli:test --rerun --offline --no-build-cache --console=plain --max-workers=4`.
+All 12 executions passed.
+
+| Seconds | Count 1 A1 | Count 2 B1 | Count 2 B2 | Count 1 A2 | Count 2 median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 53.860 | 50.490 | 49.556 | 51.147 | −2.480 |
+| Boxed Comparison across processes and loaders | 12.040 | 11.833 | 11.198 | 12.936 | −0.973 |
+| Packaged range and bound Integer predicate | 13.678 | 13.632 | 13.310 | 13.419 | −0.078 |
+| Isolated source streams | 25.943 | 23.176 | 23.295 | 23.027 | −1.249 |
+
+The bounded dispatch correction retained the prior range checks and
+added both source override entry paths and a predicate invocation
+from the override. The changed case held its prior cost in the clean
+and matched runs. The largest unchanged CLI increase from the first
+clean comparison did not recur. Both results support variation in
+unchanged work as the source of the wrapper growth. A clean result
+within budget is still required. The matched logs, receipts, JUnit XML
+and comparison are in `evidence/matched-cli` in candidate 2.
+
+### Predicate count override same-input clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration passed all **689 tests in 629.849 seconds**, leaving
+**0.151 seconds** below the 630-second budget. The wrapper exited 0.
+There were 108 CLI, 407 JVM and 174 frontend passes, with zero failures,
+errors or skips. The fresh sibling-free replica and the working checkout
+matched the candidate 2 input manifest.
+
+| Measure, seconds | Accepted excerpt | Batch-start range | Count candidate 1 | Candidate 2 first | Candidate 2 confirmation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Clean wrapper | 627.850 | 608.527 | 601.160 | 634.850 | 629.849 |
+| CLI check finished last | 627.746 | 608.487 | 601.088 | 634.746 | 629.768 |
+| JVM check finished | 430.545 | 345.498 | 394.339 | 433.646 | 437.468 |
+| Typechecker check finished | 313.546 | 242.998 | 296.140 | 307.139 | 308.762 |
+
+The confirmation grew by 1.999 seconds (0.318%) from accepted excerpt,
+21.323 seconds (3.504%) from the batch start and 28.689 seconds (4.772%)
+from count candidate 1. It improved by 5.001 seconds on the same inputs.
+No case crossed the threshold against accepted excerpt, candidate 1 or
+the first run. The Character count took 4.345 seconds against a
+4.094-second median for the same six packaged peers. The expanded
+range took 14.401 seconds versus 14.381 for candidate 1 and 14.580 in
+accepted excerpt. The prior batch-start range cost remains visible.
+Boxed Comparison took 15.154 seconds, below its batch-start screen.
+
+Against candidate 1, the unchanged CLI cohort rose from 562.589 to
+589.892 summed seconds and the JVM cohort rose from 864.113 to 956.254.
+Relative to accepted excerpt, those same cohorts went from 585.926
+to 585.547 and from 938.090 to 956.254 seconds. Isolated source streams
+took 27.768 seconds, 3.813 above candidate 1. In the matched replay,
+it was 1.249 seconds faster and the changed packaged range case was
+0.078 seconds faster. These measurements and earlier accounting for
+the shared packaging costs support timing variation across unchanged
+work. Independent review can check the first run, confirmation and replay
+together.
+
+The wrapper log, timeline, fresh JUnit XML and comparisons against
+the accepted excerpt, batch start, count candidate 1 and the first
+candidate 2 run are in
+`E:/fenix-validation/iterable-count-dispatch-clean-retry-20261201/evidence`.
+
+### Predicate count override round 2 timing approval
+
+The independent reviewer closed the timing finding on 2026-12-01.
+The clean confirmation passed all 689 fresh tests in 629.8494947 seconds
+with 0.1505053 seconds of budget headroom. The first 634.850-second run
+remains in the record. The expanded range case took 14.401 seconds,
+down from 14.580 in accepted M13. The unchanged boxed Comparison case
+stayed below its batch-start screen in the confirmation. The reviewer
+accepted the earlier accounting for range packaging and cumulative
+batch growth. The alternating replay confirmed that the expanded
+range case held its prior cost and that the unchanged controls did
+not reproduce the clean-run increases.
+[Independent verdict](<E:/fenix-validation/iterable-count-candidate-2-20261201/review-round-2/verdict.md>)
+[Approval and closure](r4-gate-audit.md#iterable-predicate-count-round-2-approval-and-closure)

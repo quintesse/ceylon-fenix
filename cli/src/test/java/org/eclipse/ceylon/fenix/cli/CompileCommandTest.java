@@ -384,6 +384,8 @@ class CompileCommandTest {
                     runIndexed();
                     runInclusiveSlices();
                     runPages();
+                    runMatches();
+                    runCountOverrides();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -434,7 +436,8 @@ class CompileCommandTest {
         var generalBytes = Files.readAllBytes(generalClasses.resolve(program + ".class"));
         assertSharedUpstreamLoops(generalBytes, program, 3L, 13L);
         var generalCalls = invocations(generalBytes);
-        assertUpstreamIterableSlices(generalCalls);
+        assertUpstreamIterableSlices(generalCalls, 2, 3);
+        assertUpstreamIterableCount(generalClasses, "Integer", "longValue()J");
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -477,7 +480,8 @@ class CompileCommandTest {
                 + "255\n-0.0\ntrue\n42\né\ntext\n<null>\n255\n<null>\n255\nmixed\n"
                 + "1.5\nfalse\nx\n7\noptional\n<null>\n<null>\n<null>\n<null>\n<null>\n"
                 + "0\n0\n0\n9\n31\n31\nword\nword\n8\n-7\n-7\n5\n-7\n-7\n-8\n"
-                + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\nready\n1\n21\n2\n21\ndone\n", general.out());
+                + "9\n5\n1\n3\n8\n7\n6\n6\n7\n8\nready\n1\n21\n2\n21\ndone\n"
+                + "3\n4\n5\n2\n0\n30\n42\n30\n42\n30\n9\n42\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -659,16 +663,44 @@ class CompileCommandTest {
     void upstreamCharacterExcerptSlicesEachArgumentByCodePoint() throws Exception {
         var app = packageUpstreamApplication("upstream-character-excerpt");
         var main = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
-        assertUpstreamIterableSlices(invocations(main));
+        assertUpstreamIterableSlices(invocations(main), 1, 1);
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("", launchUpstreamApplication(app, ""));
         assertBatchExit("🙂\nB\ny\n", launchUpstreamApplication(app, "A🙂BC", "", "xy"));
     }
 
-    private static void assertUpstreamIterableSlices(List<InvokeInstruction> calls) {
-        for (var operation : List.of("skip", "take")) {
-            assertEquals(1, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
-                    && memberKey(call).equals("ceylon/language/Iterable." + operation + "(J)Lceylon/language/Iterable;")).count(), operation);
+    @Test
+    void upstreamCharacterCountUsesTheCheckedPredicateForEachArgument() throws Exception {
+        var app = packageUpstreamApplication("upstream-character-count");
+        assertUpstreamIterableCount(dir.resolve("stock-classes"), "Character", "intValue()I");
+        assertBatchExit("", launchUpstreamApplication(app));
+        assertBatchExit("0\n", launchUpstreamApplication(app, ""));
+        assertBatchExit("3\n0\n2\n0\n", launchUpstreamApplication(app, "A🙂 B", "", "x\ty", "  "));
+    }
+
+    private static void assertUpstreamIterableCount(Path classes, String element, String unbox) throws IOException {
+        var program = classes.resolve(UPSTREAM_PROGRAM + ".class");
+        assertEquals(1, invocations(Files.readAllBytes(program)).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals("ceylon/language/Iterable.count(Lceylon/language/Callable;)J")).count());
+        var unboxKey = "ceylon/language/" + element + "." + unbox;
+        var boxKey = "ceylon/language/Boolean.instance(Z)Lceylon/language/Boolean;";
+        try (var siblings = Files.list(program.getParent())) {
+            for (var sibling : siblings.filter(path -> path.getFileName().toString().endsWith(".class")).toList()) {
+                var model = ClassFile.of().parse(Files.readAllBytes(sibling));
+                if (model.superclass().stream().noneMatch(owner ->
+                        owner.asInternalName().equals("org/eclipse/ceylon/compiler/java/language/AbstractCallable"))) continue;
+                var calls = invocations(Files.readAllBytes(sibling)).stream().map(CompileCommandTest::memberKey).toList();
+                if (calls.contains(unboxKey) && calls.contains(boxKey)) return;
+            }
+        }
+        fail("Missing upstream Callable bridge with " + unboxKey + " and " + boxKey);
+    }
+
+    private static void assertUpstreamIterableSlices(List<InvokeInstruction> calls, long skips, long takes) {
+        for (var operation : Map.of("skip", skips, "take", takes).entrySet()) {
+            var slot = "ceylon/language/Iterable." + operation.getKey() + "(J)Lceylon/language/Iterable;";
+            assertEquals(operation.getValue().longValue(), calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals(slot)).count(), operation.getKey());
         }
     }
 

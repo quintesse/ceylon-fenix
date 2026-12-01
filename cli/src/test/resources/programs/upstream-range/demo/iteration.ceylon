@@ -35,6 +35,44 @@ void runPages() {
     print("done");
 }
 
+class Above(Integer limit) {
+    shared Boolean test(Integer n) {
+        print(n);
+        return n > limit;
+    }
+}
+
+Integer matches({Integer*} numbers, Boolean(Integer) accept) => numbers.count(accept);
+
+void runMatches() {
+    value above = Above(3);
+    value predicate = above.test;
+    print(matches((2..6).skip(1).take(3), predicate));
+    print(matches((2..6).take(0), predicate));
+}
+
+class CountingSteps(Boolean applyPredicate) satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator() {
+        print(-1);
+        return StepsIterator();
+    }
+
+    shared actual Integer count(Boolean selecting(Integer element)) {
+        print(30);
+        if (applyPredicate && !selecting(9)) {
+            return 0;
+        }
+        return 42;
+    }
+}
+
+void runCountOverrides() {
+    value predicate = Above(3).test;
+    print(CountingSteps(false).count(predicate));
+    print(matches(CountingSteps(false), predicate));
+    print(matches(CountingSteps(true), predicate));
+}
+
 shared void runGeneral() {
     run();
     print(100);

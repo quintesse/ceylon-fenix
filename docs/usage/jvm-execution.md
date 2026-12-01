@@ -286,6 +286,35 @@ upstream `Iterable.skip()` and `take()` can pass through a typed return, a
 local and a helper parameter. Upstream iteration determines when the
 source opens and how subsequent traversals behave.
 
+### Count non-whitespace characters in command-line arguments
+
+Use PowerShell 7.3 or later, JDK 25 and the same three pinned upstream JARs
+as the range example. Each argument is one String. The application prints
+the number of code points whose Ceylon `Character.whitespace` property is
+false, including a zero for each empty argument.
+
+~~~powershell
+$count = 'cli/src/test/resources/programs/upstream-character-count'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $count --entry demo::run --out build/upstream-count-app --language-runtime $language --java-dependency $common --java-dependency $model "$count/demo/module.ceylon" "$count/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-count-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-count-classes build/upstream-count-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-count-app.jar -C build/upstream-count-classes .
+$app = "build/upstream-count-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂 B' '' "x`ty" '  '
+~~~
+
+All three launches exit 0. The first prints no lines, the second prints
+`0`, and the third prints `3`, `0`, `2` and `0` in order. Checked
+upstream `Iterable.count()` accepts a unary `Boolean(Character)` or
+`Boolean(Integer)` predicate on the corresponding upstream receiver.
+The inherited implementation calls the predicate once per element and
+leaves it uncalled on an empty view. A source `actual count` on an
+application class backed by the upstream Iterable also dispatches through
+a typed Iterable helper.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

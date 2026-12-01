@@ -15,6 +15,7 @@ import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 import static org.eclipse.ceylon.fenix.jvm.IntegerMeasureLowering.RANGE_OR_EMPTY;
@@ -10014,6 +10015,33 @@ final class ScalarLowering {
         return LinkedRuntimeIteration.slot(member, member.getUnit(), slot) ? slot : null;
     }
 
+    private Function upstreamCountOverride(ClassOrInterface model, Tree.AnyMethod syntax, Function implementation) {
+        var method = syntax.getDeclarationModel();
+        if (!upstreamApplication() || sourceLibrary || !method.isActual()
+                || !LinkedRuntimeIteration.slot(method, unit, "count")) return null;
+        var element = LinkedIterableLoops.upstreamCountElement(model.getType(), unit);
+        if (element == null) return null;
+        TypeDeclaration runtimeOwner = model;
+        while (runtimeOwner instanceof ClassOrInterface source && sourceOwners.contains(source)
+                && upstreamIterationBase(source, unit) == null)
+            runtimeOwner = source.getExtendedType().getDeclaration();
+        if (!(runtimeOwner instanceof ClassOrInterface source) || upstreamIterationBase(source, unit) == null) return null;
+
+        var checked = parameterType(method.getFirstParameterList().getParameters().getFirst());
+        if (!LinkedIterablePredicates.exactCallback(checked, element, unit)
+                || implementation.result() != Kind.INTEGER || implementation.parameters().size() != 1
+                || !(implementation.parameters().getFirst().type() instanceof Callable))
+            reject(syntax, "Upstream Iterable.count refinement requires a checked Boolean predicate for the receiver element");
+        var predicate = LinkedIterableLoops.countPredicate(checked, unit);
+        var at = loc(syntax);
+        var input = new Parameter(predicate, "$predicate");
+        var argument = boundary(new LocalRead(predicate, input.binding(), at), implementation.parameters().getFirst().type(), syntax);
+        var receiver = new ThisExpr(required(references.get(model)), at);
+        var result = new MemberCall(Kind.INTEGER, receiver, implementation.binding(), List.of(argument), at);
+        return new Function("count", Kind.INTEGER, List.of(input),
+                List.of(stmt("return", null, Kind.INTEGER, result, List.of(), List.of(), syntax)), at);
+    }
+
     private boolean upstreamIterationTransport(Kind from, Kind target) {
         if (!upstreamRuntime || !(from instanceof Reference reference)
                 || !target.equals(LinkedMapRuntime.ITERABLE) && !target.equals(LinkedMapRuntime.CURSOR)) return false;
@@ -12607,6 +12635,16 @@ final class ScalarLowering {
         return value;
     }
 
+    private Expr upstreamCount(Tree.InvocationExpression call, Expr receiver, Type element) {
+        var argument = CheckedArguments.single(call);
+        if (argument == null || !LinkedIterablePredicates.exactCallback(argument.getTypeModel(), element, unit))
+            reject(call, "Upstream Iterable.count requires one checked Boolean predicate for the receiver element");
+        var signature = LinkedIterablePredicates.callback(argument.getTypeModel(), unit);
+        var predicate = boundary(expr(argument), signature, argument);
+        var target = new CastExpr(LinkedIterableLoops.COUNT_RECEIVER, receiver, loc(call));
+        return new RuntimeMemberCall(Kind.INTEGER, target, "count", List.of(predicate), loc(call));
+    }
+
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
         var frequencyMap = !sourceLibrary && upstreamApplication() ? UpstreamFrequencies.call(c) : null;
         if (frequencyMap != null) {
@@ -12624,6 +12662,14 @@ final class ScalarLowering {
             return upstreamMapLookup(member.getPrimary(), key, c.getTypeModel(), c);
         }
         if (!sourceLibrary && upstreamApplication() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var countElement = LinkedIterableLoops.upstreamCountElement(member);
+            if (countElement != null && !(member.getDeclaration().isActual()
+                    && sourceOwners.contains(member.getDeclaration().getContainer()))) {
+                var source = expr(member.getPrimary());
+                if (nativeIterableReceiver(source)) return upstreamCount(c, source, countElement);
+                if (source.type() == Kind.STRING && LinkedString.exact(member.getPrimary().getTypeModel(), unit))
+                    return upstreamCount(c, linkedStringBox(source, member), countElement);
+            }
             var slice = LinkedRuntimeIteration.slice(member);
             if (slice != null) {
                 var source = expr(member.getPrimary());
@@ -17499,7 +17545,10 @@ final class ScalarLowering {
                     } else if (iterableSliceSlot(member)) {
                         lowered.add(iterableSlice(iterableSlices.stream().filter(slice -> slice.root() == member).findFirst().orElseThrow()));
                     } else if (declaration instanceof Tree.AnyMethod method) {
-                        lowered.add(function(method));
+                        var implementation = function(method);
+                        lowered.add(implementation);
+                        var count = upstreamCountOverride(model, method, implementation);
+                        if (count != null) lowered.add(count);
                     } else if (declaration instanceof Tree.AttributeGetterDefinition getter) {
                         lowered.add(blockGetter(getter));
                     } else if (declaration instanceof Tree.AttributeDeclaration attribute) {

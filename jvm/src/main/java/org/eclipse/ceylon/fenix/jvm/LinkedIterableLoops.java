@@ -16,7 +16,9 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class LinkedIterableLoops {
     static final Reference STREAM = new Reference(LanguageRuntime.ITERABLE);
     static final Reference ARRAY = LinkedSummary.INTEGER_ARRAY;
+    static final Reference COUNT_RECEIVER = new Reference(LanguageRuntime.ITERABLE, List.of(Kind.ERASED, Kind.ERASED));
     private static final String CALLBACK = "$iterableLoopCallback";
+    private static final String COUNT_PREDICATE = "$upstreamCountPredicate";
 
     private LinkedIterableLoops() {}
 
@@ -91,7 +93,29 @@ final class LinkedIterableLoops {
     }
 
     static boolean callback(Kind kind) {
-        return kind instanceof Callable signature && signature.binding().equals(CALLBACK);
+        return kind instanceof Callable signature && (signature.binding().equals(CALLBACK) || countPredicate(kind));
+    }
+
+    static boolean countPredicate(Kind kind) {
+        return kind instanceof Callable signature && signature.binding().equals(COUNT_PREDICATE);
+    }
+
+    static Callable countPredicate(Type type, Unit unit) {
+        var predicate = LinkedIterablePredicates.callback(type, unit);
+        return new Callable(COUNT_PREDICATE, predicate.result(), predicate.parameters());
+    }
+
+    static Type upstreamCountElement(Tree.QualifiedMemberExpression member) {
+        var unit = member.getUnit();
+        if (member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
+                || !LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "count")) return null;
+        return upstreamCountElement(member.getPrimary().getTypeModel(), unit);
+    }
+
+    static Type upstreamCountElement(Type type, Unit unit) {
+        var element = LinkedRuntimeIteration.element(type, unit);
+        return element != null && (element.isExactly(unit.getCharacterType()) || element.isExactly(unit.getIntegerType()))
+                ? element : null;
     }
 
     static boolean mixed(Type raw, Unit unit) {

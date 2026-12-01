@@ -1,5 +1,33 @@
 # Ceylon Fenix: current implementation plan
 
+## Fourteenth milestone — count non-whitespace characters in command-line arguments
+
+**Closed after independent round 2 approval.** Candidate 2 preserves
+dispatch to source overrides and passed 689 fresh tests in 629.8494947
+seconds, 0.151 seconds below budget. The reviewer closed the timing
+finding after checking both clean runs, the matched replay and the
+previously accepted batch-start costs.
+
+The [Character application](cli/src/test/resources/programs/upstream-character-count/demo/run.ceylon)
+passes each String through a `{Character*}` helper that calls the upstream
+`Iterable.count()` with the top-level `nonblank` function. Zero arguments
+produce no lines. An empty argument produces `0`. The mixed launch with
+`A🙂 B`, an empty string, `x` followed by a tab and `y`, and two spaces
+prints `3`, `0`, `2` and `0` in order.
+
+The [Integer witness](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+passes a stored bound method through a typed helper. The predicate sees
+`3`, `4` and `5` in order and the helper returns `2`. A zero-length
+view returns `0` without invoking the predicate. The inherited library
+slot owns that traversal and counting. A source `actual count` keeps its
+own body through both direct and typed helper calls. Wider predicate
+operations and additional element carriers remain open.
+[CLI procedure](docs/usage/jvm-execution.md#count-non-whitespace-characters-in-command-line-arguments)
+[Implementation and focused checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-predicate-counts)
+[Round 1 correction and stock override checks](docs/history/r4-gate-audit.md#iterable-predicate-count-round-1-dispatch-correction)
+[Clean confirmation and runtime growth review](docs/history/development-feedback.md#predicate-count-override-same-input-clean-confirmation)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-predicate-count-round-2-approval-and-closure)
+
 ## Thirteenth milestone — display excerpts from command-line arguments
 
 **Closed after independent round 1 approval.** The same-input clean
