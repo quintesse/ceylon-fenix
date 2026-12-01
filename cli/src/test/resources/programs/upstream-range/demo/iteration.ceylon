@@ -218,6 +218,35 @@ void runFolds() {
     });
 }
 
+Character markWhitespace(Character letter) {
+    if (letter.whitespace) { return '_'; }
+    return letter;
+}
+
+Character largerCodePoint(Character partial, Character letter) {
+    if (letter.integer > partial.integer) { return letter; }
+    return partial;
+}
+
+Character largestCodePoint({Character*} letters) => letters.fold('!', largerCodePoint);
+
+Character largestMarkedCodePoint({Character*} letters) {
+    value marked = letters.map(markWhitespace);
+    return largestCodePoint(marked);
+}
+
+Integer appendDigit(Integer partial, Integer digit) => partial * 10 + digit;
+
+Integer orderedDigits({Integer*} digits) => digits.fold(0, appendDigit);
+
+void runSameTypeMapAndFold() {
+    print(largestMarkedCodePoint(""));
+    print(largestMarkedCodePoint("A B"));
+    print(largestMarkedCodePoint("🙂é"));
+    print(orderedDigits(1..3));
+    print(orderedDigits(3..1));
+}
+
 shared void runGeneral() {
     run();
     print(100);

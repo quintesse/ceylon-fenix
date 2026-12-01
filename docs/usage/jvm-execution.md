@@ -362,10 +362,10 @@ java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂' '' "x`ty"
 ~~~
 
 All three launches exit 0. The first two print no lines. The third prints
-`65`, `128578`, `120`, `9` and `121` in order. Checked upstream
-`Iterable.map<Result>()` supports possibly empty Character iterables mapped
-to Integer and possibly empty Integer iterables mapped to Character. The
-inherited implementation calls the mapper as the result is traversed.
+`65`, `128578`, `120`, `9` and `121` in order. On a possibly empty
+upstream iterable, the input and result of `Iterable.map<Result>()`
+can each be Character or Integer. The inherited implementation calls the
+mapper as the result is traversed.
 A source `actual map` dispatches both on the source class and through a typed
 Iterable helper.
 
@@ -390,12 +390,35 @@ java -cp $app org.eclipse.ceylon.fenix.generated.Program 'AB' 'BA' '🙂' ''
 
 All three launches exit 0. The first prints no lines, the second prints
 `1`, and the third prints `3042`, `3072`, `128609` and `1` in order.
-The linked `Iterable.fold(initial, accumulating)` slot covers Character
-iterables with an Integer accumulator and Integer iterables with a
-Character accumulator. The upstream implementation passes the partial
+For `Iterable.fold(initial, accumulating)` on a possibly empty upstream
+iterable, the element and accumulator can each be Character or Integer.
+The seed has the checked accumulator type. The upstream implementation passes the partial
 result first and the current element second, and returns the initial
 value for an empty iterable. Source refinements dispatch through the
 same slot, including calls on a subclass that inherits an actual.
+
+### Count UTF-8 bytes in each command-line argument
+
+The application maps each argument's Characters to Unicode code points,
+maps those Integers to UTF-8 widths, and folds the widths from zero.
+Use PowerShell 7.3 or later and the range example's three pinned JARs.
+
+~~~powershell
+$source = 'cli/src/test/resources/programs/upstream-utf8-byte-length'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $source --entry demo::run --out build/upstream-utf8-app --language-runtime $language --java-dependency $common --java-dependency $model "$source/demo/module.ceylon" "$source/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-utf8-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-utf8-classes build/upstream-utf8-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-utf8-app.jar -C build/upstream-utf8-classes .
+$app = "build/upstream-utf8-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program '' 'A' 'é' '€' '🙂' 'Aé€🙂'
+~~~
+
+Both launches exit 0. The first prints no lines. The second prints
+`0`, `1`, `2`, `3`, `4` and `10` on separate lines. The typed
+`{Integer*}` helpers carry the mapped views between calls. Use a typed
+`{Integer*}` helper to apply the supported fold to a range.
 
 ## Compile and use a source library
 

@@ -12751,9 +12751,9 @@ final class ScalarLowering {
         var inputKind = LinkedUpstreamMap.scalar(element, unit);
         var resultKind = LinkedUpstreamMap.scalar(result, unit);
         var argument = CheckedArguments.single(call);
-        if (resultKind == null || resultKind == inputKind || !result.isExactly(checkedResult)
+        if (resultKind == null || !result.isExactly(checkedResult)
                 || argument == null || !LinkedUpstreamMap.exactCallback(argument.getTypeModel(), element, result, unit))
-            reject(call, "Upstream Iterable.map requires a checked Character-to-Integer or Integer-to-Character callable");
+            reject(call, "Upstream Iterable.map requires an exact checked callable between Character or Integer types");
         var at = loc(call);
         var callback = boundary(expr(argument), LinkedUpstreamMap.collecting(inputKind, resultKind), argument);
         var descriptor = new NominalDescriptor(LinkedSummary.box(resultKind), at);
@@ -12770,12 +12770,14 @@ final class ScalarLowering {
         var parameters = ((org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration())
                 .getFirstParameterList().getParameters();
         var written = CheckedArguments.written(call, parameters);
-        if (elementKind == null || resultKind == null || resultKind == elementKind
+        if (elementKind == null)
+            reject(call, "Upstream Iterable.fold requires a possibly empty Character or Integer iterable");
+        if (resultKind == null
                 || arguments.size() != 1 || !result.isExactly(arguments.getFirst())
                 || parameters.size() != 2 || written == null || written.size() != 2
                 || !written.get(parameters.getFirst()).getTypeModel().isExactly(result)
                 || !LinkedUpstreamFold.exactCallback(written.get(parameters.getLast()).getTypeModel(), element, result, unit))
-            reject(call, "Upstream Iterable.fold requires a Character receiver with an Integer accumulator or an Integer receiver with a Character accumulator");
+            reject(call, "Upstream Iterable.fold requires an exact checked Character or Integer seed and accumulator callable");
 
         var source = expr(member.getPrimary());
         if (source.type() == Kind.STRING && LinkedString.exact(member.getPrimary().getTypeModel(), unit))

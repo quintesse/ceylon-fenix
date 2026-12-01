@@ -17377,3 +17377,73 @@ reviewed batch-start increase in range coverage and raised no new timing
 finding.
 [Independent verdict](<E:/fenix-validation/iterable-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approval and closure](r4-gate-audit.md#iterable-fold-round-1-approval-and-closure)
+
+## 2026-12-01 upstream Iterable map and fold composition candidate 1
+
+The source-only replica, with no sibling legacy checkout, ran the
+following command on Windows 11 Pro build 26200 with Temurin JDK
+25.0.4.1+1 LTS and the three pinned upstream JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **618.1318268 seconds**, **11.8681732 seconds**
+below the limit. All **693** tests ran freshly and passed, with 112 CLI,
+407 JVM and 174 frontend tests, and zero failures, errors or skips.
+All 692 M17 test identifiers remain. The new UTF-8 application case
+compiles through the public CLI, packages once with the shared stock
+tool worker and starts two stock Java processes. The existing packaged
+range test adds the same-type Character composition and two ordered
+Integer folds. Its direct nonempty range refusal now checks the
+receiver-specific diagnostic. The 1,286 computation inputs and three
+JARs match the source-only replica and working tree at manifest SHA-256
+`083cd0423edc985e96bd69c1c036c14e7fed9409c5b35e6fadf3a50f3168ba21`.
+
+| Measure, seconds | Batch-start range | Accepted M17 fold candidate 1 | M18 candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 619.250 | 618.132 |
+| CLI check finished last | 608.487 | 619.132 | 618.045 |
+| JVM check finished | 345.498 | 429.133 | 414.445 |
+| Frontend check finished | 242.998 | 305.033 | 288.849 |
+| Packaged range case | 5.479 | 11.305 | 10.948 |
+| Packaged UTF-8 case | | | 3.802 |
+
+The wrapper ran 1.118 seconds faster than M17 and 9.605 seconds
+(1.578%) slower than batch start. Neither wrapper comparison crosses
+the growth threshold. The 3.802-second UTF-8 case is 1.069 seconds
+above the 2.7335-second median of ten public CLI packages covering
+String traversal, word count, ballot tally and lookup, Character
+histogram, excerpt, count, filter, map and fold. The case is below the
+new-test investigation threshold.
+
+The expanded range case is 0.357 seconds faster than M17 and 5.469
+seconds slower than batch start. It is the only case crossing the
+batch-start threshold. The range case retains the previously reviewed
+expanded coverage at a lower cost than M17, which had already
+accounted for a 5.826-second cumulative increase. Neither the added
+nor the expanded case crosses a threshold against the preceding
+accepted run.
+
+Compared with M17, the unchanged CLI, JVM and frontend controls used
+3.157, 24.268 and 22.682 fewer summed JUnit seconds. The common
+unchanged cases against batch start used 22.792 fewer CLI seconds and
+163.709 and 6.459 more JVM and frontend seconds, respectively. Test
+forks overlap and the CLI task still determines wrapper time.
+[Wrapper log](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/timeline.tsv>)
+[JUnit XML and manifest](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence>)
+[Comparison with M17](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/comparison-vs-m17.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Review handoff](r4-gate-audit.md#iterable-map-and-fold-composition-candidate-1-handoff)
+
+### Map and fold composition candidate 1 round 1 timing approval
+
+The independent reviewer approved the verified clean run of 693 tests
+in 618.1318268 seconds, 11.8681732 seconds below budget. The UTF-8
+package case took 3.802 seconds against a 2.7335-second peer median.
+The expanded range case took 10.948 seconds, 0.357 seconds less than
+M17. Its cumulative increase over batch start falls within the range
+coverage cost previously accepted at M17.
+[Independent verdict](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approval and closure](r4-gate-audit.md#iterable-map-and-fold-composition-round-1-approval-and-closure)

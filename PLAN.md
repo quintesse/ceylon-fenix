@@ -1,5 +1,27 @@
 # Ceylon Fenix: current implementation plan
 
+## Eighteenth milestone — count UTF-8 bytes in each command-line argument
+
+**Closed after independent round 1 approval.** Frozen candidate 1
+passed all 693 clean offline tests in 618.132 seconds, 11.868 seconds
+below budget.
+The [UTF-8 byte counter](cli/src/test/resources/programs/upstream-utf8-byte-length/demo/run.ceylon)
+maps each argument's Characters to code points and then to UTF-8 widths.
+It folds those widths from zero and prints one count per argument.
+
+On possibly empty upstream iterables, the element type and the map
+result or fold accumulator can each be Character or Integer. The
+[packaged range witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+carry a Character map through a typed helper, keep the fold seed on
+empty input, and demonstrate ordered Integer accumulation. Direct
+nonempty receiver transport and general source generic helpers remain
+open.
+[CLI procedure](docs/usage/jvm-execution.md#count-utf-8-bytes-in-each-command-line-argument)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-map-and-fold-composition)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-map-and-fold-composition-candidate-1)
+[Review handoff](docs/history/r4-gate-audit.md#iterable-map-and-fold-composition-candidate-1-handoff)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-map-and-fold-composition-round-1-approval-and-closure)
+
 ## Seventeenth milestone — checksum each command-line argument
 
 **Closed after independent round 1 approval.** Frozen candidate 1
@@ -17,9 +39,8 @@ seed on an empty view, and call an inherited source `actual fold<Result>`
 directly and through a typed helper. The named-argument witness traces
 the receiver and arguments in written order.
 
-The linked slot covers Character iterables with an Integer accumulator
-and Integer iterables with a Character accumulator. Other accumulator
-and element pairs remain open.
+This milestone admitted Character iterables with an Integer accumulator
+and Integer iterables with a Character accumulator.
 [CLI procedure](docs/usage/jvm-execution.md#checksum-each-command-line-argument)
 [Implementation and checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-fold)
 [Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-fold-candidate-1)
@@ -44,9 +65,8 @@ to a source `actual map<Result>` run its body and call its mapper without
 opening its iterator. Subclass-typed calls cover both an overriding and an
 inherited actual, and a subclass instance crosses a typed Iterable helper.
 
-Checked upstream `Iterable.map<Result>` covers Character-to-Integer and
-Integer-to-Character on possibly empty iterables. Other element pairs and
-nonempty result transport remain open.
+This milestone admitted Character-to-Integer and Integer-to-Character
+for checked upstream `Iterable.map<Result>` on possibly empty iterables.
 [CLI procedure](docs/usage/jvm-execution.md#display-unicode-code-point-numbers-from-command-line-arguments)
 [Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-map)
 [Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-map-candidate-1)

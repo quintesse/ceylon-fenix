@@ -2580,3 +2580,95 @@ untracked. The 692 fresh passes and runtime growth review support
 closure within the two admitted fold pairings.
 [Independent verdict](<E:/fenix-validation/iterable-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#fold-candidate-1-round-1-timing-approval)
+
+## 2026-12-01 upstream Iterable map and fold composition
+
+The [UTF-8 byte counter](../../cli/src/test/resources/programs/upstream-utf8-byte-length/demo/run.ceylon)
+maps each argument's Characters to code points, maps the Integers to UTF-8
+widths, and folds the widths from zero. The [range fixture](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+marks Character whitespace with an underscore, passes the mapped view to
+a separate `{Character*}` helper, and folds from `'!'` by retaining the
+larger code point. It also folds two ranges through a `{Integer*}` helper
+whose decimal accumulation distinguishes ascending and descending order.
+The packaged witness prints `!`, `_`, `🙂`, `123` and `321` on separate
+lines after the previous range output.
+
+The lowerer derives the element and result carriers independently from
+the checked receiver and invocation. The existing upstream Callable
+adapters handle all four Character/Integer combinations in each slot.
+Map still requires an exact unary callable, and fold requires the exact
+seed type and an exact callable ordered as partial result then element.
+The calls retain the result descriptor, upstream boxing and virtual
+dispatch. Fold snapshots the receiver and arguments in written order
+before assembling the formal argument list. The grouped refusals keep
+the direct nonempty range case with a diagnostic about receiver
+eligibility. Direct nonempty transport and general source generic
+helpers are outside this milestone's supported boundary.
+
+The focused CLI run passed the packaged range, Character map, Character
+fold and UTF-8 byte count cases. The bytecode assertions check the linked
+`Iterable` interface descriptors and the class token supplied to each
+reified result descriptor. Existing cross-type tests, lazy repeated
+traversal, source actuals and their inherited dispatch remain in those
+fixtures. The UTF-8 case uses the existing public CLI/package helper and
+shared stock Java tool worker. It builds one JAR and launches it twice.
+[Focused wrapper](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/focused-final.log>)
+[Focused JUnit XML](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/focused-cli.xml>)
+
+### Stock JDK composition replay
+
+The public CLI compiled the UTF-8 module and the isolated same-type
+witness in a source-only replica. Stock JDK 25 `javac` and `jar`
+packaged each application once. Stock Java launched the applications
+against the three pinned upstream JARs. The UTF-8 application exited 0
+with empty stderr in both launches, printing no lines for zero arguments
+and `0`, `1`, `2`, `3`, `4`, `10` for an empty argument, `A`, `é`,
+`€`, `🙂` and `Aé€🙂`. The same-type witness exited 0 with empty stderr
+and printed `!`, `_`, `🙂` for an empty argument, `A B` and `🙂é`,
+then `123` and `321` for the two ordered Integer folds.
+
+Stock `javap` found two Integer-result map sites and one Integer-accumulator
+fold site in the UTF-8 package. It found one Character-result map site and
+one fold site of each accumulator type in the same-type witness. Both
+packages use `invokeinterface` on the pinned
+`Iterable.map(TypeDescriptor,Callable):Iterable` and
+`Iterable.fold(TypeDescriptor,Object,Callable):Object` descriptors.
+The adapters unbox the checked input carriers and box the checked result,
+including both arguments to each same-type fold adapter.
+[Stock replay commands and streams](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/stock-replay/commands.json>)
+[Stock disassemblies](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/stock-replay>)
+
+### Iterable map and fold composition candidate 1 handoff
+
+Candidate 1 is based on `c5702dd3`. Its 1,286 computation inputs and
+three pinned JARs match the SHA-256 manifest
+`083cd0423edc985e96bd69c1c036c14e7fed9409c5b35e6fadf3a50f3168ba21`.
+The source-only replica matched before and after the clean run. The two
+untracked draft specs retained their recorded hashes in the working tree.
+
+The frozen clean run passed all 693 tests in 618.132 seconds, 11.868
+seconds below budget. The expanded range case took 0.357 seconds less
+than in the accepted M17 run, and the new 3.802-second UTF-8 case was
+1.069 seconds above the packaging peer median. The batch comparison's
+range signal remains within the previously reviewed cumulative coverage
+increase. The candidate is ready for independent review.
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-upstream-iterable-map-and-fold-composition-candidate-1)
+[Frozen inputs](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/evidence/expected-inputs.json>)
+
+### Iterable map and fold composition round 1 approval and closure
+
+The independent reviewer approved candidate 1 on 2026-12-01 at
+manifest SHA-256
+`083cd0423edc985e96bd69c1c036c14e7fed9409c5b35e6fadf3a50f3168ba21`.
+The reviewer replayed the packages, checked the UTF-8 width boundaries
+through U+10FFFF, and observed same-type lazy traversal, callback and
+seed evaluation order, and dispatch to nearer source overrides.
+The reviewer also checked that the public CLI refuses a direct
+nonempty range fold and wider callback parameter types.
+
+Closure matched the 1,286 computation inputs and three pinned JARs
+against the approved manifest. The computation path inventory includes
+the two added UTF-8 application files and has no deletions. The two
+draft specs remain untracked and retain their recorded hashes.
+[Independent verdict](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#map-and-fold-composition-candidate-1-round-1-timing-approval)

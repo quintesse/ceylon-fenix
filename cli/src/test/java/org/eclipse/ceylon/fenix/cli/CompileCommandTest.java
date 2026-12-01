@@ -391,6 +391,7 @@ class CompileCommandTest {
                     runMaps();
                     runMapOverrides();
                     runFolds();
+                    runSameTypeMapAndFold();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -444,8 +445,8 @@ class CompileCommandTest {
         assertUpstreamIterableSlices(generalCalls, 2, 9);
         assertUpstreamIterablePredicate(generalClasses, "count", "J", "Integer", "longValue()J");
         assertUpstreamIterableFilter(generalClasses, "Integer", "longValue()J");
-        assertUpstreamIterableMap(generalBytes, "Character", 4);
-        assertUpstreamIterableFold(generalBytes, "Character", 3);
+        assertUpstreamIterableMap(generalBytes, "Character", 5);
+        assertUpstreamIterableFold(generalBytes, Map.of("Character", 4, "Integer", 1));
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -495,7 +496,7 @@ class CompileCommandTest {
                 + "ready\n1\nA\nagain\n1\nA\n2\nB\n3\nB\ndone\n"
                 + "override\n90\noverride\n90\nchild\n91\noverride\n90\nchild\n91\n"
                 + "1\n2\n3\n🙂\nZ\noverride\n9\n🙂\noverride\n9\n🙂\n"
-                + "receiver\naccumulating\ninitial\n2\n🙂\n", general.out());
+                + "receiver\naccumulating\ninitial\n2\n🙂\n!\n_\n🙂\n123\n321\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -509,7 +510,7 @@ class CompileCommandTest {
         refusals.add(new Refusal("shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
                 "StringBuilder requires the verified StringBuilder runtime"));
         refusals.add(new Refusal("shared void run() { print((1..3).fold(0, (Integer partial, Integer element) => partial + element)); }",
-                "Upstream Iterable.fold requires a Character receiver with an Integer accumulator or an Integer receiver with a Character accumulator"));
+                "Upstream Iterable.fold requires a possibly empty Character or Integer iterable"));
         for (var operation : List.of(".size", "[2..1]", "[0]", ".getFromFirst(0)", ".span(2, 1)", ".rest"))
             refusals.add(new Refusal("shared void run() { print(((9..5)[1..3])" + operation + "); }",
                     "Slicing requires a Sequential, Sequence or Empty receiver"));
@@ -717,35 +718,56 @@ class CompileCommandTest {
     void upstreamCharacterFoldChecksumsCommandLineArguments() throws Exception {
         var app = packageUpstreamApplication("upstream-character-fold");
         var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
-        assertUpstreamIterableFold(program, "Integer", 1);
+        assertUpstreamIterableFold(program, Map.of("Integer", 1));
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("1\n", launchUpstreamApplication(app, ""));
         assertBatchExit("3042\n3072\n128609\n1\n", launchUpstreamApplication(app, "AB", "BA", "🙂", ""));
     }
 
-    private static void assertUpstreamIterableFold(byte[] program, String accumulator, int expected) {
+    @Test
+    void upstreamMapAndFoldCountUtf8BytesForEachArgument() throws Exception {
+        var app = packageUpstreamApplication("upstream-utf8-byte-length");
+        var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        assertUpstreamIterableMap(program, "Integer", 2);
+        assertUpstreamIterableFold(program, Map.of("Integer", 1));
+        assertBatchExit("", launchUpstreamApplication(app));
+        assertBatchExit("0\n1\n2\n3\n4\n10\n", launchUpstreamApplication(app, "", "A", "é", "€", "🙂", "Aé€🙂"));
+    }
+
+    private static void assertUpstreamIterableFold(byte[] program, Map<String, Integer> expected) {
         assertReifiedIterableCalls(program, "fold", "Ljava/lang/Object;Lceylon/language/Callable;",
-                "Ljava/lang/Object;", accumulator, expected);
+                "Ljava/lang/Object;", expected);
     }
 
     private static void assertUpstreamIterableMap(byte[] program, String element, int expected) {
-        assertReifiedIterableCalls(program, "map", "Lceylon/language/Callable;", "Lceylon/language/Iterable;", element, expected);
+        assertReifiedIterableCalls(program, "map", "Lceylon/language/Callable;", "Lceylon/language/Iterable;", Map.of(element, expected));
     }
 
     private static void assertReifiedIterableCalls(byte[] program, String operation, String arguments,
-            String result, String reified, int expected) {
+            String result, Map<String, Integer> expected) {
         var descriptor = "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;";
+        var factory = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.klass(Ljava/lang/Class;[" + descriptor + ")" + descriptor;
         var slot = "ceylon/language/Iterable." + operation + "(" + descriptor + arguments + ")" + result;
-        long matching = 0;
+        var matching = new java.util.HashMap<String, Integer>();
         for (var method : ClassFile.of().parse(program).methods()) {
-            var code = method.code().stream().flatMap(body -> body.elementStream()).toList();
-            long calls = code.stream().filter(instruction -> instruction instanceof InvokeInstruction call
-                    && call.opcode() == Opcode.INVOKEINTERFACE && memberKey(call).equals(slot)).count();
-            if (calls == 0) continue;
-            matching += calls;
-            assertEquals(calls, code.stream().filter(instruction -> instruction instanceof java.lang.classfile.instruction.ConstantInstruction load
-                    && load.constantValue() instanceof java.lang.constant.ClassDesc type
-                    && type.descriptorString().equals("Lceylon/language/" + reified + ";")).count(), reified);
+            var code = method.code().stream().flatMap(body -> body.elementStream())
+                    .filter(java.lang.classfile.Instruction.class::isInstance).toList();
+            java.lang.constant.ClassDesc reified = null;
+            for (int index = 0; index < code.size(); index++) {
+                if (!(code.get(index) instanceof InvokeInstruction call)) continue;
+                var member = memberKey(call);
+                if (member.equals(factory) && index >= 3
+                        && code.get(index - 3) instanceof java.lang.classfile.instruction.ConstantInstruction load
+                        && load.constantValue() instanceof java.lang.constant.ClassDesc type) {
+                    reified = type;
+                } else if (call.opcode() == Opcode.INVOKEINTERFACE && member.equals(slot)) {
+                    assertNotNull(reified, method.methodName().stringValue());
+                    assertTrue(expected.keySet().stream().map(name -> "Lceylon/language/" + name + ";").toList()
+                            .contains(reified.descriptorString()), reified::descriptorString);
+                    matching.merge(reified.displayName(), 1, Integer::sum);
+                    reified = null;
+                }
+            }
         }
         assertEquals(expected, matching, slot);
     }
