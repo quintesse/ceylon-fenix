@@ -663,6 +663,23 @@ class CompileCommandTest {
     }
 
     @Test
+    void upstreamBallotLookupReportsSelectedCountsFromOnePackagedApplication() throws Exception {
+        var app = packageUpstreamApplication("upstream-ballot-lookup");
+        var main = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        assertTrue(invocations(main).stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Iterable")
+                && call.name().equalsString("frequencies")));
+        assertUpstreamMapLookups(main, 1);
+        assertBatchExit("0\n0\n", launchUpstreamApplication(app));
+        assertBatchExit("2\n1\n", launchUpstreamApplication(app, "yes", "no", "yes", "undecided"));
+        assertBatchExit("1\n0\n", launchUpstreamApplication(app, "yes", "", "🙂"));
+    }
+
+    private static void assertUpstreamMapLookups(byte[] main, long expected) {
+        assertEquals(expected, invocations(main).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals("ceylon/language/Map.get(Ljava/lang/Object;)Ljava/lang/Object;")).count());
+    }
+
+    @Test
     void upstreamCharacterHistogramCountsCodePointsInEachArgument() throws Exception {
         var app = packageUpstreamApplication("upstream-character-histogram");
         assertFrequencyMapCalls(app, "Character");
@@ -693,6 +710,8 @@ class CompileCommandTest {
                     report(tally([]));
                     value counts = tally(["literal", "literal"]);
                     report(counts);
+                    print(counts.get("literal") else 0);
+                    print(counts.get("absent") else 0);
                     report(process.arguments.frequencies());
                 }
                 """);
@@ -701,7 +720,7 @@ class CompileCommandTest {
         assertEquals("", compiled.err());
         var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
                 UPSTREAM_PROGRAM.replace('/', '.'));
-        assertFrequencyOutput(app, List.of("=1", "literal=2", "two words=1"), "", "two words");
+        assertFrequencyOutput(app, List.of("0", "2", "=1", "literal=2", "two words=1"), "", "two words");
     }
 
     @Test
@@ -716,8 +735,16 @@ class CompileCommandTest {
                     }
                 }
 
+                Integer? lookup(Map<Integer,Integer> counts, Object key) => counts.get(key);
+
                 shared void run() {
                     report(frequencies(3..5));
+                    value counts = (3..5).frequencies();
+                    print((lookup(counts, 4) else -11) + 10);
+                    print(lookup(counts, 6) else -1);
+                    print(lookup(counts, "4") else -1);
+                    print(counts[4] else -1);
+                    print(counts[6] else -1);
                 }
                 """);
         var compiled = command(fixture.compileArguments());
@@ -725,21 +752,40 @@ class CompileCommandTest {
         assertEquals("", compiled.err());
         var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
                 UPSTREAM_PROGRAM.replace('/', '.'));
-        assertFrequencyOutput(app, List.of("31", "41", "51"));
+        assertUpstreamMapLookups(Files.readAllBytes(dir.resolve("app/classes/" + UPSTREAM_PROGRAM + ".class")), 3);
+        var run = launchUpstreamApplication(app);
+        assertEquals(0, run.exit(), run.err());
+        assertEquals("", run.err());
+        var lines = run.out().lines().toList();
+        assertEquals(List.of("31", "41", "51"), lines.subList(0, 3).stream().sorted().toList());
+        assertEquals(List.of("11", "-1", "-1", "1", "-1"), lines.subList(3, lines.size()));
     }
 
     @Test
-    void upstreamFrequencyMapLookupRemainsUnsupported() throws Exception {
+    void upstreamCharacterFrequencyLookupsRunFallbackOnlyOnMiss() throws Exception {
         var fixture = prepareUpstreamApplication("upstream-character-histogram");
         Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                Integer fallback(String site) {
+                    print(site);
+                    return 0;
+                }
+
                 shared void run() {
-                    value counts = "A".frequencies();
-                    print(counts.get('A') else 0);
+                    value counts = "A🙂🙂".frequencies();
+                    print(counts.get('🙂') else fallback("get hit"));
+                    print(counts['A'] else fallback("index hit"));
+                    print(counts.get('B') else fallback("get miss"));
+                    print(counts['B'] else fallback("index miss"));
                 }
                 """);
         var compiled = command(fixture.compileArguments());
-        assertEquals(1, compiled.exit(), compiled.err());
-        assertTrue(compiled.err().matches("(?s).*run\\.ceylon:3:[1-9][0-9]*: error: Unsupported .*"), compiled.err());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var classes = dir.resolve("app/classes");
+        assertUpstreamMapLookups(Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class")), 4);
+        var app = new UpstreamApplication("", classes + File.pathSeparator + fixture.runtimeClassPath(),
+                UPSTREAM_PROGRAM.replace('/', '.'));
+        assertBatchExit("2\n1\nget miss\n0\nindex miss\n0\n", launchUpstreamApplication(app));
     }
 
     private void assertFrequencyOutput(UpstreamApplication app, List<String> expected, String... arguments) throws Exception {

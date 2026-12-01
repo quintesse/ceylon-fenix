@@ -1942,3 +1942,90 @@ computation inputs in the checkout, index and clean replica. The
 two untracked spec drafts retained their original bytes.
 [Independent verdict](<E:/fenix-validation/character-histogram-candidate-3-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#character-histogram-candidate-3-completion)
+
+## 2026-12-01 upstream frequency-map lookup
+
+The [ballot lookup application](../../cli/src/test/resources/programs/upstream-ballot-lookup/demo/run.ceylon)
+saves the upstream frequency map and calls a typed `votesFor` function
+returning `Integer?` from an indexed read. The JVM lowering recognizes a
+read-only single subscript on the supported checked Map carriers or an
+ordinary explicit invocation of the checked `Map.get` declaration. Both
+use the existing linked Map dispatch and Integer result adaptation. Keys
+cross as upstream Ceylon values through the `Object` slot.
+
+With no private sequence ABI selected, an upstream application carries
+`Integer?` as the nullable upstream Integer box. The first focused run
+exposed the private box dependency during stock `javac`. Changing all
+upstream applications to the public box then failed the existing mixed
+range case. Its erased sequence getters return the private numeric box.
+The final change retains that existing optional representation when the
+private sequence ABI is active and adapts upstream results at their read
+boundary. The existing sequence and range index lowering still selects its
+own receiver and member.
+
+The [documented stock JDK 25 procedure](../usage/jvm-execution.md#look-up-selected-ballot-counts)
+compiled the public CLI fixture and packaged one JAR. All three launches
+exited 0 with empty stderr and these exact stdout lines in order.
+
+| Arguments | First line | Second line |
+| --- | ---: | ---: |
+| No arguments | 0 | 0 |
+| `yes no yes undecided` | 2 | 1 |
+| `yes`, an empty string, `🙂` | 1 | 0 |
+
+Stock `javap -c -p` showed `ceylon.language.String.instance`, interface
+dispatch to `ceylon.language.Map.get(Object)`, and `Integer.longValue()`
+after a null check. The frequency bridge calls
+`ceylon.language.Iterable.frequencies()` on the upstream value.
+
+The focused command below passed 11 upstream CLI cases. The Integer helper
+uses `get` on `Map<Integer,Integer>` with an `Object` key. The hit at `4`
+contributes `1` to an arithmetic result of `11`, and `6` and `"4"` both
+produce the miss fallback `-1`. The executable case also keeps the existing
+Integer entry traversal and tests indexed hit and miss. The Character case
+checks a supplementary key and both lookup forms. The fallback prints
+only for the two misses. The existing literal-ballot witness also checks
+explicit String `get` for a present and an absent key.
+
+~~~powershell
+.\gradlew.bat :cli:test --tests '*CompileCommandTest.upstream*' --offline --console=plain --max-workers=4
+~~~
+
+A separate public CLI probe combined indexed private measured-range reads
+with both Map read forms and `Object` key helpers. Launched with
+`yes no yes` against the pinned JARs, it exited 0 with empty stderr and
+printed `5`, `-1`, `2`, `0`, `11`, `-1`. The emitted Java and bytecode
+show the private range and optional box carriers alongside the two upstream
+`Map.get(Object)` dispatches and numeric conversions.
+
+The focused reports, stock-tool script, three launch receipts, both
+bytecode listings, and mixed application source are in
+`E:/fenix-validation/frequency-map-lookup-candidate-1-20261201/evidence`.
+
+### Frequency-map lookup candidate handoff
+
+The clean confirmation on the same frozen inputs passed all 687 cases in
+539.488 seconds, with 90.512 seconds of budget headroom. The first run's
+649.215 seconds remains in the record along with the alternating CLI
+replay and unchanged-test comparisons. The candidate is ready for
+independent review of the implementation, execution and timing evidence.
+[Clean confirmation and runtime growth review](development-feedback.md#frequency-map-lookup-same-input-clean-confirmation)
+
+### Frequency-map lookup round 1 approval and closure
+
+On 2026-12-01 the independent reviewer returned **APPROVED** for the
+1,272-path computation manifest with SHA-256
+`e6eb64c742152c4146ea847b70cf828c49540ba1324057be1d679f169d423a9a`.
+The reviewer reproduced all three stock JDK 25 launches from one package.
+A separate packaged probe verified private range indexing, optional local
+narrowing, named Map `get`, indexed reads with a computed `Integer|String`
+key, receiver-before-key evaluation, and one fallback for each miss.
+
+The timing finding is closed. Both sibling-free runs passed 687 tests.
+The 539.488-second confirmation satisfies the 630-second budget. The
+matched CLI replay, broad same-input timing variation and bounded lookup
+case times account for the first run's 649.215 seconds. The reviewed
+computation inputs matched the working tree, index and clean replicas.
+Both untracked spec drafts retained their original hashes.
+[Independent verdict](<E:/fenix-validation/frequency-map-lookup-candidate-1-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#frequency-map-lookup-round-1-timing-approval)

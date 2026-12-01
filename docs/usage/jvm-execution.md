@@ -238,6 +238,29 @@ The first two launches print no lines. The third prints `A=2` and
 `🙂=2` in the upstream map's iteration order. String iteration uses
 Unicode code points, so each supplementary character is a single key.
 
+### Look up selected ballot counts
+
+Use the JDK 25 compiler and the same three pinned upstream JARs as the range
+example. The application looks up `yes` and `no` in the upstream frequency
+map and prints those counts in that order. Each absent choice prints zero.
+
+~~~powershell
+$lookup = 'cli/src/test/resources/programs/upstream-ballot-lookup'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $lookup --entry demo::run --out build/upstream-lookup-app --language-runtime $language --java-dependency $common --java-dependency $model "$lookup/demo/module.ceylon" "$lookup/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-lookup-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-lookup-classes build/upstream-lookup-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-lookup-app.jar -C build/upstream-lookup-classes .
+$app = "build/upstream-lookup-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'yes' 'no' 'yes' 'undecided'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'yes' '' '🙂'
+~~~
+
+The three launches print `0` then `0`, `2` then `1`, and `1` then `0`,
+respectively. `counts[choice]` and `counts.get(choice)` both return `Integer?`
+on the supported frequency maps, and `else` evaluates its fallback on a miss.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

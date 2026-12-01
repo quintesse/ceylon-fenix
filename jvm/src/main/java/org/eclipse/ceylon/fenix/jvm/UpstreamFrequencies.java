@@ -39,6 +39,24 @@ final class UpstreamFrequencies {
         return kind instanceof Reference ref && ref.binding().equals(ENTRY_OWNER) && ref.arguments().size() == 2;
     }
 
+    static Tree.Expression indexKey(Tree.IndexExpression index) {
+        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element key)
+                || !lookupReceiver(index.getPrimary(), index.getUnit())) return null;
+        return key.getExpression();
+    }
+
+    static boolean get(Tree.QualifiedMemberExpression member) {
+        var unit = member.getUnit();
+        return !member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
+                && member.getDeclaration() != null
+                && member.getDeclaration() == unit.getMapDeclaration().getDirectMember("get", null, false)
+                && lookupReceiver(member.getPrimary(), unit);
+    }
+
+    private static boolean lookupReceiver(Tree.Term receiver, Unit unit) {
+        return receiver.getTypeModel() != null && map(receiver.getTypeModel().resolveAliases(), unit) != null;
+    }
+
     static Reference call(Tree.InvocationExpression call) {
         if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
                 || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)

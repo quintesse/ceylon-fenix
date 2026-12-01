@@ -1570,6 +1570,7 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.IndexExpression n) {
                 if (linkedCallableSequences && argumentSequences.sequenceValue(n.getPrimary()) && LinkedArgumentSequences.index(n)
+                        || upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u) && UpstreamFrequencies.indexKey(n) != null
                         || linkedIndexed(n) || linkedRangeSlice(n) != null
                         || linkedIterableMaterialization && LinkedIterableMaterialization.sortedIndex(n) && registeredSortedProducer(n.getPrimary())
                         || linkedIterableTables && LinkedMapRuntime.index(n, linkedTypeParameterMaps, true)
@@ -3566,8 +3567,11 @@ final class ScalarLowering {
             && parts.stream().anyMatch(part->part.getDeclaration()==unit.getObjectDeclaration());
     }
     private OptionalValue optionalPrimitive(Kind primitive) {
+        // The private sequence ABI still returns its own boxed elements from erased reads.
+        boolean upstreamInteger = !sourceLibrary && upstreamApplication() && sequences == null;
         boolean publicBox = sourceLibrary && linkedFloatExtrema && primitive == Kind.FLOAT
-                || (integerParser != null || linkedMapSignature || linkedIdentitySignature) && primitive == Kind.INTEGER;
+                || (upstreamInteger || integerParser != null || linkedMapSignature || linkedIdentitySignature)
+                        && primitive == Kind.INTEGER;
         if(numeric(primitive) && !publicBox)nativeViews.computeIfAbsent(primitive,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         return new OptionalValue(primitive, publicBox);
     }
@@ -9600,7 +9604,7 @@ final class ScalarLowering {
                 : new RuntimeCall(new Reference(owner), owner, "instance", List.of(value), loc(site));
     }
 
-    private Expr upstreamPrintArgument(Expr value, Node site) {
+    private Expr upstreamObjectValue(Expr value, Node site) {
         var at = loc(site);
         if (value.type() instanceof OptionalValue optional && optional.present() != Kind.ERASED) {
             var prelude = new ArrayList<Statement>();
@@ -9741,6 +9745,12 @@ final class ScalarLowering {
             case SIZE -> new RuntimeMemberCall(Kind.INTEGER, receiver, method, inputs, at);
             default -> new RuntimeMemberCall(Kind.BOOLEAN, receiver, method, inputs, at);
         };
+    }
+
+    private Expr upstreamMapLookup(Tree.Term primary, Tree.Expression key, Type result, Node site) {
+        var receiver = expr(primary);
+        var input = upstreamObjectValue(expr(key), key);
+        return linkedMapRead(receiver, LinkedMapRuntime.Slot.GET, List.of(input), result, site);
     }
 
     private Expr linkedBoxedRead(Expr raw, Kind result, Node site) {
@@ -10138,6 +10148,10 @@ final class ScalarLowering {
         var table = nativeTableCalls.get(t);
         if (table != null && table.operation() == IterableTableProduct.Operation.DISTINCT)
             return nativeTable(t, table);
+        if (!sourceLibrary && upstreamApplication() && t instanceof Tree.IndexExpression index) {
+            var key = UpstreamFrequencies.indexKey(index);
+            if (key != null) return upstreamMapLookup(index.getPrimary(), key, index.getTypeModel(), index);
+        }
         if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
             var receiver = expr(index.getPrimary());
             if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeIteration.RANGE))
@@ -12603,6 +12617,12 @@ final class ScalarLowering {
             return new RuntimeCall(frequencyMap, CeylonJvmCompiler.MAIN_CLASS, UpstreamFrequencies.CALL,
                     List.of(upstreamFrequencyReceiver(input)), loc(c));
         }
+        if (!sourceLibrary && upstreamApplication() && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                && UpstreamFrequencies.get(member)) {
+            var key = CheckedArguments.single(c);
+            if (key == null) reject(c, "Upstream Map.get requires one checked key argument");
+            return upstreamMapLookup(member.getPrimary(), key, c.getTypeModel(), c);
+        }
         if (linkedCallableSequences) {
             var slice = linkedVariadicSequences ? LinkedArgumentSequences.slice(c) : null;
             if (slice != null) return checkedSequenceSlice(c, slice);
@@ -13384,7 +13404,7 @@ final class ScalarLowering {
             var argument = args.getFirst();
             if (upstreamRuntime)
                 return new RuntimeCall(Kind.VOID, "ceylon.language.print_", "print",
-                        List.of(upstreamPrintArgument(argument, c)), loc(c));
+                        List.of(upstreamObjectValue(argument, c)), loc(c));
             if (floatStreams != null && argument.type() instanceof OptionalValue optional && optional.present() == Kind.FLOAT) {
                 var prelude = new ArrayList<Statement>();
                 var saved = snapshotArgument(argument, prelude);
@@ -15856,9 +15876,10 @@ final class ScalarLowering {
 
     private Expr linkedOptionalNumeric(Expr boxed, Kind primitive, Node call) {
         if (sourceLibrary) return boxed;
+        var result = optionalPrimitive(primitive);
+        if (result.equals(boxed.type())) return boxed;
         var prelude = new ArrayList<Statement>();
         var snapshot = snapshotArgument(boxed, prelude);
-        var result = optionalPrimitive(primitive);
         var present = boundary(boundary(snapshot, primitive, call), result, call);
         return region(prelude, new SelectExpr(result, new PresentExpr(snapshot, loc(call)), present,
                 boundary(new NullLiteral(loc(call)), result, call), loc(call)), call);

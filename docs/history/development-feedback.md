@@ -16428,3 +16428,138 @@ signal as run-to-run variation and the measured cost of the new coverage.
 The historical range case retained its reviewed coverage and took
 13.632 seconds, down from 15.633 in the ballot run.
 [Review and closure](r4-gate-audit.md#histogram-round-1-approval-and-closure)
+
+## 2026-12-01 frequency-map lookup candidate 1
+
+The sibling-free replica at base `ed4803d9` ran on Windows 11 Pro
+10.0.26200, AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+The frozen manifest covers 1,272 computation paths and three pinned JARs
+with SHA-256 `e6eb64c742152c4146ea847b70cf828c49540ba1324057be1d679f169d423a9a`.
+The staged, pre-run and post-run manifests match.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 with **687 freshly executed passes** in **649.215
+seconds**. The totals are 106 CLI, 407 JVM and 174 frontend tests, with
+zero failures, errors or skips. The wrapper exceeds the 630-second budget
+by 19.215 seconds. Coverage adds the stock-packaged ballot lookup, replaces
+the Character lookup rejection with executable hit, miss and lazy fallback
+checks, and expands the Integer and literal String frequency witnesses.
+[Stock-tool and mixed sequence evidence](r4-gate-audit.md#2026-12-01-upstream-frequency-map-lookup)
+
+| Measure, seconds | Accepted histogram | Batch-start range | Lookup candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 604.423 | 608.527 | 649.215 |
+| CLI check finished last | 604.321 | 608.487 | 649.110 |
+| JVM check finished | 421.821 | 345.498 | 418.215 |
+| Typechecker check finished | 301.020 | 242.998 | 286.617 |
+
+The wrapper grew by 44.793 seconds (7.411%) against the preceding
+[histogram](#character-histogram-candidate-3-completion) and by 40.689
+seconds (6.686%) against the [batch-start range](#2026-11-29-upstream-134-range-application).
+Both growth screens apply. The CLI task accounts for the longer critical
+path against the preceding run. Its unchanged cohort grew from 575.207
+to 617.318 summed JUnit seconds, with a median increase of 0.197 seconds
+across 102 cases. Of those, 89 increased. JVM and frontend unchanged
+cohorts decreased from 924.463 to 900.428 and from 136.214 to 134.433
+summed seconds. No individual case crosses a screen against the histogram.
+The previously reviewed range packaging case takes 13.643 seconds,
+compared with 13.632 for the histogram and 5.479 at the batch start.
+
+| Lookup coverage, JUnit seconds | Histogram | Lookup candidate 1 | Candidate peer median |
+| --- | ---: | ---: | ---: |
+| Stock-packaged ballot lookup | | 3.931 | 4.285 |
+| Character lookup and lazy fallback | 1.159 (rejection) | 1.088 | 1.865 |
+| Integer entry and lookup witness | 1.101 | 1.047 | |
+| Literal ballot entry and lookup witness | 1.502 | 1.865 | |
+
+The stock-packaged peers are the ballot tally, histogram, word counter
+and String traversal. The Character peers compile in process and launch
+the argument-boundary, Integer frequency and literal-ballot witnesses
+against the pinned runtime. The new and expanded cases remain below the
+individual growth screens. The wrapper finding remains open.
+
+The wrapper log, timeline, fresh JUnit XML and comparison JSON are in
+`E:/fenix-validation/frequency-map-lookup-candidate-1-20261201/evidence`.
+Both retained baseline report sets are in the adjacent `baselines` directory.
+
+### Frequency-map lookup matched CLI replay
+
+The three unchanged CLI cases with the largest clean-run increases and the
+stock-packaged ballot control ran from the frozen histogram and lookup
+replicas in histogram, lookup, lookup, histogram order. All 16 cases passed.
+The worker configuration, JDK and pinned JARs match the clean run. Each
+invocation used `:cli:test --rerun --offline --no-build-cache --console=plain
+--max-workers=4` and selected those four cases.
+
+| Seconds | Histogram A1 | Lookup B1 | Lookup B2 | Histogram A2 | Lookup median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 50.294 | 40.994 | 42.122 | 41.077 | −4.128 |
+| Character cursor and protocol libraries | 19.080 | 14.124 | 15.037 | 14.264 | −2.092 |
+| Source singleton and private sequences | 9.571 | 7.232 | 7.362 | 7.254 | −1.116 |
+| Comparison in class directories and JARs | 15.032 | 13.596 | 13.699 | 13.707 | −0.722 |
+| Packaged ballot tally | 4.222 | 4.248 | 4.312 | 4.151 | +0.094 |
+
+The clean runs report the same 25 cached source launches and 16 compiler
+fixture requests. The focused replay supports run-to-run variation for the
+largest unchanged control increases. The 649.215-second run remains above
+the completion limit. The replay script, JUnit XML and wrapper receipts are
+under `evidence/matched-cli` in the candidate directory.
+
+### Frequency-map lookup same-input clean confirmation
+
+The same clean offline command on the same host, JDK and worker
+configuration passed all **687 tests in 539.488 seconds**, with 106 CLI,
+407 JVM and 174 frontend tests freshly executed. The wrapper exited 0
+with zero failures, errors or skips and 90.512 seconds of budget headroom.
+The fresh sibling-free replica retained the candidate 1 manifest before
+and after execution. No code, build, fixture or pinned archive changed
+between the two runs.
+
+| Measure, seconds | Accepted histogram | Batch-start range | Lookup first clean | Lookup confirmation |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 604.423 | 608.527 | 649.215 | 539.488 |
+| CLI check finished last | 604.321 | 608.487 | 649.110 | 539.418 |
+| JVM check finished | 421.821 | 345.498 | 418.215 | 316.732 |
+| Typechecker check finished | 301.020 | 242.998 | 286.617 | 231.533 |
+
+The wrapper was 64.934 seconds faster than the preceding histogram,
+69.039 seconds faster than the batch-start range and 109.727 seconds
+faster than the first run on identical inputs. The stock-packaged ballot
+lookup took 3.887 JUnit seconds against a 3.990-second peer median. The
+Character fallback case took 0.983 against a 1.202-second peer median and
+1.159 seconds for the previous rejection. The expanded Integer and
+literal-ballot cases took 0.962 and 1.202 seconds, down from 1.101 and
+1.502 in the accepted histogram. The previously reviewed range packaging
+case took 13.251 seconds, compared with 13.632 for the histogram and
+5.479 at the batch start. No new or expanded case crosses a screen.
+
+In the matched-input comparison, 101 of 104 unchanged CLI controls held
+or improved their timing. Their summed durations fell from 622.337 to
+514.523 seconds. The unchanged JVM and frontend cohorts fell from
+900.428 to 691.662 and from 134.433 to 105.193 summed seconds. These changes
+in unchanged work and the alternating CLI replay support run-to-run
+variation for the first wrapper increase. Both clean runs used the same
+25 cached source launches and 16 compiler fixture requests. The timing
+finding and the retained historical range cost are ready for independent
+review.
+
+The wrapper log, timeline, fresh JUnit XML, manifest copies and comparisons
+against both baselines and the first run are in
+`E:/fenix-validation/frequency-map-lookup-clean-retry-20261201/evidence`.
+
+### Frequency-map lookup round 1 timing approval
+
+The independent reviewer closed the growth finding on 2026-12-01. The
+539.488-second wrapper meets the 630-second limit and is faster than both
+accepted baselines. The reviewer independently recalculated the case times,
+compared the unchanged cohorts and verified the alternating CLI replay.
+The largest unchanged CLI increases did not recur in the matched replay.
+The confirmation's 3.887-second packaged lookup, 0.983-second Character
+fallback and expanded cases each stayed below their growth screens. The
+review accepted the previously accounted-for range packaging cost, which
+fell from 13.632 to 13.251 seconds against the preceding run. The first
+649.215-second run remains in the retained validation record.
+[Review and closure](r4-gate-audit.md#frequency-map-lookup-round-1-approval-and-closure)

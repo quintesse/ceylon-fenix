@@ -1,5 +1,27 @@
 # Ceylon Fenix: current implementation plan
 
+## Twelfth milestone — look up selected command-line ballot counts
+
+**Closed after independent round 1 approval.** The clean offline
+confirmation passed all 687 tests in 539.488 seconds, 90.512 seconds
+under the 630-second budget. The reviewer closed the timing finding after
+examining both clean runs and the matched replay. The
+[ballot lookup application](cli/src/test/resources/programs/upstream-ballot-lookup/demo/run.ceylon)
+saves the result of `process.arguments.frequencies()` and passes it to a
+typed helper returning `Integer?` via `counts[choice]`. It prints the counts
+for `yes` and `no` in that order, using zero for an absent choice.
+
+Indexed reads and explicit `get()` share the checked upstream
+`Map.get(Object)` lowering for the existing String, Character and Integer
+frequency map carriers. The lookup preserves a null miss and the ordinary
+`else` evaluation rule. The Integer witness passes an `Object` key through
+a typed helper and distinguishes `4` from `"4"`. Other Map operations and
+additional Map carriers remain open.
+[CLI procedure](docs/usage/jvm-execution.md#look-up-selected-ballot-counts)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-frequency-map-lookup)
+[Clean confirmation and timing](docs/history/development-feedback.md#frequency-map-lookup-same-input-clean-confirmation)
+[Approval and closure](docs/history/r4-gate-audit.md#frequency-map-lookup-round-1-approval-and-closure)
+
 ## Eleventh milestone — count Unicode characters in each command-line argument
 
 **Closed after independent round 1 approval.** Frozen candidate 3
@@ -20,7 +42,7 @@ passes `3..5` through the same lowering with `{Integer*}` and
 
 The scope covers the checked frequency call, typed result transport, map
 iteration and Entry reads for the String, Character and Integer key types.
-Lookup, sorting, and broader Map operations remain open.
+Indexed and explicit lookup for these maps followed in milestone 12.
 [CLI procedure](docs/usage/jvm-execution.md#count-characters-in-command-line-arguments)
 [Implementation and validation](docs/history/r4-gate-audit.md#2026-12-01-upstream-character-histogram)
 
@@ -121,7 +143,7 @@ The ballot tally above follows this closure.
 [Validation and timing](docs/history/development-feedback.md#word-counter-candidate-3)
 [Approval and closure](docs/history/r4-gate-audit.md#word-counter-round-2-approval-and-closure)
 
-Updated 2026-12-01. **Eleven bootstrap milestones are closed.** The label
+Updated 2026-12-01. **Twelve bootstrap milestones are closed.** The label
 printer uses upstream String iteration both directly and through a
 `{Character*}` parameter. Round 3 approved the frozen candidate after
 all 698 tests passed in 625.168 seconds on JDK 25 with the pinned JARs.
