@@ -2488,3 +2488,95 @@ staged commit. Both untracked draft specs retained their recorded
 hashes.
 [Independent verdict](<E:/fenix-validation/iterable-map-candidate-4-20261201/review-round-2/verdict.md>)
 [Approved timing and coverage](development-feedback.md#map-candidate-4-round-2-timing-approval)
+
+## 2026-12-01 upstream Iterable fold
+
+The [Character application](../../cli/src/test/resources/programs/upstream-character-fold/demo/run.ceylon)
+uses the one-list upstream `fold(initial, accumulating)` on a typed
+`{Character*}` helper. Its top-level function computes
+`partial * 31 + letter.integer`. One package exits 0 for each of the
+three launches. Zero arguments produce empty stdout, one empty argument
+prints `1`, and `AB`, `BA`, `🙂` and an empty argument print `3042`,
+`3072`, `128609` and `1` on separate lines.
+
+The [range fixture](../../cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+passes a saved bound `Character(Character,Integer)` method through a
+typed helper. The range and zero-length view print `1`, `2`, `3`,
+`🙂` and `Z`. The subclass inherits a source `actual fold<Result>`.
+The subclass-typed call and the typed helper call each print
+`override`, `9` and `🙂`. The iterator tripwire stays silent. Named arguments
+written with `accumulating` first print `receiver`, `accumulating`,
+`initial`, `2` and `🙂`.
+
+The upstream slot erases to `Iterable.fold(TypeDescriptor,Object,Callable):Object`.
+The caller supplies the reified accumulator type and boxed seed. A native
+Callable adapter unboxes the partial result first and the element second,
+and boxes the next accumulator. The source refinement keeps its checked
+method type parameter in the body and exposes the same erased slot.
+Receiver transport follows the source superclass to its verified upstream
+base. The lowerer captures the receiver and arguments once in written
+order before assembling the upstream invocation in formal order.
+The checked caller admits the Character/Integer and Integer/Character
+element/accumulator pairings. A checker-valid Integer/Integer call receives
+the upstream fold lowering diagnostic in the existing grouped refusals.
+
+### Focused fold validation
+
+The focused CLI run passed the packaged checksum and expanded range
+cases, plus the neighboring Character map, count and filter cases.
+The classfile assertions found the exact `invokeinterface` descriptor
+and reified accumulator type at one Character and three Integer call
+sites. Output assertions include the preserved range, count, filter
+and map behavior.
+[Focused wrapper](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/focused-final.log>)
+[Focused JUnit XML](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/focused-cli.xml>)
+
+### Stock JDK fold replay
+
+The public CLI compiled both applications in the source-only replica.
+Stock JDK 25 `javac` and `jar` compiled and packaged each once. Every
+launch exited 0 with the fixture's exact output and empty stderr.
+The Integer app's generic bridge produced the stock javac unchecked
+operations note during compilation.
+
+Stock `javap` confirmed the pinned `Iterable.fold` interface descriptor
+and the `Iterable$impl` body, which initializes its partial result from
+the boxed seed and calls `Callable.$call$(partial, element)`. The emitted
+applications contain one Integer-accumulator and three Character-accumulator
+interface calls. The adapters unbox their two parameters in the upstream
+order and box their results. The Integer app exposes the erased override
+slot, and both inherited calls reach it without an iterator trace.
+[Commands and streams](<E:/fenix-validation/iterable-fold-candidate-1-20261201/stock-replay/commands.json>)
+[Disassemblies](<E:/fenix-validation/iterable-fold-candidate-1-20261201/stock-replay>)
+
+### Iterable fold candidate 1 handoff
+
+The candidate is based on `ad027cd7`. The 1,284-path computation manifest
+and three pinned JARs matched the source-only replica before and after
+the clean run and the working tree after it. Both untracked draft specs
+retain their original SHA-256 values.
+
+The frozen clean wrapper passed all 692 tests in 619.250 seconds,
+10.750 seconds below budget and 6.744 seconds above accepted M16.
+The new case was below the median of nine packaging peers, and the
+expanded range case added 0.298 seconds over M16. Independent review
+can reuse the matching completion evidence.
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-upstream-iterable-fold-candidate-1)
+[Frozen inputs](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/expected-inputs.json>)
+
+### Iterable fold round 1 approval and closure
+
+The independent reviewer approved candidate 1 on 2026-12-01. The
+reviewer replayed both packaged applications and separately exercised
+both fold pairs with visible receiver and argument effects. A grandchild
+of a Character iterable inherited the nearer source override. Direct,
+typed-helper and reordered named calls reached that override, and the
+iterator tripwire stayed silent.
+
+Closure verified all 1,284 approved computation paths and the three
+pinned JARs against the round 1 manifest, including the three added
+inputs. Both draft specs retained their recorded hashes and remained
+untracked. The 692 fresh passes and runtime growth review support
+closure within the two admitted fold pairings.
+[Independent verdict](<E:/fenix-validation/iterable-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#fold-candidate-1-round-1-timing-approval)

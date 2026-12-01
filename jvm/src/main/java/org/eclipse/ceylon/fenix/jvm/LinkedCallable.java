@@ -49,7 +49,8 @@ final class LinkedCallable {
     static boolean nativeSignature(ScalarIr.Kind kind) {
         return LinkedArgumentSequences.registered(kind) || SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind)
                 || LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableNested.callback(kind)
-                || LinkedIterableAccumulators.callback(kind) || LinkedUpstreamMap.collecting(kind) || LinkedUpstreamMap.refinementCollecting(kind);
+                || LinkedIterableAccumulators.callback(kind) || LinkedUpstreamMap.collecting(kind)
+                || LinkedUpstreamMap.refinementCollecting(kind) || LinkedUpstreamFold.refinementCallback(kind);
     }
 
     static ScalarIr.Callable binarySignature(Type input, Unit unit) {

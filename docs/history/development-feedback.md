@@ -17310,3 +17310,70 @@ paths and three pinned JARs were verified against the approved
 candidate before staging and at the Git index.
 [Independent verdict](<E:/fenix-validation/iterable-map-candidate-4-20261201/review-round-2/verdict.md>)
 [Approval and closure](r4-gate-audit.md#iterable-map-round-2-approval-and-closure)
+
+## 2026-12-01 upstream Iterable fold candidate 1
+
+The frozen source-only replica ran the following command on Windows 11 Pro
+build 26200 with Temurin JDK 25.0.4.1+1 LTS and the three pinned upstream
+JARs. The replica has no sibling legacy checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **619.2499356 seconds**, **10.7500644 seconds below
+budget**. All **692** tests ran freshly and passed, with 111 CLI, 407 JVM
+and 174 frontend tests, and zero failures, errors or skips. All 691 M16
+test identifiers remain. The new packaged Character checksum case runs
+three stock Java launches on one JAR. The existing packaged range case
+adds the bound callback, empty view, inherited actual, named evaluation
+order and unsupported-pair checks. The 1,284 computation paths and three
+pinned JARs matched in the replica before and after the command and in the
+working tree after it. The manifest SHA-256 is
+`745d17f56597610258cff021ae50a260f754b323edd329b7841cbacdddf6df83`.
+
+| Measure, seconds | Batch-start range | Accepted M16 map candidate 4 | M17 fold candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 612.506 | 619.250 |
+| CLI check finished last | 608.487 | 612.430 | 619.132 |
+| JVM check finished | 345.498 | 422.429 | 429.133 |
+| Frontend check finished | 242.998 | 305.330 | 305.033 |
+| Packaged range case | 5.479 | 11.007 | 11.305 |
+| Packaged Character fold case | | | 2.698 |
+
+The wrapper grew by 6.744 seconds (1.101%) over M16 and by 10.723 seconds
+(1.762%) over batch start, below both wrapper growth thresholds. The expanded
+range case added 0.298 seconds over M16. It remains the only test case that
+crosses a threshold against batch start, where it had fewer witnesses. The
+case retains the previously reviewed additional coverage and still takes
+2.739 fewer seconds than the accepted M15 run. The new fold case took 0.138
+seconds less than the 2.836-second median of nine similarly packaged cases
+covering String traversal, word count, ballot tally and lookup, Character
+histogram, excerpt, count, filter and map.
+
+Among unchanged cases common to M16, 71 of 109 CLI, 215 of 407 JVM and 93
+of 174 frontend cases took longer. Their summed durations increased by
+4.540, 12.292 and 0.558 seconds, with median increases of 0.016, 0.009 and
+0.001 seconds. Compared with batch start, 47 of 95 unchanged CLI cases were
+slower and the group used 19.318 fewer summed seconds. The common JVM and
+frontend groups used 187.977 and 29.141 more summed seconds, respectively.
+The CLI task determines the clean run's wall time. Neither the expanded nor
+the new case reached a growth threshold against M16.
+[Wrapper log](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/timeline.tsv>)
+[Fresh JUnit XML and manifest](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence>)
+[Comparison with M16](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/comparison-vs-map4.json>)
+[Comparison with batch start](<E:/fenix-validation/iterable-fold-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Review handoff](r4-gate-audit.md#iterable-fold-candidate-1-handoff)
+
+### Fold candidate 1 round 1 timing approval
+
+The independent reviewer approved candidate 1 on 2026-12-01 and confirmed
+692 fresh passes in 619.2499356 seconds, 10.7500644 seconds below budget.
+The 2.698-second fold case was below the 2.836-second peer median. The
+11.305-second range case added 0.298 seconds over M16 and remained 2.739
+seconds faster than accepted M15. The reviewer confirmed the previously
+reviewed batch-start increase in range coverage and raised no new timing
+finding.
+[Independent verdict](<E:/fenix-validation/iterable-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approval and closure](r4-gate-audit.md#iterable-fold-round-1-approval-and-closure)

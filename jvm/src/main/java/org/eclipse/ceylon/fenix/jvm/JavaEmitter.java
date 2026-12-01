@@ -1653,7 +1653,8 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
-            if (LinkedUpstreamMap.refinementCollecting(c)) return reference(LanguageRuntime.CALLABLE) + "<?>";
+            if (LinkedUpstreamMap.refinementCollecting(c) || LinkedUpstreamFold.refinementCallback(c))
+                return reference(LanguageRuntime.CALLABLE) + "<?>";
             if (LinkedCallable.nativeSignature(c))
                 return reference(LanguageRuntime.CALLABLE) + "<" + (LinkedIterableLoops.upstreamPredicate(c) ? "? extends " : "")
                         + reference(LinkedCallable.javaResult(c)) + ">";
@@ -1989,6 +1990,12 @@ final class JavaEmitter {
                 if (LinkedUpstreamMap.refinementCollecting(x.callable().type())) {
                     var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
                     yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ")");
+                }
+                if (LinkedUpstreamFold.refinementCallback(x.callable().type())) {
+                    var element = ((Callable) x.callable().type()).parameters().getLast().carrier();
+                    var partial = expression(x.arguments().getFirst());
+                    yield mapped(x, callee + ".$call$(" + partial + ", "
+                            + summaryBox(element, expression(x.arguments().getLast())) + ")");
                 }
                 if (LinkedCallable.binary(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");

@@ -114,6 +114,12 @@ class Marker(Integer limit) {
         if (n > limit) { return 'B'; }
         return 'A';
     }
+
+    shared Character pick(Character partial, Integer n) {
+        print(n);
+        if (n == limit) { return '🙂'; }
+        return partial;
+    }
 }
 
 void displayMarks({Character*} marks) {
@@ -164,6 +170,52 @@ void runMapOverrides() {
     displayMarks(CustomMappingSteps().map(convert));
     displayMarks(InheritedMappingSteps().map(convert));
     displayMarks(mapped(CustomMappingSteps(), convert));
+}
+
+Character folded({Integer*} numbers, Character seed, Character(Character,Integer) callback)
+    => numbers.fold<Character>(seed, callback);
+
+class FoldingSteps() satisfies {Integer*} {
+    shared actual Iterator<Integer> iterator() {
+        print(-1);
+        return StepsIterator();
+    }
+
+    shared actual Result fold<Result>(Result initial, Result accumulating(Result partial, Integer element)) {
+        print("override");
+        return accumulating(initial, 9);
+    }
+}
+
+class InheritedFoldingSteps() extends FoldingSteps() {}
+
+{Integer*} foldSource() {
+    print("receiver");
+    return 2..2;
+}
+
+Character(Character,Integer) foldCallback() {
+    print("accumulating");
+    return Marker(2).pick;
+}
+
+Character foldSeed() {
+    print("initial");
+    return 'A';
+}
+
+void runFolds() {
+    value pick = Marker(2).pick;
+    print(folded(1..3, 'A', pick));
+    print(folded((1..3).take(0), 'Z', pick));
+    value source = InheritedFoldingSteps();
+    value overridePick = Marker(9).pick;
+    print(source.fold('A', overridePick));
+    print(folded(source, 'Z', overridePick));
+    print(foldSource().fold {
+        accumulating = foldCallback();
+        initial = foldSeed();
+    });
 }
 
 shared void runGeneral() {

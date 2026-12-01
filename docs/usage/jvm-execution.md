@@ -369,6 +369,34 @@ inherited implementation calls the mapper as the result is traversed.
 A source `actual map` dispatches both on the source class and through a typed
 Iterable helper.
 
+### Checksum each command-line argument
+
+Use PowerShell 7.3 or later, JDK 25 and the same three pinned upstream JARs
+as the range example. The application folds each argument's Unicode code
+points from seed `1` using `partial * 31 + letter.integer`.
+
+~~~powershell
+$fold = 'cli/src/test/resources/programs/upstream-character-fold'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $fold --entry demo::run --out build/upstream-fold-app --language-runtime $language --java-dependency $common --java-dependency $model "$fold/demo/module.ceylon" "$fold/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-fold-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-fold-classes build/upstream-fold-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-fold-app.jar -C build/upstream-fold-classes .
+$app = "build/upstream-fold-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'AB' 'BA' '🙂' ''
+~~~
+
+All three launches exit 0. The first prints no lines, the second prints
+`1`, and the third prints `3042`, `3072`, `128609` and `1` in order.
+The linked `Iterable.fold(initial, accumulating)` slot covers Character
+iterables with an Integer accumulator and Integer iterables with a
+Character accumulator. The upstream implementation passes the partial
+result first and the current element second, and returns the initial
+value for an empty iterable. Source refinements dispatch through the
+same slot, including calls on a subclass that inherits an actual.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

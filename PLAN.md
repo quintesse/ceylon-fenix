@@ -1,5 +1,31 @@
 # Ceylon Fenix: current implementation plan
 
+## Seventeenth milestone — checksum each command-line argument
+
+**Closed after independent round 1 approval.** Frozen candidate 1
+passed all 692 clean offline tests in 619.250 seconds, 10.750 seconds below
+budget.
+
+The [checksum application](cli/src/test/resources/programs/upstream-character-fold/demo/run.ceylon)
+uses checked upstream `Iterable.fold(initial, accumulating)` to add each
+Unicode code point to a running checksum. The fold starts with `1` for
+each argument, including an empty argument.
+
+The [packaged range witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+exercise the reverse pairing with a saved bound method, preserve the
+seed on an empty view, and call an inherited source `actual fold<Result>`
+directly and through a typed helper. The named-argument witness traces
+the receiver and arguments in written order.
+
+The linked slot covers Character iterables with an Integer accumulator
+and Integer iterables with a Character accumulator. Other accumulator
+and element pairs remain open.
+[CLI procedure](docs/usage/jvm-execution.md#checksum-each-command-line-argument)
+[Implementation and checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-fold)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-fold-candidate-1)
+[Review handoff](docs/history/r4-gate-audit.md#iterable-fold-candidate-1-handoff)
+[Approval and closure](docs/history/r4-gate-audit.md#iterable-fold-round-1-approval-and-closure)
+
 ## Sixteenth milestone — display Unicode code point numbers from command-line arguments
 
 **Closed after independent round 2 approval.** Frozen candidate 4
