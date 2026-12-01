@@ -17447,3 +17447,73 @@ M17. Its cumulative increase over batch start falls within the range
 coverage cost previously accepted at M17.
 [Independent verdict](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approval and closure](r4-gate-audit.md#iterable-map-and-fold-composition-round-1-approval-and-closure)
+
+## 2026-12-01 nonempty upstream Iterable candidate 1
+
+The source-only replica ran the standard clean command without a
+sibling legacy checkout on Windows 11 Pro build 26200 with Temurin
+JDK 25.0.4.1+1 LTS and the three pinned upstream JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **546.9081553 seconds**, **83.0918447 seconds**
+below the limit. All **694** tests ran freshly and passed, with 113 CLI,
+407 JVM and 174 frontend tests, and zero failures, errors or skips.
+All 693 M18 test identifiers remain. The added squares test compiles
+through the public CLI, packages using the shared stock tool worker,
+launches once against the pinned upstream runtime and checks a
+located frontend refusal separately. The existing packaged range case
+adds the type-changing nonempty map through typed helpers and the
+direct range fold in place of its previous refusal. The frozen replica
+and working tree matched manifest SHA-256
+`b356d2cf22430cab1009989a324c171429500ebaca5236725c99c1dd7020f8ef`
+for 1,288 computation inputs and three pinned JARs.
+
+| Measure, seconds | Batch-start range | Accepted M18 candidate 1 | M19 candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 618.132 | 546.908 |
+| CLI check finished last among project checks | 608.487 | 618.045 | 546.834 |
+| JVM check finished | 345.498 | 414.445 | 315.133 |
+| Frontend check finished | 242.998 | 288.849 | 225.634 |
+| Packaged range case | 5.479 | 10.948 | 10.482 |
+| Packaged squares case | | | 3.270 |
+
+`:cli:prepareCompiler` was the final task at 546.840 seconds. The
+wrapper took 71.224 seconds (11.522%) less than M18 and 61.619
+seconds (10.126%) less than batch start. The new package took 0.599
+seconds above the 2.671-second median of eleven upstream CLI
+packages covering String traversal, word count, ballot tally and
+lookup, Character histogram, excerpt, count, filter, map and fold,
+and UTF-8 byte count. The new case falls below the growth threshold.
+
+The expanded range case took 0.466 seconds less than M18 and 5.003
+seconds more than batch start. The batch comparison flags only
+that case. Its cumulative cost fell from M18's reviewed
+5.469-second increase while retaining its covered launches and
+adding the nonempty behavior to the same package and launch.
+No case crossed the threshold against the preceding milestone.
+
+Against M18, the common unchanged cases used 72.113 fewer summed
+JUnit seconds in CLI, 235.108 fewer in JVM and 16.352 fewer in
+frontend. Against batch start, those groups used 93.110, 71.399
+and 9.893 fewer seconds, respectively. Test forks overlap, and
+the CLI still determines wrapper time.
+[Wrapper log](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/timeline.tsv>)
+[JUnit XML and manifest](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence>)
+[Comparison with M18](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/comparison-vs-m18.json>)
+[Comparison with batch start](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Review handoff](r4-gate-audit.md#nonempty-iterable-candidate-1-handoff)
+
+### Nonempty Iterable candidate 1 round 1 timing approval
+
+The independent reviewer approved the verified clean run of 694 tests
+in 546.9081553 seconds, 83.0918447 seconds below budget. The squares
+package took 3.270 seconds against a 2.671-second peer median. The
+expanded range case took 10.482 seconds, 0.466 seconds less than
+M18. Its cumulative increase over batch start falls within the
+previously reviewed range coverage cost.
+[Independent verdict](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approval and closure](r4-gate-audit.md#nonempty-iterable-round-1-approval-and-closure)

@@ -10279,6 +10279,24 @@ final class ScalarLowering {
             var key = UpstreamFrequencies.indexKey(index);
             if (key != null) return upstreamMapLookup(index.getPrimary(), key, index.getTypeModel(), index);
         }
+        if (!sourceLibrary && upstreamApplication() && t instanceof Tree.QualifiedMemberExpression member
+                && !member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
+                && LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "first")) {
+            var input = member.getPrimary();
+            var iterable = LinkedUpstreamMap.iterable(input.getTypeModel(), unit);
+            if (iterable != null && iterable.getTypeArgumentList().getLast().isNothing()) {
+                var element = iterable.getTypeArgumentList().getFirst();
+                var kind = LinkedUpstreamMap.scalar(element, unit);
+                if (kind != null && t.getTypeModel().isExactly(element)) {
+                    var source = expr(input);
+                    if (nativeIterableReceiver(source)) {
+                        var raw = new RuntimeMemberCall(Kind.ERASED, publicIterable(source, input),
+                                "getFirst", List.of(), loc(t));
+                        return linkedBoxedRead(raw, kind, t);
+                    }
+                }
+            }
+        }
         if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
             var receiver = expr(index.getPrimary());
             if (upstreamRuntime && !receiver.type().equals(LinkedRuntimeIteration.RANGE))
@@ -12745,13 +12763,17 @@ final class ScalarLowering {
         return new RuntimeMemberCall(operation.result, target, operation.method, List.of(predicate), loc(call));
     }
 
-    private Expr upstreamMapCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Expr receiver, Type element) {
-        var result = LinkedUpstreamMap.element(call.getTypeModel(), unit);
+    private Expr upstreamMapCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
+            Expr receiver, Type iterable) {
+        var element = iterable.getTypeArgumentList().getFirst();
+        var resultIterable = LinkedUpstreamMap.iterable(call.getTypeModel(), unit);
+        var result = resultIterable == null ? null : resultIterable.getTypeArgumentList().getFirst();
         var checkedResult = member.getTarget().getTypeArgumentList().getFirst();
         var inputKind = LinkedUpstreamMap.scalar(element, unit);
         var resultKind = LinkedUpstreamMap.scalar(result, unit);
         var argument = CheckedArguments.single(call);
         if (resultKind == null || !result.isExactly(checkedResult)
+                || !resultIterable.getTypeArgumentList().getLast().isExactly(iterable.getTypeArgumentList().getLast())
                 || argument == null || !LinkedUpstreamMap.exactCallback(argument.getTypeModel(), element, result, unit))
             reject(call, "Upstream Iterable.map requires an exact checked callable between Character or Integer types");
         var at = loc(call);
@@ -12771,7 +12793,7 @@ final class ScalarLowering {
                 .getFirstParameterList().getParameters();
         var written = CheckedArguments.written(call, parameters);
         if (elementKind == null)
-            reject(call, "Upstream Iterable.fold requires a possibly empty Character or Integer iterable");
+            reject(call, "Upstream Iterable.fold requires a checked Character or Integer iterable");
         if (resultKind == null
                 || arguments.size() != 1 || !result.isExactly(arguments.getFirst())
                 || parameters.size() != 2 || written == null || written.size() != 2
@@ -12827,12 +12849,12 @@ final class ScalarLowering {
                 return upstreamFoldCall(c, member);
             if (!member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
                     && LinkedRuntimeIteration.slot(member.getDeclaration(), unit, "map")) {
-                var element = LinkedUpstreamMap.element(member.getPrimary().getTypeModel(), unit);
-                if (LinkedUpstreamMap.scalar(element, unit) != null) {
+                var iterable = LinkedUpstreamMap.iterable(member.getPrimary().getTypeModel(), unit);
+                if (iterable != null && LinkedUpstreamMap.scalar(iterable.getTypeArgumentList().getFirst(), unit) != null) {
                     var source = expr(member.getPrimary());
-                    if (nativeIterableReceiver(source)) return upstreamMapCall(c, member, source, element);
+                    if (nativeIterableReceiver(source)) return upstreamMapCall(c, member, source, iterable);
                     if (source.type() == Kind.STRING && LinkedString.exact(member.getPrimary().getTypeModel(), unit))
-                        return upstreamMapCall(c, member, linkedStringBox(source, member), element);
+                        return upstreamMapCall(c, member, linkedStringBox(source, member), iterable);
                 }
             }
             var operation = LinkedIterableLoops.upstreamPredicateOperation(member);

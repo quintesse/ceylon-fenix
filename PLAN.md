@@ -1,5 +1,25 @@
 # Ceylon Fenix: current implementation plan
 
+## Nineteenth milestone — print the first square and the sum of squares in a range
+
+**Closed after independent round 1 approval.** Frozen candidate 1
+passed all 694 clean offline tests in 546.908 seconds, 83.092 seconds
+below budget. The [squares application](cli/src/test/resources/programs/upstream-nonempty-map-fold/demo/run.ceylon)
+maps each range and passes the saved `{Integer+}` view through typed
+helpers. It prints the first square and sum for ascending, descending
+and singleton inputs.
+
+The [packaged range witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
+map nonempty Character ranges to Integer code points, fold the saved
+result through a typed helper, and fold an Integer range directly.
+The frontend rejects assigning a mapped `{Integer*}` to `{Integer+}`.
+General source generic helpers remain open.
+[CLI procedure](docs/usage/jvm-execution.md#print-the-first-square-and-the-sum-of-squares-in-a-range)
+[Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-nonempty-upstream-iterable-map-and-fold)
+[Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-nonempty-upstream-iterable-candidate-1)
+[Review handoff](docs/history/r4-gate-audit.md#nonempty-iterable-candidate-1-handoff)
+[Approval and closure](docs/history/r4-gate-audit.md#nonempty-iterable-round-1-approval-and-closure)
+
 ## Eighteenth milestone — count UTF-8 bytes in each command-line argument
 
 **Closed after independent round 1 approval.** Frozen candidate 1
@@ -13,9 +33,9 @@ On possibly empty upstream iterables, the element type and the map
 result or fold accumulator can each be Character or Integer. The
 [packaged range witnesses](cli/src/test/resources/programs/upstream-range/demo/iteration.ceylon)
 carry a Character map through a typed helper, keep the fold seed on
-empty input, and demonstrate ordered Integer accumulation. Direct
-nonempty receiver transport and general source generic helpers remain
-open.
+empty input, and demonstrate ordered Integer accumulation. At M18
+closure, direct nonempty receiver transport and general source generic
+helpers remained open.
 [CLI procedure](docs/usage/jvm-execution.md#count-utf-8-bytes-in-each-command-line-argument)
 [Implementation and stock-tool checks](docs/history/r4-gate-audit.md#2026-12-01-upstream-iterable-map-and-fold-composition)
 [Clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-upstream-iterable-map-and-fold-composition-candidate-1)

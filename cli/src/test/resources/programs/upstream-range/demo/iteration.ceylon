@@ -247,6 +247,25 @@ void runSameTypeMapAndFold() {
     print(orderedDigits(3..1));
 }
 
+Integer codePoint(Character letter) => letter.integer;
+
+Integer sum(Integer total, Integer item) => total + item;
+
+{Integer+} codePoints({Character+} letters) => letters.map(codePoint);
+
+Integer totalCodePoints({Integer+} numbers) => numbers.fold(0, sum);
+
+Integer rangeCodePoints({Character+} letters) {
+    {Integer+} mapped = codePoints(letters);
+    return totalCodePoints(mapped);
+}
+
+void runNonemptyMapAndFold() {
+    print(rangeCodePoints('c'..'a'));
+    print(rangeCodePoints('Z'..'Z'));
+    print((1..3).fold(0, sum));
+}
+
 shared void runGeneral() {
     run();
     print(100);

@@ -2672,3 +2672,88 @@ the two added UTF-8 application files and has no deletions. The two
 draft specs remain untracked and retain their recorded hashes.
 [Independent verdict](<E:/fenix-validation/iterable-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#map-and-fold-composition-candidate-1-round-1-timing-approval)
+
+## 2026-12-01 nonempty upstream Iterable map and fold
+
+The [squares application](../../cli/src/test/resources/programs/upstream-nonempty-map-fold/demo/run.ceylon)
+maps each Integer range to a saved `{Integer+}` view. The report helper
+reads the first square and folds the view from zero. The same source
+handles ascending, descending and singleton ranges.
+
+Lowering admits checked `Iterable<Element,Absent>` applications with
+`Absent` equal to `Null` or `Nothing` for the upstream map and fold
+calls. Map checks the same absent argument on the receiver and result,
+and preserves the separate element descriptor of the result. The public
+Iterable continues to dispatch to the upstream implementations. The
+nonempty `first` read invokes the erased upstream getter and unboxes
+the result using the checker-proven element type. Fold uses the existing
+seed and callback checks and evaluates the receiver and arguments in
+written order.
+
+The focused `*CompileCommandTest.upstream*` run passed 18 tests.
+The squares case checks the upstream `map`, `getFirst` and `fold`
+interface calls and launches the public CLI package once. The compile
+refusal checks that the frontend locates the attempted assignment of
+an `{Integer*}` map result to `{Integer+}`. The existing packaged range
+case maps a nonempty Character range to a saved `{Integer+}` and
+passes it to a typed fold helper. It prints `294` and `90` for
+`'c'..'a'` and `'Z'..'Z'`, followed by `6` for the direct
+`(1..3).fold(0, sum)`. The possibly empty fixtures still exercise
+empty input, callback laziness and source override dispatch.
+[Focused JUnit XML](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/focused-cli.xml>)
+
+### Stock JDK nonempty Iterable replay
+
+The public CLI compiled the exact squares module and a standalone
+extraction of the nonempty range witness. Stock JDK 25 `javac` and
+`jar` packaged them. Java launched each JAR with the three pinned
+upstream JARs. The launches exited 0 with empty stderr. The squares
+module printed `4`, `29`, `16`, `29`, `9` and `9` on separate
+lines. The range witness printed `294`, `90` and `6` on separate lines.
+The possibly empty map assignment exited 1 with a located frontend
+error and produced no application.
+
+Stock `javap` found `invokeinterface` calls to `Iterable.map`,
+`Iterable.getFirst` and `Iterable.fold` in the squares package. The
+range witness calls `Iterable.map` once and `Iterable.fold` twice.
+The class load logs locate `Iterable`, `Iterable$impl`, `Span`,
+`Integer` and `print_` in the pinned language JAR.
+[Stock replay commands and streams](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/stock-replay/commands.json>)
+[Disassemblies and class load logs](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/stock-replay>)
+
+### Nonempty Iterable candidate 1 handoff
+
+Candidate 1 is based on `7a9a7c74`. The 1,288 computation inputs and
+three pinned upstream JARs match manifest SHA-256
+`b356d2cf22430cab1009989a324c171429500ebaca5236725c99c1dd7020f8ef`.
+The source-only replica matched the manifest before and after the
+clean run. The working tree matched before and after the run. Both
+untracked draft specs retained their recorded SHA-256 values.
+
+The frozen clean run passed 694 tests in 546.908 seconds, 83.092
+seconds below budget. The expanded range case took 0.466 seconds
+less than M18. The new squares test took 3.270 seconds, 0.599
+seconds above its packaging peer median. The range case's comparison
+with batch start remains within the cumulative cost reviewed for M18.
+Candidate 1 is ready for independent review.
+[Clean validation and runtime growth review](development-feedback.md#2026-12-01-nonempty-upstream-iterable-candidate-1)
+[Frozen inputs](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/evidence/expected-inputs.json>)
+
+### Nonempty Iterable round 1 approval and closure
+
+The independent reviewer approved candidate 1 on 2026-12-01 at
+manifest SHA-256
+`b356d2cf22430cab1009989a324c171429500ebaca5236725c99c1dd7020f8ef`.
+Both stock JDK launches passed with `-Xverify:all` and only
+`java.base` available. A bound-mapper probe observed lazy traversal,
+a single mapper invocation for `first`, argument evaluation in
+written order for named `fold`, and fresh traversal after widening.
+The source inheritance probe confirmed dispatch to nearer map and
+fold overrides through direct and typed helper calls.
+
+Closure matched the 1,288 computation inputs and three pinned JARs
+against the approved manifest. The computation path inventory includes
+the two squares module files and has no deletions. The two draft specs
+retain their recorded hashes and remain untracked.
+[Independent verdict](<E:/fenix-validation/nonempty-map-fold-candidate-1-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#nonempty-iterable-candidate-1-round-1-timing-approval)

@@ -417,8 +417,32 @@ java -cp $app org.eclipse.ceylon.fenix.generated.Program '' 'A' 'é' '€' '🙂
 
 Both launches exit 0. The first prints no lines. The second prints
 `0`, `1`, `2`, `3`, `4` and `10` on separate lines. The typed
-`{Integer*}` helpers carry the mapped views between calls. Use a typed
-`{Integer*}` helper to apply the supported fold to a range.
+`{Integer*}` helpers carry the mapped views between calls.
+
+### Print the first square and the sum of squares in a range
+
+The application maps each nonempty Integer range to a lazy view of its
+squares. A `{Integer+}` helper takes the saved view, prints its first
+value, then folds from zero and prints the sum. Use JDK 25 and the same
+three pinned upstream JARs as the range example.
+
+~~~powershell
+$source = 'cli/src/test/resources/programs/upstream-nonempty-map-fold'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $source --entry demo::run --out build/upstream-squares-app --language-runtime $language --java-dependency $common --java-dependency $model "$source/demo/module.ceylon" "$source/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-squares-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-squares-classes build/upstream-squares-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-squares-app.jar -C build/upstream-squares-classes .
+$app = "build/upstream-squares-app.jar;$runtime"
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+~~~
+
+The launch exits 0 and prints `4`, `29`, `16`, `29`, `9` and `9` on
+separate lines for `2..4`, `4..2` and `3..3`. On checked upstream
+Character and Integer iterables, `map` preserves the receiver's
+`Iterable` absent type. A `{Character+}` mapped to code points can
+return `{Integer+}`. The checker rejects assigning a mapped
+`{Integer*}` to `{Integer+}`. A nonempty Integer range can also call
+`fold` directly, as in `(1..3).fold(0, add)`.
 
 ## Compile and use a source library
 

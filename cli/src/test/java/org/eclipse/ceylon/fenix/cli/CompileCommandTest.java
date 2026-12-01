@@ -392,6 +392,7 @@ class CompileCommandTest {
                     runMapOverrides();
                     runFolds();
                     runSameTypeMapAndFold();
+                    runNonemptyMapAndFold();
                 }
                 Empty acquireEmpty() {
                     print(31);
@@ -445,8 +446,8 @@ class CompileCommandTest {
         assertUpstreamIterableSlices(generalCalls, 2, 9);
         assertUpstreamIterablePredicate(generalClasses, "count", "J", "Integer", "longValue()J");
         assertUpstreamIterableFilter(generalClasses, "Integer", "longValue()J");
-        assertUpstreamIterableMap(generalBytes, "Character", 5);
-        assertUpstreamIterableFold(generalBytes, Map.of("Character", 4, "Integer", 1));
+        assertUpstreamIterableMap(generalBytes, Map.of("Character", 5, "Integer", 1));
+        assertUpstreamIterableFold(generalBytes, Map.of("Character", 4, "Integer", 3));
         var indexCalls = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
                         && call.name().equalsString("getFromFirst"))
@@ -496,7 +497,7 @@ class CompileCommandTest {
                 + "ready\n1\nA\nagain\n1\nA\n2\nB\n3\nB\ndone\n"
                 + "override\n90\noverride\n90\nchild\n91\noverride\n90\nchild\n91\n"
                 + "1\n2\n3\n🙂\nZ\noverride\n9\n🙂\noverride\n9\n🙂\n"
-                + "receiver\naccumulating\ninitial\n2\n🙂\n!\n_\n🙂\n123\n321\n", general.out());
+                + "receiver\naccumulating\ninitial\n2\n🙂\n!\n_\n🙂\n123\n321\n294\n90\n6\n", general.out());
         assertEquals("", general.err());
         var languageSource = language.toUri().toURL().toString();
         var generalLoads = Files.readString(dir.resolve("general-class-load.log"));
@@ -509,8 +510,6 @@ class CompileCommandTest {
         var refusals = new ArrayList<Refusal>();
         refusals.add(new Refusal("shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
                 "StringBuilder requires the verified StringBuilder runtime"));
-        refusals.add(new Refusal("shared void run() { print((1..3).fold(0, (Integer partial, Integer element) => partial + element)); }",
-                "Upstream Iterable.fold requires a possibly empty Character or Integer iterable"));
         for (var operation : List.of(".size", "[2..1]", "[0]", ".getFromFirst(0)", ".span(2, 1)", ".rest"))
             refusals.add(new Refusal("shared void run() { print(((9..5)[1..3])" + operation + "); }",
                     "Slicing requires a Sequential, Sequence or Empty receiver"));
@@ -708,7 +707,7 @@ class CompileCommandTest {
     void upstreamCharacterMapDisplaysArgumentCodePoints() throws Exception {
         var app = packageUpstreamApplication("upstream-character-map");
         var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
-        assertUpstreamIterableMap(program, "Integer", 1);
+        assertUpstreamIterableMap(program, Map.of("Integer", 1));
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("", launchUpstreamApplication(app, ""));
         assertBatchExit("65\n128578\n120\n9\n121\n", launchUpstreamApplication(app, "A🙂", "", "x\ty"));
@@ -728,10 +727,30 @@ class CompileCommandTest {
     void upstreamMapAndFoldCountUtf8BytesForEachArgument() throws Exception {
         var app = packageUpstreamApplication("upstream-utf8-byte-length");
         var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
-        assertUpstreamIterableMap(program, "Integer", 2);
+        assertUpstreamIterableMap(program, Map.of("Integer", 2));
         assertUpstreamIterableFold(program, Map.of("Integer", 1));
         assertBatchExit("", launchUpstreamApplication(app));
         assertBatchExit("0\n1\n2\n3\n4\n10\n", launchUpstreamApplication(app, "", "A", "é", "€", "🙂", "Aé€🙂"));
+    }
+
+    @Test
+    void upstreamNonemptyMapKeepsFirstAndFoldAcrossTypedHelpers() throws Exception {
+        var app = packageUpstreamApplication("upstream-nonempty-map-fold");
+        var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
+        assertUpstreamIterableMap(program, Map.of("Integer", 1));
+        assertUpstreamIterableFold(program, Map.of("Integer", 1));
+        var first = "ceylon/language/Iterable.getFirst()Ljava/lang/Object;";
+        assertEquals(1, invocations(program).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals(first)).count(), first);
+        assertBatchExit("4\n29\n16\n29\n9\n9\n", launchUpstreamApplication(app));
+
+        var bootstrap = upstreamBootstrap();
+        assertGroupedApplicationRejections("upstream-possibly-empty-map", List.of(new Refusal(
+                "shared void run() { {Integer*} items = []; {Integer+} mapped = items.map((Integer n) => n * n); }",
+                "specified expression must be assignable")), "--language-runtime",
+                bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
+                bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
+                bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toString());
     }
 
     private static void assertUpstreamIterableFold(byte[] program, Map<String, Integer> expected) {
@@ -739,8 +758,8 @@ class CompileCommandTest {
                 "Ljava/lang/Object;", expected);
     }
 
-    private static void assertUpstreamIterableMap(byte[] program, String element, int expected) {
-        assertReifiedIterableCalls(program, "map", "Lceylon/language/Callable;", "Lceylon/language/Iterable;", Map.of(element, expected));
+    private static void assertUpstreamIterableMap(byte[] program, Map<String, Integer> expected) {
+        assertReifiedIterableCalls(program, "map", "Lceylon/language/Callable;", "Lceylon/language/Iterable;", expected);
     }
 
     private static void assertReifiedIterableCalls(byte[] program, String operation, String arguments,

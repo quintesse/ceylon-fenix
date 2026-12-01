@@ -14,11 +14,16 @@ final class LinkedUpstreamMap {
 
     private LinkedUpstreamMap() {}
 
-    static Type element(Type type, Unit unit) {
+    static Type iterable(Type type, Unit unit) {
         var iterable = type == null ? null : type.getSupertype(unit.getIterableDeclaration());
-        return iterable == null || !iterable.getVarianceOverrides().isEmpty()
-                || !iterable.getTypeArgumentList().getLast().isExactly(unit.getNullType())
-                ? null : iterable.getTypeArgumentList().getFirst();
+        if (iterable == null || !iterable.getVarianceOverrides().isEmpty()) return null;
+        var absent = iterable.getTypeArgumentList().getLast();
+        return absent.isExactly(unit.getNullType()) || absent.isNothing() ? iterable : null;
+    }
+
+    static Type element(Type type, Unit unit) {
+        var iterable = iterable(type, unit);
+        return iterable == null ? null : iterable.getTypeArgumentList().getFirst();
     }
 
     static Kind scalar(Type type, Unit unit) {
@@ -52,9 +57,9 @@ final class LinkedUpstreamMap {
 
     static boolean refinementResult(Type type, Unit unit) {
         if (type == null || type.getDeclaration() != unit.getIterableDeclaration()) return false;
-        var element = element(type, unit);
-        return element != null
-                && element.getDeclaration() instanceof TypeParameter parameter
+        var iterable = iterable(type, unit);
+        return iterable != null && iterable.getTypeArgumentList().getLast().isExactly(unit.getNullType())
+                && iterable.getTypeArgumentList().getFirst().getDeclaration() instanceof TypeParameter parameter
                 && parameter.getContainer() instanceof Function method && method.isActual()
                 && LinkedRuntimeIteration.slot(method, unit, "map");
     }
