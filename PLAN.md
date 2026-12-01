@@ -1,11 +1,34 @@
 # Ceylon Fenix: current implementation plan
 
+## Eleventh milestone — count Unicode characters in each command-line argument
+
+**Closed after independent round 1 approval.** Frozen candidate 3
+passed all 686 clean offline tests in 604.423 seconds, 25.577 seconds
+under the 630-second budget. The timing review is closed.
+[Approval and closure](docs/history/r4-gate-audit.md#histogram-round-1-approval-and-closure)
+[Timing and coverage](docs/history/development-feedback.md#character-histogram-candidate-3-completion)
+
+The [histogram application](cli/src/test/resources/programs/upstream-character-histogram/demo/run.ceylon)
+passes each String through a `{Character*}` helper that calls the upstream
+`Iterable.frequencies()`. It saves the resulting `Map<Character,Integer>`
+and passes it to a typed reporter, which traverses the map and interpolates
+each key and count. The same packaged application must exit 0 with no
+stdout for zero arguments and for one empty argument. With `"A🙂A🙂" ""`,
+it must print exactly `A=2` and `🙂=2` in either order. The Integer witness
+passes `3..5` through the same lowering with `{Integer*}` and
+`Map<Integer,Integer>` and uses both entry fields in arithmetic.
+
+The scope covers the checked frequency call, typed result transport, map
+iteration and Entry reads for the String, Character and Integer key types.
+Lookup, sorting, and broader Map operations remain open.
+[CLI procedure](docs/usage/jvm-execution.md#count-characters-in-command-line-arguments)
+[Implementation and validation](docs/history/r4-gate-audit.md#2026-12-01-upstream-character-histogram)
+
 <a id="next-milestone--tally-command-line-ballots-with-the-upstream-library"></a>
 
 ## Tenth milestone — tally command-line ballots with the upstream library
 
-**Closed after independent round 1 approval.** The next application remains
-an open decision.
+**Closed after independent round 1 approval.**
 
 At `b96259db` the word counter accepts real process arguments and uses the
 upstream String iterator. The next application adds a capability useful to
@@ -98,7 +121,7 @@ The ballot tally above follows this closure.
 [Validation and timing](docs/history/development-feedback.md#word-counter-candidate-3)
 [Approval and closure](docs/history/r4-gate-audit.md#word-counter-round-2-approval-and-closure)
 
-Updated 2026-12-01. **Ten bootstrap milestones are closed.** The label
+Updated 2026-12-01. **Eleven bootstrap milestones are closed.** The label
 printer uses upstream String iteration both directly and through a
 `{Character*}` parameter. Round 3 approved the frozen candidate after
 all 698 tests passed in 625.168 seconds on JDK 25 with the pinned JARs.

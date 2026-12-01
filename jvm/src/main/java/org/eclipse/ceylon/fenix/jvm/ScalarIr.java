@@ -413,10 +413,11 @@ final class ScalarIr {
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
-                       boolean readsProcessArguments, boolean copiesProcessArguments, IterableBridge stringIterableBridge) {
+                       boolean readsProcessArguments, boolean copiesProcessArguments, IterableBridge stringIterableBridge,
+                       boolean callsUpstreamFrequencies) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
             this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, false, null);
+                    false, false, null, false);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

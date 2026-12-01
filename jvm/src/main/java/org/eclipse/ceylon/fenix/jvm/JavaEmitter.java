@@ -896,6 +896,7 @@ final class JavaEmitter {
         for (var value : app.values()) topLevelValue(value);
         if (app.copiesProcessArguments()) emitProcessArgumentCopy(app.array());
         if (app.stringIterableBridge() != null) emitStringIterableBridge(app.stringIterableBridge());
+        if (app.callsUpstreamFrequencies()) emitUpstreamFrequencies();
         var storeArguments = app.readsProcessArguments()
                 ? reference("org.eclipse.ceylon.compiler.java.Util") + ".storeArgs(args); " : "";
         line("public static void main(" + reference("java.lang.String") + "[] args) { "
@@ -921,7 +922,8 @@ final class JavaEmitter {
         var object = reference("java.lang.Object");
         // The upstream BaseIterable inherits legacy methods with erased return signatures.
         line("@java.lang.SuppressWarnings(\"unchecked\")", null);
-        line("private static " + type(UpstreamFrequencies.STRINGS) + " " + UpstreamFrequencies.VIEW
+        line("private static " + reference(LanguageRuntime.ITERABLE) + "<? extends " + string + ", ?> "
+                + UpstreamFrequencies.STRING_VIEW
                 + "(" + type(bridge.source()) + " source) {", null);
         line("return new " + reference(LinkedRuntimeIteration.BASE_ITERABLE) + "<" + string + ", " + absent + ">("
                 + descriptor(LanguageRuntime.STRING) + ", " + descriptor(LanguageRuntime.NULL) + ") {", null);
@@ -937,6 +939,18 @@ final class JavaEmitter {
         line("};", null);
         line("}", null);
         line("};", null);
+        line("}", null);
+    }
+
+    private void emitUpstreamFrequencies() {
+        var iterable = reference(LanguageRuntime.ITERABLE);
+        var map = reference(UpstreamFrequencies.MAP_OWNER);
+        var integer = reference(LanguageRuntime.INTEGER);
+        // Lowering has checked that the receiver element is exactly the applied Map key.
+        line("@java.lang.SuppressWarnings(\"unchecked\")", null);
+        line("private static <Key> " + map + "<? extends Key, ? extends " + integer + "> "
+                + UpstreamFrequencies.CALL + "(" + iterable + "<?, ?> source) {", null);
+        line("return ((" + iterable + "<? extends Key, ?>) source).frequencies();", null);
         line("}", null);
     }
     private String implementedInterface(Reference owner) {
@@ -1650,15 +1664,13 @@ final class JavaEmitter {
             return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
         if (LinkedRuntimeIteration.STRINGS.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
-        if (UpstreamFrequencies.MAP.equals(k)) {
+        if (UpstreamFrequencies.map(k)) {
             var applied = (Reference) k;
             return reference(applied.binding()) + "<" + applied.arguments().stream()
                     .map(argument -> "? extends " + type(argument)).collect(java.util.stream.Collectors.joining(", ")) + ">";
         }
         // Iterator.next() is erased. Check the Entry owner before unboxing the checked fields.
-        if (UpstreamFrequencies.ENTRY.equals(k)) return reference(UpstreamFrequencies.ENTRY.binding()) + "<?, ?>";
-        if (UpstreamFrequencies.STRINGS.equals(k))
-            return reference(LanguageRuntime.ITERABLE) + "<? extends " + reference(LanguageRuntime.STRING) + ", ?>";
+        if (UpstreamFrequencies.entry(k)) return reference(UpstreamFrequencies.ENTRY_OWNER) + "<?, ?>";
         if (LinkedSummary.INTEGER_ARRAY.equals(k))
             return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
         if (LinkedSearchableList.CHARACTERS.equals(k))

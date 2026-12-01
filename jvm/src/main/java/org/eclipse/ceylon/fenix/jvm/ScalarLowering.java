@@ -1011,7 +1011,7 @@ final class ScalarLowering {
             upstreamMeasureSites = measures.select();
         }
         var blockedTupleTerminals = new SequenceViewUses.BlockedTupleTerminals();
-        var terminalCalls = Collections.newSetFromMap(new IdentityHashMap<Tree.InvocationExpression, Boolean>());
+        var terminalReceiverCalls = Collections.newSetFromMap(new IdentityHashMap<Tree.InvocationExpression, Boolean>());
         var arrayCandidate = checked.executableArray();
         var sequenceCandidate = checked.executableSequences();
         if (linkedCompleteFloat && !sourceLibrary && linkedIterable != null) {
@@ -1105,11 +1105,13 @@ final class ScalarLowering {
             private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
-                if (upstreamRuntime && !sourceLibrary && UpstreamFrequencies.call(call)) {
-                    terminalCalls.add(call);
+                var frequencyMap = upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u)
+                        ? UpstreamFrequencies.call(call) : null;
+                if (frequencyMap != null) {
+                    terminalReceiverCalls.add(call);
                     var input = ungroup(((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary());
                     if (processArguments(input)) nativeProcessArguments.add(input);
-                    else demand[1] = true;
+                    else if (frequencyMap.arguments().getFirst().equals(LinkedString.BOX)) demand[1] = true;
                 }
                 var correspondence = linkedCorrespondenceCompanion ? LinkedCorrespondenceCompanion.call(call) : null;
                 if (correspondence != null && !libraryUnits.contains(u)) {
@@ -1818,7 +1820,7 @@ final class ScalarLowering {
                     proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 // The checked Empty.rest returns the existing singleton; it does not produce a private view.
                 if (linkedEmptySequence) proof.recognizeSingletonTails(LinkedEmptySequence::exactEmptyRest);
-                proof.allowTerminalCalls(terminalCalls);
+                proof.allowTerminalReceiverCalls(terminalReceiverCalls);
                 proof.trackViewCopies(copies);
                 proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
                 selected.addAll(List.of(listGet, size));
@@ -1828,7 +1830,7 @@ final class ScalarLowering {
             if (fixedTuples) {
                 selected.addAll(tupleUses.reads().stream().filter(d -> d != null && d.getContainer() == originalIterable).toList());
                 var proof = new SequenceViewUses(tupleUses, sequenceSlots, diagnostics);
-                proof.allowTerminalCalls(terminalCalls);
+                proof.allowTerminalReceiverCalls(terminalReceiverCalls);
                 var materialized = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
                 materialized.addAll(linkedFloatInputs);
                 materialized.addAll(linkedInitializerTuples);
@@ -3185,6 +3187,7 @@ final class ScalarLowering {
     private boolean readsProcessArguments;
     private boolean copiesProcessArguments;
     private IterableBridge stringIterableBridge;
+    private boolean callsUpstreamFrequencies;
     private final Set<Tree.Term> nativeProcessArguments = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean linkedFloatFormat;
     private boolean linkedTypeMetamodel;
@@ -3641,8 +3644,10 @@ final class ScalarLowering {
         if (upstreamRuntime) {
             if (upstreamApplication() && LinkedRuntimeIteration.integerRange(t, unit))
                 return LinkedRuntimeIteration.RANGE;
-            if (!sourceLibrary && upstreamApplication() && UpstreamFrequencies.map(t, unit))
-                return UpstreamFrequencies.MAP;
+            if (!sourceLibrary && upstreamApplication()) {
+                var frequencyMap = UpstreamFrequencies.map(t, unit);
+                if (frequencyMap != null) return frequencyMap;
+            }
             if (sourceLibrary && LinkedRuntimeIteration.characterRange(t, unit))
                 return LinkedRuntimeIteration.CHARACTER_RANGE;
             if (d == unit.getObjectDeclaration()) return OBJECT;
@@ -5481,7 +5486,7 @@ final class ScalarLowering {
         if (!unusedLocalExtrema.isEmpty()) lowered.removeIf(function -> unusedLocalExtrema.contains(function.binding()));
         var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner(),
-                readsProcessArguments, copiesProcessArguments, stringIterableBridge);
+                readsProcessArguments, copiesProcessArguments, stringIterableBridge, callsUpstreamFrequencies);
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
         try {
             return new ExpressionRegions(integerCells).lower(application);
@@ -8195,7 +8200,7 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || upstreamRuntime || characterRange) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
-                if (UpstreamFrequencies.MAP.equals(source.type()) || LinkedRuntimeIteration.STRINGS.equals(source.type()))
+                if (UpstreamFrequencies.map(source.type()) || LinkedRuntimeIteration.STRINGS.equals(source.type()))
                     return linkedRuntimeTraversal(f, single, input, source, required(LinkedRuntimeIteration.element(sourceType, unit)));
                 if (nativeIterableReceiver(source) || characterRange && LinkedMapRuntime.ITERABLE.equals(source.type())) {
                     var element = LinkedRuntimeIteration.element(sourceType, unit);
@@ -8754,6 +8759,7 @@ final class ScalarLowering {
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
+        if (UpstreamFrequencies.map(expected) && expected.equals(value.type())) return;
         if ((LinkedArgumentSequences.registered(expected) || LinkedArgumentSequences.SEQUENCE.equals(expected)) && expected.equals(value.type()))
             return;
         if (linkedPublicRanges && LinkedPublicRanges.widens(value.type(), expected)) return;
@@ -9885,7 +9891,7 @@ final class ScalarLowering {
 
     private Statement linkedRuntimeTraversal(Tree.ForStatement loop, Tree.Variable variable, Tree.Term input, Expr source, Type element) {
         var cursor = new RuntimeMemberCall(LinkedMapRuntime.CURSOR, source, "iterator", List.of(), loc(input));
-        var carrier = UpstreamFrequencies.MAP.equals(source.type()) ? UpstreamFrequencies.ENTRY : null;
+        var carrier = UpstreamFrequencies.entryForMap(source.type());
         return linkedIteratorTraversal(loop, variable, cursor, element, carrier);
     }
 
@@ -9919,7 +9925,7 @@ final class ScalarLowering {
 
     private static Type upstreamIterationElement(Type type, Unit unit) {
         var element = LinkedRuntimeIteration.element(type, unit);
-        return element != null && upstreamElementBox(element, unit) != null ? element : null;
+        return element != null && LinkedRuntimeIteration.elementBox(element, unit) != null ? element : null;
     }
 
     private final Set<Tree.Term> upstreamEmptyInputs = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -9934,16 +9940,10 @@ final class ScalarLowering {
         return upstreamRuntime && !libraryUnits.contains(current);
     }
 
-    private static Reference upstreamElementBox(Type element, Unit unit) {
-        if (element.isExactly(unit.getIntegerType())) return new Reference(LanguageRuntime.INTEGER);
-        if (element.isExactly(unit.getCharacterType())) return new Reference(LanguageRuntime.CHARACTER);
-        return element.isExactly(unit.getObjectType()) ? OBJECT : null;
-    }
-
     private static boolean upstreamIterator(Type type, Unit unit) {
         var iterator = type == null ? null : type.resolveAliases();
         return iterator != null && iterator.getDeclaration() == unit.getIteratorDeclaration()
-                && upstreamElementBox(iterator.getTypeArgumentList().getFirst(), unit) != null;
+                && LinkedRuntimeIteration.elementBox(iterator.getTypeArgumentList().getFirst(), unit) != null;
     }
 
     private static boolean upstreamIterable(Type type, Unit unit) {
@@ -9986,12 +9986,12 @@ final class ScalarLowering {
                 || model.getSatisfiedTypes().size() != 1) return null;
         var applied = model.getSatisfiedTypes().getFirst().resolveAliases();
         if (upstreamIterator(applied, unit)) {
-            var element = upstreamElementBox(applied.getTypeArgumentList().getFirst(), unit);
+            var element = LinkedRuntimeIteration.elementBox(applied.getTypeArgumentList().getFirst(), unit);
             return new Reference(LinkedRuntimeIteration.BASE_ITERATOR, List.of(element));
         }
         if (applied.getDeclaration() != unit.getIterableDeclaration()
                 || !applied.getTypeArgumentList().getLast().isExactly(unit.getNullType())) return null;
-        var element = upstreamElementBox(applied.getTypeArgumentList().getFirst(), unit);
+        var element = LinkedRuntimeIteration.elementBox(applied.getTypeArgumentList().getFirst(), unit);
         return element == null ? null : new Reference(LinkedRuntimeIteration.BASE_ITERABLE,
                 List.of(element, new Reference(LanguageRuntime.NULL)));
     }
@@ -10030,16 +10030,23 @@ final class ScalarLowering {
                 : new CastExpr(LinkedMapRuntime.ITERABLE, input, loc(site));
     }
 
-    private Expr upstreamStringIterable(Tree.Term input) {
+    private Expr upstreamFrequencyReceiver(Tree.Term input) {
         var source = expr(input);
-        if (LinkedRuntimeIteration.STRINGS.equals(source.type())) return source;
+        if (nativeIterableReceiver(source) || LinkedRuntimeIteration.STRINGS.equals(source.type())) return source;
+        if (source.type() == Kind.STRING) return linkedStringBox(source, input);
+        return upstreamStringIterable(source, input);
+    }
+
+    private Expr upstreamStringIterable(Expr source, Tree.Term input) {
         var iterable = references.get(originalIterable);
-        if (iterable == null) reject(input, "Upstream frequencies requires a checked String iterable");
+        var element = LinkedRuntimeIteration.element(input.getTypeModel().resolveAliases(), unit);
+        if (iterable == null || element == null || !element.isExactly(unit.getStringType()))
+            reject(input, "Upstream frequencies requires a supported checked Iterable receiver");
         consume(source, iterable, input);
         stringIterableBridge = new IterableBridge(iterable,
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
                 memberBinding(originalIterator.getDirectMember("next", null, false)));
-        return new RuntimeCall(UpstreamFrequencies.STRINGS, CeylonJvmCompiler.MAIN_CLASS, UpstreamFrequencies.VIEW,
+        return new RuntimeCall(LinkedMapRuntime.ITERABLE, CeylonJvmCompiler.MAIN_CLASS, UpstreamFrequencies.STRING_VIEW,
                 List.of(boundary(source, iterable, input)), loc(input));
     }
 
@@ -10766,7 +10773,7 @@ final class ScalarLowering {
                     var part = expr(st.getExpressions().get(i));
                     if(owner==arithmeticOwners.get("Integral") && openArithmetic(st.getExpressions().get(i).getTypeModel()))
                         part=new MemberCall(Kind.STRING,new CastExpr(references.get(owner),part,loc(st)),bind(objectString),List.of(),loc(st));
-                    if (integerParser != null && part.type() == Kind.CHARACTER)
+                    if ((integerParser != null || upstreamApplication()) && part.type() == Kind.CHARACTER)
                         part = new RuntimeCall(Kind.STRING, LanguageRuntime.CHARACTER, "toString", List.of(part), loc(st));
                     nonNull(part, st.getExpressions().get(i)); scalarValue(part, st.getExpressions().get(i)); if(part.type()==Kind.BYTE) part=nativeOperation("toString",part,List.of(),Kind.STRING,st); parts.add(part);
                 }
@@ -12587,10 +12594,14 @@ final class ScalarLowering {
     }
 
     private Expr call(Tree.InvocationExpression c, boolean statement, boolean nonReturningValue) {
-        if (!sourceLibrary && upstreamApplication() && UpstreamFrequencies.call(c)) {
+        var frequencyMap = !sourceLibrary && upstreamApplication() ? UpstreamFrequencies.call(c) : null;
+        if (frequencyMap != null) {
             var input = ((Tree.QualifiedMemberExpression) c.getPrimary()).getPrimary();
-            return new RuntimeMemberCall(UpstreamFrequencies.MAP, upstreamStringIterable(input),
-                    "frequencies", arguments(c), loc(c));
+            if (c.getPositionalArgumentList() == null || !c.getPositionalArgumentList().getPositionalArguments().isEmpty())
+                reject(c, "Upstream frequencies requires an empty positional argument list");
+            callsUpstreamFrequencies = true;
+            return new RuntimeCall(frequencyMap, CeylonJvmCompiler.MAIN_CLASS, UpstreamFrequencies.CALL,
+                    List.of(upstreamFrequencyReceiver(input)), loc(c));
         }
         if (linkedCallableSequences) {
             var slice = linkedVariadicSequences ? LinkedArgumentSequences.slice(c) : null;
@@ -14903,7 +14914,7 @@ final class ScalarLowering {
     private Expr entryRead(Tree.QualifiedMemberExpression member) {
         var receiverType = member.getPrimary().getTypeModel().resolveAliases();
         var receiver = expr(member.getPrimary());
-        boolean upstream = UpstreamFrequencies.ENTRY.equals(receiver.type());
+        boolean upstream = UpstreamFrequencies.entry(receiver.type());
         if (upstream || linkedEntryTuple && (EntryTupleMetamodelProduct.entry(receiverType, unit)
                 || linkedTypeParameterMaps && LinkedTypeParameterMaps.entry(receiverType, unit))) {
             var model = unit.getEntryDeclaration();

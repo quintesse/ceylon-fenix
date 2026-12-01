@@ -216,6 +216,28 @@ The first launch prints no lines. The second prints `red=2` and `blue=1`.
 The third prints `two words=2`, `=2` and `🙂=1`. The program prints one
 complete line per key in the upstream map's iteration order.
 
+### Count characters in command-line arguments
+
+Use the JDK 25 compiler and the same three pinned upstream JARs as the range
+example. Each argument is a separate input to the histogram.
+
+~~~powershell
+$histogram = 'cli/src/test/resources/programs/upstream-character-histogram'
+java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root $histogram --entry demo::run --out build/upstream-histogram-app --language-runtime $language --java-dependency $common --java-dependency $model "$histogram/demo/module.ceylon" "$histogram/demo/run.ceylon"
+New-Item -ItemType Directory build/upstream-histogram-classes
+javac --release 25 -proc:none -cp $runtime -d build/upstream-histogram-classes build/upstream-histogram-app/src/org/eclipse/ceylon/fenix/generated/Program.java
+jar --create --file build/upstream-histogram-app.jar -C build/upstream-histogram-classes .
+$app = "build/upstream-histogram-app.jar;$runtime"
+$PSNativeCommandArgumentPassing = 'Standard'
+java -cp $app org.eclipse.ceylon.fenix.generated.Program
+java -cp $app org.eclipse.ceylon.fenix.generated.Program ''
+java -cp $app org.eclipse.ceylon.fenix.generated.Program 'A🙂A🙂' ''
+~~~
+
+The first two launches print no lines. The third prints `A=2` and
+`🙂=2` in the upstream map's iteration order. String iteration uses
+Unicode code points, so each supplementary character is a single key.
+
 ## Compile and use a source library
 
 Use the staged JDK 25 compiler from the project root. This example builds the

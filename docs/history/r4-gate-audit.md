@@ -1814,3 +1814,131 @@ This supplies a regression witness for the existing private Iterable path
 alongside the word counter and its argument-boundary program. Probe sources
 and checker output are in
 `E:/fenix-validation/ballot-investigation-4cca4a32`.
+
+## 2026-12-01 upstream character histogram
+
+The compiler checks the refinement of `Iterable.frequencies()` together with
+its applied result. Its receiver element must match the key of
+`Map<Key,Integer>`, with String, Character and Integer using the same result
+and traversal lowering. Helpers and saved values retain the concrete boxed
+key and count in the emitted Java Map signature. The original Ceylon
+implementation performs counting. The reporter consumes the upstream
+iterator, compares its result with the upstream Finished value and reads
+the upstream Entry getters.
+
+The Character and Integer cases use the existing upstream iterable
+argument transport for a boxed String and an integer range, respectively.
+The String case retains the lazy private-to-upstream Iterable view for
+tuple and literal ballots and accepts the already-upstream argument
+sequence directly. The collection-use check recognizes the checked call as
+a terminal receiver read. Character interpolation uses the runtime's
+`Character.toString(int)` so supplementary code points remain single keys
+when printed.
+
+The focused CLI run passed eight cases, including the packaged histogram,
+the Integer witness, the ballot and saved-literal programs, String
+iteration, the word counter, argument boundaries, and a located rejection
+of Map lookup. The packaged histogram case passes one module through the
+public CLI, stock `javac --release 25 -proc:none` and stock `jar --create`,
+then launches that same artifact against the three pinned runtime JARs.
+It checks the applied Map signatures and the upstream invocation owners
+in the stock classfile. The Integer witness uses both entry fields in
+arithmetic after passing the range, frequency map and entries through
+their checked types.
+
+| Histogram arguments | Complete stdout, in any order | Exit |
+| --- | --- | --- |
+| No arguments | No lines | 0 |
+| `""` | No lines | 0 |
+| `"A🙂A🙂" ""` | `A=2`, `🙂=2` | 0 |
+
+The Integer witness prints exactly `31`, `41`, and `51` in any order and
+exits 0. Both comparisons preserve multiplicity.
+[CLI commands](../usage/jvm-execution.md#count-characters-in-command-line-arguments)
+
+The standalone stock JDK 25 run reproduced the three launches and the
+Integer witness. Its disassembly shows the reporter's upstream
+`Map.iterator`, `Entry.getKey`, and `Entry.getItem` calls and the lowering
+helper's upstream `Iterable.frequencies` call. The public CLI exited 1
+for Map lookup at line 3, column 11 with an unsupported JVM scalar
+expression diagnostic. See `manual.ps1` and `manual-stock.log` in the
+candidate evidence.
+
+The candidate based on `1c6c715d` has 1,270 computation paths, including two
+new fixture files, and three pinned JARs. The manifest SHA-256 is
+`b55585c2080123fac850128e3b96f0e1ce7f7c22187801ca95331ea18556fe72`. The
+manifest, replica verification and focused JUnit XML are under
+`E:/fenix-validation/character-histogram-candidate-1-20261201/evidence`.
+
+The sibling-free replica passed all 686 clean offline tests in 648.109
+seconds. The completion limit is 630 seconds. The runtime growth finding
+remains open before independent approval.
+[Validation and timing](development-feedback.md#2026-12-01-upstream-character-histogram)
+
+### Histogram candidate 2
+
+The candidate retains the same compiler implementation and fixture programs.
+The only computation path changed since candidate 1 is
+`cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java`.
+The harness reuses its immutable compiler distribution and preserves
+private copies for five mutation and standalone isolation cases.
+Thirteen focused cases passed, including every case with a private copy
+and all eight frequency and argument regressions.
+
+The digest of the 1,270-path and three-JAR manifest is
+`bdf7267b845c4f328d7e38d436e90272709b6c60204a0cf9489ee199a0b8355c`.
+The replica and focused evidence are under
+`E:/fenix-validation/character-histogram-candidate-2-20261201`.
+[Matched timing and staging measurements](development-feedback.md#matched-cli-timing-and-immutable-staging)
+
+The candidate 2 clean run passed all 686 tests and matched the pre-run
+manifest. Its 632.102-second wrapper exceeded the 630-second budget.
+[Candidate 2 timing](development-feedback.md#character-histogram-candidate-2-completion)
+
+### Histogram candidate 3
+
+The compiler implementation and fixture programs are identical to the
+first two candidates. The CLI test harness retains finite worker
+recycling with up to eight builder commands and 24 stock JDK tool
+commands per worker. The malformed archive setup avoids recompression.
+The same real subprocesses, output assertions and isolated test
+artifacts remain in use. Sixteen focused cases passed, including
+the histogram, independent Integer witness, ballot regression,
+positive fixture builds, malformed archive diagnostics and private
+compiler staging.
+
+The digest of the 1,270-path and three-JAR manifest is
+`60308048110318a21d403aa17e38916cb28a0054275bd41063ca1071fa0aa6a4`.
+The replica and focused evidence are under
+`E:/fenix-validation/character-histogram-candidate-3-20261201`.
+[Fixture setup timing probes](development-feedback.md#fixture-worker-and-archive-timing-probe)
+
+The candidate 3 clean suite passed all 686 tests in 604.423 seconds.
+The clean wrapper and the matched control results are ready for
+independent review. The previous stock-tool replay applies to the
+same production compiler and fixture hashes.
+[Candidate 3 validation](development-feedback.md#character-histogram-candidate-3-completion)
+
+### Histogram round 1 approval and closure
+
+On 2026-12-01 the independent reviewer returned **APPROVED** for the
+1,270-path computation manifest with SHA-256
+`60308048110318a21d403aa17e38916cb28a0054275bd41063ca1071fa0aa6a4`.
+The sibling-free clean run passed 686 fresh tests in 604.423 seconds.
+
+The reviewer reproduced the three stock JDK 25 launches from one
+packaged histogram and independently checked duplicate rows across
+arguments, composed and combining characters, and the checked Entry
+types. A separate packaged program verified direct String frequencies,
+saved typed maps, descending Integer ranges and literal ballots.
+`Map<Object,Integer>` produced a located rejection with exit 1.
+
+The timing finding is closed. The reviewer reconciled the wrapper and
+case timings with the alternating CLI replay, widespread slowdown in
+unchanged tasks against the ballot run, and the measured fixture setup
+savings. The evidence supports run-to-run variation and the bounded
+cost of the added coverage. The approved candidate used the same
+computation inputs in the checkout, index and clean replica. The
+two untracked spec drafts retained their original bytes.
+[Independent verdict](<E:/fenix-validation/character-histogram-candidate-3-20261201/review-round-1/verdict.md>)
+[Approved timing and coverage](development-feedback.md#character-histogram-candidate-3-completion)

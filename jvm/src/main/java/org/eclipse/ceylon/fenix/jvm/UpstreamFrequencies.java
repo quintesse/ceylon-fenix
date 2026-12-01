@@ -8,30 +8,48 @@ import org.eclipse.ceylon.model.typechecker.model.Unit;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.Kind;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.Reference;
 
-/** Checked String frequency maps in applications linked against the upstream runtime. */
+/** The applied frequency Map and Entry carriers supported by upstream applications. */
 final class UpstreamFrequencies {
     private UpstreamFrequencies() {}
 
-    static final Reference STRINGS = new Reference(LanguageRuntime.ITERABLE, List.of(LinkedString.BOX));
-    private static final List<Kind> COMPONENTS = List.of(LinkedString.BOX, new Reference(LanguageRuntime.INTEGER));
-    static final Reference MAP = new Reference("ceylon.language.Map", COMPONENTS);
-    static final Reference ENTRY = new Reference("ceylon.language.Entry", COMPONENTS);
-    static final String VIEW = "$upstreamStringIterable";
+    static final String CALL = "$upstreamFrequencies";
+    static final String STRING_VIEW = "$upstreamStringIterable";
+    static final String MAP_OWNER = "ceylon.language.Map";
+    static final String ENTRY_OWNER = "ceylon.language.Entry";
 
-    static boolean map(Type type, Unit unit) {
-        return type.getDeclaration() == unit.getMapDeclaration()
-                && type.getVarianceOverrides().isEmpty()
-                && type.getTypeArgumentList().getFirst().isExactly(unit.getStringType())
-                && type.getTypeArgumentList().getLast().isExactly(unit.getIntegerType());
+    static Reference map(Type type, Unit unit) {
+        if (type.getDeclaration() != unit.getMapDeclaration() || !type.getVarianceOverrides().isEmpty()) return null;
+        var arguments = type.getTypeArgumentList();
+        if (arguments.size() != 2 || !arguments.getLast().isExactly(unit.getIntegerType())) return null;
+        var key = arguments.getFirst();
+        var box = key.isExactly(unit.getStringType()) ? LinkedString.BOX : LinkedRuntimeIteration.elementBox(key, unit);
+        if (box == null || box.equals(ScalarIr.OBJECT)) return null;
+        return new Reference(MAP_OWNER, List.of(box, new Reference(LanguageRuntime.INTEGER)));
     }
 
-    static boolean call(Tree.InvocationExpression call) {
+    static boolean map(Kind kind) {
+        return kind instanceof Reference ref && ref.binding().equals(MAP_OWNER) && ref.arguments().size() == 2;
+    }
+
+    static Reference entryForMap(Kind kind) {
+        return map(kind) ? new Reference(ENTRY_OWNER, ((Reference) kind).arguments()) : null;
+    }
+
+    static boolean entry(Kind kind) {
+        return kind instanceof Reference ref && ref.binding().equals(ENTRY_OWNER) && ref.arguments().size() == 2;
+    }
+
+    static Reference call(Tree.InvocationExpression call) {
         if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
                 || member.getStaticMethodReference() || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || member.getDeclaration() == null) return false;
+                || member.getDeclaration() == null) return null;
         var unit = call.getUnit();
-        return member.getDeclaration().getRefinedDeclaration() == unit.getIterableDeclaration()
-                .getDirectMember("frequencies", null, false)
-                && map(call.getTypeModel().resolveAliases(), unit);
+        if (member.getDeclaration().getRefinedDeclaration() != unit.getIterableDeclaration()
+                .getDirectMember("frequencies", null, false)) return null;
+        var type = call.getTypeModel().resolveAliases();
+        var map = map(type, unit);
+        if (map == null) return null;
+        var element = LinkedRuntimeIteration.element(member.getPrimary().getTypeModel().resolveAliases(), unit);
+        return element != null && element.isExactly(type.getTypeArgumentList().getFirst()) ? map : null;
     }
 }

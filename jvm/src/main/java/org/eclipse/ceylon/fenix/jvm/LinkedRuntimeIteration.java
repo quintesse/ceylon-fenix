@@ -24,6 +24,12 @@ final class LinkedRuntimeIteration {
         return iterable == null ? null : iterable.getTypeArgumentList().getFirst();
     }
 
+    static ScalarIr.Reference elementBox(Type element, Unit unit) {
+        if (element.isExactly(unit.getIntegerType())) return new ScalarIr.Reference(LanguageRuntime.INTEGER);
+        if (element.isExactly(unit.getCharacterType())) return new ScalarIr.Reference(LanguageRuntime.CHARACTER);
+        return element.isExactly(unit.getObjectType()) ? ScalarIr.OBJECT : null;
+    }
+
     static boolean characterRange(Type type, Unit unit) {
         return range(type, unit, unit.getCharacterType());
     }

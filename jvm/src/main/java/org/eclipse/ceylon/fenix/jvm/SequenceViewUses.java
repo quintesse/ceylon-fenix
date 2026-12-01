@@ -214,10 +214,10 @@ final class SequenceViewUses {
         this.singletonTail = singletonTail;
     }
 
-    private Set<Tree.InvocationExpression> terminalCalls = Set.of();
+    private Set<Tree.InvocationExpression> terminalReceiverCalls = Set.of();
 
-    void allowTerminalCalls(Set<Tree.InvocationExpression> calls) {
-        terminalCalls = calls;
+    void allowTerminalReceiverCalls(Set<Tree.InvocationExpression> calls) {
+        terminalReceiverCalls = calls;
     }
 
     void trackBlockedTupleTerminals(BlockedTupleTerminals blockedTupleTerminals) {
@@ -539,7 +539,8 @@ final class SequenceViewUses {
                     && parents.get(clause) instanceof Tree.LetExpression let
                     && let.getLetClause() == clause -> follow(let, call, flow);
             case Tree.QualifiedMemberExpression member when member.getPrimary() == value -> {
-                if (!terminalCalls.isEmpty() && !flow.isPair() && terminalCalls.contains(directInvocation(member))) return;
+                if (!terminalReceiverCalls.isEmpty() && !flow.isPair()
+                        && terminalReceiverCalls.contains(directInvocation(member))) return;
                 if (boundedStream != null) {
                     if (flow.isPair()) {
                         rejectPair(member);

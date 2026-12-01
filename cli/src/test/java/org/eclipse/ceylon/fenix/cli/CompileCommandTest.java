@@ -82,10 +82,15 @@ class CompileCommandTest {
     Path lib, home, script;
     record Run(int exit, String out, String err) {}
     @BeforeEach void stage() throws Exception {
-        lib = copyCompilerLib(dir.resolve("lib"));
+        lib = fixtureCompilerLib();
         home = Files.createDirectory(dir.resolve("home"));
         script = Files.copy(Path.of(System.getProperty("compiler.script")), dir.resolve("compile.java"));
     }
+    // Archive mutations and relocation checks work on a separate distribution.
+    private void stagePrivateCompilerLib() throws IOException {
+        lib = copyCompilerLib(dir.resolve("lib"));
+    }
+
     private static Path copyCompilerLib(Path target) throws IOException {
         Files.createDirectory(target);
         try (var jars = Files.list(Path.of(System.getProperty("parser.lib")))) {
@@ -111,13 +116,13 @@ class CompileCommandTest {
     private FixtureToolWorker compilerFixtureWorker() throws IOException {
         if (runtimeFixtureWorker == null) {
             var setup = Files.createDirectory(sharedRuntimeDirectory.resolve("fixture-builder"));
-            runtimeFixtureWorker = new FixtureToolWorker(setup, fixtureCompilerLib(), 4);
+            runtimeFixtureWorker = new FixtureToolWorker(setup, fixtureCompilerLib(), 8);
         }
         return runtimeFixtureWorker;
     }
     private Run fixtureTool(String tool, List<String> arguments) throws Exception {
         if (stockToolWorker == null)
-            stockToolWorker = new FixtureToolWorker(Files.createDirectory(sharedRuntimeDirectory.resolve("stock-tools")), null, 8);
+            stockToolWorker = new FixtureToolWorker(Files.createDirectory(sharedRuntimeDirectory.resolve("stock-tools")), null, 24);
         var result = stockToolWorker.run(tool, arguments, dir);
         return new Run(result.exit(), result.out(), result.err());
     }
@@ -651,8 +656,24 @@ class CompileCommandTest {
     @Test
     void upstreamBallotTallyPassesFrequencyMapBetweenCheckedHelpers() throws Exception {
         var app = packageUpstreamApplication("upstream-ballot-tally");
+        assertFrequencyMapCalls(app, "String");
+        assertFrequencyOutput(app, List.of());
+        assertFrequencyOutput(app, List.of("blue=1", "red=2"), "red", "blue", "red");
+        assertFrequencyOutput(app, List.of("=2", "two words=2", "🙂=1"), "two words", "", "two words", "🙂", "");
+    }
+
+    @Test
+    void upstreamCharacterHistogramCountsCodePointsInEachArgument() throws Exception {
+        var app = packageUpstreamApplication("upstream-character-histogram");
+        assertFrequencyMapCalls(app, "Character");
+        assertFrequencyOutput(app, List.of());
+        assertFrequencyOutput(app, List.of(), "");
+        assertFrequencyOutput(app, List.of("A=2", "🙂=2"), "A🙂A🙂", "");
+    }
+
+    private void assertFrequencyMapCalls(UpstreamApplication app, String key) throws IOException {
         var source = app.source();
-        var type = "ceylon.language.Map<? extends ceylon.language.String, ? extends ceylon.language.Integer>";
+        var type = "ceylon.language.Map<? extends ceylon.language." + key + ", ? extends ceylon.language.Integer>";
         assertTrue(source.lines().anyMatch(line -> line.contains("static " + type + " ")), source);
         assertTrue(source.lines().anyMatch(line -> line.contains("static void ") && line.contains("(" + type + " ")), source);
         var calls = invocations(Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class")));
@@ -660,9 +681,6 @@ class CompileCommandTest {
                 && call.name().equalsString("frequencies")));
         assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Map")
                 && call.name().equalsString("iterator")));
-        assertBallotCounts(app, List.of());
-        assertBallotCounts(app, List.of("blue=1", "red=2"), "red", "blue", "red");
-        assertBallotCounts(app, List.of("=2", "two words=2", "🙂=1"), "two words", "", "two words", "🙂", "");
     }
 
     @Test
@@ -683,10 +701,48 @@ class CompileCommandTest {
         assertEquals("", compiled.err());
         var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
                 UPSTREAM_PROGRAM.replace('/', '.'));
-        assertBallotCounts(app, List.of("=1", "literal=2", "two words=1"), "", "two words");
+        assertFrequencyOutput(app, List.of("=1", "literal=2", "two words=1"), "", "two words");
     }
 
-    private void assertBallotCounts(UpstreamApplication app, List<String> expected, String... arguments) throws Exception {
+    @Test
+    void upstreamIntegerFrequencyEntriesKeepTheirTypesThroughHelpers() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-character-histogram");
+        Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                Map<Integer,Integer> frequencies({Integer*} numbers) => numbers.frequencies();
+
+                void report(Map<Integer,Integer> counts) {
+                    for (row in counts) {
+                        print(row.key * 10 + row.item);
+                    }
+                }
+
+                shared void run() {
+                    report(frequencies(3..5));
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
+                UPSTREAM_PROGRAM.replace('/', '.'));
+        assertFrequencyOutput(app, List.of("31", "41", "51"));
+    }
+
+    @Test
+    void upstreamFrequencyMapLookupRemainsUnsupported() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-character-histogram");
+        Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                shared void run() {
+                    value counts = "A".frequencies();
+                    print(counts.get('A') else 0);
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(1, compiled.exit(), compiled.err());
+        assertTrue(compiled.err().matches("(?s).*run\\.ceylon:3:[1-9][0-9]*: error: Unsupported .*"), compiled.err());
+    }
+
+    private void assertFrequencyOutput(UpstreamApplication app, List<String> expected, String... arguments) throws Exception {
         var run = launchUpstreamApplication(app, arguments);
         assertEquals(0, run.exit(), run.err());
         assertEquals("", run.err());
@@ -3817,6 +3873,7 @@ class CompileCommandTest {
     private static void rewriteRuntime(Path from, Path to, String replaced, byte[] replacement) throws IOException {
         try (var input = new JarFile(from.toFile()); var stream = new BufferedOutputStream(Files.newOutputStream(to));
              var output = new JarOutputStream(stream)) {
+            output.setLevel(java.util.zip.Deflater.NO_COMPRESSION);
             for (var entry : Collections.list(input.entries()).reversed()) {
                 if (entry.getName().equals(replaced)) continue;
                 output.putNextEntry(new JarEntry(entry.getName()));
@@ -8480,6 +8537,7 @@ class CompileCommandTest {
     }
 
     private void assertModifiedRuntimeHeadersAreRejected(Path runtime) throws Exception {
+        stagePrivateCompilerLib();
         var checker = lib.resolve("typechecker-0.1.0.jar");
         var intact = Files.readAllBytes(checker);
         for (var property : List.of("runtime.integerSize", "system.milliseconds")) {
@@ -8704,6 +8762,7 @@ class CompileCommandTest {
     }
 
     @Test void isolatedSourceStreamsClassesJarAndTransactionalFailures() throws Exception {
+        stagePrivateCompilerLib();
         String expected;
         try(var in=getClass().getResourceAsStream("/programs/streams/success.ceylon")){fixture(new String(in.readAllBytes(),StandardCharsets.UTF_8));}
         try(var in=getClass().getResourceAsStream("/programs/streams/expected.txt")){expected=new String(in.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n");}
@@ -8782,6 +8841,7 @@ class CompileCommandTest {
         }
     }
     @Test void isolatedDistributionCompileRunJdepsAndJar() throws Exception {
+        stagePrivateCompilerLib();
         try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate/app/run.ceylon")) {
             fixture(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
         }
@@ -9623,6 +9683,7 @@ class CompileCommandTest {
         }
     }
     @Test void corruptBootstrapIsInternal() throws Exception {
+        stagePrivateCompilerLib();
         fixture("shared void run(){}");
         Path jar = lib.resolve("typechecker-0.1.0.jar"), corrupt = lib.resolve("corrupt.tmp");
         byte[] intact=Files.readAllBytes(jar);
@@ -9676,6 +9737,7 @@ class CompileCommandTest {
         assertTrue(nativeFailure.err.contains("Pinned native input mismatch"),nativeFailure.err);assertFalse(Files.exists(dir.resolve("app")));
     }
     @Test void unrelatedAnnotationProcessorCannotRun() throws Exception {
+        stagePrivateCompilerLib();
         fixture("shared void run(){print(\"safe\");}");
         Path src = dir.resolve("Poison.java"), classes = Files.createDirectory(dir.resolve("poison"));
         Files.writeString(src, """

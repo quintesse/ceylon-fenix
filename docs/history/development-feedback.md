@@ -16202,3 +16202,229 @@ It includes `completion.json`, `completion.log`, `timeline.tsv`, JUnit XML
 under `cli`, `jvm` and `typechecker`, and the numerical comparisons in
 `comparison-vs-word-counter.json` and `comparison-vs-bootstrap-start.json`.
 [Stock-tool reproduction](r4-gate-audit.md#2026-12-01-upstream-ballot-tally)
+
+## 2026-12-01 upstream character histogram
+
+The frozen candidate at base `1c6c715d` ran on Windows 11 Pro
+10.0.26200, AMD Ryzen 9 5950X, Temurin 25.0.4.1+1 and Gradle 9.2.1.
+The manifest for the original inputs and the staged, pre-run and post-run
+replica matches on 1,270 paths and three pinned JARs. The replica has no
+sibling legacy checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **648.109 seconds**, with **686 passes** across
+105 CLI, 407 JVM and 174 frontend cases and zero failures, errors or
+skips. All test tasks ran freshly. Coverage adds the packaged histogram,
+the Integer frequency witness and the located rejection of Map lookup.
+The coverage count grows by three from the ballot tally.
+
+### Character histogram runtime growth review
+
+| Measure, seconds | Bootstrap range start | Accepted ballot tally | Histogram candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 558.134 | 648.109 |
+| CLI check finished last | 608.487 | 558.063 | 648.031 |
+| JVM check finished | 345.498 | 328.364 | 430.936 |
+| Typechecker check finished | 242.998 | 239.963 | 310.236 |
+
+The wrapper grew by 89.975 seconds (16.121%) against the preceding
+[ballot tally](#2026-12-01-upstream-ballot-tally) and 39.582 seconds
+(6.505%) against the [bootstrap range start](#2026-11-29-upstream-134-range-application).
+Both growth screens apply. The wrapper also exceeds the 630-second
+completion limit. The timing finding is open.
+
+| New case, JUnit seconds | Case | Peer median |
+| --- | ---: | ---: |
+| Stock-packaged histogram | 4.003 | 4.437 |
+| Integer frequencies with checked helpers | 1.099 | 1.796 |
+| Located Map lookup rejection | 1.341 | 2.678 |
+
+The first peer group consists of the stock-packaged ballot, word counter
+and String traversal. The second consists of the saved-literal and
+argument-boundary cases, which compile in process and launch against the
+pinned runtime. The third uses the located null-key rejection. None of the
+new or existing cases crosses its individual screen against the ballot.
+The accepted batch-start signals still appear for range packaging and
+boxed Comparison linkage. Their candidate times are 14.908 and 15.875
+seconds, compared with 15.633 and 15.766 in the ballot tally. The same
+case workloads remain in force.
+
+Median change for unchanged cases against the ballot was +0.246 seconds
+across 97 CLI cases, +0.394 across 407 JVM cases, and +0.041 across 174
+frontend cases. JVM and frontend test-case work increased from 711.128
+to 948.889 summed seconds and from 110.651 to 139.929, respectively.
+136 of 174 unchanged frontend cases slowed, even though no frontend
+computation inputs changed. The accepted word counter had a similar
+139.772 seconds of frontend work. These overlapping test times measure
+work and cannot explain the wrapper delta by addition.
+
+Evidence is in
+`E:/fenix-validation/character-histogram-candidate-1-20261201/evidence`,
+including `completion.json`, `completion.log`, `timeline.tsv`, JUnit XML
+under `cli`, `jvm` and `typechecker`, and the numerical comparisons
+`comparison-vs-ballot.json` and `comparison-vs-bootstrap-start.json`.
+[Stock-tool reproduction](r4-gate-audit.md#2026-12-01-upstream-character-histogram)
+
+### Matched CLI timing and immutable staging
+
+The CLI task finished last in both clean runs. Three controls ran serially
+from each frozen replica in ballot, histogram, histogram, ballot order.
+The same JDK and Gradle wrapper selected the same cases with an isolated
+test worker. All 12 cases passed with the following command.
+
+~~~powershell
+.\gradlew.bat :cli:test --rerun --offline --no-build-cache --console=plain --max-workers=4 --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --tests '*CompileCommandTest.isolatedSourceStreamsClassesJarAndTransactionalFailures' --tests '*CompileCommandTest.upstreamBallotTallyPassesFrequencyMapBetweenCheckedHelpers'
+~~~
+
+| Seconds | Ballot A1 | Histogram B1 | Histogram B2 | Ballot A2 | Median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CLI wrapper | 126.904 | 124.116 | 121.779 | 119.023 | −0.016 |
+| Original Maps across libraries | 94.036 | 94.692 | 92.880 | 90.524 | +1.506 |
+| Source streams and transactional failures | 25.273 | 22.612 | 22.774 | 22.357 | −1.122 |
+| Packaged ballot tally | 4.460 | 4.370 | 4.366 | 4.412 | −0.068 |
+
+The Original Maps case added 15.863 seconds in the clean run. Its
+matched median difference was 1.506 seconds, within the accepted pair's
+3.512-second spread. The focused wrapper difference was 0.016 seconds
+in the opposite direction. Along with the unchanged frontend and JVM
+controls, the paired replay supports run-to-run variation in the
+clean run. The separate 630-second gate still applies.
+
+The CLI fixture harness now shares the existing immutable compiler JAR
+copy among ordinary compile tests. The archive mutation and standalone
+relocation cases still receive their own copies. Tests retain separate
+working directories, homes, launch scripts, emitted classes and packaged
+outputs. The staged compiler-path change neither removes a test nor
+substitutes in-process calls for fresh subprocesses. Using the same
+JDK Files.copy operation, an alternating probe measured a median of
+0.675 seconds for staging and removing 80 private distributions versus
+0.083 seconds for six copies, a direct saving of 0.593 seconds.
+This saving alone cannot recover the candidate 1 timing overage. The
+matched controls and staging probe are in the candidate 1 evidence.
+
+### Character histogram candidate 2 completion
+
+The same clean offline command and sibling-free setup passed all 686
+tests in **632.102 seconds**, with 105 CLI, 407 JVM and 174 frontend
+cases freshly executed. The wrapper exited 0 with zero failures, errors
+or skips. The current CLI, JVM and frontend checks finished at 632.016,
+417.216 and 298.117 seconds. The candidate kept the same production
+compiler and fixture inputs. Only the CLI harness differs from candidate
+1.
+
+The wrapper was 16.007 seconds faster than candidate 1, 73.968 seconds
+(13.253%) slower than the accepted ballot tally and 23.575 seconds
+(3.874%) slower than the bootstrap start. The measured staging savings
+account for about 0.593 seconds in isolation. Unchanged frontend and
+JVM checks also finished 12.119 and 13.720 seconds faster than candidate
+1. Both wrapper growth screens still apply and the wrapper remained
+2.102 seconds over budget.
+
+The histogram, Integer witness and lookup diagnostic took 3.994,
+1.427 and 1.142 JUnit seconds, against their peer medians of 4.032,
+1.728 and 2.592. No individual case crosses a screen against the ballot.
+The previously reviewed batch-start Comparison and range cases took
+16.293 and 13.890 seconds respectively, compared with 15.766 and
+15.633 in the ballot tally.
+
+The pre-run and post-run manifest SHA-256 is
+`bdf7267b845c4f328d7e38d436e90272709b6c60204a0cf9489ee199a0b8355c`.
+The comparison reports, focused and full XML, wrapper log and task
+timeline are under
+`E:/fenix-validation/character-histogram-candidate-2-20261201/evidence`.
+
+### Fixture worker and archive timing probe
+
+The next candidate keeps the existing external fixture workers and
+per-command deadlines. A builder worker now accepts up to eight commands
+before recycling, and a stock JDK tool worker accepts up to 24.
+Each request still has its own output files, original arguments, exit
+and stream checks. The production compiler, standalone public CLI runs,
+packaged application launches and Gradle worker counts have the same
+inputs and behavior. Test archive mutations retain the original entry
+order, absence and replacement recipes and use zero compression for the
+short-lived rewritten archive.
+
+| Setup seconds | Earlier A1 | Revised B1 | Revised B2 | Earlier A2 | Median saving |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eight runtime fixture builds | 17.360 | 14.191 | 14.354 | 17.405 | 3.110 |
+| Sixteen stock javac and jar pairs | 2.322 | 1.503 | 1.417 | 2.396 | 0.899 |
+| Sixty archive rewrites | 0.596 | 0.204 | 0.178 | 0.514 | 0.364 |
+
+The worker probe used the existing fixture worker and compared each
+runtime JAR's complete SHA-256 across the four runs. The stock pairs
+checked that each JAR contains the expected emitted class bytes and the
+rewrite probe compared entry order, names and SHA-256 payloads for all
+240 archives. Probe sources and transcripts are in the candidate 2
+evidence. The timings measure representative fixture setup with other
+Gradle work idle.
+
+### Character histogram candidate 3 completion
+
+The same clean offline command and sibling-free replica passed all
+**686 tests in 604.423 seconds**, with 105 CLI, 407 JVM and 174 frontend
+tests freshly executed. The wrapper exited 0 with zero failures, errors
+or skips. The margin under the 630-second limit is 25.577 seconds.
+The staging and test-worker changes kept the three new behaviors and
+every prior test.
+
+| Measure, seconds | Ballot tally | Histogram candidate 2 | Histogram candidate 3 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 558.134 | 632.102 | 604.423 |
+| CLI check finished last | 558.063 | 632.016 | 604.321 |
+| JVM check finished | 328.364 | 417.216 | 421.821 |
+| Typechecker check finished | 239.963 | 298.117 | 301.020 |
+
+The wrapper was 27.679 seconds faster than candidate 2 and 4.104
+seconds faster than the 608.527-second bootstrap start. The
+46.289-second increase (8.293%) against the ballot still triggers
+the wrapper screen. The matched clean and focused evidence is
+available for independent review.
+
+The histogram took 3.813 JUnit seconds against a 4.040-second median
+for stock-packaged peers. The Integer witness took 1.101 against
+1.675 for peers that compile in process and launch against the
+pinned runtime. The lookup diagnostic took 1.159 against 2.435
+for the located null-key rejection. None crosses a growth screen.
+The packaged ballot, saved-literal regression, word counter, String
+iteration and argument-boundary cases took 4.265, 1.502, 4.040,
+3.585 and 1.848 seconds. No existing case crossed the individual
+screen against the ballot. The expanded range case remains flagged
+against the bootstrap start with 13.632 seconds versus 5.479 at the
+start and 15.633 in the ballot tally. Its previously reviewed coverage
+remains in force.
+
+The median change for cases outside the changed CLI behavior group
+was +0.018 seconds for 97 CLI cases, +0.345 for 407 JVM cases, and
++0.019 for 174 frontend cases against the ballot. The CLI controls
+took 557.656 summed seconds versus 519.222. The JVM and frontend
+controls took 924.463 and 136.214 versus 711.128 and 110.651.
+Against candidate 2, the 100 remaining CLI cases took 563.729
+versus 592.827 summed seconds while unchanged JVM and frontend
+work remained near the candidate 2 measurements. The individually
+measured fixture savings account for some of the improvement.
+The focused paired replay and the broad variation in unchanged
+tasks provide context for the residual ballot difference.
+
+The frozen manifest SHA-256
+`60308048110318a21d403aa17e38916cb28a0054275bd41063ca1071fa0aa6a4`
+matches the replica before and after the command. The wrapper log,
+timeline, test XML and comparison JSON are under
+`E:/fenix-validation/character-histogram-candidate-3-20261201/evidence`.
+
+### Character histogram round 1 timing approval
+
+The independent reviewer closed the growth finding on 2026-12-01. The
+604.423-second wrapper passed the 630-second limit. Against the ballot,
+394 of 407 unchanged JVM cases and 136 of 174 unchanged frontend cases
+were slower. In the matched CLI replay the candidate and ballot wrapper
+medians differed by 0.016 seconds, and the Original Maps median
+difference of 1.506 seconds was within the accepted pair's
+3.512-second spread. The reviewer accounted for the residual wrapper
+signal as run-to-run variation and the measured cost of the new coverage.
+The historical range case retained its reviewed coverage and took
+13.632 seconds, down from 15.633 in the ballot run.
+[Review and closure](r4-gate-audit.md#histogram-round-1-approval-and-closure)
