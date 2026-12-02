@@ -12,6 +12,8 @@ public final class TypecheckResult {
     private final List<Diagnostic> diagnostics;
     private final boolean analysisCompleted;
     private final JavaBindings javaBindings;
+    private final List<CheckedUnit> libraryFunctionUnits;
+    public List<CheckedUnit> libraryFunctionUnits() { return libraryFunctionUnits; }
     private final List<VerifiedLanguageFunction> executable;
     private final VerifiedFinishedUnit finished;
     private final VerifiedComparisonUnit comparison;
@@ -49,13 +51,14 @@ public final class TypecheckResult {
     public VerifiedComparisonUnit executableComparisonUnit() { return comparison; }
     public VerifiedComparableUnit executableComparableUnit() { return comparable; }
     public TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted, JavaBindings javaBindings) {
-        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), null, null, null, List.of(), null, List.of(), null, null, null, null, null, null, null, null);
+        this(units, diagnostics, analysisCompleted, javaBindings, List.of(), List.of(), null, null, null, List.of(), null, List.of(), null, null, null, null, null, null, null, null);
     }
     TypecheckResult(List<CheckedUnit> units, List<Diagnostic> diagnostics, boolean analysisCompleted,
-            JavaBindings javaBindings, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols) {
+            JavaBindings javaBindings, List<CheckedUnit> libraryFunctionUnits, List<VerifiedLanguageFunction> executable, VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable, List<VerifiedNumericUnit> numeric, VerifiedNativeNumbers nativeNumbers, List<VerifiedStreamUnit> streams, VerifiedArray array, VerifiedSequences sequences, VerifiedSpan span, Function classNameHeader, VerifiedEntry entry, VerifiedInitializationError initializationError, VerifiedNothingGetter nothingGetter, VerifiedResourceProtocols resourceProtocols) {
         this.units = List.copyOf(units); this.diagnostics = List.copyOf(diagnostics);
         this.analysisCompleted = analysisCompleted; this.javaBindings = Objects.requireNonNull(javaBindings);
         this.executable = List.copyOf(executable);
+        this.libraryFunctionUnits = List.copyOf(libraryFunctionUnits);
         this.finished = finished; this.comparison = comparison; this.comparable = comparable; this.numeric = List.copyOf(numeric); this.nativeNumbers=nativeNumbers; this.streams=List.copyOf(streams);
         this.array = array;
         this.sequences = sequences;
