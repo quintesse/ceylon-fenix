@@ -51,7 +51,7 @@ final class ExpressionRegions {
                     wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication(),p.elementNullability())).toList(),
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
-                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing(),p.nullableElement())).toList(),
+                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing(),p.elementNullability())).toList(),
                 app.array(), app.fixedTuple(), app.readsProcessArguments(),
                 app.iterationBridges(), app.privateIterationDispatch(), app.privateCursorDispatch());
     }

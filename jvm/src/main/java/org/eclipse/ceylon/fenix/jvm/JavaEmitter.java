@@ -349,7 +349,8 @@ final class JavaEmitter {
                 .flatMap(object -> object.members().stream())
                 .anyMatch(member -> member.binding().equals(SEQUENCE_ADMITS_NULL) && member.bodyKind() != BodyKind.ABSTRACT);
         if (app.closures().stream().anyMatch(closure -> closure.resultNullability() != null)
-                || app.producers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)) {
+                || app.producers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)
+                || app.listedProducers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)) {
             line("private interface $ReifiedCallback { boolean " + CALLABLE_RESULT_ADMITS_NULL + "(); }", null);
             line("private static boolean " + CALLABLE_RESULT_ADMITS_NULL + "(java.lang.Object callback) {", null);
             line("return callback instanceof $ReifiedCallback reified && reified." + CALLABLE_RESULT_ADMITS_NULL + "();", null);
@@ -377,7 +378,7 @@ final class JavaEmitter {
             line("}", null);
         }
         for (var producer : app.producers()) producer(producer, elementNullability);
-        for (var producer : app.listedProducers()) listedProducer(producer, elementNullability);
+        for (var producer : app.listedProducers()) listedProducer(producer);
         if (app.array() != null) array(app.array());
         if (app.fixedTuple() != null) fixedTuple(app.fixedTuple());
         var extended = new HashSet<Reference>();
@@ -438,6 +439,8 @@ final class JavaEmitter {
         var publicOwner = reference(cursor ? LanguageRuntime.ITERATOR : LanguageRuntime.ITERABLE);
         var publicBase = reference(cursor ? UpstreamIteration.BASE_ITERATOR : UpstreamIteration.BASE_ITERABLE);
         var typeArguments = cursor ? "Element" : "Element, " + absence;
+        // The pinned BaseIterable implements several parameterized methods with erased return signatures.
+        if (!cursor) line("@java.lang.SuppressWarnings(\"unchecked\")", null);
         line("private abstract static class $Public" + suffix + "<Element> extends " + publicBase + "<" + typeArguments + "> {", null);
         line("private final " + owner + " $source;", null);
         line("private final int $elementCarrier;", null);
@@ -474,7 +477,14 @@ final class JavaEmitter {
         var suffix = bridge.cursor() ? "CursorView" : "IterationView";
         int elementCarrier = bridge.element() instanceof OptionalValue optional ? (optional.runtimeBox() ? 2 : 1)
                 : bridge.element() == Kind.STRING ? 3 : 0;
+        if (bridge.toPublic() && !bridge.cursor()) line("@java.lang.SuppressWarnings(\"unchecked\")", null);
         line("private static " + result + " " + bridge.binding() + "(" + input + " source) {", null);
+        if (bridge.privateEmpty() != null) {
+            var privateEmpty = type(bridge.privateEmpty());
+            var publicEmpty = reference(LanguageRuntime.EMPTY_SINGLETON);
+            if (bridge.toPublic()) line("if (source instanceof " + privateEmpty + ") return " + publicEmpty + ".get_();", null);
+            else line("if (source instanceof " + publicEmpty + ") return " + singleton(bridge.privateEmpty()) + ";", null);
+        }
         // A public cursor view can wrap a private slot whose erased payload uses runtime boxes.
         // Pull through the reverse cursor when a private caller requests its own physical carrier.
         if (bridge.toPublic() || !bridge.cursor())
@@ -767,11 +777,11 @@ final class JavaEmitter {
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
-    private void listedProducer(ListedProducer p, boolean elementNullability) {
+    private void listedProducer(ListedProducer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
-        if (elementNullability && p.nullableElement())
-            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return true; }", p.location());
+        if (p.elementNullability() != null)
+            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return " + expression(p.elementNullability()) + "; }", p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
         line("private int $position;",p.location());

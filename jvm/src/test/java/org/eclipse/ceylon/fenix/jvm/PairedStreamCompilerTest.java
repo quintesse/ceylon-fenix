@@ -523,6 +523,76 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void checkedProjectionPreservesVirtualResultsAndEmptyIdentity() throws Exception {
+        String source = """
+                interface Recipe {
+                    shared formal {Result*} show<Result>(Result convert([String,Integer] row));
+                }
+                class Choice() satisfies Recipe {
+                    shared actual {Value*} show<Value>(Value encode([String,Integer] row)) {
+                        print("chosen");
+                        return {encode(["other",4])};
+                    }
+                }
+                {[String,Integer]*} views() {
+                    return object satisfies {[String,Integer]*} {
+                        shared actual Iterator<[String,Integer]> iterator() => emptyIterator;
+                        shared actual {Result*} map<Result>(Result collecting([String,Integer] row)) {
+                            print("actual");
+                            return {for (item in {7}) collecting(["independent",item])};
+                        }
+                    };
+                }
+                String? render([String,Integer] row) { print("apply"); return row[0]; }
+                {String?*} selected() {
+                    value retained = ([String,Integer] row) => render(row);
+                    return views().map(retained);
+                }
+                {String?+} nullable() => {["present",1]}.map<String?>(([String,Integer] row) => row[0]);
+                {String+} nonnull() => {["definite",2]}.map(([String,Integer] row) => row[0]);
+                {String?*} listedNullable() {
+                    Recipe recipe = Choice();
+                    return recipe.show<String?>(([String,Integer] row) => row[0]);
+                }
+                {[String,Integer]*} relay({[String,Integer]*} input) => input;
+                {String*} projectedEmpty() => relay([]).map(([String,Integer] row) => row[0]);
+                [] canonicalEmpty() => [];
+                shared void run() {
+                    value view = selected();
+                    Recipe recipe = Choice();
+                    value additional = recipe.show(([String,Integer] row) { print("encode"); return row[0]; });
+                    print("ready");
+                    for (word in view) { print(word else "missing"); }
+                    for (word in view) { print(word else "missing"); }
+                    for (word in additional) { print(word); }
+                    for (word in nullable()) { print(word else "missing"); }
+                    for (word in nonnull()) { print(word); }
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("private-projection")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "-Xverify:all", "--limit-modules", "java.base",
+                "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(List.of("actual", "chosen", "ready", "apply", "independent", "apply", "independent",
+                "encode", "other", "present", "definite"), run.output().lines().toList());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            for (var name : List.of("selected", "nullable", "listedNullable", "nonnull")) {
+                var view = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
+                var marker = view.getClass().getMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
+                marker.setAccessible(true);
+                assertEquals(!name.equals("nonnull"), marker.invoke(view), name);
+            }
+            var empty = sourceMethod(program, ir[0], source, " canonicalEmpty(").invoke(null);
+            var projected = sourceMethod(program, ir[0], source, " projectedEmpty(").invoke(null);
+            assertSame(empty, projected);
+        }
+    }
+
     @Test void originalFixedPairMapRejectsUncheckedCallbacksAndOwners() throws Exception {
         RejectionBatch.reject(temp.resolve("fixed-pair-map-rejections"), List.of(
                 "void bad() { zipPairs({1},{2}).map(([Integer,Integer] row) => row[0]); }",

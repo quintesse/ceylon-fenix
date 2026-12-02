@@ -18933,3 +18933,48 @@ the independent generic producer and the deferred right acquisition
 failure. The observer verifies real String payload boxes, independent
 cursors, canonical Finished and the checked Nothing descriptor.
 [Stock CLI, classes, JARs and observer](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/stock-probes>)
+
+
+### Checked private collection projection
+
+The focused selection passed all ten cases in 27.687 seconds. It
+covers both original projections, independent checked and actual
+virtual calls, reified listed and comprehension metadata, canonical
+Empty, the linked paired batch and earlier callable and stream
+boundaries.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/focus-h.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/focus-h>)
+
+The sibling-free replica of `feadbf7252dea1d57ce2587b36145d5d36860e7b`
+ran the clean command using Windows 11 Pro build 26200, Ryzen 9 5950X,
+Temurin JDK 25.0.4.1 and the three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 418.898 seconds with 726 tests run, 606 passes, 120
+failures and no skips. CLI passed 84 of 127, JVM passed 348 of 425,
+and the typechecker passed all 174. The two original target cases
+recovered and the new checked projection case passed. The two
+newly failing refusal groups contain now-executable programs.
+The diagnostics of already-failing tests retain their classes.
+All 1,960 frozen path digests and three pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/status-vs-linked-producers.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/changed-already-red-messages.json>)
+
+Independent stock verification used the relocated compiler to run
+the original fixed-pair and listed Entry cases in embedded and
+pinned classes and executable JARs. The retained callback and
+receiver positions map to the original Iterable comprehension at
+line 409. Stock observers verify canonical Empty in both directions
+across the pinned boundary, exact explicit absence, a nonnull value
+with nullable metadata, dispatch to an actual source override,
+and the original deferred callback and cursor failures. The genuine
+upstream map still uses one authenticated public virtual slot.
+[Relocated CLI and source maps](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/independent-stock>)
+
+
+A separate frozen `:cli:prepareCompiler` succeeded in 1.346 seconds.
+Stock class and JAR runs agree for the fixed-pair case and pinned
+listed Entry case. Both private and pinned Java observers pass their
+canonical Empty checks.
+[Stock compiler, artifacts and Java observers](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/stock-probes>)

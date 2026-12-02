@@ -4977,3 +4977,79 @@ recovers, the new generic producer case passes, and all prior
 passes are preserved. No remaining failure changes diagnostic
 category. The branch remains on hold with 120 failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-linked-producer-transport)
+
+
+#### Checked private collection projection
+
+Across 120 remaining failures, the leading shared candidate is the
+original Iterable projection when its receiver carries a checked
+fixed Tuple or Entry. The original fixed-pair JVM case and the
+separate linked listed-Entry CLI case both reach a bounded-use
+diagnostic and the nonempty default gate. The original map body
+already compiles for admitted scalar payloads. This increment
+will match the checked callable application and private receiver
+before using the existing open comprehension, with original
+override dispatch and absence retained. The linked Entry case
+also needs the checked getter's contextual callable carrier.
+The original unzip case remains contingent on a checked callable
+return containing two differently parameterized stream columns.
+The runner-up is a separate application and source-library
+ownership recovery for an original runtime interface.
+
+
+The compiler recognizes a direct checked projection through its
+refined declaration, applied unary callback and private receiver.
+The same ordinary virtual call serves original and user-defined
+refinements. Both fixed Tuple and listed Entry payloads retain
+their checked callable types. A contextual Entry member reference
+uses the existing checked receiver access and shared closure
+construction.
+
+The original Iterable comprehension is emitted once at line 409
+with an open absence result. It captures the actual callback and
+receiver once, needs no initial pull, and opens an independent
+cursor on each traversal. Checked absence comes from the actual
+receiver. The result's nullable marker comes from the checked
+callback application, including when a source override adapts
+the physical callback or returns its own listed producer with a
+nonnull value of a nullable type. An independent `Recipe.show`
+implementation exercises the same typed arguments and marker,
+and an actual user projection verifies dispatch through an
+Iterable-typed receiver.
+
+The checked Empty refinement returns its own singleton through
+direct, relayed and conditional receivers. A shared physical
+bridge recovers the authentic canonical Empty at both public
+and private boundaries using the emitted private singleton and
+verified public singleton accessor. Source construction has no
+new operand query. A false nonempty receiver still triggers the
+original materialization assertion on first traversal. The
+pinned default receives the same descriptor in the corresponding
+stock JVM probe. Scoped generated annotations cover the original
+public BaseIterable's erased Java declarations when a public
+view is required.
+
+The fixed-pair rejection keeps all eleven original assertions.
+Eight inputs now have executable checked behavior, including
+a canonical Empty projection, a retained callable passed to a
+direct projection, and a checked out-of-bounds Tuple read
+returning null. Three inputs still locate a rejection. The Entry
+map group keeps its eleven assertions, with one now-executable
+typed lambda over an admitted listed Entry producer. The other
+ten publish no application. The original Entry member-reference
+and projected-pair negative controls retain their located
+diagnostics and publication behavior.
+
+The indexed Entry compound remains blocked on the original
+indexed cursor's open Entry type and checked switch binding.
+Original unzip still requires a general checked applied return
+containing two differently typed stream positions.
+
+
+Independent review approved frozen tree
+`feadbf7252dea1d57ce2587b36145d5d36860e7b`. Both original target
+cases recovered and the maintained independent test passed. The two
+preserved assertion overlaps account for the only lost passes. No
+remaining failure changes diagnostic category. The branch remains
+on hold with 120 failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-private-collection-projection)

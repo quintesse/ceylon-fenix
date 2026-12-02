@@ -162,7 +162,7 @@ final class ScalarIr {
     record NativeListing(String box, Expr element, boolean nonempty, boolean spread, Reference libraryOwner) {}
     record ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                           Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values,
-                          Location location, NativeListing nativeListing, boolean nullableElement) {
+                          Location location, NativeListing nativeListing, Expr elementNullability) {
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
@@ -388,7 +388,8 @@ final class ScalarIr {
     static final String CALLABLE_RESULT_ADMITS_NULL = "$callableResultAdmitsNull";
     record IterationRead(String publicSlot, String privateSlot, Kind physicalResult) {}
     record IterationBridge(String binding, Reference privateOwner, Reference privateCursor, String slot, String cursorBridge,
-                           boolean toPublic, boolean cursor, boolean nonempty, Kind element, List<IterationRead> reads) {
+                           boolean toPublic, boolean cursor, boolean nonempty, Kind element, List<IterationRead> reads,
+                           Reference privateEmpty) {
         IterationBridge { reads = List.copyOf(reads); }
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
