@@ -17743,3 +17743,176 @@ took 10.577 seconds, within the cumulative cost reviewed in earlier
 milestones. The reviewer raised no new timing findings.
 [Independent stock JDK results](<E:/fenix-validation/reified-iterable-candidate-2-20261201/review-round-2/stock-replay/commands.json>)
 [Round 2 approval](r4-gate-audit.md#reified-iterable-candidate-2-round-2-approval)
+
+## 2026-12-02 Bootstrap M22 packaged nullable Iterable calls
+
+Candidate 1 ran the incremental offline suite on Windows 11 Pro
+build 26200, Temurin JDK 25.0.4.1+1 and Gradle 9.2.1 using four
+maximum workers. All 696 tests executed. Four CLI tests failed
+while compiling the shared `boxed.ceylon` witness for Float or
+Byte. The JVM and typechecker suites passed. The wrapper exited 1
+at 592.939 seconds with CLI finishing last. The 1,291 computation
+paths and three pinned JARs matched before and after the run.
+
+~~~powershell
+.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+~~~
+
+The mixed map case took 99.407 seconds versus 79.497 in accepted
+M21. The 19.910-second difference crosses the individual case
+screen. The runs used different commands and the candidate failed,
+so this flags a comparison to repeat on the corrected candidate.
+Common CLI, JVM, and typechecker cases also took longer in the
+incremental candidate under the different project scheduling.
+[Candidate 1 wrapper, XML and frozen inputs](<E:/fenix-validation/bootstrap-m22-candidate-1-20261202/evidence>)
+[Candidate 1 comparison with M21](<E:/fenix-validation/bootstrap-m22-candidate-1-20261202/evidence/comparison-vs-m21.json>)
+
+Candidate 2's clean preview was stopped to isolate the single
+source-defined caller in its own application. Candidate 3 passed
+the focused mixed map integration and stock launch probes after
+that split. Round 2 then identified the privately listed producer
+regression before an unfiltered candidate 3 run started.
+Candidate 4 repaired that return and traversal boundary and
+retained the reproducer in the existing mixed integration case.
+[Round 2 reproduction](<E:/fenix-validation/bootstrap-m22-candidate-3-20261202/review-round-2>)
+[Candidate 4 independent stock replay](<E:/fenix-validation/bootstrap-m22-candidate-4-20261202/review-round-3>)
+
+### Candidate 6 clean run and growth review
+
+The final source-only replica has no sibling legacy checkout.
+Its 1,292 computation paths and three pinned JARs matched before
+and after the clean suite at manifest SHA-256
+`ffadff71986fd7b16141258e0e38f8f9619575a0e0b3dc2d9d8266bfe67d6c60`.
+Windows 11 Pro build 26200, AMD Ryzen 9 5950X, Temurin
+25.0.4.1+1 LTS and Gradle 9.2.1 match the comparison environment
+and four-worker limit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **624.374977 seconds**, **5.625023 seconds**
+below budget. All 696 tests ran freshly and passed, with 115 CLI,
+407 JVM and 174 checker cases, and zero failures, errors or skips.
+The existing mixed map case added a real public CLI launch for
+the source-only caller and a separate compiled private/public
+iteration witness. Its runtime checks cover delayed mapping,
+null and Finished, and reopening through a private helper. Both
+upstream packaged cases retain their map, fold, scan and listed
+Entry coverage.
+
+| Measure, seconds | Batch-start range | Accepted M21 | Candidate 6 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 552.095 | 624.375 |
+| CLI check, last project check | 608.487 | 552.024 | 624.303 |
+| JVM check | 345.498 | 316.828 | 424.320 |
+| Checker check | 242.998 | 227.921 | 301.521 |
+| Mixed map integration | 91.448 | 79.497 | 98.892 |
+| Expanded upstream range | 5.479 | 10.577 | 11.527 |
+| Packaged squares, including scan | | 3.388 | 3.493 |
+| Private listed Entry projection | | 2.576 | 2.582 |
+
+`:cli:prepareCompiler` finished last at 624.310 seconds. The
+wrapper increase of 72.280 seconds (13.092%) versus M21 opens a
+timing investigation. The 15.848-second increase (2.604%) versus
+batch start is below the relative wrapper threshold. The mixed
+case increased by 19.395 seconds (24.398%) versus M21. The only
+case screening against batch start is the expanded range case,
+which increased 6.048 seconds over the shorter starting case.
+Its cost increased 0.950 seconds versus M21, which carried the
+previously reviewed expanded coverage.
+
+Compared with M21, the 114 common remaining CLI cases used 52.136
+more summed seconds. The 407 JVM cases used 243.659 more seconds
+and the 174 checker cases used 36.419 more. In both of the latter
+groups, the summed work increased by about 35% with no individual
+case threshold. The checker executes independently of the changed
+JVM lowering. The matched focused CLI replays investigate the
+wrapper signal and isolate the changed case's cost from this broad
+timing movement.
+[Wrapper log and task timeline](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence>)
+[Final candidate manifest](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/expected-inputs.json>)
+[Comparison with M21](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/comparison-vs-m21.json>)
+[Comparison with batch start](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/comparison-vs-batch-start.json>)
+
+#### Matched focused timing
+
+The M21 and candidate 6 replicas ran the same three cases with
+identical JDK, offline settings and worker limit. The wrapper
+used 104.697 seconds on M21 and 102.882 seconds on candidate 6.
+Both exited 0 with three passing cases.
+
+~~~powershell
+.\gradlew.bat :cli:test --rerun --offline --no-build-cache --console=plain --max-workers=4 --tests '*CompileCommandTest.invokesOriginalMapsAcrossIndependentLibraries' --tests '*CompileCommandTest.linksBoxedFloatWithoutDuplicatingItsRuntimeOwner' --tests '*CompileCommandTest.upstreamNonemptyMapKeepsFirstAndFoldAcrossTypedHelpers'
+~~~
+
+| Matched case, seconds | M21 | Candidate 6 | Change |
+| --- | ---: | ---: | ---: |
+| Mixed map integration | 93.005 | 92.857 | -0.148 |
+| Boxed Float runtime control | 5.113 | 4.594 | -0.519 |
+| Packaged squares control | 3.690 | 3.628 | -0.062 |
+
+The M21 replay itself spent 13.508 seconds more on the mixed case
+than its earlier clean run. Candidate 6 retained both added
+compilations and launches in the matched replay. The matched case
+times and the broad movement across unchanged full-suite controls
+support run-to-run variation as the explanation for the wrapper
+signal. The full passing evidence remains 624.374977 seconds for
+the frozen candidate.
+[Matched stopwatch results](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/focused-comparison.json>)
+[M21 focused XML](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/focused-m21.xml>)
+[Candidate 6 focused XML](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/focused-m22.xml>)
+
+### Candidate 8 clean run and growth review
+
+Candidate 8 extends the existing private boundary fixture with
+the inherited and bound member cases from round 5. The sibling-free
+replica matched its 1,292 computation paths and three pinned JARs
+before and after the same clean command. Its manifest SHA-256 is
+`6578bdf81827254253068e1f0e6817805843b0e18532d3afa0a19953157c49f4`.
+The working tree also matched after the run.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+On Windows 11 Pro build 26200, Ryzen 9 5950X, Temurin
+25.0.4.1+1 LTS and Gradle 9.2.1, the wrapper exited 0 in
+**617.486611 seconds**, **12.513389 seconds** below the limit.
+All 696 tests executed freshly and passed, with 115 CLI, 407 JVM,
+174 checker, and zero failures, errors or skips.
+
+| Measure, seconds | Batch start | Accepted M21 | Candidate 6 | Candidate 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 552.095 | 624.375 | 617.487 |
+| CLI check, last project check | 608.487 | 552.024 | 624.303 | 617.411 |
+| JVM check | 345.498 | 316.828 | 424.320 | 419.711 |
+| Checker check | 242.998 | 227.921 | 301.521 | 298.510 |
+| Mixed map integration | 91.448 | 79.497 | 98.892 | 97.539 |
+| Expanded upstream range | 5.479 | 10.577 | 11.527 | 10.641 |
+| Packaged squares, including scan | | 3.388 | 3.493 | 3.577 |
+| Private listed Entry projection | | 2.576 | 2.582 | 2.616 |
+
+`:cli:prepareCompiler` finished last at 617.417 seconds. The
+wrapper was 65.392 seconds (11.844%) slower than M21, 6.888
+seconds faster than candidate 6, and 8.960 seconds (1.472%)
+slower than batch start. No case crossed its growth threshold
+against M21 or candidate 6. The expanded range case continues
+to screen against the shorter batch-start case. Its 5.162-second
+increase remains within the reviewed cumulative cost and it
+took 0.064 seconds longer than in M21.
+
+The 114 common remaining CLI cases, 407 JVM cases, and 174 checker
+cases used 46.104, 233.955 and 37.002 more summed seconds than M21.
+Compared with candidate 6 those same groups used 6.032 fewer,
+9.704 fewer, and 0.583 more seconds. The repeated broader changes
+in unchanged groups align with the host variation shown in the
+matched M21 and candidate 6 replays. The candidate 8 mixed case
+ran in 94.335 seconds in the same single-case focused run that
+took 94.666 seconds for candidate 6. The inherited and bound member
+coverage remains in both the fresh test suite and the stock replay.
+[Wrapper log and task timeline](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence>)
+[Final candidate manifest](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/expected-inputs.json>)
+[Comparison with M21](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-m21.json>)
+[Comparison with candidate 6](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-candidate-6.json>)
+[Comparison with batch start](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-batch-start.json>)

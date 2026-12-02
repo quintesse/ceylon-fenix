@@ -81,6 +81,7 @@ final class SourceLibrarySymbols {
     private final boolean singletonMap;
     private final LinkedIterable iterable;
     private final boolean iterableMap;
+    private final ReifiedIterableMembers reifiedIterableMembers;
     private final boolean everyPair;
     private final LinkedArraySequenceSlices slices;
     private final boolean floatAggregates;
@@ -145,7 +146,7 @@ final class SourceLibrarySymbols {
 
     private SourceLibrarySymbols(List<Diagnostic> diagnostics, LinkedIterator iterator, boolean sharedIteration,
             boolean sharedEmpty, boolean sharedTuple, boolean sharedSingleton, boolean publicSingleton,
-            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, boolean iterableMap,
+            boolean optionalSingleton, boolean sharedCallable, boolean singletonMap, LinkedIterable iterable, ReifiedIterableMembers reifiedIterableMembers,
             boolean everyPair, LinkedArraySequenceSlices slices, LinkedNumericProtocols numericProtocols, boolean floatAggregates, boolean floatPair, boolean floatDirect,
             boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean upstream, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat) {
         this.diagnostics = diagnostics;
@@ -161,7 +162,8 @@ final class SourceLibrarySymbols {
         this.sharedCallable = sharedCallable;
         this.singletonMap = singletonMap;
         this.iterable = iterable;
-        this.iterableMap = iterableMap;
+        this.reifiedIterableMembers = reifiedIterableMembers;
+        this.iterableMap = reifiedIterableMembers != null;
         this.everyPair = everyPair;
         this.slices = slices;
         this.floatAggregates = floatAggregates;
@@ -184,7 +186,7 @@ final class SourceLibrarySymbols {
     static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics,
             LinkedIterator iterator, boolean sharedIteration, boolean sharedEmpty, boolean sharedTuple,
             boolean sharedSingleton, boolean publicSingleton, boolean optionalSingleton, boolean sharedCallable, boolean singletonMap,
-            LinkedIterable iterable, boolean iterableMap, boolean everyPair, LinkedArraySequenceSlices slices,
+            LinkedIterable iterable, ReifiedIterableMembers reifiedIterableMembers, boolean everyPair, LinkedArraySequenceSlices slices,
             LinkedNumericProtocols numericProtocols, Set<Tree.Declaration> staticForwarders,
             boolean floatAggregates, boolean floatPair, boolean floatDirect, boolean floatParseResult, boolean floatParse, boolean stringBuilder, boolean formatHelpers, boolean upstream, boolean floatFormat, boolean floatIndexed, boolean floatArray, boolean nativeFloatAggregates, boolean nativeFloatExtrema, boolean completeFloat, boolean entryTuple, boolean internalMap, boolean summary, boolean keyViews,
             boolean declarationContainers, boolean typeParameterMaps, boolean mapItems, boolean appliedInterface, boolean appliedClass,
@@ -193,7 +195,7 @@ final class SourceLibrarySymbols {
             boolean iterableViews, boolean iterableNested, boolean iterableAccumulators, boolean iterableTables,
             boolean iterableMaterialization, boolean publicRanges, boolean callableSequences, boolean variadicSequences) {
         var symbols = new SourceLibrarySymbols(diagnostics, iterator, sharedIteration, sharedEmpty, sharedTuple,
-                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, upstream, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
+                sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, reifiedIterableMembers, everyPair, slices, numericProtocols, floatAggregates, floatPair, floatDirect, floatParseResult, floatParse, stringBuilder, formatHelpers, upstream, floatFormat, floatIndexed, floatArray, nativeFloatAggregates, nativeFloatExtrema, completeFloat);
         symbols.entryTuple = entryTuple;
         symbols.internalMap = internalMap;
         symbols.summary = summary;
@@ -2115,17 +2117,19 @@ final class SourceLibrarySymbols {
                     typedExpression(projection, LinkedSingleton.projection(member));
                     break;
                 }
-                if (primary instanceof Tree.StaticMemberOrTypeExpression member && iterable.slot(member, iterable.map)) {
-                    if (!iterableMap) reject(invocation, "Iterable.map requires the lazy Iterable.map language runtime");
-                    if (!LinkedIterable.integerTransport(iterableReceiver(iterable.receiverType(member)))
-                            || !iterable.integerMap(invocation, member))
-                        reject(invocation, "Linked Iterable.map requires a projected receiver and Integer result");
+                if (reifiedIterableMembers != null && primary instanceof Tree.StaticMemberOrTypeExpression member
+                        && ReifiedIterableMembers.direct(member) && reifiedIterableMembers.resolve(member.getDeclaration()) != null) {
+                    var receiver = iterableReceiver(iterable.receiverType(member));
+                    if (!LinkedIterable.integerTransport(receiver))
+                        reject(invocation, "Linked Iterable member requires a projected Integer receiver");
                     if (member instanceof Tree.QualifiedMemberExpression qualified) expression(qualified.getPrimary());
-                    var argument = unaryArgument(invocation, "Linked Iterable.map requires one listed callback argument");
-                    var projection = argument.getExpression();
-                    if (!linkedCallable(projection.getTypeModel(), projection))
-                        reject(projection, "Linked Iterable.map requires a fixed Integer(Integer) or Integer(Integer?) callback");
-                    typedExpression(projection, LinkedSingleton.projection(member));
+                    var target = member.getTarget();
+                    var formals = ((Function) member.getDeclaration()).getFirstParameterList().getParameters();
+                    var arguments = CheckedArguments.written(invocation, formals);
+                    if (target == null || arguments == null || arguments.size() != formals.size())
+                        reject(invocation, "Linked Iterable member requires explicit checked arguments");
+                    for (var entry : arguments.entrySet())
+                        typedExpression(entry.getValue(), target.getTypedParameter(entry.getKey()).getFullType());
                     break;
                 }
                 if (sharedCallable && !(primary instanceof Tree.StaticMemberOrTypeExpression reference

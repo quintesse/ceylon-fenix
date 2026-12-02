@@ -3060,3 +3060,197 @@ build and fixtures match the staged inputs byte for byte.
 [Approved clean run and growth comparison](development-feedback.md#2026-12-01-bootstrap-m21-reified-iterable-candidate-2)
 [Working tree verification](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/closure-working.json>)
 [Staged input verification](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/closure-staged.json>)
+
+## 2026-12-02 bootstrap M22 packaged nullable Iterable calls
+
+### Path before migration
+
+At M21 closure (`d5393e2`), the standalone compiler scanned all application units before lowering the two-parameter projection helper. A positional Singleton argument enabled its public signature. The scan collected source classes supplied to the same parameter, iterator refinements, and immutable callbacks whose reads it could account for at those call sites. Removing the Singleton caller could therefore change the JVM signature of the helper and the lowering of its body.
+
+Both runtime paths expose a public `Iterable.map(TypeDescriptor, Callable): Iterable` JVM slot. M21 resolves a checked member or refinement against the authenticated upstream classfile and gets callback types and the descriptor argument from the applied declaration. The Fenix-built runtime uses an eager Singleton override with a covariant bridge and a lazy default whose cursor calls the callback on pull. Its optional Integer crosses the erased unary Callable boundary as a runtime Integer or Java null. The cursor signals exhaustion separately with Finished.
+
+### Remaining runtime products and lowering dependencies
+
+| Family | Concrete caller or behavior | Retirement prerequisite |
+| --- | --- | --- |
+| `IterableMapRuntimeProduct`, `SingletonMapRuntimeProduct`, `EmptySequenceRuntimeProduct` | Runtime construction emits the lazy mapped iterable and cursor, the eager Singleton override from `SingletonRuntimeProduct`, and the Empty override returning its receiver. | Compile the checked comprehension and refinements, including captured callback, element/absence descriptors and covariant bridge. |
+| `SelectedSequenceRuntimeProduct`, `IterableLoopsProduct`, `IterableCompanionProduct` | The collect default maps then materializes. Runtime construction authenticates the mapped classes and supplies native Array, String and Tuple forwards. | Compile the dependent checked bodies and derive the owner bindings and companion forwards. |
+| `LinkedIterable`, `LinkedIterator` | In source-library mode, `Consumer.projectLazy`, `Consumer.pullLazy` and `LazyInput.transformed` pass and return the public interfaces. `LazyInput.iterator` returns the separately compiled `NullableCursor`. | Share declaration-based carrier, refinement and class binding with the source-library emitter, including nullable elements and private stream boundaries. |
+| `LinkedSingleton`, `LinkedCallable`, `CallableRuntimeProduct` | `Consumer.projectOptional` dispatches to the covariant eager override. The fixed-unary producer and consumer transport captured callbacks using the public Callable and AbstractCallable classes. | Derive constructor, method, closure and descriptor bindings for both the standalone and source-library calling conventions. |
+| `LinkedIterableAccumulators`, `IterableAccumulatorProduct` | `AccumulatorCalls` and the ordinary accumulators package exercise source-built fold/scan, native receivers and nullable accumulators. | Generalize seed and result transport, accumulator callback boxing and native forwards. |
+| `CheckedNestedIterableBody`, `CheckedMappedItemsBody`, `MapItemsRuntimeProduct`, `KeyViewsRuntimeProduct` | Flat-map and collection view bodies contain their own nested calls to map. Listed Entry and paired projections also use private stream lowering. | Compile nested collection bodies and their callback shapes while preserving the distinct listed representation. |
+
+Within `ScalarLowering`, the remaining `linkedMapCallback` caller is `linkedSingletonMap`, which must preserve the eager override's covariant Singleton return. `LinkedSingleton.projection` also supplies the expected callback type for the source-built inherited `collect` path. Retiring these uses requires applying the declaration-based binding to concrete covariant results and to the checked collect implementation. The private listed Entry and paired projections continue to use their existing stream representation.
+
+### Compiler changes
+
+The compiler resolves a checked reified Iterable member against the
+public methods of the selected authenticated runtime classfile. Both
+the Fenix-built and upstream runtime use this lookup and the same
+checked argument ordering and descriptor lowering. The upstream
+generic override bridge remains active. The Fenix-built runtime uses
+its fixed unary Callable boundary, including the nullable Integer
+input, and the checked public Iterable result. Direct Singleton calls
+still use their concrete covariant result and the eager refinement.
+
+The standalone nullable Iterable and Iterator representations derive
+from checked declaration or refinement types. The source Iterator
+uses the public virtual `next` slot and converts only the Integer
+payload at the boxing boundary while retaining null and Finished.
+The compiler no longer scans the call graph, Singleton arguments or
+callback reads to choose a helper's function signature.
+
+The existing mixed eager and lazy test continues to verify that both
+calls load the same captured callback. The source-only program is
+compiled in a separate public CLI invocation and verified by a stock
+JDK 25 launch. Its helper takes public Iterable and Callable and invokes
+`ceylon.language.Iterable.map` with `INVOKEINTERFACE`. Its source cursor
+produces null before Finished, and the launch prints two zero counts
+before first pull, followed by `null element`, `99`, `1`, `true` and
+`1`. A bound iterator reference still receives a direct-call diagnostic.
+Independent source-library callers now resolve map against the same
+classfile-backed member binding.
+
+### Candidate 1 Float transport regression
+
+The first full run exposed an overbroad declaration rule in
+`boxed.ceylon` on the complete Float runtime. The method
+`{Integer?*} widen({Integer?+} input) => input;` takes a supported
+private listed stream, but candidate 1 classified the return as
+public because its result type was possibly empty and nullable.
+The CLI reported a carrier mismatch at line 6 and a traversal
+diagnostic at line 18. The Float and Byte cases sharing that fixture
+exposed the same error. Candidate 2 selects the projected convention
+from a checked nullable Iterable input and an eligible nullable
+Callable formal. A checked public producer can supply the receiver
+through its declaration. Once a local or parameter has an assigned
+JVM binding, member lowering uses that carrier. The private widening
+and identity helpers retain their existing transport.
+
+A separately compiled application passes a nullable private listed
+stream to a public helper through a lazy adapter. Each public
+iterator wraps a fresh private cursor, forwards null and Finished
+distinctly, and boxes the present integer payload. The launch
+verifies the private relay's output `0` and `8`, a zero callback
+count until pull, the mapped outputs `99` and `8`, and a final count
+of two. The source-only application has exactly one call to its
+projection helper, supplies the source-defined iterable and also
+pulls a non-null result directly from the source cursor class.
+
+
+### Listed producer and cursor transport
+
+Independent round 2 found a previously supported source producer whose
+`iterator()` returned a private listed cursor. M21 compiled it and
+the stock JDK printed `0` and `8`. Candidate 3 rejected both its
+cursor return and traversal. Candidate 4 uses the same lazy cursor
+adapter at a checked Iterable refinement return and opens the
+public Integer or nullable Integer iterator in the existing runtime
+loop lowering. The separate boundary fixture retains both this
+source producer and the private listed relay. Both now print `0` and
+`8` before the projected helper's laziness, null and Finished checks.
+[Stock JDK output and disassembly](<E:/fenix-validation/bootstrap-m22-candidate-4-20261202/evidence>)
+
+### Preserving both JVM interfaces on source producers
+
+Round 3 confirmed a second M21 private path. Passing the listed
+producer to a legacy private Iterable parameter had accepted
+that source object and printed `0` and `8`. Candidate 4 dropped
+the object's private interface, so the same call failed carrier
+checking. Candidate 5 emits both implemented interfaces when both
+are present in the compilation. The original source object crosses
+the private formal without a wrapper. Its distinctly named private
+iterator slot delegates to its public iterator and adapts the cursor.
+Runtime-only mapped values and private listed values use the same
+boundary conversion in the opposite directions.
+
+The boundary fixture now forwards the producer through an argument,
+local, member and return before private traversal. It then maps a
+private listed stream, pulls it on the public side and traverses the
+same mapped view through a private helper. Both paths preserve null
+and Finished, and reopening the mapped view increases the callback
+count from two to four. The stock disassembly shows the source
+producer implementing both public and private Iterable interfaces.
+[Stock JDK output and dual-interface disassembly](<E:/fenix-validation/bootstrap-m22-candidate-5-20261202/evidence/stock>)
+
+The final candidate also applies the carrier conversion to
+expression-bodied method returns and defers private slot lookup
+until its protocol is registered. The independent cursor-only
+replay compiles without a private Iterable and prints `41`, `-1`
+and `true`. The round 3 producer-helper replay also passes.
+[Independent exact stock replays](<E:/fenix-validation/bootstrap-m22-candidate-5-20261202/review-round-4>)
+[Final candidate stock CLI and JVM probes](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence>)
+
+### Candidate 6 implementation handoff
+
+The sibling-free replica matched before and after the clean
+run at manifest SHA-256
+`ffadff71986fd7b16141258e0e38f8f9619575a0e0b3dc2d9d8266bfe67d6c60`.
+All 696 offline tests passed in 624.375 seconds. The stock run
+verifies the one-caller source-only helper, and the classfile
+assertion identifies its public Iterable and Callable parameters
+and the reified `Iterable.map` interface call. The private
+boundary program verifies the reciprocal ABI paths. The matched
+M21 and candidate 6 focused replays pass with no increase in
+the expanded mixed integration case.
+[Clean result and timing investigation](development-feedback.md#candidate-6-clean-run-and-growth-review)
+[Frozen candidate](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/evidence/expected-inputs.json>)
+
+### Preserving selected private members on dual receivers
+
+Round 5 found that the public Iterable member guard intercepted
+a selected private inherited property. M21 compiled the review
+case and printed `2` and `1`. Candidate 6 refused the property
+access. The correction lets any selected private member reach
+ordinary checked lowering when its source receiver has that
+private interface. Public direct map and iterator calls still
+use their linked declarations. A bound private reference
+requests its private slot during selection, and a bound source
+iterator uses the private refinement binding. The diagnostics
+for bound map and iterator references apply to a formal whose
+declared representation is public.
+
+Matched stock JDK 25 launches agree with M21 on inherited
+size, empty, first, last and count. The separately compiled
+boundary witness also exercises both legacy bound references
+on its source producer. Each prints `0` and `8`.
+[Round 5 reproduction](<E:/fenix-validation/bootstrap-m22-candidate-6-20261202/review-round-5>)
+[Inherited and bound member probes](<E:/fenix-validation/bootstrap-m22-candidate-7-20261202/evidence>)
+[Final candidate stock CLI output](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence>)
+
+### Candidate 8 implementation handoff
+
+The sibling-free replica and working tree matched the final
+manifest SHA-256
+`6578bdf81827254253068e1f0e6817805843b0e18532d3afa0a19953157c49f4`.
+All 696 clean offline tests passed in 617.487 seconds, 12.513
+seconds below budget. The focused case and stock replay preserve
+the default properties, bound references, private round trips
+and one-caller public `Iterable.map` bytecode witness. Compared
+with candidate 6, the clean wrapper used 6.888 fewer seconds
+and the expanded case used 1.353 fewer seconds. The implementation
+is ready for independent final review.
+[Clean result and timing comparison](development-feedback.md#candidate-8-clean-run-and-growth-review)
+[Frozen candidate](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/expected-inputs.json>)
+
+### Candidate 8 independent approval
+
+On 2026-12-02 independent review approved candidate 8 after replaying the source-only and private compatibility witnesses and checking the final classfile, suite and timing evidence. The coordinator recomputed the workspace manifest at handoff. Its 1,292 computation paths and three pinned JARs match the pre-run and post-run SHA-256 `6578bdf81827254253068e1f0e6817805843b0e18532d3afa0a19953157c49f4`. All 696 tests passed in 617.487 seconds. The reviewer closed the growth finding. The candidate is available in the working tree.
+[Matched workspace manifest](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/workspace-handoff.json>) · [Timed completion and growth review](development-feedback.md#candidate-8-clean-run-and-growth-review)
+
+### 2026-12-02 Bootstrap M22 closure
+
+The user authorized closure and commit of approved candidate 8.
+The workspace and staged implementation matched all 1,292 file
+hashes, three pinned JARs, two additions and one deletion in the
+reviewed manifest. Both draft specs retained their recorded
+hashes and remain untracked.
+
+Closure uses the approved clean offline run of 696 tests in
+617.487 seconds and the stock JDK 25 review. The clean replica
+validated the sibling-free build, and the final review accepted
+the runtime growth evidence.
+[Approved clean run and growth comparison](development-feedback.md#candidate-8-clean-run-and-growth-review)
+[Independent approval](#candidate-8-independent-approval)
+[Workspace verification](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/closure-working.json>)
+[Staged input verification](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/closure-staged.json>)

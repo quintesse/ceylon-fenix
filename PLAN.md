@@ -1,5 +1,17 @@
 # Ceylon Fenix: current implementation plan
 
+## Bootstrap M22 — derive packaged Iterable calls from declarations and runtime bindings
+
+**Closed on 2026-12-02 after independent approval of candidate 8.** The compiler now chooses the public Iterable and Callable signature from the checked function declaration. It resolves the invoked method against the selected runtime's authenticated Iterable classfile. The same binding path serves the Fenix-built and M21 upstream runtimes. The application-wide Singleton and callback-use scan has been deleted.
+
+The mixed package retains eager Singleton and lazy source dispatch through one captured callback. A separate public CLI program passes only a user-defined iterable to the helper and observes the null callback on first pull. Review exposed regressions in private stream relays, direct cursor boxing, and passing source producers to private callers. The corrected candidate keeps private stream relays on their existing ABI, emits both interface views on source classes when needed, and converts iterator elements lazily at public/private boundaries.
+
+The sibling-free clean offline suite passed all 696 tests in 617.487 seconds, 12.513 seconds below budget. Independent review verified the inherited properties and bound methods and accepted the runtime-growth investigation. The working tree matches the tested manifest.
+[Validation and runtime growth review](docs/history/development-feedback.md#candidate-8-clean-run-and-growth-review) · [Independent approval](docs/history/r4-gate-audit.md#candidate-8-independent-approval) · [Closure](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m22-closure)
+
+The next runtime-product group is the lazy mapped iterable and cursor, the eager Singleton override, and the Empty override. Retiring their emitters requires compiling the checked comprehension and refinements, including capture, reified element and absence types, and the covariant bridge. The caller inventory also records the source-library and native-forwarding dependencies.
+[M22 implementation, regressions and retirement inventory](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m22-packaged-nullable-iterable-calls)
+
 ## Bootstrap M21 — compile map, fold and a third method from their declarations
 
 **Closed on 2026-12-02 after independent round 2 approval.** The priority after bootstrap M20 is to eliminate per-operation

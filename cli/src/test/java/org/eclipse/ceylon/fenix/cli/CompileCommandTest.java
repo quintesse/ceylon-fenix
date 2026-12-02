@@ -7653,8 +7653,10 @@ class CompileCommandTest {
         var producerSource = root + "/producer/Producer.ceylon";
         var consumerSource = root + "/consumer/Consumer.ceylon";
         var application = root + "/run.ceylon";
+        var sourceOnly = root + "/sourceOnly.ceylon";
+        var privateBoundary = root + "/privateBoundary.ceylon";
         var observer = root + "/SingletonMapObserver.java";
-        for (var name : List.of(producerSource, consumerSource, application, observer)) {
+        for (var name : List.of(producerSource, consumerSource, application, sourceOnly, privateBoundary, observer)) {
             var target = dir.resolve(name);
             Files.createDirectories(target.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
@@ -7777,6 +7779,57 @@ class CompileCommandTest {
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         String.join(File.pathSeparator, cp, appJar.toString(), "observer"), "SingletonMapObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), appJar.toString())));
+        var isolated = launchWithCache("--out", "source-only", "--entry", "run",
+                "--language-runtime", runtime.toString(), sourceOnly);
+        assertEquals(0, isolated.exit, isolated.err);
+        var isolatedClasses = dir.resolve("source-only/classes");
+        var isolatedBytes = Files.readAllBytes(isolatedClasses.resolve(program.replace('.', '/') + ".class"));
+        var project = ClassFile.of().parse(isolatedBytes).methods().stream().filter(method -> method.methodType()
+                .equalsString("(Lceylon/language/Iterable;Lceylon/language/Callable;)Lceylon/language/Iterable;"))
+                .findFirst().orElseThrow();
+        assertEquals(List.of(defaultSlot), project.code().orElseThrow().elementStream()
+                .filter(InvokeInstruction.class::isInstance).map(InvokeInstruction.class::cast)
+                .filter(instruction -> instruction.opcode() == Opcode.INVOKEINTERFACE)
+                .map(CompileCommandTest::memberKey).toList());
+        var projectSite = program.replace('.', '/') + "." + project.methodName().stringValue()
+                + project.methodType().stringValue();
+        assertEquals(1, invocations(isolatedBytes).stream().map(CompileCommandTest::memberKey).filter(projectSite::equals).count());
+        assertBatchExit("0\n0\nnull element\n99\n1\ntrue\n1\n8\n", process("java", List.of(
+                "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                runtime + File.pathSeparator + isolatedClasses, program)));
+        var adapted = compileFixture("--out", "private-boundary", "--entry", "run",
+                "--language-runtime", runtime.toString(), privateBoundary);
+        assertEquals(0, adapted.exit, adapted.err);
+        assertBatchExit("""
+                        2
+                        false
+                        -1
+                        8
+                        1
+                        0
+                        8
+                        0
+                        8
+                        0
+                        8
+                        0
+                        8
+                        0
+                        8
+                        0
+                        0
+                        null element
+                        99
+                        8
+                        true
+                        2
+                        null element
+                        99
+                        8
+                        4
+                        """, process("java", List.of(
+                "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                runtime + File.pathSeparator + dir.resolve("private-boundary/classes"), program)));
         var missingRuntime = command("--out", "unlinked-app", "--entry", "run", "--language-runtime",
                 "absent-runtime.jar", application);
         assertEquals(2, missingRuntime.exit, missingRuntime.err);
@@ -7799,25 +7852,22 @@ class CompileCommandTest {
         var applicationSource = Files.readString(dir.resolve(application));
         var privateCursor = root + "/PrivateCursor.ceylon";
         Files.writeString(dir.resolve(privateCursor), applicationSource.replace(
-                "class Input(Integer? item)", """
-                class FreshCursor() satisfies Iterator<Integer?> {
-                    shared actual Integer?|Finished next() => finished;
-                }
-                class Input(Integer? item)""").replace("Singleton<Integer?>(item).iterator()", "FreshCursor()"));
-        var unsupportedCursor = command("--out", "refused-app", "--entry", "run", "--language-runtime",
+                "Singleton<Integer?>(item).iterator()", "{ item }.iterator()"));
+        var adaptedCursor = command("--out", "adapted-cursor-app", "--entry", "run", "--language-runtime",
                 runtime.toString(), privateCursor);
-        assertEquals(1, unsupportedCursor.exit, unsupportedCursor.err);
-        assertTrue(unsupportedCursor.err.contains("PrivateCursor.ceylon:9:")
-                && unsupportedCursor.err.contains("Projected Iterable.iterator must return a linked runtime Iterator"), unsupportedCursor.err);
-        assertFalse(Files.exists(dir.resolve("refused-app")));
+        assertEquals(0, adaptedCursor.exit, adaptedCursor.err);
         var implicit = root + "/ImplicitMap.ceylon";
         Files.writeString(dir.resolve(implicit), applicationSource.replace("shared Integer?|Finished directNext()", """
                 shared Iterable<Integer,Null> mapped(Integer(Integer?) callback) => map<Integer>(callback);
                     shared Integer?|Finished directNext()"""));
         var calls = root + "/MapCalls.ceylon";
         Files.writeString(dir.resolve(calls), """
-                void boundIterator(Input input) {
+                void boundIterator(Iterable<Integer?,Null> input, Integer(Integer?) operation) {
                     value open = input.iterator; value cursor = open();
+                }
+                void boundMap(Iterable<Integer?,Null> input, Integer(Integer?) operation) {
+                    value map = input.map<Integer>;
+                    value mapped = map((Integer? item) => item else 0);
                 }
                 void qualifiedMap(Input input, Integer(Integer?) collecting) {
                     value directCursor = input.map<Integer>(collecting).iterator();
@@ -7826,12 +7876,11 @@ class CompileCommandTest {
         var rejectedCalls = command("--out", "refused-app", "--entry", "run", "--language-runtime",
                 runtime.toString(), implicit, calls);
         assertEquals(1, rejectedCalls.exit, rejectedCalls.err);
-        for (var site : Map.of("ImplicitMap.ceylon:8:", "supports direct iterator calls and map in the checked common helper",
-                "MapCalls.ceylon:2:", "members require a direct call",
-                "MapCalls.ceylon:5:", "supports direct iterator calls and map in the checked common helper").entrySet()) {
-            assertTrue(rejectedCalls.err.lines().anyMatch(line -> line.contains(site.getKey())
-                    && line.contains("error: Projected standalone Iterable " + site.getValue())), rejectedCalls.err);
-        }
+        assertTrue(rejectedCalls.err.lines().anyMatch(line -> line.contains("MapCalls.ceylon:2:")
+                && line.contains("members require a direct call")), rejectedCalls.err);
+        assertTrue(rejectedCalls.err.lines().anyMatch(line -> line.contains("MapCalls.ceylon:5:")
+                && line.contains("members require a direct call")), rejectedCalls.err);
+        assertEquals(2, rejectedCalls.err.lines().filter(line -> line.contains("error:")).count(), rejectedCalls.err);
         assertFalse(Files.exists(dir.resolve("refused-app")));
         assertEquals(appClasses, jarClassDigests(appJar));
         assertEquals(appClasses, directoryClassDigests(classes));

@@ -24,7 +24,6 @@ final class LinkedIterable {
     static final String MAPPED_ABSENCE = "$mappedAbsentType$";
 
     final Interface owner;
-    final Function map;
     final Function collect;
     final boolean collectDefault;
     final Function iterator;
@@ -41,7 +40,6 @@ final class LinkedIterable {
         this.floatSource = floatSource;
         this.floatNonempty = floatNonempty;
         this.integerNonempty = integerNonempty;
-        map = (Function) owner.getDirectMember("map", null, false);
         iterator = (Function) owner.getDirectMember("iterator", null, false);
     }
 
@@ -87,7 +85,6 @@ final class LinkedIterable {
         return switch (member) {
             case Tree.QualifiedMemberExpression qualified -> !qualified.getStaticMethodReference()
                     && qualified.getMemberOperator() instanceof Tree.MemberOp;
-            case Tree.BaseMemberExpression base -> slot == map && sourceProducer(receiverType(base)) != null;
             default -> false;
         };
     }
@@ -106,7 +103,7 @@ final class LinkedIterable {
         var receiver = receiverType(member);
         if (!integerTransport(sourceProducer(receiver))) return false;
         var producer = receiver.getDeclaration();
-        return producer.getMember("collect", null, false) == collect && producer.getMember("map", null, false) == map;
+        return producer.getMember("collect", null, false) == collect && producer.getMember("map", null, false) == owner.getDirectMember("map", null, false);
     }
 
     boolean nullableIntegerCollect(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
@@ -116,11 +113,5 @@ final class LinkedIterable {
         return target != null && target.getTypeArgumentList().size() == 1
                 && target.getTypeArgumentList().getFirst().isExactly(result)
                 && call.getTypeModel().isSubtypeOf(unit.getSequentialType(result));
-    }
-
-    boolean integerMap(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
-        var target = member.getTarget();
-        return INTEGER.equals(carrier(call.getTypeModel())) && target != null && target.getTypeArgumentList().size() == 1
-                && target.getTypeArgumentList().getFirst().isExactly(owner.getUnit().getIntegerType());
     }
 }

@@ -52,7 +52,7 @@ final class SourceLibraryCompiler {
         boolean optionalSingleton = runtime != null && runtime.owns(LanguageRuntime.NULL_CLASS);
         boolean sharedCallable = runtime != null && runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
         boolean singletonMap = runtime != null && runtime.hasSingletonMap();
-        boolean iterableMap = runtime != null && runtime.hasIterableMap();
+        var reifiedIterableMembers = runtime != null && runtime.hasIterableMap() ? runtime.reifiedIterableMembers() : null;
         boolean everyPair = runtime != null && runtime.owns(LanguageRuntime.EVERY_PAIR);
         var numericProtocols = LinkedNumericProtocols.from(runtime);
         var floatExtrema = runtime != null && runtime.hasFloatExtrema();
@@ -62,7 +62,7 @@ final class SourceLibraryCompiler {
                 runtime != null && runtime.hasSequenceSpans());
         var forwarders = CheckedStaticForwarders.select(checked, runtime);
         var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, iterableMap, everyPair, slices, numericProtocols, forwarders.keySet(),
+                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, reifiedIterableMembers, everyPair, slices, numericProtocols, forwarders.keySet(),
                 runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
                 runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
                 runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),

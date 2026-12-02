@@ -2082,7 +2082,9 @@ final class LanguageRuntime {
 
     boolean isUpstream() { return upstreamArchive != null; }
 
-    ReifiedIterableMembers reifiedIterableMembers() { return new ReifiedIterableMembers(upstreamArchive.iterable()); }
+    ReifiedIterableMembers reifiedIterableMembers() {
+        return new ReifiedIterableMembers(isUpstream() ? upstreamArchive.iterable() : checkedClassEntry(ITERABLE));
+    }
 
     record RegistrationIndex(int size, String sha256) {}
 

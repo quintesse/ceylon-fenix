@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
@@ -13,7 +14,7 @@ import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
-/** Reified virtual members linked from checked declarations to the authenticated upstream interface. */
+/** Reified virtual members linked from checked declarations to the authenticated runtime interface. */
 final class ReifiedIterableMembers {
     static final Reference CALLABLE = new Reference(LanguageRuntime.CALLABLE);
     private static final String ERASED_CALLBACK = "$reifiedMemberCallback";
@@ -27,7 +28,7 @@ final class ReifiedIterableMembers {
         var owner = ClassFile.of().parse(bytes);
         if (!owner.thisClass().asInternalName().equals(LanguageRuntime.ITERABLE.replace('.', '/'))
                 || !owner.flags().has(AccessFlag.INTERFACE) || !owner.flags().has(AccessFlag.PUBLIC))
-            throw new IllegalStateException("Invalid upstream Iterable JVM owner");
+            throw new IllegalStateException("Invalid public Iterable JVM owner");
         var methods = new HashSet<Method>();
         for (var method : owner.methods()) {
             if (method.flags().has(AccessFlag.PUBLIC) && !method.flags().has(AccessFlag.STATIC)
@@ -35,6 +36,12 @@ final class ReifiedIterableMembers {
                 methods.add(new Method(method.methodName().stringValue(), method.methodType().stringValue()));
         }
         interfaceMethods = Set.copyOf(methods);
+    }
+
+    static boolean direct(Tree.StaticMemberOrTypeExpression member) {
+        return member instanceof Tree.BaseMemberExpression
+                || member instanceof Tree.QualifiedMemberExpression qualified && !qualified.getStaticMethodReference()
+                    && qualified.getMemberOperator() instanceof Tree.MemberOp;
     }
 
     Binding resolve(Declaration target) {
