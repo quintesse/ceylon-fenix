@@ -7,6 +7,7 @@ import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
 public class PipelineObserver {
     private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
+    private static final TypeDescriptor ABSENCE = TypeDescriptor.klass(Null.class);
     private static final TypeDescriptor ARGS = TypeDescriptor.klass(Tuple.class, INTEGER, INTEGER,
             TypeDescriptor.klass(Empty.class));
 
@@ -16,7 +17,7 @@ public class PipelineObserver {
                 Iterable.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath())) {
             throw new AssertionError("Unexpected Iterable owner");
         }
-        Iterable<Integer, Null> input = new BaseIterable<Integer, Null>(INTEGER, TypeDescriptor.klass(Null.class)) {
+        Iterable<Integer, Null> input = new BaseIterable<Integer, Null>(INTEGER, ABSENCE) {
             @Override public Iterator<Integer> iterator() {
                 return new BaseIterator<Integer>(INTEGER) {
                     private int pulls;
@@ -43,8 +44,8 @@ public class PipelineObserver {
                 return Integer.instance(((Integer) item).longValue() * 2);
             }
         };
-        var composed = CheckedPipeline.composed(input, INTEGER, first, second).iterator();
-        var direct = CheckedPipeline.direct(input, INTEGER, first, second).iterator();
+        var composed = CheckedPipeline.composed(input, INTEGER, ABSENCE, first, second).iterator();
+        var direct = CheckedPipeline.direct(input, INTEGER, ABSENCE, first, second).iterator();
         System.out.println("cursors ready");
         System.out.println(((Integer) composed.next()).longValue());
         System.out.println(((Integer) direct.next()).longValue());

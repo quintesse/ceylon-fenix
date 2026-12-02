@@ -40,15 +40,14 @@ public final class CheckedPipelineFixture {
         var classes = new StringBuilder();
         for (var method : declarations) {
             var member = method.getDeclarationModel().getName();
-            var body = JavaEmitter.emitIterableComprehension(method, "View_" + member, member, false);
-            methods.append(body.staticMethod());
+            var body = JavaEmitter.emitIterableComprehension(method, "View_" + member);
+            methods.append(body.factory());
             classes.append(body.classes());
         }
         Files.writeString(destination, """
                 package ceylon.language;
 
                 import ceylon.language.impl.BaseIterator;
-                import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
                 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
                 final class %s {

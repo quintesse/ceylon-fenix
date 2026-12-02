@@ -18,7 +18,8 @@ public final class OriginalMapObserver {
                         .equals(OriginalMapObserver.class.getProtectionDomain().getCodeSource().getLocation()),
                 "Fenix-emitted map body owner");
         var integer = TypeDescriptor.klass(Integer.class);
-        var nullable = TypeDescriptor.union(integer, TypeDescriptor.klass(Null.class));
+        var absence = TypeDescriptor.klass(Null.class);
+        var nullable = TypeDescriptor.union(integer, absence);
         var empty = TypeDescriptor.klass(Empty.class);
         var descriptor = TypeDescriptor.klass(Tuple.class, nullable, nullable, empty);
         int[] callbacks = {0};
@@ -28,7 +29,7 @@ public final class OriginalMapObserver {
                 return Integer.instance(item == null ? 42 : ((Integer) item).longValue() + 1);
             }
         };
-        var input = new BaseIterable<Integer, Null>(nullable, TypeDescriptor.klass(Null.class)) {
+        var input = new BaseIterable<Integer, Null>(nullable, absence) {
             @Override public Iterator<Integer> iterator() {
                 return new BaseIterator<Integer>(nullable) {
                     private int pulls;
@@ -44,7 +45,7 @@ public final class OriginalMapObserver {
                 };
             }
         };
-        var mapped = CheckedOriginalMap.map(input, integer, collecting);
+        var mapped = CheckedOriginalMap.map(input, integer, absence, collecting);
         require(((ReifiedType) mapped).$getType$().equals(
                 TypeDescriptor.klass(Iterable.class, integer, TypeDescriptor.klass(Null.class))), "reified result and absence");
         var first = mapped.iterator();
@@ -60,7 +61,7 @@ public final class OriginalMapObserver {
                 throw failure;
             }
         };
-        var failingCursor = CheckedOriginalMap.map(input, integer, raising).iterator();
+        var failingCursor = CheckedOriginalMap.map(input, integer, absence, raising).iterator();
         try {
             failingCursor.next();
             throw new java.lang.AssertionError("Expected callback failure on first pull");

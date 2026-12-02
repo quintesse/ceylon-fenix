@@ -31,7 +31,7 @@ final class CheckedPredicateBody {
     record Projection(String element, String absent, String result, List<Parameter> callbacks,
                       Expr open, Expr pull, Expr finished, Expr yielded) {}
 
-    private CheckedPredicateBody(Tree.MethodDeclaration root, Parameter receiver, Declaration captured) {
+    private CheckedPredicateBody(Tree.MethodDeclaration root, Parameter receiver) {
         this.root = root;
         this.receiver = receiver;
         unit = root.getUnit();
@@ -53,13 +53,11 @@ final class CheckedPredicateBody {
             bindings.put(formal.getModel(), new Parameter(new Reference(LanguageRuntime.CALLABLE,
                     List.of(new Reference(name))), projectionBinding(formal.getName(), ordinal++)));
         }
-        if (captured != null)
-            bindings.put(captured, new Parameter(Kind.ERASED, captured.getName()));
     }
 
     static String projectionBinding(String name, int ordinal) {
         return SourceVersion.isIdentifier(name) && !SourceVersion.isKeyword(name)
-                && !Set.of("receiver", "resultType", "source", "element", "exhausted").contains(name)
+                && !Set.of("receiver", "resultType", "absentType", "source", "element", "exhausted").contains(name)
                 ? name : "$callback" + ordinal;
     }
 
@@ -74,7 +72,7 @@ final class CheckedPredicateBody {
     static Projection lowerProjection(Tree.MethodDeclaration syntax) {
         var model = syntax.getDeclarationModel();
         var owner = (TypeDeclaration) model.getContainer();
-        var lowerer = new CheckedPredicateBody(syntax, new Parameter(INPUT, "source"), null);
+        var lowerer = new CheckedPredicateBody(syntax, new Parameter(INPUT, "source"));
         var iterable = owner.getType().getSupertype(lowerer.unit.getIterableDeclaration());
         var element = iterable.getTypeArgumentList().getFirst();
         var absent = iterable.getTypeArgumentList().getLast();
@@ -99,18 +97,6 @@ final class CheckedPredicateBody {
                 .map(formal -> lowerer.bindings.get(formal.getModel())).toList();
         return new Projection(element.getDeclaration().getName(), absent.getDeclaration().getName(),
                 result.getDeclaration().getName(), callbacks, open, pull, finished(listing), yielded);
-    }
-
-    static Expr lowerProjectionSpecifier(Tree.MethodDeclaration syntax, Declaration captured) {
-        var model = syntax.getDeclarationModel();
-        var owner = (TypeDeclaration) model.getContainer();
-        var lowerer = new CheckedPredicateBody(syntax,
-                new Parameter(new Reference("ceylon.language." + owner.getName()), "this"), captured);
-        require(model.isActual() && model.getRefinedDeclaration() == lowerer.unit.getIterableDeclaration()
-                .getDirectMember(model.getName(), null, false), syntax, "the checked Iterable refinement");
-        var term = syntax.getSpecifierExpression().getExpression();
-        require(term.getTypeModel().isExactly(model.getType()), term, "the checked refinement result");
-        return lowerer.expression(term);
     }
 
     private Expr expression(Tree.Term term) {

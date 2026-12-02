@@ -6,7 +6,7 @@ import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
 /** Invocation-owned typed operations. No frontend trees or user names reach the emitter. */
 final class ScalarIr {
-    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, ReductionValue, DefaultedElement, IntegerCell, CaughtFailure, ThrowableValue {
+    sealed interface Kind permits Scalar, Reference, Identity, Erased, Bottom, NonReturning, Variable, Callable, CallbackPack, OptionalReference, OptionalValue, NextResult, UnionValue, IntegerCell, CaughtFailure, ThrowableValue {
         Kind BYTE = Scalar.BYTE, CHARACTER = Scalar.CHARACTER, FLOAT = Scalar.FLOAT, INTEGER = Scalar.INTEGER, BOOLEAN = Scalar.BOOLEAN, STRING = Scalar.STRING,
                 NULLABLE_STRING = Scalar.NULLABLE_STRING, NULL = Scalar.NULL, VOID = Scalar.VOID,
                 ERASED = Erased.INSTANCE, BOTTOM = Bottom.INSTANCE;
@@ -57,8 +57,6 @@ final class ScalarIr {
         return runtimeUnionBox(kind) == Kind.FLOAT;
     }
     // Checked Result|Element with optional owner Absent in the verified reduce family.
-    record ReductionValue(Variable result, Kind element, boolean absent) implements Kind {}
-    record DefaultedElement(Variable fallback, Kind present) implements Kind {}
     record CaseTest(Expr operand, Kind tested, boolean negative, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
     }
@@ -92,8 +90,7 @@ final class ScalarIr {
     static final Reference OBJECT = new Reference("java.lang.Object");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
-                           String size, String emptyRead, String first, String last, String index,
-                           String open, String next, String admitsNull, String rest) {}
+                           String index, String open, String next, String admitsNull) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -112,11 +109,8 @@ final class ScalarIr {
     record PackExpr(CallbackPack type, List<Expr> elements, Location location) implements Expr {
         PackExpr { elements = List.copyOf(elements); }
     }
-    record Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit, int requiredArity) implements Kind {
-        Callable(String binding, Logical result, List<Logical> parameters) { this(binding, result, parameters, false); }
-        Callable(String binding, Logical result, List<Logical> parameters, boolean defaultBit) {
-            this(binding, result, parameters, defaultBit, parameters.size());
-        }
+    record Callable(String binding, Logical result, List<Logical> parameters, int requiredArity) implements Kind {
+        Callable(String binding, Logical result, List<Logical> parameters) { this(binding, result, parameters, parameters.size()); }
         Callable { parameters = List.copyOf(parameters); }
         boolean ranged() { return requiredArity < parameters.size(); }
         boolean acceptsArity(int arity) { return requiredArity <= arity && arity <= parameters.size(); }
@@ -224,9 +218,6 @@ final class ScalarIr {
     }
     record NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location) implements Expr {
         NativeCall { arguments=List.copyOf(arguments); }
-    }
-    record ClassNameCall(Expr argument, Location location) implements Expr {
-        public Kind type() { return Kind.STRING; }
     }
     record BooleanLiteral(boolean value, Location location) implements Expr {
         public Kind type() { return Kind.BOOLEAN; }
@@ -387,6 +378,7 @@ final class ScalarIr {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
+        static final String INDEX = "$index";
         static final String ITERATOR = "$iterator";
         static final String ADMITS_NULL = "$admitsNull";
         static final String COPY_VIEW = "$copyView";

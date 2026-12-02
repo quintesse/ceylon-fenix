@@ -59,18 +59,6 @@ final class UpstreamIteration {
                 && slot(member.getDeclaration(), unit, "iterator");
     }
 
-    static String slice(Tree.QualifiedMemberExpression member) {
-        var declaration = member.getDeclaration();
-        if (declaration == null || member.getStaticMethodReference()
-                || !(member.getMemberOperator() instanceof Tree.MemberOp)) return null;
-        var name = declaration.getName();
-        if (!("skip".equals(name) || "take".equals(name)) || !slot(declaration, member.getUnit(), name)) return null;
-        var unit = member.getUnit();
-        var element = element(member.getPrimary().getTypeModel(), unit);
-        return element != null && (element.isExactly(unit.getCharacterType()) || element.isExactly(unit.getIntegerType()))
-                ? name : null;
-    }
-
     static boolean slot(Declaration member, Unit unit, String name) {
         if (member == null || !name.equals(member.getName())) return false;
         var owner = name.equals("next") ? unit.getIteratorDeclaration() : unit.getIterableDeclaration();

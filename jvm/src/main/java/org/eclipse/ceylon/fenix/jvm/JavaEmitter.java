@@ -4,7 +4,6 @@ import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
-import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Java text is emitted exclusively from admitted typed operations. */
@@ -34,10 +33,9 @@ final class JavaEmitter {
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
         text.append(value).append("\n"); line++;
     }
-    record IterableComprehension(String instanceMethod, String staticMethod, String classes) {}
+    record IterableComprehension(String factory, String classes) {}
 
-    static IterableComprehension emitIterableComprehension(Tree.MethodDeclaration syntax, String viewName,
-            String staticEntry, boolean receiverAbsence) {
+    static IterableComprehension emitIterableComprehension(Tree.MethodDeclaration syntax, String viewName) {
         var checked = CheckedPredicateBody.lowerProjection(syntax);
         var emitter = new JavaEmitter();
         var result = checked.result();
@@ -46,57 +44,39 @@ final class JavaEmitter {
         var parameters = callbacks.stream().map(callback -> projectionCallback(callback, null, null)).toList();
         var names = String.join(", ", callbacks.stream().map(Parameter::binding).toList());
         var arguments = names.isEmpty() ? "" : ", " + names;
-        var mapped = viewName + "<>(";
         var publicParameters = String.join(", ", parameters);
-        var method = """
-                    default <%s> Iterable<%s, %s> %s(TypeDescriptor resultType%s) {
-                        return %s;
-                    }
-                """.formatted(result, result, absent, syntax.getDeclarationModel().getName(),
-                publicParameters.isEmpty() ? "" : ", " + publicParameters,
-                staticEntry == null ? "new " + mapped + "this, resultType" + arguments + ")"
-                        : staticEntry + "(this, resultType" + arguments + ")");
-        var helper = staticEntry == null ? "" : """
+        var factory = """
 
-                    static <%s,%s,%s> Iterable<%s,%s> %s(Iterable<%s,%s> receiver, TypeDescriptor resultType%s) {
-                        return new %sreceiver, resultType%s);
+                    static <%s,%s,%s> Iterable<%s,%s> %s(Iterable<%s,%s> receiver,
+                            TypeDescriptor resultType, TypeDescriptor absentType%s) {
+                        return new %s<>(receiver, resultType, absentType%s);
                     }
-                """.formatted(checked.element(), absent, result, result, absent, staticEntry, checked.element(), absent,
-                publicParameters.isEmpty() ? "" : ", " + publicParameters, mapped, arguments);
+                """.formatted(checked.element(), absent, result, result, absent, syntax.getDeclarationModel().getName(),
+                checked.element(), absent, publicParameters.isEmpty() ? "" : ", " + publicParameters, viewName, arguments);
         var fields = String.join("", callbacks.stream().map(callback ->
                 "private final " + projectionCallback(callback, result, "R") + ";\n").toList());
         var assignments = String.join("", callbacks.stream().map(callback ->
                 "this." + callback.binding() + " = " + callback.binding() + ";\n").toList());
         var captures = String.join(", ", callbacks.stream().map(callback -> projectionCallback(callback, result, "R")).toList());
-        var descriptorBody = receiverAbsence
-                ? "        return TypeDescriptor.klass(Iterable.class, resultType, $mappedAbsentType$());"
-                : """
-                        // The admitted receivers inheriting the default have checked Absent=Null.
-                        return TypeDescriptor.klass(Iterable.class, resultType, TypeDescriptor.klass(Null.class));"""
-                        .indent(8).stripTrailing();
-        var absenceAccessor = receiverAbsence ? """
-                    public TypeDescriptor $mappedAbsentType$() {
-                        return source.$mappedAbsentType$();
-                    }
-
-                """ : "";
         var classes = """
                 final class %1$s<R, A> extends ceylon.language.impl.BaseIterable<R, A> {
                     private final Iterable<?, A> source;
                     private final TypeDescriptor resultType;
+                    private final TypeDescriptor absentType;
                 %2$s
 
-                    %1$s(Iterable<?, A> source, TypeDescriptor resultType%3$s) {
-                        super(resultType, %14$s);
+                    %1$s(Iterable<?, A> source, TypeDescriptor resultType, TypeDescriptor absentType%3$s) {
+                        super(resultType, absentType);
                         this.source = source;
                         this.resultType = resultType;
+                        this.absentType = absentType;
                 %4$s    }
 
-                    public TypeDescriptor $getType$() {
-                %12$s
+                    @Override public TypeDescriptor $getType$() {
+                        return TypeDescriptor.klass(Iterable.class, resultType, absentType);
                     }
 
-                %13$s    public Iterator<R> iterator() {
+                    @Override public Iterator<R> iterator() {
                         return new Cursor<>(resultType, %5$s%6$s);
                     }
 
@@ -123,9 +103,8 @@ final class JavaEmitter {
                 """.formatted(viewName, fields.indent(4).stripTrailing(), captures.isEmpty() ? "" : ", " + captures,
                 assignments.indent(8), emitter.expression(checked.open()), arguments, fields.indent(8),
                 assignments.indent(12), emitter.expression(checked.finished()), emitter.expression(checked.pull()),
-                emitter.expression(checked.yielded()), descriptorBody, absenceAccessor,
-                receiverAbsence ? "source.$mappedAbsentType$()" : "TypeDescriptor.klass(Null.class)");
-        return new IterableComprehension(method, helper, classes);
+                emitter.expression(checked.yielded()));
+        return new IterableComprehension(factory, classes);
     }
 
     private static String projectionCallback(Parameter callback, String declaredResult, String physicalResult) {
@@ -133,34 +112,6 @@ final class JavaEmitter {
         var argument = declaredResult == null ? " extends " + result
                 : declaredResult.equals(result) ? " extends " + physicalResult : "";
         return "Callable<?" + argument + "> " + callback.binding();
-    }
-
-    static String emitProjectionSpecifier(Tree.MethodDeclaration syntax, Declaration captured, boolean publicIterable) {
-        var emitter = new JavaEmitter();
-        var expression = emitter.expression(CheckedPredicateBody.lowerProjectionSpecifier(syntax, captured));
-        var model = syntax.getDeclarationModel();
-        var result = model.getTypeParameters().getFirst().getName();
-        var callback = CheckedPredicateBody.projectionBinding(model.getFirstParameterList().getParameters().getFirst().getName(), 0);
-        var iterable = model.getType().getSupertype(model.getUnit().getIterableDeclaration());
-        boolean erased = iterable.getTypeArgumentList().getFirst().isNothing();
-        if (erased && !publicIterable) throw new IllegalStateException("Missing public Iterable refinement slot");
-        var absent = iterable.getTypeArgumentList().getLast().getDeclaration().getName();
-        if (erased) return """
-                    @Override
-                    @SuppressWarnings("unchecked")
-                    default <%1$s> Iterable<%1$s, %5$s> %2$s(
-                            org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor resultType,
-                            Callable<? extends %1$s> %3$s) {
-                        // Empty has no elements, which makes the Ceylon Nothing view valid for every Result.
-                        return (Iterable<%1$s, %5$s>) (Iterable<?, %5$s>) %4$s;
-                    }
-                """.formatted(result, model.getName(), callback, expression, absent);
-        return """
-
-                    public <%1$s> %2$s<%1$s> %3$s(TypeDescriptor resultType, Callable<? extends %1$s> %4$s) {
-                        return %5$s;
-                    }
-                """.formatted(result, model.getType().getDeclaration().getName(), model.getName(), callback, expression);
     }
 
     static Output emitInitializationError(VerifiedInitializationError error) {
@@ -606,7 +557,7 @@ final class JavaEmitter {
         line("private final " + sequence + " terminal;", null);
         line("private " + owner + "(" + element + "[] prefix, boolean[] nullable) { this(prefix, nullable, " + empty + "); }", null);
         line("private " + owner + "(" + element + "[] prefix, boolean[] nullable, " + sequence + " terminal) {", null);
-        line("if (prefix.length + terminal." + tuple.size() + "() == 0) throw new " + reference("ceylon.language.AssertionError")
+        line("if (prefix.length == 0 && terminal == " + empty + ") throw new " + reference("ceylon.language.AssertionError")
                 + "(\"Tuple may not have zero elements\");", null);
         line("this.prefix = prefix;", null);
         line("this.nullable = nullable;", null);
@@ -623,19 +574,9 @@ final class JavaEmitter {
         line("}", null);
         line("return new " + owner + "(prefix, nullable, terminal);", null);
         line("}", null);
-        line("public long " + tuple.size() + "() { return prefix.length + terminal." + tuple.size() + "(); }", null);
-        line("public " + element + " " + tuple.first() + "() { return " + tuple.index() + "(0); }", null);
-        line("public " + element + " " + tuple.last() + "() { return terminal." + tuple.emptyRead()
-                + "() ? prefix[prefix.length - 1] : terminal." + tuple.last() + "(); }", null);
         line("public " + element + " " + tuple.index() + "(long index) {", null);
         line("return index < 0 ? null : index < prefix.length ? prefix[(int) index] : terminal."
                 + tuple.index() + "(index - prefix.length);", null);
-        line("}", null);
-        line((tuple.rest().equals("rest") ? "private " : "public ") + sequence + " " + tuple.rest() + "() {", null);
-        line("if (" + tuple.size() + "() == 1) return " + empty + ";", null);
-        line("return prefix.length == 1 ? terminal : new " + owner + "("
-                + array + ".copyOfRange(prefix, 1, prefix.length), "
-                + array + ".copyOfRange(nullable, 1, nullable.length), terminal);", null);
         line("}", null);
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
         line("public boolean " + tuple.admitsNull() + "() {", null);
@@ -659,9 +600,7 @@ final class JavaEmitter {
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
         var sequence = array.sequence();
-        var indexedList = array.indexedList();
-        line("private static final class " + name
-                + (indexedList == null ? "" : " implements " + type(indexedList)) + " {", array.constructor());
+        line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
         if (sequence != null) {
             line("private final boolean admitsNull;", array.constructor());
@@ -669,7 +608,7 @@ final class JavaEmitter {
             line("this.elements = elements;", sequence.location());
             line("this.admitsNull = admitsNull;", sequence.location());
             line("}", null);
-            line((indexedList == null ? "private" : "public") + " boolean " + ArrayOwner.ADMITS_NULL
+            line("private boolean " + ArrayOwner.ADMITS_NULL
                     + "() { return admitsNull; }", sequence.location());
         }
         line("private " + name + "(" + type(array.iterable()) + " source"
@@ -683,17 +622,11 @@ final class JavaEmitter {
         line("}", null);
         line("elements = list.toArray();", array.constructor());
         line("}", null);
-        for (var copy : array.listCopies()) arrayListCopy(array, copy);
-        if (array.viewListInput() != null) {
-            // The same constructor site can receive an ordinary sequence from another caller.
-            line("private static " + name + " " + ArrayOwner.COPY_VIEW + "(" + type(sequence.sequential())
-                    + " source, boolean admitsNull) {", array.constructor());
-            line("return source instanceof " + type(array.viewListInput()) + " view ? new " + name
-                    + "(view, admitsNull) : new " + name + "(source, admitsNull);", array.constructor());
-            line("}", null);
-        }
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
+        line("private java.lang.Object " + ArrayOwner.INDEX + "(long index) {", array.constructor());
+        line("return index < 0 || index >= elements.length ? null : elements[(int) index];", null);
+        line("}", null);
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
         line("private int index = 0;", array.cursor());
@@ -712,24 +645,6 @@ final class JavaEmitter {
             line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
             line("}", null);
         }
-        line("}", null);
-    }
-    // The pinned native createArrayFromList allocates from size and takes one iterator.
-    private void arrayListCopy(ArrayOwner array, ArrayListCopy copy) {
-        var at = array.constructor();
-        var size = "source." + copy.sizeSlot() + "()";
-        var iterator = type(array.iterator()) + " iterator = source." + array.iteratorSlot() + "();";
-        line("private " + type(array.type()) + "(" + type(copy.source()) + " source, boolean admitsNull) {", at);
-        line("this.admitsNull = admitsNull;", at);
-        if (copy.checkLength()) {
-            checkedInt("length", size, at);
-            line(iterator, at);
-            line("elements = new java.lang.Object[length];", at);
-        } else {
-            line("elements = new java.lang.Object[(int) " + size + "];", at);
-            line(iterator, at);
-        }
-        line("for (int i = 0; i < elements.length; i++) elements[i] = iterator." + array.nextSlot() + "();", at);
         line("}", null);
     }
     private void checkedInt(String result, String expression, Location at) {
@@ -865,7 +780,7 @@ final class JavaEmitter {
         // A private implementation signature allows a call in a Java throw
         // statement. The checked Ceylon body exits before any value can return.
         if (k == NonReturning.INSTANCE) return reference("java.lang.RuntimeException");
-        if (k instanceof NextResult || k instanceof UnionValue || k instanceof ReductionValue || k instanceof DefaultedElement)
+        if (k instanceof NextResult || k instanceof UnionValue)
             return reference("java.lang.Object");
         if (k instanceof OptionalReference p) return type(p.element());
         if (k instanceof OptionalValue p) {
@@ -1120,12 +1035,6 @@ final class JavaEmitter {
             case ObjectArray x -> "new " + reference("java.lang.Object") + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
             case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?LanguageRuntime.BYTE:LanguageRuntime.FLOAT)+"."+x.method()+"("+arguments(x.arguments())+")");
-            case ClassNameCall x -> {
-                var argument = expression(x.argument());
-                if (x.argument().type() == Kind.INTEGER)
-                    argument = reference(LanguageRuntime.INTEGER) + ".instance(" + argument + ")";
-                yield mapped(x, reference(LanguageRuntime.CLASS_NAME) + ".className(" + argument + ")");
-            }
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case CharacterLiteral x -> mapped(x, java.lang.Integer.toString(x.codePoint()));
             case BooleanLiteral x -> Boolean.toString(x.value());
