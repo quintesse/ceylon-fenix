@@ -470,6 +470,11 @@ public final class VerifiedLanguageSlice {
     public VerifiedComparisonUnit comparison() { return comparison; }
     public VerifiedComparableUnit comparable() { return comparable; }
     public List<VerifiedLanguageFunction> extrema() { return extrema; }
+    public List<CheckedUnit> orderingUnits() {
+        var units = new ArrayList<>(List.of(comparison.unit(), comparable.unit()));
+        for (var function : extrema) units.add(function.unit());
+        return List.copyOf(units);
+    }
     public VerifiedLanguageFunction everyPair() { return everyPair; }
     public List<AnnotationProjection> annotations() { return annotations; }
     public String nativeName() { return nativeName; }

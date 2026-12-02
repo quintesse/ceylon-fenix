@@ -5183,3 +5183,49 @@ unchanged refusal groups, and the stock consumer of the authentic
 upstream runtime were independently exercised. The branch remains on
 hold.
 [Comparison and independent evidence](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence>)
+
+### M24 demand recovery for public ordering declarations
+
+The starting point is `20f2d627` with 115 failures. The published
+ordering cohort targets the preserved standalone Java extrema case
+and the linked asserted-ranking Ceylon case. A separate cross-loader
+Comparable test also requires its exact boxed numeric and original
+sealed-owner behavior. The application and independently compiled
+consumer need the same actual archive owners and descriptors. The
+older filename-sensitive comparison profile remains a distinct
+assertion conflict. Stored public Measure and broader published
+collection types are independent alternatives.
+
+Two stock builds of the first restored ordering archive produced
+the same checksum. Stock Java verified the checked base hierarchy,
+case state and reversal, canonical values within each defining
+loader, and generic extrema with the observed evaluation order.
+The preserved raw Java source compiles without warnings and keeps
+override, tie and exception identity behavior.
+
+The shared public writer emits abstract checked classes, case
+constructors, interface members and generic function holders.
+An application resolves checked declarations against the exact
+public slots of the authenticated Fenix archive. The ordering
+cohort uses the original Comparison and Comparable declarations
+and the two original extrema bodies. The independently named
+source and Java examples verify that the same writer handles
+unrelated generic holders, inherited case fields and virtual
+refinements. Linked applications retain the case and comparison
+identities of the archive's defining loader.
+
+The three preserved tests passed for the first time in M24.
+The focused cohort passed seven of nine. The linked Comparison
+batch now reaches missing public Finished. Its incompatible
+same-archive expectations remain recorded above. The boxed
+Comparison case still reaches the unsupported original sort
+intersection and callback signature. The original Ceylon source,
+public API and maintained assertions are unchanged.
+
+The independent reviewer approved `0c91249d8288f068d38aad4498bf0737e8009a74`.
+The complete suite recorded 619 passes and 112 failures. The
+review compared runtime entry digests, archive repacking and
+mutation rejection, actual owner descriptors, external Java
+and Ceylon calls, and separate runtime and application loaders.
+The branch remains on hold.
+[Independent replay](<E:/fenix-validation/bootstrap-m24-ordering-consumer-20261202/independent review>) · [Frozen evidence](<E:/fenix-validation/bootstrap-m24-public-ordering-20261202/evidence>)

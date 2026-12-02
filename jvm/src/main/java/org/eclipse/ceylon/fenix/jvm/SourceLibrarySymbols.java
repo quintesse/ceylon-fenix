@@ -27,8 +27,17 @@ final class SourceLibrarySymbols {
     record TypeVariable(String owner, int position, String name, String variance) {}
     record ConstructorParameter(String name, TypeUse type) {}
     record Member(String owner, String javaName, boolean shared, String sourceName,
-                  TypeUse result, List<TypeUse> parameters, String rootOwner, String rootName, boolean callable) {
-        Member { parameters = List.copyOf(parameters); }
+                  TypeUse result, List<TypeUse> parameters, String rootOwner, String rootName, boolean callable,
+                  List<TypeUse> bodyParameters) {
+        Member(String owner, String javaName, boolean shared, String sourceName, TypeUse result,
+                List<TypeUse> parameters, String rootOwner, String rootName, boolean callable) {
+            this(owner, javaName, shared, sourceName, result, parameters, rootOwner, rootName, callable, parameters);
+        }
+
+        Member {
+            parameters = List.copyOf(parameters);
+            bodyParameters = List.copyOf(bodyParameters);
+        }
     }
     record Owner(String packageName, String name, Shape shape, boolean shared, String sourceName, Node syntax) {
         String binaryName() { return packageName + "." + name; }
@@ -38,8 +47,15 @@ final class SourceLibrarySymbols {
                             List<ConstructorParameter> constructor, TypeUse valueType) {
         String binaryName() { return packageName + "." + name; }
     }
+    record PublishedFunction(DeclarationShape owner, Member signature, List<String> typeParameters) {}
     record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
-                   Map<String, Member> implementations, Map<String, String> slots) {}
+                   Map<String, Member> implementations, Map<String, String> slots,
+                   Map<String, PublishedFunction> functions) {
+        Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
+                Map<String, Member> implementations, Map<String, String> slots) {
+            this(objects, values, implementations, slots, Map.of());
+        }
+    }
 
     private static final Set<String> CONTEXTUAL = Set.of("exports", "module", "open", "opens", "permits",
             "provides", "record", "requires", "sealed", "to", "transitive", "uses", "var", "when", "with", "yield");

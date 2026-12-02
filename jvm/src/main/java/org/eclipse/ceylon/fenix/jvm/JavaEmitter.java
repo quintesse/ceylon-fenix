@@ -145,6 +145,12 @@ final class JavaEmitter {
             output.put(owner.binaryName(), emitter.output());
             cells.add(owner.packageName());
         }
+        for (var function : app.functions()) {
+            var exported = Objects.requireNonNull(library.functions().get(function.binding()));
+            var emitter = libraryEmitter(library, exported.owner().packageName());
+            emitter.libraryFunction(function, exported);
+            output.put(exported.owner().binaryName(), emitter.output());
+        }
         for (var pkg : cells) {
             var emitter = libraryEmitter(library, pkg);
             emitter.firstAccess(false);
@@ -168,13 +174,14 @@ final class JavaEmitter {
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
-        var parents = owner.parents().isEmpty() ? "" : " implements "
+        var superclass = object.superclass() == null ? "" : " extends " + type(object.superclass());
+        var parents = owner.parents().isEmpty() ? "" : (iface ? " extends " : " implements ")
                 + String.join(", ", owner.parents().stream().map(this::logicalType).toList());
-        line(visibility(owner.shared()) + (iface ? "interface " : "final class ") + declaration + parents + " {",
-                object.location());
+        var kind = iface ? "interface " : object.abstractClass() ? "abstract class " : "final class ";
+        line(visibility(owner.shared()) + kind + declaration + superclass + parents + " {", object.location());
         emitCondition();
         if (!iface) {
-            boolean singleton = object.singleton() instanceof FirstAccessObject;
+            boolean singleton = object.singleton() != null;
             var constructor = owner.constructor();
             var parameters = new ArrayList<String>();
             for (int i = 0; i < object.parameters().size(); i++)
@@ -185,6 +192,10 @@ final class JavaEmitter {
             if (object.singleton() instanceof FirstAccessObject first)
                 firstAccessAccessor(owner.name(), owner.name(), visibility(owner.shared()), "get_", "$cell",
                         first.sourceName(), owner.name() + "::new", object.location());
+            else if (object.hasSingletonHolder()) {
+                singletonAccessor(owner.name(), object.singletonHolder(), "get_", visibility(owner.shared()), object.location());
+                singletonStorage(owner.name(), object.singletonHolder(), object.location());
+            }
         }
         for (var member : object.members()) libraryMember(member, iface);
         for (var closure : closures) erasedClosure(closure, false);
@@ -252,6 +263,13 @@ final class JavaEmitter {
                 + descriptor(LanguageRuntime.NULL_CLASS) + ")" : owner;
     }
 
+    private String directTarget(String binding) {
+        if (library == null) return binding;
+        var method = library.functions().get(binding);
+        if (method != null) return reference(method.owner().binaryName()) + "." + method.signature().javaName();
+        return reference(Objects.requireNonNull(library.values().get(binding)).binaryName()) + ".get_";
+    }
+
     private String erasedUnbox(Kind kind, String value) {
         if (kind instanceof UnionValue)
             return value + " instanceof " + reference(LanguageRuntime.STRING) + " text ? text.toString() : " + value;
@@ -286,14 +304,50 @@ final class JavaEmitter {
     private void libraryMember(Function function, boolean iface) {
         var shape = Objects.requireNonNull(library.implementations().get(function.implementation()));
         var parameters = new ArrayList<String>();
-        for (int i = 0; i < function.parameters().size(); i++)
-            parameters.add(logicalType(shape.parameters().get(i)) + " " + function.parameters().get(i).binding());
+        var recoveries = new ArrayList<String>();
+        for (int i = 0; i < function.parameters().size(); i++) {
+            var parameter = function.parameters().get(i);
+            var external = shape.parameters().get(i);
+            var internal = shape.bodyParameters().get(i);
+            var input = parameter.binding();
+            if (!external.javaName().equals(internal.javaName())) {
+                input += "$erased";
+                var type = logicalType(internal);
+                recoveries.add(type + " " + parameter.binding() + " = (" + type + ") " + input + ";");
+            }
+            parameters.add(logicalType(external) + " " + input);
+        }
         var prefix = shape.shared() ? "public " : "private ";
         if (iface && function.bodyKind() != BodyKind.ABSTRACT) prefix += "default ";
+        if (!recoveries.isEmpty()) line("@SuppressWarnings(" + quote("unchecked") + ")", function.location());
         var signature = prefix + logicalType(shape.result()) + " " + shape.javaName() + "("
                 + String.join(", ", parameters) + ")";
-        functionBody(function, signature, iface);
+        functionBody(function, signature, iface, recoveries);
     }
+    private void libraryFunction(Function function, SourceLibrarySymbols.PublishedFunction exported) {
+        var owner = exported.owner();
+        var signature = exported.signature();
+        var at = function.location();
+        line(visibility(owner.shared()) + "final class " + owner.name() + " {", at);
+        emitCondition();
+        line("private " + owner.name() + "() {}", at);
+        var parameters = new ArrayList<String>();
+        for (int i = 0; i < function.parameters().size(); i++)
+            parameters.add(logicalType(signature.parameters().get(i)) + " " + function.parameters().get(i).binding());
+        var typeParameters = exported.typeParameters().isEmpty() ? ""
+                : "<" + String.join(", ", exported.typeParameters()) + "> ";
+        var variableTypes = new java.util.HashMap<Variable, SourceLibrarySymbols.TypeUse>();
+        if (function.result() instanceof Variable variable) variableTypes.put(variable, signature.result());
+        for (int i = 0; i < function.parameters().size(); i++)
+            if (function.parameters().get(i).type() instanceof Variable variable)
+                variableTypes.put(variable, signature.parameters().get(i));
+        libraryVariables = variableTypes;
+        functionBody(function, visibility(owner.shared()) + "static " + typeParameters
+                + logicalType(signature.result()) + " " + signature.javaName() + "(" + String.join(", ", parameters) + ")", false);
+        libraryVariables = Map.of();
+        line("}", null);
+    }
+
     private void libraryValue(TopLevelValue value, SourceLibrarySymbols.DeclarationShape owner) {
         var initializer = value.initializer();
         var at = initializer.location();
@@ -406,13 +460,9 @@ final class JavaEmitter {
                 firstAccessAccessor(object.type(), "$instance", "$cell", singleton.sourceName(), name + "::new",
                         object.location());
             else if (object.hasSingletonHolder())
-                line("private static " + name + " $instance() { return " + object.singletonHolder() + ".$value; }", object.location());
+                singletonAccessor(name, object.singletonHolder(), "$instance", "private ", object.location());
             line("}", null);
-            if (object.hasSingletonHolder()) {
-                line("private static final class " + object.singletonHolder() + " {", null);
-                line("private static final " + name + " $value = new " + name + "();", object.location());
-                line("}", null);
-            }
+            if (object.hasSingletonHolder()) singletonStorage(name, object.singletonHolder(), object.location());
         }
         for (var f : app.functions()) function(f, true, false);
         if (app.usesFirstAccess()) firstAccess(true);
@@ -544,6 +594,16 @@ final class JavaEmitter {
         } else {
             line("return new " + boxName(Kind.INTEGER) + "(((" + publicElement + ") item).longValue());", null);
         }
+    }
+
+    private void singletonAccessor(String type, String holder, String name, String visibility, Location site) {
+        line(visibility + "static " + type + " " + name + "() { return " + holder + ".$value; }", site);
+    }
+
+    private void singletonStorage(String type, String holder, Location site) {
+        line("private static final class " + holder + " {", null);
+        line("private static final " + type + " $value = new " + type + "();", site);
+        line("}", null);
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
@@ -812,11 +872,16 @@ final class JavaEmitter {
         functionBody(f, signature, formal);
     }
     private void functionBody(Function f, String signature, boolean formal) {
+        functionBody(f, signature, formal, List.of());
+    }
+
+    private void functionBody(Function f, String signature, boolean formal, List<String> parameterRecoveries) {
         if (f.bodyKind() == BodyKind.ABSTRACT) {
             line((formal ? "" : "abstract ") + signature + ";", f.location());
             return;
         }
         line(signature + " {", f.location());
+        for (var recovery : parameterRecoveries) line(recovery, f.location());
         statements(f.body());
         if (!directReturns && f.result() != Kind.VOID && f.result() != NonReturning.INSTANCE)
             line("throw new " + reference("java.lang.AssertionError") + "(\"Unreachable Ceylon function epilogue\");", f.location());
@@ -852,7 +917,11 @@ final class JavaEmitter {
         }
         return mapped(access, expression);
     }
+    private Map<Variable, SourceLibrarySymbols.TypeUse> libraryVariables = Map.of();
+
     private String type(Kind k) {
+        var declared = libraryVariables.get(k);
+        if (declared != null) return logicalType(declared);
         // A private implementation signature allows a call in a Java throw
         // statement. The checked Ceylon body exits before any value can return.
         if (k == NonReturning.INSTANCE) return reference("java.lang.RuntimeException");
@@ -1148,9 +1217,7 @@ final class JavaEmitter {
             case ConstructExpr x -> mapped(x, "new " + (library != null && !UpstreamCallable.accepts(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
-            case DirectCall x -> mapped(x, (library == null ? x.binding()
-                    : reference(Objects.requireNonNull(library.values().get(x.binding())).binaryName()) + ".get_")
-                    + "(" + arguments(x.arguments()) + ")");
+            case DirectCall x -> mapped(x, directTarget(x.binding()) + "(" + arguments(x.arguments()) + ")");
             case NominalDescriptor x -> mapped(x, reference(LanguageRuntime.TYPE_DESCRIPTOR)
                     + ".klass(" + reference(x.owner()) + ".class"
                     + (x.arguments().isEmpty() ? "" : ", " + arguments(x.arguments())) + ")");
@@ -1167,7 +1234,7 @@ final class JavaEmitter {
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> {
-                var binding = library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding()));
+                var binding = library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding()), "Unlinked public member " + x.binding());
                 var call = "(" + expression(x.receiver()) + ")." + binding + "(" + arguments(x.arguments()) + ")";
                 if (x.type().equals(x.storedResult())) yield mapped(x, call);
                 if (numeric(x.type())) {

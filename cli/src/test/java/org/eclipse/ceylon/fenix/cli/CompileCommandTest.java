@@ -4261,6 +4261,41 @@ class CompileCommandTest {
         }
     }
 
+    @Test void linkedOrderingUsesCheckedAliasesAndWrittenArguments() throws Exception {
+        var runtime = dir.resolve("ordering-aliases.jar");
+        copyRuntimeFixture(runtime);
+        fixture("""
+                import ceylon.language { Order=Comparable, choose=smallest, low=smaller }
+                class Item(shared String label, shared Integer score) satisfies Order<Item> {
+                    shared actual Boolean equals(Object other) { print("equal " + label); return true; }
+                    shared actual Comparison compare(Item other) {
+                        print("compare " + label);
+                        return score <=> other.score;
+                    }
+                }
+                Item effect(String label, Item item) { print(label); return item; }
+                String smallest(String item) => "local " + item;
+                shared void run() {
+                    print(smallest("owner"));
+                    value left = Item("left",5);
+                    value right = Item("right",3);
+                    value chosen = choose { y=effect("y",right); x=effect("x",left); };
+                    print(chosen.label);
+                    value retained = choose<Item>;
+                    print(retained(right,left).label);
+                    print(low.reversed.string);
+                }
+                """);
+        var linked = launchWithCache("--out", "linked", "--entry", "run", "--language-runtime",
+                runtime.getFileName().toString(), "test.ceylon");
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals("", linked.err);
+        String expected = "local owner\ny\nx\nequal left\ncompare right\nright\nequal right\ncompare left\nright\nlarger\n";
+        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+                "linked/classes" + File.pathSeparator + runtime, "org.eclipse.ceylon.fenix.generated.Program")));
+        assertLinkedExecutableJar(expected, runtime.getFileName().toString());
+    }
+
     @Test void linkedAssertedRankingRunsInClassesAndJars() throws Exception {
         var resource = "/programs/ordering/asserted-ranking";
         try (var source = getClass().getResourceAsStream(resource + ".ceylon")) {

@@ -19054,3 +19054,42 @@ The separate ordinary exchange probe runs with the embedded runtime.
 With pins it still reports a located refusal when its public Iterable
 formals would enter the private Tuple storage. The existing packaged
 compound and independent private producer run in both modes.
+
+
+### Public checked ordering declarations
+
+The targeted CLI cohort passed seven of nine in 46.494 seconds.
+The three previously failing ordering cases and the new checked
+alias and written-argument case passed. The two broader existing
+compounds still require original sort dependencies and another
+public runtime owner.
+[Focused logs and XML](<E:/fenix-validation/bootstrap-m24-ordering-consumer-20261202>)
+
+The sibling-free frozen tree `0c91249d8288f068d38aad4498bf0737e8009a74`
+ran on Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 432.331 seconds. Of 731 tests, 619
+passed, 112 failed and zero skipped. CLI passed 92 of 129,
+JVM passed 353 of 428, and the typechecker passed all 174.
+All 1,960 frozen input digests and three runtime JAR pins
+matched. There were no prior-pass losses or changes to the
+failure classification of remaining tests. The linked Comparison
+batch reaches missing Finished. The six other CLI message
+changes reflect which already-unsupported producer or consumer
+the test reports first. The three JVM message changes are
+ordering of diagnostic entries or displayed union carriers.
+[Wrapper, inputs, and XML](<E:/fenix-validation/bootstrap-m24-public-ordering-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-ordering-20261202/evidence/status-vs-aggregate.json>) · [Raw diagnostic details](<E:/fenix-validation/bootstrap-m24-public-ordering-20261202/evidence/changed-already-red-messages.json>)
+
+Separate frozen compiler preparation succeeded. Independent
+stock verification covers the unchanged Java extrema consumer,
+checked case state and reversal, source override dispatch,
+short-circuit and failure order, external archives with separate
+application class loaders and exact archive ownership. A relocated,
+repacked copy with the same class and provenance bytes linked.
+Mutations to the class and provenance entries, and extra or duplicate
+entries, were rejected transactionally.
+[Independent stock evidence](<E:/fenix-validation/bootstrap-m24-ordering-consumer-20261202/independent review>)

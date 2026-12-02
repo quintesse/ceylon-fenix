@@ -69,6 +69,7 @@ public final class LanguageLibraryBuilder {
                 var file = sources.resolve("ceylon/language/" + annotation.owner() + ".java");
                 javaFiles.add(write(file, project(annotation).getBytes(StandardCharsets.UTF_8)));
             }
+            addCheckedOrdering(checked, sources, javaFiles, provenance);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), diagnostics, writer, manager -> manager))
@@ -88,6 +89,23 @@ public final class LanguageLibraryBuilder {
                 for (var path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
         }
+    }
+
+    private static void addCheckedOrdering(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
+            Map<String, String> provenance) throws IOException {
+        var diagnostics = new ArrayList<org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic>();
+        var units = checked.orderingUnits();
+        var lowering = new ScalarLowering(diagnostics);
+        var application = lowering.lowerVerifiedOrdering(checked);
+        if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
+        var symbols = lowering.verifiedLibraryLinkage(application, units);
+        for (var entry : JavaEmitter.emitLibrary(application, symbols).entrySet()) {
+            var file = root.resolve(entry.getKey().replace('.', '/') + ".java");
+            javaFiles.add(write(file, entry.getValue().source().getBytes(StandardCharsets.UTF_8)));
+        }
+        provenance.putAll(VerifiedLanguageSlice.comparisonSourceDigests());
+        provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
+        provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
     }
 
     private static Pin metadata(String name, String digest) {
