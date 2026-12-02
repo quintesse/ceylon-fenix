@@ -9,6 +9,9 @@ import java.net.URLClassLoader;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.jar.JarFile;
 import javax.tools.ToolProvider;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -218,6 +221,73 @@ class LanguageLibraryBuilderTest {
             try (var input = jar.getInputStream(jar.getJarEntry("META-INF/ceylon-fenix/library-sources.tsv"))) {
                 assertTrue(new String(input.readAllBytes(), StandardCharsets.UTF_8).contains(
                         "01ecff360f33224864e52d170a169defe3f4e4d45083f6f3646da7d07830c25f\tlanguage/runtime/ceylon/language/className_.java"));
+            }
+        }
+    }
+    @Test void rejectsModifiedNativeBindingsBeforeEmission(@TempDir Path directory) throws Exception {
+        var runtime = directory.resolve("native.jar");
+        LanguageLibraryBuilder.build(runtime);
+        var owner = "ceylon/language/className_.class";
+        var extra = "ceylon/language/classNamo_.class";
+        var provenance = "META-INF/ceylon-fenix/library-sources.tsv";
+        var metadata = "org/eclipse/ceylon/compiler/java/metadata/Name.class";
+        var dependency = directory.resolve("dependency");
+        try (var jar = new JarFile(runtime.toFile())) {
+            for (var entry : List.of(owner, provenance)) {
+                try (var input = jar.getInputStream(jar.getJarEntry(entry))) {
+                    var bytes = input.readAllBytes();
+                    bytes[bytes.length - 1] ^= 1;
+                    rewriteRuntime(jar, directory.resolve(Path.of(entry).getFileName() + ".jar"), entry, bytes);
+                }
+            }
+            rewriteRuntime(jar, directory.resolve("missing.jar"), owner, null);
+            try (var input = jar.getInputStream(jar.getJarEntry(owner))) {
+                rewriteRuntime(jar, directory.resolve("extra.jar"), extra, input.readAllBytes());
+            }
+            Files.createDirectories(dependency.resolve(metadata).getParent());
+            try (var input = jar.getInputStream(jar.getJarEntry(metadata))) {
+                Files.copy(input, dependency.resolve(metadata));
+            }
+        }
+        var zip = Files.readString(directory.resolve("extra.jar"), StandardCharsets.ISO_8859_1);
+        assertEquals(extra.length(), owner.length());
+        Files.writeString(directory.resolve("duplicate.jar"), zip.replace(extra, owner), StandardCharsets.ISO_8859_1);
+        var sources = List.of(new SourceUnit("run.ceylon", "app", "shared void run() {}"));
+        for (var probe : Map.of(
+                "className_.class.jar", "entry fingerprint mismatch: " + owner,
+                "library-sources.tsv.jar", "entry fingerprint mismatch: " + provenance,
+                "missing.jar", "missing entries [" + owner + "]",
+                "extra.jar", "unexpected entry " + extra,
+                "duplicate.jar", "duplicate ZIP entry " + owner).entrySet()) {
+            assertRejectedRuntime(sources, directory.resolve(probe.getKey()),
+                    directory.resolve("unpublished-" + probe.getKey()), List.of(), probe.getValue());
+        }
+        assertRejectedRuntime(sources, runtime, directory.resolve("unpublished-collision"), List.of(dependency),
+                "Name collides with language runtime binary");
+    }
+
+    private static void assertRejectedRuntime(List<SourceUnit> sources, Path runtime, Path output,
+            List<Path> dependencies, String expected) {
+        var options = new JvmCompileOptions(new EntryPoint("app", "run"), output, new JavaDependencyInputs(dependencies), runtime);
+        var failure = assertThrows(DependencyInputException.class,
+                () -> CeylonJvmCompiler.compile(sources, options, app -> fail("Invalid runtime reached emission"),
+                        stage -> fail("Invalid runtime reached publication")));
+        assertTrue(failure.getMessage().contains(expected), failure::getMessage);
+        assertFalse(Files.exists(output));
+    }
+
+    private static void rewriteRuntime(JarFile input, Path output, String replaced, byte[] replacement) throws IOException {
+        try (var jar = new JarOutputStream(Files.newOutputStream(output))) {
+            for (var entry : input.stream().toList()) {
+                if (entry.getName().equals(replaced)) continue;
+                jar.putNextEntry(new JarEntry(entry.getName()));
+                try (var bytes = input.getInputStream(entry)) { bytes.transferTo(jar); }
+                jar.closeEntry();
+            }
+            if (replacement != null) {
+                jar.putNextEntry(new JarEntry(replaced));
+                jar.write(replacement);
+                jar.closeEntry();
             }
         }
     }
