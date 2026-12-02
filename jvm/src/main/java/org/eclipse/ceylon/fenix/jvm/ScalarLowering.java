@@ -399,12 +399,6 @@ final class ScalarLowering {
     private boolean rangeCollections;
     private boolean integerRangeOrEmpty;
     private boolean fixedTuples;
-    private static final String SEQUENCE_WITH_LEADING = "$withLeading";
-    private static final String SEQUENCE_TUPLE = "$tuple";
-    private static final List<Parameter> LEADING_PARAMETERS = List.of(
-            new Parameter(Kind.ERASED, "$head"), new Parameter(Kind.BOOLEAN, "$headAdmitsNull"));
-    private Set<Declaration> leadingMembers = Set.of();
-    private boolean sequenceLeading;
     private static final List<String> TUPLE_READS = List.of("size", "empty", "first", "last", "getFromFirst", "iterator");
     private VerifiedArray array;
     private static final Reference ARRAY = new Reference("$array");
@@ -419,58 +413,24 @@ final class ScalarLowering {
     private static final Reference SUBSEQUENCE = new Reference("$subsequence");
     private static final Reference EMPTY_SEQUENCE = new Reference("$emptySequence");
     private static final Reference EMPTY_ITERATOR = new Reference("$emptyIterator");
-    private static final Reference PROJECTED_LIST = new Reference("$projectedList");
-    private static final Reference SEQUENCE_PROJECTED_LIST = new Reference("$sequenceProjectedList");
-    private static final Reference MATERIALIZED_LIST_INPUT = new Reference("$materializedListInput");
-    private static final Reference PROJECTED_CURSOR = new Reference("$projectedCursor");
-    private static final Reference INDEXED_LIST = new Reference("$indexedList");
     private static final String REDUCE_NULLABILITY = "$resultAdmitsNull";
     private static final String SEQUENCE_NULLABILITY = "$elementAdmitsNull";
-    private Callable collectCallback;
-    private Declaration collectRoot;
-    private final Set<Callable> emptyCollectValues = new HashSet<>();
     private VerifiedSequences sequences;
     private boolean subsequenceViews;
     private boolean sequenceReversal;
     private boolean tupleReversal;
-    private boolean openTupleSpans;
-    private boolean openTupleMeasures;
-    private boolean openTupleInputs;
-    private boolean tupleSplit;
     private final Parameter subsequenceOuter = new Parameter(SEQUENTIAL, "$outerSequence");
     private final Parameter reverseOuter = new Parameter(SEQUENTIAL, "$reverseOuter");
     private final Parameter subsequenceNullability = new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY);
     private VerifiedStreamUnit.SequenceBody inheritedSequence;
     private VerifiedStreamUnit.SelectBody inheritedSelect;
-    private VerifiedStreamUnit.CollectBody inheritedCollect;
     private List<VerifiedStreamSlice> iterableSlices = List.of();
-    private VerifiedStreamChain inheritedChain;
-    private Declaration emptyChain;
-    private final Set<Tree.Term> chainedComprehensionSources = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<Tree.QualifiedMemberExpression> chainQuerySites = Collections.newSetFromMap(new IdentityHashMap<>());
-    private static final Reference CHAIN_STREAM = new Reference("$chainStream");
-    private static final Reference CHAIN_CURSOR = new Reference("$chainCursor");
     private final List<ObjectType> streamObjects = new ArrayList<>();
     private final Map<Declaration, Parameter> verifiedCaptures = new IdentityHashMap<>();
     private final Map<Tree.Outer, Parameter> streamSliceOuter = new IdentityHashMap<>();
     private final Map<Declaration, Declaration> sequenceSlots = new IdentityHashMap<>();
-    private Set<Declaration> tupleConversionMembers = Set.of();
-    private boolean sequenceTuple;
-    private final Set<TupleSlice> tupleSlices = EnumSet.noneOf(TupleSlice.class);
     private final Set<Tree.InvocationExpression> viewArrayCopies = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Set<VerifiedSequenceJoins.Slot> sequenceJoins = new LinkedHashSet<>();
-    private static final Reference APPENDABLE_SEQUENCE = new Reference("$appendableSequence");
-    private static final Reference PREPENDABLE_SEQUENCE = new Reference("$prependableSequence");
-    private static final Reference JOINABLE_NONEMPTY = new Reference("$joinableNonemptySequence");
-    private final Set<Declaration> joinedSliceSlots = new LinkedHashSet<>();
 
-    private boolean hasJoinedSlices() {
-        return !joinedSliceSlots.isEmpty();
-    }
-    private static final Reference JOINED_SPAN_DEFAULT = new Reference("$joinedSpanDefault");
-    private static final Reference JOINED_SEQUENCE = new Reference("$joinedSequence");
-    private final Map<Declaration, ArrayOperation> arrayOperations = new IdentityHashMap<>();
-    private final List<ArrayMethod> sequenceArrayMethods = new ArrayList<>();
     private final List<VerifiedSequences.Owner> sequenceOwners = new ArrayList<>();
     private final Set<Tree.Statement> selectedSequenceBodies = Collections.newSetFromMap(new IdentityHashMap<>());
     private org.eclipse.ceylon.model.typechecker.model.Function sequenceSlot;
@@ -553,8 +513,8 @@ final class ScalarLowering {
         return receiver;
     }
     private boolean hasSequenceViews() { return subsequenceViews || sequenceReversal; }
-    private boolean hasCommonNonemptySequence() { return fixedTuples || hasSequenceViews() || !sequenceJoins.isEmpty(); }
-    private boolean isolatedSequenceSpan() { return (fixedTuples || !sequenceJoins.isEmpty()) && sequences != null && members.contains(sequences.span().root()); }
+    private boolean hasCommonNonemptySequence() { return fixedTuples || hasSequenceViews(); }
+    private boolean isolatedSequenceSpan() { return (fixedTuples) && sequences != null && members.contains(sequences.span().root()); }
     private List<Reference> spanning(List<Reference> interfaces) {
         if (!isolatedSequenceSpan()) return interfaces;
         var extended = new ArrayList<>(interfaces);
@@ -849,9 +809,6 @@ final class ScalarLowering {
             reject(n, "Fixed Tuple transport requires a checked fixed shape or a supported collection type");
         }
         if(actual.isExactly(expected)) return;
-        if (canonicalEmptyChain(expression) && expected.getDeclaration() == originalIterable
-                && boundedChainApplication(expected) && expected.getTypeArgumentList().getLast().isExactly(unit.getNullType()))
-            return;
         if (integerRangeOrEmpty && provenExpandedRange(expression)) {
             if (integerRangeCarrier(expected)) return;
             reject(n, "An integer Range requires exact Range<Integer> or Range<Integer>|[] transport");
@@ -970,25 +927,11 @@ final class ScalarLowering {
         var listGet = sequenceCandidate == null ? null : sequenceCandidate.listGet().getDeclarationModel();
         inheritedSequence = candidates.getLast().sequence();
         inheritedSelect = candidates.getLast().select();
-        inheritedCollect = candidates.getLast().collect();
         iterableSlices = candidates.getLast().slices();
-        inheritedChain = candidates.getLast().chain();
-        inheritedPaired = candidates.getLast().paired();
-        inheritedIndexed = candidates.getLast().indexed();
-        indexedOwners = sequenceCandidate == null ? null : sequenceCandidate.indexed();
-        emptyPaired = sequenceCandidate == null ? null : sequenceCandidate.emptyPaired();
-        if (sequenceCandidate != null)
-            emptyChain = sequenceCandidate.empty().declaration().getDirectMember("chain", null, false);
-        if (sequenceCandidate != null) {
-            collectRoot = inheritedCollect.method().getDeclarationModel();
-            if (collectRoot != sequenceCandidate.collect().root())
-                throw new IllegalStateException("Verified collect bodies use different checked roots");
-        }
+        singletonSource = sequenceCandidate == null ? null : sequenceCandidate.indexed();
         var select = inheritedSelect.method().getDeclarationModel();
         if (sequenceCandidate != null) {
             indexSequenceSlots(sequenceCandidate);
-            leadingMembers = sequenceCandidate.leading().declarations();
-            tupleConversionMembers = sequenceCandidate.tupleConversion().declarations();
         }
         Set<Declaration> optional=Collections.newSetFromMap(new IdentityHashMap<>());
         Set<Declaration> selected=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -999,12 +942,12 @@ final class ScalarLowering {
         optional.add(sequenceSlot);
         optional.add(listGet);
         optional.add(select);
-        optional.add(inheritedChain.root());
-        optional.add(inheritedPaired.root());
-        optional.add(inheritedIndexed.root());
+        optional.add(candidates.getLast().chain().root());
+        optional.add(candidates.getLast().paired().root());
+        optional.add(candidates.getLast().indexed().root());
         iterableSlices.forEach(slice -> optional.add(slice.root()));
         if (sequenceCandidate != null) {
-            optional.add(collectRoot);
+            optional.add(sequenceCandidate.collect().root());
             optional.add(sequenceCandidate.reversal().slot());
             optional.add(sequenceCandidate.split().root());
             optional.add(sequenceCandidate.tails().rest());
@@ -1079,46 +1022,6 @@ final class ScalarLowering {
                     if (term instanceof Tree.InvocationExpression call && hasPackedVariadicTail(call))
                         fixedTuples = true;
                 }
-                if (n instanceof Tree.QualifiedMemberExpression member) {
-                    var join = sequenceJoinSlot(sequenceCandidate, member.getDeclaration());
-                    if (join != null) {
-                        sequenceJoins.add(join);
-                        sequences = sequenceCandidate;
-                        demand[1] = true;
-                    }
-                }
-                if (n instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration())) {
-                    selected.add(inheritedChain.root());
-                    demand[1] = true;
-                }
-                if (n instanceof Tree.QualifiedMemberExpression member && indexedMember(member.getDeclaration())) {
-                    var application = indexedApplication(member);
-                    if (application != null) {
-                        indexedApplications.add(application);
-                        selected.add(inheritedIndexed.root());
-                        demand[1] = true;
-                    } else if (directEmptyIndexed(member)) {
-                        sequences = sequenceCandidate;
-                        emptyIndexed = true;
-                        demand[1] = true;
-                    }
-                }
-                if (n instanceof Tree.QualifiedMemberExpression member && adjacentMember(member.getDeclaration())) {
-                    var kind = adjacentPayload(member, n.getUnit());
-                    if (kind != null) {
-                        adjacentPayloads.add(kind);
-                        selected.add(inheritedPaired.root());
-                        fixedTuples = true;
-                        demand[1] = true;
-                        if (emptyPaired != null && member.getDeclaration() == emptyPaired.getDeclarationModel()) pairStreams.add(member);
-                    }
-                }
-                if (n instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
-                    sequenceLeading = true;
-                if (n instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration())) {
-                    sequenceTuple = true;
-                    fixedTuples = true;
-                }
                 var tupleType = n instanceof Tree.Term term ? term.getTypeModel()
                         : n instanceof Tree.Type type ? type.getTypeModel() : null;
                 if (hasTupleOwner(tupleType, n.getUnit())) {
@@ -1126,13 +1029,10 @@ final class ScalarLowering {
                             && member.getDeclaration() == originalEntry.pair().getDeclarationModel())
                         entryPairReads.add(member);
                     fixedTuples = true;
-                    if (n.getUnit().isTupleLengthUnbounded(tupleType)) openTupleInputs = true;
                 } else if (optionalFixedPair(optionalTuplePresent(tupleType, n.getUnit()), n.getUnit())) {
                     fixedTuples = true;
                 }
                 if (n instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), n.getUnit())) {
-                    var span = nativeTupleSlice(sequenceCandidate, member.getDeclaration());
-                    if (span != null) demandTupleSlice(span, member.getPrimary());
                     if (sequenceCandidate != null && member.getDeclaration() == sequenceCandidate.reversal().sequenceReverse()) {
                         tupleReversal = true;
                         selected.add(sequenceCandidate.reversal().slot());
@@ -1257,8 +1157,6 @@ final class ScalarLowering {
                     return;
                 }
                 var type = n.getPrimary().getTypeModel();
-                var tupleSlice = tupleBracketSlice(n);
-                if (tupleSlice != null && hasTupleOwner(type, n.getUnit())) demandTupleSlice(tupleSlice, n.getPrimary());
                 if (sequenceShape(type, sequenceCandidate) != null || listType(type, sequenceCandidate)) {
                     var index = n.getElementOrRange();
                     var slice = index instanceof Tree.ElementRange range ? rangeSlice(range, sequenceCandidate) : null;
@@ -1318,52 +1216,27 @@ final class ScalarLowering {
                 super.visit(measure);
             }
         });
-        if (!pairStreams.isEmpty() || originalUnzipPairs != null) {
+        if (!pairStreams.isEmpty()) {
             var checking = originalIterable.getUnit();
-            var iteratorSlots = new HashSet<Declaration>();
-            iteratorSlots.add(originalIterable.getDirectMember("iterator", null, false));
-            if (!adjacentPayloads.isEmpty() && emptyPaired != null)
-                iteratorSlots.add(sequenceCandidate.empty().declaration().getDirectMember("iterator", null, false));
-            var uses = new SequenceViewUses.BoundedStreamUses(type -> pairStreamType(type, checking)
-                    || !adjacentPayloads.isEmpty() && type != null && type.isExactly(checking.getEmptyType()), iteratorSlots,
-                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
-                    originalUnzipPairs == null ? Set.of() : Set.of(originalUnzipPairs.declaration()),
-                    "A fixed-pair stream requires ordinary traversal, direct iteration or projection, an immutable local or a direct typed helper");
-            var proof = new SequenceViewUses(uses, diagnostics);
-            if (selected.contains(originalMap) || originalUnzipPairs != null)
-                proof.trackDefaultOwners(new SequenceViewUses.DefaultOwners(this::defaultPairMapProducer, this::pairProjectionReceiver));
-            proof.check(checked.units(), pairStreams, Set.of(), Set.of());
+            var uses = new SequenceViewUses.BoundedStreamUses(type -> pairStreamType(type, checking),
+                    Set.of(originalIterable.getDirectMember("iterator", null, false)),
+                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(), Set.of(),
+                    "A fixed-pair stream requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
+            new SequenceViewUses(uses, diagnostics).check(checked.units(), pairStreams, Set.of(), Set.of());
         }
         if (!entryStreams.isEmpty()) {
             var uses = new SequenceViewUses.BoundedStreamUses(this::entryStreamType,
                     Set.of(originalIterable.getDirectMember("iterator", null, false)),
-                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(originalMap),
-                    originalUnzipEntries == null ? Set.of() : Set.of(originalUnzipEntries.declaration()),
-                    "An Entry stream requires ordinary traversal, direct iteration or map, an immutable local or a direct typed helper");
+                    originalIterator.getDirectMember("next", null, false), member -> false, Set.of(), Set.of(),
+                    "An Entry stream requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
             new SequenceViewUses(uses, diagnostics).check(checked.units(), entryStreams, Set.of(), Set.of());
         }
         if (!projectedPairs.isEmpty()) checkProjectedPairs(checked.units(), projectedPairs, false);
         if (!projectedFixedPairs.isEmpty()) checkProjectedPairs(checked.units(), projectedFixedPairs, true);
         if (!singletons.isEmpty()) {
             new SequenceViewUses(privateSingletonUses(), diagnostics).check(checked.units(), singletons, Set.of(), Set.of());
-            libraryUnits.add(indexedOwners.singleton().unit());
+            libraryUnits.add(singletonSource.singleton().unit());
         }
-        if (selected.contains(inheritedChain.root())) {
-            libraryUnits.add(inheritedChain.cursor().unit());
-            sequences = sequenceCandidate;
-            var queries = new HashSet<Declaration>();
-            inheritedChain.predicates().forEach(syntax -> queries.add(syntax.getDeclaration().getRefinedDeclaration()));
-            inheritedChain.searches().forEach(search -> queries.add(search.syntax().getDeclaration().getRefinedDeclaration()));
-            var chainUses = new SequenceViewUses.ChainUses(this::chainMethod,
-                    originalIterable.getDirectMember("iterator", null, false),
-                    Set.of(originalIterable.getDirectMember("empty", null, false), size),
-                    queries,
-                    this::chainTransport, chainedComprehensionSources, chainQuerySites, nativeNestedTerms::contains);
-            new SequenceViewUses(chainUses, diagnostics).check(checked.units(), List.of(), Set.of(), Set.of());
-        }
-        if (!sequenceJoins.isEmpty()) libraryUnits.add(inheritedChain.cursor().unit());
-        if (openTupleInputs && sequenceCandidate != null && selected.contains(sequenceCandidate.split().root()))
-            openTupleSpans = true;
         if (integerRangeOrEmpty || fixedTuples) sequences = sequenceCandidate;
         if (!savedRanges.isEmpty() || integerRangeOrEmpty) {
             integerSpan = rangeCandidate;
@@ -1381,11 +1254,11 @@ final class ScalarLowering {
                             var shape = sequenceShape(type, sequenceCandidate);
                             return shape != null && shape.element().isExactly(rangeCandidate.range().getUnit().getIntegerType());
                         }, diagnostics);
-                if (tupleAppendEnabled() || tupleReversal || openTupleSpans || openTupleMeasures)
+                if (tupleReversal)
                     proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 if (upstreamRuntime)
                     proof.trackPrivateRangeBindings(privateRangeBindings, sourceLibrary ? null : integerSpan::integerRange);
-                proof.check(checked.units(), savedRanges, leadingMembers, tupleConversionMembers);
+                proof.check(checked.units(), savedRanges, Set.of(), Set.of());
                 rangeCollections = proof.usesRangeCollections();
                 if (rangeCollections) {
                     sequences = sequenceCandidate;
@@ -1400,11 +1273,6 @@ final class ScalarLowering {
             selected.add(inheritedSelect.filter().getDeclaration());
             selected.add(inheritedSelect.sequence().getDeclaration());
         }
-        if (sequenceCandidate != null && selected.contains(collectRoot)) {
-            sequences = sequenceCandidate;
-            selected.add(originalMap);
-            selected.add(sequenceSlot);
-        }
         for (var slice : iterableSlices) {
             if (!selected.contains(slice.root())) continue;
             sequences = sequenceCandidate;
@@ -1412,54 +1280,15 @@ final class ScalarLowering {
         }
         if (sequences != null) {
             array = arrayCandidate;
-            if (tupleSlices.contains(TupleSlice.MEASURE)) selected.add(sequences.measure().root());
-            if (selected.contains(sequences.split().root())) {
-                fixedTuples = true;
-                tupleSplit = true;
-                tupleSlices.addAll(Set.of(TupleSlice.PREFIX, TupleSlice.SUFFIX));
-                selected.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
-            }
             var tails = sequences.tails();
             var navigation = sequences.viewNavigation();
             var reversal = sequences.reversal();
-            if (openTupleSpans) selected.addAll(List.of(sequences.span().root(), reversal.slot()));
             var joinViews = sequences.joins().views();
             var copies = new SequenceViewUses.ViewCopies(array.declaration(), this::boundedViewInput,
                     joinViews.sublist().root(), viewArrayCopies);
             var tupleUses = tupleUses(listGet);
-            if (!sequenceJoins.isEmpty()) {
-                var reads = new HashSet<Declaration>(List.of(listGet));
-                for (var name : List.of("size", "empty", "first", "last", "getFromFirst", "iterator"))
-                    reads.add(originalIterable.getDirectMember(name, null, false));
-                var sliceSlots = new HashSet<Declaration>();
-                sequences.slices().forEach(slice -> sliceSlots.add(slice.root()));
-                var joinedUses = new SequenceViewUses.JoinedUses(d -> sequenceJoinSlot(sequenceCandidate, d) != null,
-                        reads, this::joinedTransport, tupleUses, joinViews.reversed(), sliceSlots, sequences.split().root(),
-                        range -> {
-                            var slice = rangeSlice(range, sequenceCandidate);
-                            return slice == null ? null : slice.root();
-                        }, copies);
-                var proof = new SequenceViewUses(joinedUses, sequenceSlots, diagnostics);
-                proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
-                joinedSliceSlots.addAll(proof.joinedSlices());
-                // Native Tuple.append can create a joined terminal through an ArraySequence operand.
-                if (tupleAppendEnabled()) {
-                    if (openTupleSpans) joinedSliceSlots.add(sequences.span().root());
-                    if (openTupleMeasures) joinedSliceSlots.add(sequences.measure().root());
-                }
-                if (hasJoinedSlices()) {
-                    if (joinedSliceSlots.contains(sequences.split().root()))
-                        joinedSliceSlots.addAll(List.of(sequences.spanTo().root(), sequences.spanFrom().root()));
-                    joinedSliceSlots.add(sequences.span().root());
-                    selected.addAll(joinedSliceSlots);
-                    selected.add(navigation.sublist());
-                    selected.add(reversal.slot());
-                    sequences.spanBody().copies().forEach(copy -> viewArrayCopies.add(copy.array()));
-                }
-            }
-            boolean sublists = navigation.sublists().stream().anyMatch(sublist -> selected.contains(sublist.root()));
-            subsequenceViews = sublists || selected.contains(tails.rest()) || selected.contains(tails.exceptLast());
-            if (sublists) selected.add(navigation.sublist());
+            if (navigation.sublists().stream().anyMatch(slot -> selected.contains(slot.root())))
+                selected.add(navigation.sublist());
             sequenceReversal = selected.contains(reversal.slot());
             if (hasSequenceViews()) {
                 var reads = new HashSet<Declaration>();
@@ -1475,22 +1304,18 @@ final class ScalarLowering {
                 sequences.trims().forEach(trim -> reads.add(trim.root()));
                 var sort = sequences.sort().root();
                 if (selected.contains(sort)) reads.add(sort);
-                if (selected.contains(collectRoot)) {
-                    reads.add(collectRoot);
-                    selected.add(reversal.getElement().getDeclarationModel());
-                    selected.add(sequences.lastIndex().root());
-                }
+
                 var proof = new SequenceViewUses(tails::isSlot, navigation::isSublistSlot, reversal.slot(), reads,
                         sequenceSlot, sequenceSlots, type -> sequenceShape(type) != null,
-                        type -> (selected.contains(collectRoot) || selected.contains(sort))
+                        type -> selected.contains(sort)
                                 && type.resolveAliases().getDeclaration() == originalIterable,
                         diagnostics);
-                if (tupleAppendEnabled() || tupleReversal || openTupleSpans || openTupleMeasures)
+                if (tupleReversal)
                     proof.trackBlockedTupleTerminals(blockedTupleTerminals);
                 // The checked Empty.rest returns the existing singleton; it does not produce a private view.
                 proof.allowTerminalReceiverCalls(terminalReceiverCalls);
                 proof.trackViewCopies(copies);
-                proof.check(checked.units(), List.of(), leadingMembers, tupleConversionMembers);
+                proof.check(checked.units(), List.of(), Set.of(), Set.of());
                 selected.addAll(List.of(listGet, size));
                 for (var name : List.of("first", "last", "getFromFirst"))
                     selected.add(originalIterable.getDirectMember(name, null, false));
@@ -1505,19 +1330,15 @@ final class ScalarLowering {
                 materialized.addAll(nativePredicateTuples);
                 materialized.addAll(Set.of());
                 proof.allowMaterializedTuples(materialized);
-                proof.check(checked.units(), entryPairReads, leadingMembers, tupleConversionMembers);
+                proof.check(checked.units(), entryPairReads, Set.of(), Set.of());
                 if (!blockedTupleTerminals.isEmpty()) {
                     var blocked = new SequenceViewUses.TupleUses(tupleUses.exact(), tupleUses.pair(), tupleUses.transport(), tupleUses.rest(),
-                            tupleUses.sequenceRest(), tupleUses.reads(), Map.of(), null, null, null,
-                            d -> false, null, t -> false, call -> false, true);
+                            tupleUses.sequenceRest(), tupleUses.reads(), null, t -> false, call -> false, true);
                     new SequenceViewUses(blocked, sequenceSlots, diagnostics).checkBlocked(checked.units(),
-                            blockedTupleTerminals, leadingMembers, tupleConversionMembers);
+                            blockedTupleTerminals, Set.of(), Set.of());
                 }
                 selected.add(listGet);
-                if (selected.contains(collectRoot)) {
-                    selected.add(reversal.getElement().getDeclarationModel());
-                    selected.add(sequences.lastIndex().root());
-                }
+
             }
             if (subsequenceViews) {
                 selected.addAll(List.of(tails.rest(), tails.exceptLast(), sequences.lastIndex().root()));
@@ -1558,8 +1379,6 @@ final class ScalarLowering {
         }
         if(selected.contains(originalIterable.getDirectMember("last",null,false)))
             selected.add(originalIterable.getDirectMember("first",null,false));
-        if (!sequenceJoins.isEmpty() && selected.contains(originalIterable.getDirectMember("getFromFirst", null, false)))
-            selected.add(size);
         if(selected.contains(size))
             selected.add(count);
         if(selected.contains(originalReplacement))
@@ -1573,13 +1392,7 @@ final class ScalarLowering {
             for(var member:candidate.owners()) member.visit(new Visitor(){@Override public void visit(Tree.Declaration d){streamMetadata.add(d);super.visit(d);}});
             libraryUnits.add(candidate.unit());units.add(candidate.unit());
             for(var member:streamBodies.get(candidate.declaration()))
-                if (member == inheritedPaired.getter()) {
-                    syntax(inheritedPaired.next(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), candidate.metadata(), diagnostics);
-                } else if (member == inheritedIndexed.getter()) {
-                    for (var node : List.of(inheritedIndexed.counter(), inheritedIndexed.pull(), inheritedIndexed.yielded()))
-                        syntax(node, candidate.unit().compilationUnit(), candidate.unit().sourceName(), candidate.metadata(), diagnostics);
-                } else if (member != inheritedChain.method())
-                    syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
+                syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
         }
         if (sequences != null) registerSequenceOwners(selected);
     }
@@ -1603,10 +1416,6 @@ final class ScalarLowering {
                 type -> sequencePair(type, checking) != null,
                 type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
                 sequences.tails().rest(), reads,
-                Map.of(sequences.tupleSpan(), TupleSlice.INCLUSIVE, sequences.tupleSpanTo(), TupleSlice.PREFIX,
-                        sequences.tupleSpanFrom(), TupleSlice.SUFFIX, sequences.tupleMeasure(), TupleSlice.MEASURE),
-                sequences.span().root(), sequences.measure().root(), tupleSplit ? sequences.split().root() : null,
-                declaration -> tupleAppendEnabled() && sequenceJoinSlot(sequences, declaration) == sequences.joins().append(),
                 tupleReversal ? sequences.reversal().slot() : null,
                 type -> boundedIntegerElement(checking.getSequentialElementType(type), checking),
                 this::hasNonemptyVariadicSpread, false);
@@ -1614,16 +1423,6 @@ final class ScalarLowering {
 
     private boolean boundedViewInput(Type type) {
         return boundedJoinShape(sequenceShape(type), originalIterable.getUnit());
-    }
-
-    private boolean joinedTransport(Type type) {
-        var shape = sequenceShape(type);
-        var checking = originalIterable.getUnit();
-        if (boundedJoinShape(shape, checking)) return true;
-        if (!tupleAppendEnabled() || shape == null) return false;
-        var element = shape.element();
-        return element.isUnion() && element.getCaseTypes().stream().allMatch(part -> part.isExactly(checking.getIntegerType())
-                || part.isExactly(checking.getStringType()) || part.isSubtypeOf(checking.getNullType()));
     }
 
     private boolean sequenceTypeOwner(VerifiedSequences candidate, Declaration declaration) {
@@ -1638,10 +1437,6 @@ final class ScalarLowering {
         sequenceSlot = inheritedSequence.method().getDeclarationModel();
         var listGet = candidate.listGet().getDeclarationModel();
         sequenceSlots.put(listGet, listGet);
-        var collect = candidate.collectRefinements();
-        for (var member : List.of(candidate.collect().method().getDeclarationModel(), collect.sequence().method().getDeclarationModel(),
-                collect.arraySequence().getDeclarationModel(), collect.empty().getDeclarationModel()))
-            sequenceSlots.put(member, collectRoot);
         for (var query : List.of(candidate.defines(), candidate.getFromLast())) {
             sequenceSlots.put(query.root(), query.root());
             sequenceSlots.put(query.list(), query.root());
@@ -1697,10 +1492,6 @@ final class ScalarLowering {
         for (var name : List.of("size", "first", "last", "getFromFirst", "iterator"))
             sequenceSlots.put(tails.subsequence().declaration().getDirectMember(name, null, false),
                     originalIterable.getDirectMember(name, null, false));
-        sequenceSlots.put(candidate.joins().span().method().getDeclarationModel(), candidate.span().root());
-        candidate.joins().span().directional().forEach(slice ->
-                sequenceSlots.put(VerifiedSequences.declaration(slice.body()), slice.slot().root()));
-        sequenceSlots.put(candidate.joins().size().getDeclaration(), originalIterable.getDirectMember("size", null, false));
         var reversal = candidate.reversal();
         var reversed = reversal.slot();
         sequenceSlots.put(reversal.span(), candidate.span().root());
@@ -1736,12 +1527,6 @@ final class ScalarLowering {
             references.put(reverse.declaration(), REVERSE);
             referenceModels.put(REVERSE, reverse.declaration());
         }
-        if (hasJoinedSlices()) {
-            var joined = sequences.joins().sliceOwner();
-            sequenceOwners.add(joined);
-            references.put(joined.declaration(), JOINED_SEQUENCE);
-            referenceModels.put(JOINED_SEQUENCE, joined.declaration());
-        }
         sequenceOwners.forEach(candidate -> libraryUnits.add(candidate.unit()));
         for (var sequenceOwner : List.of(sequences.sequential(),sequences.sequence(),sequences.empty(),sequences.list()))
             references.put(sequenceOwner.declaration(), SEQUENTIAL);
@@ -1754,7 +1539,7 @@ final class ScalarLowering {
         referenceModels.put(EMPTY_ITERATOR, sequences.emptyIterator().declaration());
         for (var candidate : sequenceOwners) for (var body : candidate.bodies()) {
             var declaration = VerifiedSequences.declaration(body);
-            if (declaration == sequences.span().sequence() && !hasJoinedSlices()) continue;
+            if (declaration == sequences.span().sequence()) continue;
             var root = sequenceSlots.get(declaration);
             if (selected.contains(root) || root == sequenceSlot || streamBodies.values().stream().flatMap(Collection::stream)
                     .anyMatch(node -> node.getDeclarationModel() == root)) {
@@ -1772,32 +1557,12 @@ final class ScalarLowering {
         if (sequences == null) return;
         var demandedSlots = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
         for (var body : selectedSequenceBodies) demandedSlots.add(sequenceSlots.get(VerifiedSequences.declaration(body)));
-        if (demandedSlots.contains(collectRoot)) memberRoots.put(collectRoot, collectRoot);
         for (var entry : sequenceSlots.entrySet()) {
             var slot = entry.getValue();
             if (!members.contains(slot) && !demandedSlots.contains(slot)) continue;
             members.add(entry.getKey());
             memberRoots.put(entry.getKey(), slot);
         }
-        for (var operation : ArrayOperation.values()) {
-            var memberName = switch (operation) {
-                case FIRST -> "first";
-                case LAST -> "last";
-                case GET_FROM_FIRST -> "getFromFirst";
-                case SPAN_FROM, SPAN_TO, SPAN, MEASURE, SORT -> null;
-                case EACH -> "each";
-                case COUNT -> "count";
-                case ANY -> "any";
-                case EVERY -> "every";
-                case FIND -> "find";
-                case FIND_LAST -> "findLast";
-                case REDUCE -> "reduce";
-            };
-            if (memberName == null) continue;
-            var delegate = sequences.arraySequence().declaration().getDirectMember(memberName, null, false);
-            if (members.contains(delegate)) arrayOperations.put(array.declaration().getDirectMember(memberName, null, false), operation);
-        }
-        if (members.contains(sequences.sort().root())) arrayOperations.put(array.sort(), ArrayOperation.SORT);
     }
     private VerifiedNativeNumbers nativeNumbers;
     private VerifiedNumericUnit binaryUnit;
@@ -1845,42 +1610,14 @@ final class ScalarLowering {
     private final Set<Declaration> localExtremaUses = Collections.newSetFromMap(new IdentityHashMap<>());
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
-    private final Map<Declaration, VerifiedLanguageFunction> pairedStreams = new IdentityHashMap<>();
-    private final Set<CheckedUnit> pairedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
-    private enum PairedResult { INTEGER, TUPLE, ENTRY }
-    private record PairedApplication(VerifiedLanguageFunction owner, Kind left, Kind right,
-                                     StreamAbsence leftAbsence, StreamAbsence rightAbsence, PairedResult result) {
-        StreamAbsence mappedAbsence() {
-            return leftAbsence == StreamAbsence.NONEMPTY && rightAbsence == StreamAbsence.NONEMPTY
-                    ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY;
-        }
-    }
-    private final Map<PairedApplication, String> pairedApplications = new LinkedHashMap<>();
-    private final Deque<PairedApplication> pendingPairedApplications = new ArrayDeque<>();
     private Map<TypeParameter, Type> typeActuals = Map.of();
-    private VerifiedZip activeZip;
-    private VerifiedLanguageFunction originalUnzipEntries;
-    private VerifiedLanguageFunction originalUnzipPairs;
-    private record UnzipApplication(VerifiedLanguageFunction owner, StreamAbsence absence) {}
-    private final Map<UnzipApplication, String> unzipApplications = new LinkedHashMap<>();
-    private Tree.Tuple activeUnzipResult;
-    private Tree.Return pairedCursorResult;
-    private record IndexedApplication(Kind element, StreamAbsence absence) {}
-    private VerifiedIndexed inheritedIndexed;
-    private final Set<IndexedApplication> indexedApplications = new LinkedHashSet<>();
-    private VerifiedIndexedOwners indexedOwners;
-    private boolean emptyIndexed;
+    private VerifiedIndexedOwners singletonSource;
     private final Set<Kind> singletonPayloads = new LinkedHashSet<>();
-    private VerifiedAdjacentPairs inheritedPaired;
-    private Tree.AttributeDeclaration emptyPaired;
-    private final Set<Kind> adjacentPayloads = new LinkedHashSet<>();
-    private Tree.IsCondition adjacentHead;
     private Type specializedType(Type type) {
         return typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
-        if (pairedUnits.contains(unit) || originalUnzipEntries != null && originalUnzipEntries.unit() == unit
-                || originalUnzipPairs != null && originalUnzipPairs.unit() == unit) {
+        if (selectedOwners.containsKey(unit)) {
             for (var declaration : declarations(unit)) declaration.visit(visitor);
         } else unit.compilationUnit().visit(visitor);
     }
@@ -2038,22 +1775,13 @@ final class ScalarLowering {
     private VerifiedResourceProtocols originalResources;
     private boolean loweringTopLevelValue;
     private boolean sourceLibrary;
-    private boolean linkedCorrespondenceCompanion;
     private boolean linkedNativeThrowables;
-    private final Set<Tree.Term> nativeNestedTerms = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Term> nativePredicateTuples = Collections.newSetFromMap(new IdentityHashMap<>());
-    private boolean linkedFloatParse;
-    private boolean linkedBuilder;
-    private boolean linkedFormatHelpers;
     private boolean upstreamRuntime;
     private boolean readsProcessArguments;
     private boolean copiesProcessArguments;
     private IterableBridge stringIterableBridge;
     private final Set<Tree.Term> nativeProcessArguments = Collections.newSetFromMap(new IdentityHashMap<>());
-    private boolean linkedFloatFormat;
-    private boolean linkedAppliedClass;
-    private boolean linkedEntryTuple;
-    private boolean linkedFloatIndexed;
     private final Set<Tree.Term> linkedFloatInputs = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Term> linkedInitializerTuples = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -2633,7 +2361,7 @@ final class ScalarLowering {
         if (parameters.stream().mapToInt(a -> numeric(a.carrier()) && a.carrier()!=Kind.BYTE ? 2 : 1).sum() > 254)
             reject(n, "Callable signature exceeds JVM parameter-slot limit");
         for (var signature : signatures)
-            if (!signature.defaultBit() && signature.requiredArity() == requiredArity && !emptyCollectValues.contains(signature)
+            if (!signature.defaultBit() && signature.requiredArity() == requiredArity
                     && signature.result().equals(result) && signature.parameters().equals(parameters)) return signature;
         var signature = new Callable("$sig" + signatures.size(), result, parameters, false, requiredArity);
         signatures.add(signature); return signature;
@@ -2654,7 +2382,7 @@ final class ScalarLowering {
             var k = required(bindingKinds.get(d));
             if (!(k instanceof CallbackPack) && !(k instanceof Callable callable && callable.ranged())
                     && !k.equals(frame.listedEntryPayload)
-                    && !provenListCarrier(capturedType, k) && !emptyCollectValues.contains(k))
+                    && !provenListCarrier(capturedType, k))
                 closed(capturedType, n);
             if (d instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed && typed.hasUncheckedNullType())
                 reject(n, "Unchecked nullable capture is unsupported");
@@ -2774,7 +2502,7 @@ final class ScalarLowering {
         var resultType=n.getTypeModel().getSupertype(originalIterable);
         if(resultType==null)reject(n,"Comprehension requires an Iterable result");
         streamApplication(resultType,n);
-        if ((nonemptyStream(applied) || nonemptyStream(resultType)) && !chainedComprehensionSources.contains(input))
+        if ((nonemptyStream(applied) || nonemptyStream(resultType)))
             reject(n,"Nonempty stream comprehensions are unsupported");
         var resultElement=resultType.getTypeArgumentList().getFirst();
         var outputPayload=yieldedElement(resultElement,n);
@@ -2824,7 +2552,6 @@ final class ScalarLowering {
                 && emptyInputCallback(checked, context.parameters().size());
         Callable inferredSignature = null;
         if (entryInput != null) inferredSignature = entryMemberSignature(checked, entryInput, n);
-        else if (activeZip != null && n == activeZip.callback()) inferredSignature = zipCallbackSignature(checked, n);
         else if (impossibleInput) inferredSignature = nothingInputSignature(checked, n);
         else if (!nullableStreamContext || !nullableStreamResult(context.result().carrier())
                 || !unit.getCallableReturnType(checked).isExactly(unit.getNullType()))
@@ -2906,9 +2633,6 @@ final class ScalarLowering {
             Type callableType, Type receiverType, Tree.Term n) {
         if (nonReturningFunctions.contains(f))
             reject(n, "Nothing-result function values are unsupported");
-        if (pairedStreams.containsKey(f))
-            reject(n, pairedOperation(f) + " requires a direct call");
-        if (unzipOwner(f) != null) reject(n, f.getName() + " requires a direct call");
         if (receiver == null && ordinaryApplicationFunctions.contains(f)
                 && f.getFirstParameterList().getParameters().stream().anyMatch(org.eclipse.ceylon.model.typechecker.model.Parameter::isDefaulted)
                 && n instanceof Tree.StaticMemberOrTypeExpression member)
@@ -3303,8 +3027,7 @@ final class ScalarLowering {
     private static boolean libraryMetadata(String name) {
         return VerifiedLanguageFunction.naturalOrderName(name) || VerifiedLanguageFunction.projectedName(name)
                 || VerifiedLanguageFunction.arithmeticName(name) || name.equals("comparing")
-                || VerifiedLanguageFunction.streamName(name) || VerifiedLanguageFunction.pairedStreamName(name)
-                || name.equals("unzipEntries") || name.equals("unzipPairs");
+                || VerifiedLanguageFunction.streamName(name);
     }
     private void selectNumeric(TypecheckResult checked, List<CheckedUnit> units) {
         Set<Declaration> demand=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3420,7 +3143,7 @@ final class ScalarLowering {
             reifiedIterableMembers = runtime.reifiedIterableMembers();
         if (upstreamRuntime) {
             linkedInteger = true;
-            linkedCharacter = new UpstreamCharacter(checked.units().getFirst().compilationUnit().getUnit());
+            linkedCharacter = new UpstreamCharacter(checked.units().getFirst().compilationUnit().getUnit(), runtime.upstreamMembers());
         }
         javaBindings = checked.javaBindings();
         nativeNumbers=checked.executableNativeNumbers();
@@ -3445,23 +3168,11 @@ final class ScalarLowering {
                     super.visit(n);
                 }
             }.setExceptionHandler((e,n) -> { throw new IllegalStateException("Library selection failed", e); }));
-            if (selected[0]) {
-                demandedFunctions.add(candidate.declaration());
-                if (candidate.zip() != null)
-                    demandedFunctions.add(((Tree.BaseMemberExpression) candidate.zip().map().getPrimary()).getDeclaration());
-            }
+            if (selected[0]) demandedFunctions.add(candidate.declaration());
         }
         for (var candidate : checked.executableLanguageFunctions()) {
             if (demandedFunctions.contains(candidate.declaration())) {
                 libraryUnits.add(candidate.unit());
-                if (VerifiedLanguageFunction.pairedStreamName(candidate.declaration().getName())) {
-                    pairedStreams.put(candidate.declaration(), candidate);
-                    pairedUnits.add(candidate.unit());
-                }
-                if (candidate.unzip() != null) {
-                    if (candidate.unzip().entries()) originalUnzipEntries = candidate;
-                    else originalUnzipPairs = candidate;
-                }
                 var sites = new ArrayList<Tree.Declaration>();
                 sites.add(candidate.method());
                 for (var list : candidate.method().getParameterLists()) for(var parameter:list.getParameters())
@@ -3479,14 +3190,7 @@ final class ScalarLowering {
                 if (libraryMetadata(candidate.declaration().getName())) {
                     candidate.method().getAnnotationList().visit(new Visitor() { @Override public void visitAny(Node n) { docs.add(n); super.visitAny(n); } });
                 }
-                var map = candidate.pairedMap();
-                if (map == null)
-                    syntax(candidate.method(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
-                else {
-                    syntax(map.next(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
-                    for (var opening : map.openings())
-                        syntax(opening, candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
-                }
+                syntax(candidate.method(), candidate.unit().compilationUnit(), candidate.unit().sourceName(), docs, diagnostics);
                 if(!units.contains(candidate.unit())) units.add(candidate.unit());
             }
         }
@@ -3634,10 +3338,8 @@ final class ScalarLowering {
                         objects.add(objectType(d));
                     else if (d instanceof Tree.ClassDeclaration)
                         reject(d, "Unsupported JVM scalar syntax: ClassDeclaration");
-                    else if (d instanceof Tree.AnyMethod m) {
-                        if (!pairedStreams.containsKey(m.getDeclarationModel()) && unzipOwner(m.getDeclarationModel()) == null)
-                            lowered.add(function(m));
-                    } else if (d instanceof Tree.AttributeDeclaration attribute && topLevelValues.contains(attribute.getDeclarationModel()))
+                    else if (d instanceof Tree.AnyMethod m) lowered.add(function(m));
+                    else if (d instanceof Tree.AttributeDeclaration attribute && topLevelValues.contains(attribute.getDeclarationModel()))
                         values.add(topLevelValue(attribute));
                     else if (d instanceof Tree.AttributeGetterDefinition getter && nonReturningGetters.contains(getter.getDeclarationModel()))
                         values.add(topLevelBlockGetter(getter));
@@ -3649,23 +3351,17 @@ final class ScalarLowering {
         if (entry != null && entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
-        lowerPairedApplications(lowered);
-        lowerUnzipApplications(lowered);
         lowerPredicates(lowered);
         if (integerSpan != null) addSpanOwners(lowered, objects);
-        if (!singletonPayloads.isEmpty()) addIndexedSingletons();
+        if (!singletonPayloads.isEmpty()) addSingletons();
         objects.addAll(streamObjects);
         for (var application : entryApplications.entrySet())
             objects.add(entryOwner(application.getKey(), application.getValue()));
-        boolean hasChain = inheritedChain != null && members.contains(inheritedChain.root());
-        if (hasChain) addChainOwner(objects);
-        if (hasChain || !sequenceJoins.isEmpty()) addChainedCursor(objects);
         if (sequences != null) {
             try {
                 addSequenceObjects(objects);
                 if (subsequenceViews && (members.contains(sequences.span().root())
                         || members.contains(sequences.viewNavigation().sublist()))) lowerIntegerClamps(lowered);
-                if (collectCallback != null) addCollectOwners(lowered, objects);
             }
             catch (Rejected ignored) { /* Keep existing source diagnostics. */ }
         }
@@ -3689,23 +3385,15 @@ final class ScalarLowering {
     }
     private FixedTupleOwner fixedTupleOwner() {
         if (!fixedTuples || sequences == null) return null;
-        var append = tupleAppendEnabled() ? new TupleAppend(APPENDABLE_SEQUENCE, bind(sequences.joins().append().root()),
-                finishedSingleton(sequences.joins().joined())) : null;
-        var terminalSpan = openTupleSpans ? new TupleSpan(SPANNING_SEQUENCE, memberBinding(sequences.span().root()),
-                memberBinding(sequences.reversal().slot())) : null;
-        var split = tupleSplit ? new TupleSplit(SPLIT_SEQUENCE, memberBinding(sequences.spanTo().root()),
-                memberBinding(sequences.spanFrom().root())) : null;
         return new FixedTupleOwner(NONEMPTY_SEQUENCE, SEQUENTIAL, EMPTY_SEQUENCE, references.get(originalIterator),
                 sequenceReadBinding("size"), sequenceReadBinding("empty"),
                 sequenceReadBinding("first"), sequenceReadBinding("last"), sequenceReadBinding("getFromFirst"),
                 sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
-                SEQUENCE_ADMITS_NULL, sequenceLeading ? SEQUENCE_WITH_LEADING : null, tupleRestBinding(),
-                sequenceTuple ? SEQUENCE_TUPLE : null, append, tupleSlices,
-                tupleSlices.contains(TupleSlice.MEASURE) ? memberBinding(sequences.measure().root()) : null, terminalSpan, split);
+                SEQUENCE_ADMITS_NULL, tupleRestBinding());
     }
     private String tupleRestBinding() {
         var rest = sequences.tails().rest();
-        return sequenceTuple && members.contains(rest) ? memberBinding(rest) : "rest";
+        return members.contains(rest) ? memberBinding(rest) : "rest";
     }
     private String sequenceReadBinding(String name) {
         return memberBinding(originalIterable.getDirectMember(name, null, false));
@@ -3885,10 +3573,6 @@ final class ScalarLowering {
     private ArrayOwner arrayOwner() {
         if (array == null) return null;
         var listCopies = new ArrayList<ArrayListCopy>();
-        if (collectCallback != null) listCopies.add(new ArrayListCopy(MATERIALIZED_LIST_INPUT, ArrayOwner.SIZE, false));
-        if (sequenceTuple || hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequences.sort().sequence().method()))
-            listCopies.add(new ArrayListCopy(NONEMPTY_SEQUENCE,
-                    memberBinding(originalIterable.getDirectMember("size", null, false)), sequenceTuple || rangeCollections));
         if (!viewArrayCopies.isEmpty()) listCopies.add(new ArrayListCopy(VIEW_LIST_INPUT,
                 memberBinding(originalIterable.getDirectMember("size", null, false)), true));
         return new ArrayOwner(ARRAY, references.get(originalIterable), references.get(originalIterator),
@@ -3897,16 +3581,9 @@ final class ScalarLowering {
                 finishedSingleton(array.constructor()), arrayLocation(array.constructor()), arrayLocation(array.empty()),
                 arrayLocation(array.size()), arrayLocation(array.iterator()), sequences == null ? null
                         : new ArraySequenceBridge(SEQUENTIAL, ARRAY_SEQUENCE, EMPTY_SEQUENCE, memberBinding(sequenceSlot),
-                                sequenceArrayMethods, sortOrdering(), arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
-                collectCallback == null ? null : INDEXED_LIST, listCopies, sequenceTuple,
+                                arrayLocation(arrayMemberSyntax(sequences.arraySequenceMethod()))),
+                null, listCopies,
                 viewArrayCopies.isEmpty() ? null : VIEW_LIST_INPUT);
-    }
-    private ComparisonOrdering sortOrdering() {
-        if (sequenceArrayMethods.stream().noneMatch(method -> method.operation() == ArrayOperation.SORT)) return null;
-        var smaller = (Value) unit.getLanguageModuleDeclaration("smaller");
-        var larger = (Value) unit.getLanguageModuleDeclaration("larger");
-        return new ComparisonOrdering(required(references.get(smaller.getType().getDeclaration())),
-                required(references.get(larger.getType().getDeclaration())), arrayLocation(arrayMemberSyntax(array.sortInPlace())));
     }
     private Location arrayLocation(Node node) {
         var token = node.getToken();
@@ -3917,381 +3594,14 @@ final class ScalarLowering {
         return syntax.getClassBody().getStatements().stream()
                 .filter(node -> VerifiedSequences.declaration(node) == member).findFirst().orElseThrow();
     }
-    private void addCollectOwners(List<Function> functions, List<ObjectType> objects) {
-        var saved = current;
-        var savedUnit = unit;
-        try {
-            current = sequences.list().unit();
-            unit = current.compilationUnit().getUnit();
-            var collect = sequences.collect();
-            var getElement = bind(collect.read().method().getDeclarationModel());
-            var indexedRead = arrayMethod(array.indexedRead(), ArrayOperation.GET_FROM_FIRST, collect.read().lookup()).binding();
-            objects.add(collectIndexedList(collect.read(), getElement, indexedRead));
-            var cursor = collect.cursor();
-            objects.add(sequenceInterface(MATERIALIZED_LIST_INPUT, List.of(INDEXED_LIST), List.of(
-                    abstractCollectMember(ArrayOwner.SIZE, Kind.INTEGER, List.of(), collect.projection().size()),
-                    abstractCollectMember(memberBinding(originalIterable.getDirectMember("iterator", null, false)),
-                            references.get(originalIterator), List.of(), cursor.method())), loc(collect.projection().object())));
-            var collecting = new Parameter(collectCallback, bind(collect.method().getDeclarationModel()
-                    .getFirstParameterList().getParameters().getFirst().getModel()));
-            var outer = new Parameter(ARRAY, "$outer");
-            var resultNull = sequenceParameter();
-            var list = new Parameter(PROJECTED_LIST, bind(collect.projection().object().getDeclarationModel()));
-            objects.add(projectedList(collect.projection(), cursor, PROJECTED_LIST, indexedRead, outer, collecting, resultNull));
-            objects.add(projectedCursor(cursor, getElement, new Parameter(MATERIALIZED_LIST_INPUT, list.binding())));
-            functions.add(listCollect(collect, outer, collecting, resultNull, list));
-            var sequence = sequences.collectRefinements().sequence();
-            if (hasCommonNonemptySequence() && selectedSequenceBodies.contains(sequence.method())) {
-                current = sequences.sequence().unit();
-                unit = current.compilationUnit().getUnit();
-                var callback = new Parameter(collectCallback, bind(sequence.method().getDeclarationModel()
-                        .getFirstParameterList().getParameters().getFirst().getModel()));
-                objects.add(projectedList(sequence.projection(), cursor, SEQUENCE_PROJECTED_LIST, indexedRead,
-                        new Parameter(NONEMPTY_SEQUENCE, "$outer"), callback, resultNull));
-            }
-        } finally {
-            current = saved;
-            unit = savedUnit;
-        }
-    }
-    private ObjectType collectIndexedList(VerifiedListCollect.ElementRead element, String getElement, String indexedRead) {
-        var nullable = ArrayOwner.ADMITS_NULL;
-        // Both receivers inherit the same verified List.getElement body.
-        var index = new Parameter(Kind.INTEGER, bind(element.method().getDeclarationModel()
-                .getFirstParameterList().getParameters().getFirst().getModel()));
-        var elementBinding = bind(element.element().getDeclarationModel());
-        var found = new LocalRead(Kind.ERASED, elementBinding, loc(element.element()));
-        var self = new ThisExpr(INDEXED_LIST, loc(element.lookup()));
-        var lookup = new MemberCall(Kind.ERASED, self, indexedRead,
-                List.of(new LocalRead(Kind.INTEGER, index.binding(), loc(element.lookup()))), loc(element.lookup()));
-        var permitsNull = new MemberCall(Kind.BOOLEAN, self, nullable, List.of(), loc(element.assertion()));
-        var failed = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, permitsNull, loc(element.assertion()));
-        var returnPresent = element.branch().getIfClause().getBlock().getStatements().getLast();
-        var returnNull = element.branch().getElseClause().getBlock().getStatements().getLast();
-        var checkedRead = new Function(getElement, Kind.ERASED, List.of(index), List.of(
-                stmt("local", elementBinding, Kind.ERASED, lookup, List.of(), List.of(), element.element()),
-                stmt("if", null, null, new PresentExpr(found, loc(element.branch())),
-                        List.of(collectReturn(found, returnPresent)),
-                        List.of(sequenceAssertion(failed, "is Element null", element.assertion()),
-                                collectReturn(new NullLiteral(loc(returnNull)), returnNull)), element.branch())),
-                loc(element.method()));
-        return new ObjectType(INDEXED_LIST, true, false, null, List.of(), null, List.of(), List.of(), List.of(),
-                List.of(abstractCollectMember(indexedRead, Kind.ERASED, List.of(index), element.lookup()),
-                        abstractCollectMember(nullable, Kind.BOOLEAN, List.of(), element.assertion()), checkedRead),
-                StreamAbsence.NONE, loc(sequences.list().syntax()));
-    }
-    private ObjectType projectedList(VerifiedListCollect.Projection projection, VerifiedListCollect.Cursor cursor,
-                                     Reference adapter, String indexedRead, Parameter outer, Parameter collecting, Parameter resultNull) {
-        var listSize = bind(projection.size().getDeclaration());
-        var size = ArrayOwner.SIZE;
-        boolean sequence = outer.type().equals(NONEMPTY_SEQUENCE);
-        var getElement = sequence ? memberBinding(sequences.reversal().getElement().getDeclarationModel())
-                : bind(sequences.collect().read().method().getDeclarationModel());
-        var nullable = ArrayOwner.ADMITS_NULL;
-        var indexModel = ((org.eclipse.ceylon.model.typechecker.model.Function) projection.get().getDeclaration())
-                .getFirstParameterList().getParameters().getFirst().getModel();
-        var projectionIndex = new Parameter(Kind.INTEGER, bind(indexModel));
-        var at = loc(projection.object());
-        var bound = within(projection.bounds(), operand -> {
-            if (operand instanceof Tree.NaturalLiteral zero) return integer(zero, false);
-            var member = (Tree.BaseMemberExpression) operand;
-            return member.getDeclaration() == indexModel ? new LocalRead(Kind.INTEGER, projectionIndex.binding(), loc(operand))
-                    : new FieldRead(Kind.INTEGER, bind(member.getDeclaration()), loc(operand));
-        });
-        var input = new MemberCall(Kind.ERASED, new FieldRead(outer.type(), outer.binding(), loc(projection.outerRead())),
-                getElement, List.of(new LocalRead(Kind.INTEGER, projectionIndex.binding(), loc(projection.outerRead()))),
-                loc(projection.outerRead()));
-        var projected = new IndirectCall(collectCallback.result().carrier(),
-                new FieldRead(collectCallback, collecting.binding(), loc(projection.callback())), List.of(input), loc(projection.callback()));
-        var choice = new SelectExpr(Kind.ERASED, bound, projected,
-                new NullLiteral(loc(projection.choice().getElseClause())), loc(projection.choice()));
-        var projectionRead = new Function(indexedRead, Kind.ERASED, List.of(projectionIndex),
-                List.of(collectReturn(choice, projection.choice())), loc(projection.get()), BodyKind.IMPLEMENTED, bind(projection.get().getDeclaration()));
-        var snapshotSize = new MemberCall(Kind.INTEGER, new LocalRead(outer.type(), outer.binding(), loc(projection.size())),
-                sequence ? memberBinding(originalIterable.getDirectMember("size", null, false)) : size, List.of(), loc(projection.size()));
-        var fields = List.of(collectField(outer, at), collectField(collecting, at), collectField(resultNull, at),
-                new State(listSize, Kind.INTEGER, false, loc(projection.size()), null));
-        var savedSize = collectStore(listSize, snapshotSize, projection.size());
-        var listLength = new FieldRead(Kind.INTEGER, listSize, loc(projection.size()));
-        var methods = new ArrayList<>(List.of(
-                new Function(size, Kind.INTEGER, List.of(), List.of(collectReturn(listLength, projection.size())), loc(projection.size())),
-                new Function(nullable, Kind.BOOLEAN, List.of(), List.of(collectReturn(
-                        new FieldRead(Kind.BOOLEAN, resultNull.binding(), at), projection.object())), at),
-                projectionRead, projectedIterator(cursor, adapter)));
-        if (sequence) {
-            var lastIndex = projection.lastIndex();
-            var slot = memberBinding(sequences.lastIndex().root());
-            var result = optionalPrimitive(Kind.INTEGER);
-            var read = new MemberCall(result, new FieldRead(outer.type(), outer.binding(), loc(lastIndex)), slot, List.of(), loc(lastIndex));
-            methods.add(new Function(slot, result, List.of(), List.of(collectReturn(read, lastIndex)),
-                    loc(lastIndex), BodyKind.IMPLEMENTED, bind(lastIndex.getDeclaration())));
-        }
-        return new ObjectType(adapter, false, false, null, List.of(MATERIALIZED_LIST_INPUT), null, fields,
-                List.of(outer, collecting, resultNull), List.of(collectCapture(outer, projection.object()),
-                        collectCapture(collecting, projection.object()), collectCapture(resultNull, projection.object()), savedSize),
-                methods, StreamAbsence.NONE, at);
-    }
-    private Function projectedIterator(VerifiedListCollect.Cursor cursor, Reference adapter) {
-        var saved = current;
-        current = sequences.list().unit();
-        try {
-            var iterator = references.get(originalIterator);
-            var iter = memberBinding(originalIterable.getDirectMember("iterator", null, false));
-            var self = new ThisExpr(adapter, loc(cursor.object()));
-            var available = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.GREATER,
-                    new MemberCall(Kind.INTEGER, self, ArrayOwner.SIZE, List.of(), loc(cursor.nonempty())),
-                    integer((Tree.NaturalLiteral) cursor.nonempty().getRightTerm(), false), loc(cursor.nonempty()));
-            var open = new ConstructExpr(iterator, PROJECTED_CURSOR.binding(), List.of(self), loc(cursor.object()));
-            return new Function(iter, iterator, List.of(),
-                    List.of(stmt("if", null, null, available, List.of(collectReturn(open, cursor.object())),
-                            List.of(collectReturn(new SingletonRead(EMPTY_ITERATOR, loc(cursor.empty())), cursor.empty())), cursor.branch())),
-                    loc(cursor.method()), BodyKind.IMPLEMENTED, bind(cursor.method().getDeclarationModel()));
-        } finally {
-            current = saved;
-        }
-    }
-    private Function listCollect(VerifiedListCollect collect, Parameter outer, Parameter collecting,
-                                 Parameter resultNull, Parameter list) {
-        var method = collect.method().getDeclarationModel();
-        var receiver = new LocalRead(ARRAY, outer.binding(), loc(collect.branch()));
-        var empty = new MemberCall(Kind.BOOLEAN, receiver, ArrayOwner.EMPTY, List.of(), loc(collect.branch()));
-        return new Function(bind(method), SEQUENTIAL, List.of(outer, collecting, resultNull),
-                List.of(stmt("if", null, null, empty, List.of(collectReturn(emptySequence(collect.empty()), collect.empty())),
-                        materializeProjection(collect.projection(), receiver, collecting, resultNull, list, collect.array(), collect.result()),
-                        collect.branch())), loc(collect.method()));
-    }
-    private List<Statement> materializeProjection(VerifiedListCollect.Projection projection, Expr receiver,
-                                                  Parameter collecting, Parameter resultNull, Parameter list,
-                                                  Tree.InvocationExpression snapshot, Tree.Return result) {
-        var at = loc(projection.object());
-        var nullBit = new LocalRead(Kind.BOOLEAN, resultNull.binding(), loc(snapshot));
-        var created = new ConstructExpr(list.type(), ((Reference) list.type()).binding(),
-                List.of(receiver, new LocalRead(collectCallback, collecting.binding(), at), nullBit), at);
-        var array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(new LocalRead(list.type(), list.binding(),
-                loc(snapshot)), nullBit), loc(snapshot));
-        var sequence = new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(), List.of(array), loc(result.getExpression().getTerm()));
-        return List.of(stmt("local", list.binding(), list.type(), created, List.of(), List.of(), projection.object()),
-                collectReturn(sequence, result));
-    }
-    private ObjectType projectedCursor(VerifiedListCollect.Cursor cursor, String getElement, Parameter list) {
-        var iterator = references.get(originalIterator);
-        var next = memberBinding(originalIterator.getDirectMember("next", null, false));
-        var index = bind(cursor.index().getDeclarationModel());
-        var size = bind(cursor.size().getDeclarationModel());
-        var at = loc(cursor.object());
-        var oldIndex = new FieldRead(Kind.INTEGER, index, loc(cursor.increment()));
-        var length = new FieldRead(Kind.INTEGER, size, loc(cursor.exhausted()));
-        var exhausted = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.GREATER_EQUAL, oldIndex, length, loc(cursor.exhausted()));
-        var savedIndex = "$index";
-        var read = new LocalRead(Kind.INTEGER, savedIndex, loc(cursor.increment()));
-        var incremented = new BinaryExpr(Kind.INTEGER, BinaryOperator.ADD, read, new IntegerLiteral(1, loc(cursor.increment())), loc(cursor.increment()));
-        var element = new MemberCall(Kind.ERASED, new FieldRead(list.type(), list.binding(), loc(cursor.read())),
-                getElement, List.of(read), loc(cursor.read()));
-        var finished = new SingletonRead(finishedSingleton(cursor.finished()), loc(cursor.finished()));
-        var pull = new Function(next, Kind.ERASED, List.of(), List.of(
-                stmt("if", null, null, exhausted, List.of(collectReturn(finished, cursor.finished())), List.of(
-                        stmt("local", savedIndex, Kind.INTEGER, oldIndex, List.of(), List.of(), cursor.increment()),
-                        collectStore(index, incremented, cursor.increment()),
-                        collectReturn(element, cursor.read())), cursor.exhausted())),
-                loc(cursor.next()), BodyKind.IMPLEMENTED, bind(cursor.next().getDeclaration()));
-        var start = integer((Tree.NaturalLiteral) cursor.index().getSpecifierOrInitializerExpression().getExpression().getTerm(), false);
-        var snapshot = new MemberCall(Kind.INTEGER, new LocalRead(list.type(), list.binding(), loc(cursor.size())), ArrayOwner.SIZE, List.of(), loc(cursor.size()));
-        return new ObjectType(PROJECTED_CURSOR, false, false, null, List.of(iterator), null, List.of(
-                collectField(list, at), new State(index, Kind.INTEGER, true, loc(cursor.index()), null),
-                new State(size, Kind.INTEGER, false, loc(cursor.size()), null)), List.of(list),
-                List.of(collectCapture(list, cursor.object()), collectStore(index, start, cursor.index()),
-                        collectStore(size, snapshot, cursor.size())),
-                List.of(pull), StreamAbsence.NONE, at);
-    }
     private State collectField(Parameter capture, Location at) {
         return new State(capture.binding(), capture.type(), false, at, null);
     }
     private Statement collectCapture(Parameter capture, Node site) {
         return collectStore(capture.binding(), new LocalRead(capture.type(), capture.binding(), loc(site)), site);
     }
-    private Function abstractCollectMember(String name, Kind result, List<Parameter> params, Node site) {
-        return new Function(name, result, params, List.of(), loc(site), BodyKind.ABSTRACT, name);
-    }
     private Statement collectReturn(Expr value, Node site) {
         return stmt("return", null, null, value, List.of(), List.of(), site);
-    }
-    private Function iterableCollect(VerifiedStreamUnit.CollectBody body) {
-        var method = body.method().getDeclarationModel();
-        var callback = new Parameter(collectCallback(body.method()),
-                bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
-        var map = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
-        var mapArgument = parameterKind(map.getFirstParameterList().getParameters().getFirst(), body.map());
-        var mapLocation = loc(body.map());
-        var forwarded = boundary(new LocalRead(callback.type(), callback.binding(), mapLocation), mapArgument, body.map());
-        var projected = new MemberCall(references.get(originalIterable), self(body.map()), memberBinding(map), List.of(forwarded), mapLocation);
-        var sequenceLocation = loc(body.sequence());
-        var materialized = new MemberCall(SEQUENTIAL, projected, memberBinding(sequenceSlot),
-                List.of(new LocalRead(Kind.BOOLEAN, SEQUENCE_NULLABILITY, sequenceLocation)), sequenceLocation);
-        return new Function(bind(method), SEQUENTIAL, List.of(callback, sequenceParameter()),
-                List.of(collectReturn(materialized, body.sequence())), loc(body.method()), BodyKind.OVERRIDABLE, bind(method));
-    }
-    private boolean chainMethod(Declaration declaration) {
-        return declaration != null && inheritedChain != null
-                && (declaration == inheritedChain.root() || declaration == emptyChain);
-    }
-
-    private Function iterableChain() {
-        var method = inheritedChain.root();
-        var iterable = references.get(originalIterable);
-        var other = new Parameter(iterable, bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
-        var wrapper = inheritedChain.wrapper();
-        var result = new ConstructExpr(iterable, CHAIN_STREAM.binding(), List.of(self(wrapper),
-                new LocalRead(iterable, other.binding(), loc(wrapper))), loc(wrapper));
-        return new Function(memberBinding(method), iterable, List.of(other), List.of(collectReturn(result, wrapper)),
-                loc(inheritedChain.method()), BodyKind.OVERRIDABLE, bind(method));
-    }
-
-    private Function emptyChain(Tree.MethodDeclaration method) {
-        var syntax = method.getSpecifierExpression().getExpression().getTerm();
-        var parameter = ((Tree.BaseMemberExpression) syntax).getDeclaration();
-        var iterable = references.get(originalIterable);
-        var other = new Parameter(iterable, bind(parameter));
-        return new Function(memberBinding(method.getDeclarationModel()), iterable, List.of(other),
-                List.of(collectReturn(new LocalRead(iterable, other.binding(), loc(syntax)), syntax)),
-                loc(method), BodyKind.IMPLEMENTED, bind(method.getDeclarationModel()));
-    }
-
-    private void addChainOwner(List<ObjectType> objects) {
-        var saved = current;
-        var savedUnit = unit;
-        try {
-            current = inheritedChain.unit();
-            unit = current.compilationUnit().getUnit();
-            var iterable = references.get(originalIterable);
-            var iterator = references.get(originalIterator);
-            var openSlot = memberBinding(originalIterable.getDirectMember("iterator", null, false));
-            var first = new Parameter(iterable, "$first");
-            var second = new Parameter(iterable, "$second");
-            var captures = List.of(first, second);
-            var wrapper = inheritedChain.wrapper();
-            var construction = inheritedChain.construction();
-            var open = inheritedChain.iterator();
-            var result = new ConstructExpr(iterator, CHAIN_CURSOR.binding(),
-                    List.of(sliceField(first, construction), sliceField(second, construction)), loc(construction));
-            var openBody = new Function(openSlot, iterator, List.of(), List.of(collectReturn(result, construction)),
-                    loc(open), BodyKind.IMPLEMENTED, bind(open.getDeclaration()));
-            var methods = new ArrayList<>(List.of(openBody,
-                    chainQuery(inheritedChain.empty(), Kind.BOOLEAN, first, second, List.of())));
-            if (selectedIterableRead("size"))
-                methods.add(chainQuery(inheritedChain.size(), Kind.INTEGER, first, second, List.of()));
-            for (var syntax : inheritedChain.predicates()) {
-                var method = (org.eclipse.ceylon.model.typechecker.model.Function) syntax.getDeclaration();
-                if (members.contains(method.getRefinedDeclaration()))
-                    methods.add(chainQuery(syntax, scalar(method.getType(), syntax), first, second, chainCallback(syntax)));
-            }
-            for (var search : inheritedChain.searches())
-                if (members.contains(search.syntax().getDeclaration().getRefinedDeclaration()))
-                    methods.add(chainSearch(search, first, second));
-            objects.add(new ObjectType(CHAIN_STREAM, false, false, null, List.of(iterable), null,
-                    captures.stream().map(capture -> collectField(capture, loc(wrapper))).toList(), captures,
-                    captures.stream().map(capture -> collectCapture(capture, wrapper)).toList(), methods,
-                    StreamAbsence.MAY_BE_EMPTY, loc(wrapper)));
-        } finally {
-            current = saved;
-            unit = savedUnit;
-        }
-    }
-
-    private List<Parameter> chainCallback(Tree.SpecifierStatement syntax) {
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) syntax.getDeclaration();
-        var slot = (org.eclipse.ceylon.model.typechecker.model.Function) method.getRefinedDeclaration();
-        return List.of(new Parameter(parameterKind(slot.getFirstParameterList().getParameters().getFirst(), syntax),
-                bind(method.getFirstParameterList().getParameters().getFirst().getModel())));
-    }
-
-    private Function chainSearch(VerifiedStreamChain.Search search, Parameter left, Parameter right) {
-        var syntax = search.syntax();
-        var body = (Tree.DefaultOp) syntax.getSpecifierExpression().getExpression().getTerm();
-        var slot = memberBinding(syntax.getDeclaration().getRefinedDeclaration());
-        var parameters = chainCallback(syntax);
-        var first = search.rightFirst() ? right : left;
-        var second = search.rightFirst() ? left : right;
-        var primary = chainQueryOperand(OPEN_STREAM_OPTIONAL, first, slot, parameters, body.getLeftTerm());
-        var fallback = chainQueryOperand(OPEN_STREAM_OPTIONAL, second, slot, parameters, body.getRightTerm());
-        var binding = "$match";
-        var save = stmt("local", binding, OPEN_STREAM_OPTIONAL, primary, List.of(), List.of(), body.getLeftTerm());
-        var read = new LocalRead(OPEN_STREAM_OPTIONAL, binding, loc(body.getLeftTerm()));
-        var result = new SelectExpr(OPEN_STREAM_OPTIONAL, new PresentExpr(read, loc(body)), read, fallback, loc(body));
-        return new Function(slot, OPEN_STREAM_OPTIONAL, parameters, List.of(save, collectReturn(result, body)),
-                loc(syntax), BodyKind.IMPLEMENTED, bind(syntax.getDeclaration()));
-    }
-
-    private Function chainQuery(Tree.SpecifierStatement syntax, Kind kind, Parameter first, Parameter second,
-                                List<Parameter> parameters) {
-        var body = (Tree.BinaryOperatorExpression) syntax.getSpecifierExpression().getExpression().getTerm();
-        var slot = memberBinding(syntax.getDeclaration().getRefinedDeclaration());
-        var operator = switch (body) {
-            case Tree.AndOp ignored -> BinaryOperator.AND;
-            case Tree.OrOp ignored -> BinaryOperator.OR;
-            case Tree.SumOp ignored -> BinaryOperator.ADD;
-            default -> throw new IllegalStateException("Unexpected verified chain query");
-        };
-        var left = chainQueryOperand(kind, first, slot, parameters, body.getLeftTerm());
-        var right = chainQueryOperand(kind, second, slot, parameters, body.getRightTerm());
-        var result = new BinaryExpr(kind, operator, left, right, loc(body));
-        return new Function(slot, kind, parameters, List.of(collectReturn(result, syntax)),
-                loc(syntax), BodyKind.IMPLEMENTED, bind(syntax.getDeclaration()));
-    }
-
-    private Expr chainQueryOperand(Kind result, Parameter operand, String slot, List<Parameter> parameters, Node term) {
-        var at = loc(term);
-        var arguments = parameters.stream().<Expr>map(p -> new LocalRead(p.type(), p.binding(), at)).toList();
-        return new MemberCall(result, sliceField(operand, term), slot, arguments, at);
-    }
-
-    private void addChainedCursor(List<ObjectType> objects) {
-        var saved = current;
-        var savedUnit = unit;
-        try {
-            var iterable = references.get(originalIterable);
-            objects.add(chainedCursor(inheritedChain.cursor(), new Parameter(iterable, "$first"),
-                    new Parameter(iterable, "$second")));
-        } finally {
-            current = saved;
-            unit = savedUnit;
-        }
-    }
-
-    private ObjectType chainedCursor(VerifiedStreamChain.Cursor body, Parameter first, Parameter second) {
-        current = body.unit();
-        unit = current.compilationUnit().getUnit();
-        var iterator = references.get(originalIterator);
-        var openSlot = memberBinding(originalIterable.getDirectMember("iterator", null, false));
-        var nextSlot = memberBinding(originalIterator.getDirectMember("next", null, false));
-        var iter = stored(body.iterator().getDeclarationModel(), iterator, true, body.iterator());
-        var more = stored(body.more().getDeclarationModel(), Kind.BOOLEAN, true, body.more());
-        var initial = new MemberCall(iterator,
-                new LocalRead(first.type(), first.binding(), loc(body.iterator())), openSlot, List.of(), loc(body.iterator()));
-        var initialize = List.of(collectCapture(second, body.owner()), collectStore(iter.field(), initial, body.iterator()),
-                collectStore(more.field(), new BooleanLiteral(true, loc(body.more())), body.more()));
-        var payload = nextResult(Kind.ERASED);
-        var pull = chainPull(iter, nextSlot, payload, body.element());
-        var element = bind(body.element().getDeclarationModel());
-        var save = stmt("local", element, payload, pull, List.of(), List.of(), body.element());
-        var previous = new LocalRead(payload, element, loc(body.transition()));
-        var finished = new FinishedTest(previous, finishedSingleton(body.transition()), false, loc(body.transition()));
-        var transition = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND,
-                new FieldRead(Kind.BOOLEAN, more.field(), loc(body.transition())), finished, loc(body.transition()));
-        var openSecond = new MemberCall(iterator, sliceField(second, body.openSecond()), openSlot, List.of(), loc(body.openSecond()));
-        var switched = List.of(collectStore(iter.field(), openSecond, body.openSecond()),
-                collectStore(more.field(), new BooleanLiteral(false, loc(body.clearMore())), body.clearMore()),
-                collectReturn(chainPull(iter, nextSlot, payload, body.pullSecond()), body.pullSecond()));
-        var unswitched = List.of(collectReturn(previous, body.currentElement()));
-        var advance = new Function(nextSlot, payload, List.of(), List.of(save,
-                stmt("if", null, null, transition, switched, unswitched, body.transition())),
-                loc(body.next()), BodyKind.IMPLEMENTED, bind(body.next().getDeclarationModel()));
-        return new ObjectType(CHAIN_CURSOR, false, false, null, List.of(iterator), null,
-                List.of(collectField(second, loc(body.owner())), iter, more), List.of(first, second),
-                initialize, List.of(advance), StreamAbsence.NONE, loc(body.owner()));
-    }
-
-    private Expr chainPull(State iter, String slot, Kind result, Node source) {
-        return new MemberCall(result, new FieldRead(iter.type(), iter.field(), loc(source)), slot, List.of(), loc(source));
     }
 
     private Function iterableSlice(VerifiedStreamSlice slice) {
@@ -4389,16 +3699,11 @@ final class ScalarLowering {
         memberRoots.put(declaration, declaration.getRefinedDeclaration());
     }
 
-    private boolean indexedMember(Declaration member) {
-        return inheritedIndexed != null && member instanceof Value
-                && member.getRefinedDeclaration() == inheritedIndexed.root();
-    }
-
     private boolean singletonOwner(Declaration declaration) {
-        return indexedOwners != null && declaration == indexedOwners.singleton().declaration();
+        return singletonSource != null && declaration == singletonSource.singleton().declaration();
     }
 
-    private Kind indexedPayload(Type type, Unit checking) {
+    private Kind singletonElementKind(Type type, Unit checking) {
         if (type.isExactly(checking.getStringType())) return Kind.STRING;
         if (nullableString(type, checking)) return Kind.NULLABLE_STRING;
         if (type.isExactly(checking.getIntegerType())) return Kind.INTEGER;
@@ -4409,7 +3714,7 @@ final class ScalarLowering {
         if (type == null) return null;
         var exact = type.resolveAliases();
         return singletonOwner(exact.getDeclaration()) && exact.getVarianceOverrides().isEmpty()
-                ? indexedPayload(exact.getTypeArgumentList().getFirst(), checking) : null;
+                ? singletonElementKind(exact.getTypeArgumentList().getFirst(), checking) : null;
     }
 
     private boolean singletonTransport(Type type) {
@@ -4419,157 +3724,56 @@ final class ScalarLowering {
         if (singletonPayload(exact, checking) != null) return true;
         if (exact.getDeclaration() != originalIterable || !exact.getVarianceOverrides().isEmpty()) return false;
         var arguments = exact.getTypeArgumentList();
-        return indexedPayload(arguments.getFirst(), checking) != null
+        return singletonElementKind(arguments.getFirst(), checking) != null
                 && (arguments.getLast().isNothing() || arguments.getLast().isExactly(checking.getNullType()));
     }
 
     private SequenceViewUses.BoundedStreamUses privateSingletonUses() {
-        return new SequenceViewUses.BoundedStreamUses(this::singletonTransport, Set.of(),
-                originalIterator.getDirectMember("next", null, false),
-                member -> indexedMember(member.getDeclaration()) && indexedApplication(member) != null,
-                Set.of(), Set.of(),
-                "A Singleton indexed receiver requires direct indexed access, an immutable local or a direct typed helper");
+        return new SequenceViewUses.BoundedStreamUses(this::singletonTransport,
+                Set.of(originalIterable.getDirectMember("iterator", null, false)),
+                originalIterator.getDirectMember("next", null, false), member -> false, Set.of(), Set.of(),
+                "A Singleton requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
     }
 
-    private boolean directEmptyIndexed(Tree.QualifiedMemberExpression member) {
-        var checked = member.getPrimary().getTypeModel();
-        return indexedOwners != null && member.getDeclaration() == indexedOwners.empty().getDeclarationModel()
-                && checked != null && checked.isExactly(member.getUnit().getEmptyType());
+    private Reference privateSingleton(Kind payload) {
+        return new Reference("$singleton$" + payload);
     }
 
-    private IndexedApplication indexedApplication(Tree.QualifiedMemberExpression member) {
-        var checked = member.getPrimary().getTypeModel();
-        if (checked == null) return null;
-        var source = checked.resolveAliases();
-        if (indexedOwners != null && member.getDeclaration() == indexedOwners.indexed().getDeclaration()) {
-            var payload = singletonPayload(source, member.getUnit());
-            return payload == null ? null : new IndexedApplication(payload, StreamAbsence.NONEMPTY);
-        }
-        if (member.getDeclaration() != inheritedIndexed.root() || source.getDeclaration() != originalIterable
-                || !source.getVarianceOverrides().isEmpty()) return null;
-        var types = source.getTypeArgumentList();
-        var checking = member.getUnit();
-        var element = types.getFirst();
-        var absence = types.getLast();
-        if (!absence.isNothing() && !absence.isExactly(checking.getNullType())) return null;
-        var kind = indexedPayload(element, checking);
-        if (kind == null) return null;
-        return new IndexedApplication(kind, absence.isNothing() ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY);
-    }
-
-    private Type indexedElement(IndexedApplication application) {
-        return application.element() == Kind.NULLABLE_STRING ? unit.getOptionalType(unit.getStringType())
-                : pairedInputType(application.element());
-    }
-
-    private String indexedSlot(IndexedApplication application) {
-        return memberBinding(inheritedIndexed.root()) + "$" + application.element() + "$" + application.absence();
-    }
-
-    private Expr indexedRead(Tree.QualifiedMemberExpression member) {
-        if (directEmptyIndexed(member)) {
-            if (!member.getTypeModel().isExactly(unit.getEmptyType()))
-                reject(member, "Empty.indexed requires the checked Empty result");
-            var target = new CastExpr(EMPTY_SEQUENCE, receiver(member), loc(member));
-            return new MemberCall(SEQUENTIAL, target, emptyIndexedSlot(), List.of(), loc(member));
-        }
-        var application = indexedApplication(member);
-        if (application == null)
-            reject(member, "Iterable.indexed requires a direct exact Iterable or Singleton of Integer, String or String?");
-        var source = member.getPrimary().getTypeModel().getSupertype(originalIterable);
-        var element = unit.getEntryType(unit.getIntegerType(), source.getTypeArgumentList().getFirst());
-        var expected = application.absence() == StreamAbsence.NONEMPTY
-                ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
-        if (!member.getTypeModel().isExactly(expected))
-            reject(member, "Iterable.indexed requires its exact checked Entry and absence arguments");
-        return new MemberCall(scalar(expected, member), receiver(member), indexedSlot(application), List.of(), loc(member));
-    }
-
-    private Function indexedGetter(IndexedApplication application) {
-        var body = inheritedIndexed;
-        var iterable = references.get(originalIterable);
-        var wrapper = new Reference(indexedSlot(application) + "$view");
-        var source = new Parameter(iterable, "$source");
-        var result = new ConstructExpr(iterable, wrapper.binding(), List.of(self(body.getter())), loc(body.wrapper()));
-        addIndexedWrapper(body, application, wrapper, source);
-        return new Function(indexedSlot(application), iterable, List.of(), List.of(collectReturn(result, body.wrapper())),
-                loc(body.getter()), BodyKind.OVERRIDABLE, bind(body.root()));
-    }
-
-    private String emptyIndexedSlot() {
-        return memberBinding(inheritedIndexed.root()) + "$empty";
-    }
-
-    private Function emptyIndexedGetter(String slot, Kind result) {
-        var getter = indexedOwners.empty();
-        var term = getter.getSpecifierOrInitializerExpression().getExpression().getTerm();
-        return new Function(slot, result, List.of(), List.of(collectReturn(new ThisExpr(EMPTY_SEQUENCE, loc(term)), term)),
-                loc(getter), BodyKind.IMPLEMENTED, bind(getter.getDeclarationModel()));
-    }
-
-    private Reference indexedSingleton(Kind payload) {
-        return new Reference("$indexedSingleton$" + payload);
-    }
-
-    private Expr constructIndexedSingleton(Tree.InvocationExpression call) {
+    private Expr constructPrivateSingleton(Tree.InvocationExpression call) {
         var payload = singletonPayload(call.getTypeModel(), call.getUnit());
         var positional = call.getPositionalArgumentList();
         if (payload == null || call.getNamedArgumentList() != null || positional == null
                 || positional.getPositionalArguments().size() != 1
                 || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Singleton indexed receivers require one listed Integer, String or String? item");
+            reject(call, "Singleton requires one listed Integer, String or String? item");
         var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
         var item = expr(argument);
         consume(item, payload, argument);
-        return new ConstructExpr(references.get(originalIterable), indexedSingleton(payload).binding(),
+        return new ConstructExpr(references.get(originalIterable), privateSingleton(payload).binding(),
                 List.of(boundary(item, payload, argument)), loc(call));
     }
 
-    private void addIndexedSingletons() {
-        var body = indexedOwners;
+    private void addSingletons() {
+        var body = singletonSource;
         var savedSource = current;
         var savedUnit = unit;
-        var savedActuals = typeActuals;
         current = body.singleton().unit();
         unit = current.compilationUnit().getUnit();
         var iterable = references.get(originalIterable);
         var source = body.singleton().syntax();
         try {
             for (var payload : singletonPayloads) {
-                var type = indexedSingleton(payload);
+                var type = privateSingleton(payload);
                 var captured = new Parameter(payload, bind(body.captured()));
-                var methods = new ArrayList<Function>();
-                methods.add(singletonIterator(type, captured, body.cursor()));
-                for (var application : indexedApplications) {
-                    if (application.element() != payload) continue;
-                    typeActuals = Map.of(body.element(), indexedElement(application));
-                    methods.add(singletonIndexed(application, captured));
-                }
+                var methods = List.of(singletonIterator(type, captured, body.cursor()));
                 var parameter = body.parameter();
                 streamObjects.add(new ObjectType(type, false, false, null, List.of(iterable), null,
                         List.of(collectField(captured, loc(parameter))), List.of(captured),
                         List.of(collectCapture(captured, parameter)), methods, StreamAbsence.NONEMPTY, loc(source)));
             }
         } finally {
-            typeActuals = savedActuals;
             unit = savedUnit;
             current = savedSource;
-        }
-    }
-
-    private Function singletonIndexed(IndexedApplication application, Parameter captured) {
-        var body = indexedOwners;
-        var model = body.indexed().getDeclaration();
-        var site = body.result();
-        var copy = stmt("local", captured.binding(), captured.type(), sliceField(captured, body.parameter()),
-                List.of(), List.of(), body.parameter());
-        bindingKinds.put(body.captured(), captured.type());
-        try {
-            var result = enumeration(site);
-            return new Function(indexedSlot(application), result.type(), List.of(),
-                    List.of(copy, collectReturn(result, site)), loc(body.indexed()), BodyKind.IMPLEMENTED, bind(model));
-        } finally {
-            bindingKinds.remove(body.captured());
         }
     }
 
@@ -4600,202 +3804,6 @@ final class ScalarLowering {
                 loc(body.iterator()), BodyKind.IMPLEMENTED, bind(iteratorModel));
     }
 
-    private void addIndexedWrapper(VerifiedIndexed body, IndexedApplication application, Reference wrapper, Parameter source) {
-        var iterator = references.get(originalIterator);
-        var savedOwner = owner;
-        var savedActuals = typeActuals;
-        owner = body.wrapper().getAnonymousClass();
-        references.put(owner, wrapper);
-        streamSliceOuter.put(body.source(), source);
-        var variables = originalIterable.getTypeParameters();
-        typeActuals = Map.of(variables.getFirst(), indexedElement(application),
-                variables.getLast(), application.absence() == StreamAbsence.NONEMPTY ? unit.getNothingType() : unit.getNullType());
-        try {
-            var upstream = body.upstream().getDeclarationModel();
-            var saved = new Parameter(iterator, bind(upstream));
-            var opening = expr(body.upstream().getSpecifierExpression().getExpression());
-            var initialize = stmt("local", saved.binding(), iterator, opening, List.of(), List.of(), body.upstream());
-            var cursor = addIndexedCursor(body, application.element(), wrapper, upstream, saved);
-            var result = new ConstructExpr(iterator, cursor.binding(), List.of(new LocalRead(iterator, saved.binding(), loc(body.upstream()))),
-                    loc(body.cursor()));
-            var open = body.iterator().getDeclaration();
-            registerVerifiedRefinement(open);
-            var method = new Function(memberBinding(open), iterator, List.of(),
-                    List.of(initialize, collectReturn(result, body.cursor())), loc(body.iterator()), BodyKind.IMPLEMENTED, bind(open));
-            var at = loc(body.wrapper());
-            streamObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)), null,
-                    List.of(collectField(source, at)), List.of(source), List.of(collectCapture(source, body.wrapper())),
-                    List.of(method), application.absence(), at));
-        } finally {
-            typeActuals = savedActuals;
-            streamSliceOuter.remove(body.source());
-            owner = savedOwner;
-        }
-    }
-
-    private Reference addIndexedCursor(VerifiedIndexed body, Kind payload, Reference wrapper, Declaration upstream, Parameter capture) {
-        var savedOwner = owner;
-        var cursor = new Reference(wrapper.binding() + "$cursor");
-        owner = body.cursor().getAnonymousClass();
-        references.put(owner, cursor);
-        verifiedCaptures.put(upstream, capture);
-        try {
-            var counter = body.counter();
-            var state = stored(counter.getDeclarationModel(), Kind.INTEGER, true, counter);
-            var initialize = collectStore(state.field(), expr(counter.getSpecifierOrInitializerExpression().getExpression()), counter);
-            var method = indexedNext(body, payload);
-            var at = loc(body.cursor());
-            streamObjects.add(new ObjectType(cursor, false, false, null, List.of(references.get(originalIterator)), null,
-                    List.of(collectField(capture, at), state), List.of(capture),
-                    List.of(collectCapture(capture, body.cursor()), initialize), List.of(method), StreamAbsence.NONE, at));
-            return cursor;
-        } finally {
-            verifiedCaptures.remove(upstream);
-            owner = savedOwner;
-        }
-    }
-
-    private Function indexedNext(VerifiedIndexed body, Kind payload) {
-        var declaration = body.next().getDeclaration();
-        registerVerifiedRefinement(declaration);
-        var result = scalar(((org.eclipse.ceylon.model.typechecker.model.Function) declaration).getType(), body.next());
-        var pull = expr(body.pull());
-        var snapshot = "$s" + nextSnapshot++;
-        var save = stmt("local", snapshot, pull.type(), pull, List.of(), List.of(), body.pulled());
-        var read = new LocalRead(pull.type(), snapshot, loc(body.pulled()));
-        var done = new FinishedTest(read, finishedSingleton(body.finished()), false, loc(body.finished()));
-        var finished = boundary(expr(body.finished().getExpression()), result, body.finished());
-        var item = (Tree.BaseMemberExpression) body.yielded().getRightTerm();
-        var binding = item.getDeclaration();
-        bindingKinds.put(binding, payload);
-        var present = stmt("local", bind(binding), payload, boundary(read, payload, item), List.of(), List.of(), item);
-        var yielded = boundary(expr(body.yielded()), result, body.yielded());
-        var branch = stmt("if", null, null, done, List.of(collectReturn(finished, body.finished())),
-                List.of(present, collectReturn(yielded, body.yielded())), body.choice());
-        return new Function(memberBinding(declaration), result, List.of(), List.of(save, branch),
-                loc(body.next()), BodyKind.IMPLEMENTED, bind(declaration));
-    }
-
-    private boolean adjacentMember(Declaration member) {
-        return inheritedPaired != null && (member == inheritedPaired.root()
-                || emptyPaired != null && member == emptyPaired.getDeclarationModel());
-    }
-
-    private Kind adjacentPayload(Tree.QualifiedMemberExpression member, Unit checking) {
-        var sourceType = member.getPrimary().getTypeModel();
-        if (sourceType == null) return null;
-        var source = sourceType.resolveAliases();
-        if (emptyPaired != null && member.getDeclaration() == emptyPaired.getDeclarationModel()) {
-            var empty = (Value) checking.getLanguageModuleDeclaration("empty");
-            return source.isExactly(checking.getEmptyType()) || source.isExactly(empty.getType()) ? Kind.INTEGER : null;
-        }
-        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty()) return null;
-        var arguments = source.getTypeArgumentList();
-        if (!arguments.getLast().isExactly(checking.getNullType())
-                && !arguments.getLast().isExactly(checking.getNothingType())) return null;
-        var element = arguments.getFirst();
-        if (element.isExactly(checking.getIntegerType())) return Kind.INTEGER;
-        return element.isExactly(checking.getOptionalType(checking.getIntegerType())) ? optionalPrimitive(Kind.INTEGER) : null;
-    }
-
-    private String adjacentSlot(Kind payload) {
-        return memberBinding(inheritedPaired.root()) + (payload == Kind.INTEGER ? "$integer" : "$nullableInteger");
-    }
-
-    private Expr adjacentRead(Tree.QualifiedMemberExpression member) {
-        var payload = adjacentPayload(member, unit);
-        if (payload == null) reject(member, "Iterable.paired requires a direct exact Integer or Integer? stream or canonical Empty");
-        var source = receiver(member);
-        var iterable = references.get(originalIterable);
-        var result = new MemberCall(iterable, source, adjacentSlot(payload), List.of(), loc(member));
-        return boundary(result, scalar(member.getTypeModel(), member), member);
-    }
-
-    private Function adjacentGetter(Kind payload) {
-        var body = inheritedPaired;
-        var iterable = references.get(originalIterable);
-        var wrapper = new Reference(adjacentSlot(payload) + "$stream");
-        var source = new Parameter(iterable, "$source");
-        var result = new ConstructExpr(iterable, wrapper.binding(), List.of(self(body.getter())), loc(body.wrapper()));
-        addAdjacentWrapper(body, payload, wrapper, source);
-        return new Function(adjacentSlot(payload), iterable, List.of(), List.of(collectReturn(result, body.wrapper())),
-                loc(body.getter()), BodyKind.OVERRIDABLE, bind(body.root()));
-    }
-
-    private void addAdjacentWrapper(VerifiedAdjacentPairs body, Kind payload, Reference wrapper, Parameter source) {
-        var iterator = references.get(originalIterator);
-        var savedOwner = owner;
-        var savedResult = functionResult;
-        var savedFormal = formalOwner;
-        var savedActuals = typeActuals;
-        owner = body.wrapper().getAnonymousClass();
-        formalOwner = false;
-        typeActuals = Map.of(originalIterable.getTypeParameters().getFirst(), pairedInputType(payload));
-        references.put(owner, wrapper);
-        streamSliceOuter.put(body.source(), source);
-        try {
-            var upstream = body.upstream().getDeclarationModel();
-            var saved = new Parameter(iterator, bind(upstream));
-            bindingKinds.put(upstream, iterator);
-            var opening = expr(body.upstream().getSpecifierExpression().getExpression());
-            var initialize = stmt("local", saved.binding(), iterator, opening, List.of(), List.of(), body.upstream());
-            var cursor = addAdjacentCursor(body, wrapper, upstream, saved);
-            var result = new ConstructExpr(iterator, cursor.binding(), List.of(localRead(upstream, body.upstream())), loc(body.cursor()));
-            var open = body.iterator().getDeclaration();
-            registerVerifiedRefinement(open);
-            var method = new Function(memberBinding(open), iterator, List.of(),
-                    List.of(initialize, collectReturn(result, body.cursor())), loc(body.iterator()), BodyKind.IMPLEMENTED, bind(open));
-            streamObjects.add(new ObjectType(wrapper, false, false, null, List.of(references.get(originalIterable)), null,
-                    List.of(collectField(source, loc(body.wrapper()))), List.of(source), List.of(collectCapture(source, body.wrapper())),
-                    List.of(method), StreamAbsence.MAY_BE_EMPTY, loc(body.wrapper())));
-        } finally {
-            streamSliceOuter.remove(body.source());
-            owner = savedOwner;
-            formalOwner = savedFormal;
-            functionResult = savedResult;
-            typeActuals = savedActuals;
-        }
-    }
-
-    private Reference addAdjacentCursor(VerifiedAdjacentPairs body, Reference wrapper, Declaration upstream, Parameter capture) {
-        var savedOwner = owner;
-        var savedHead = adjacentHead;
-        var savedPairResult = pairedCursorResult;
-        var cursor = new Reference(wrapper.binding() + "$cursor");
-        owner = body.cursor().getAnonymousClass();
-        references.put(owner, cursor);
-        verifiedCaptures.put(upstream, capture);
-        adjacentHead = body.head();
-        pairedCursorResult = body.pair();
-        try {
-            var previous = body.previous();
-            var model = previous.getDeclarationModel();
-            var state = stored(model, scalar(model.getType(), previous), true, previous);
-            var value = expr(previous.getSpecifierOrInitializerExpression().getExpression());
-            consume(value, state.type(), previous);
-            var seed = collectStore(state.field(), boundary(value, state.type(), previous), previous);
-            registerVerifiedRefinement(body.next().getDeclarationModel());
-            var next = function(body.next());
-            var at = loc(body.cursor());
-            streamObjects.add(new ObjectType(cursor, false, false, null, List.of(references.get(originalIterator)), null,
-                    List.of(collectField(capture, at), state), List.of(capture),
-                    List.of(collectCapture(capture, body.cursor()), seed), List.of(next), StreamAbsence.NONE, at));
-            return cursor;
-        } finally {
-            verifiedCaptures.remove(upstream);
-            pairedCursorResult = savedPairResult;
-            adjacentHead = savedHead;
-            owner = savedOwner;
-        }
-    }
-
-    private Function emptyAdjacentGetter(Kind payload) {
-        var term = emptyPaired.getSpecifierOrInitializerExpression().getExpression().getTerm();
-        var result = new ThisExpr(EMPTY_SEQUENCE, loc(term));
-        return new Function(adjacentSlot(payload), references.get(originalIterable), List.of(),
-                List.of(collectReturn(result, term)), loc(emptyPaired), BodyKind.IMPLEMENTED, bind(emptyPaired.getDeclarationModel()));
-    }
-
     private Expr sliceField(Parameter capture, Node site) {
         return new FieldRead(capture.type(), capture.binding(), loc(site));
     }
@@ -4813,9 +3821,6 @@ final class ScalarLowering {
             unit = current.compilationUnit().getUnit();
             var at = loc(declaration.syntax());
             listDefaults.add(new Function(memberBinding(sequenceSlot), SEQUENTIAL, List.of(sequenceParameter()), List.of(), at, BodyKind.ABSTRACT, bind(sequenceSlot)));
-            if (sequenceLeading)
-                listDefaults.add(new Function(SEQUENCE_WITH_LEADING, FIXED_TUPLE, LEADING_PARAMETERS, List.of(),
-                        at, BodyKind.ABSTRACT, SEQUENCE_WITH_LEADING));
             var navigation = sequences.viewNavigation();
             if (sequenceReversal) {
                 var reversed = sequences.reversal().slot();
@@ -4836,10 +3841,6 @@ final class ScalarLowering {
             }
             for (var sublist : navigation.sublists())
                 if (members.contains(sublist.root())) listDefaults.add(abstractSequenceBounds(sublist.root(), at));
-            var sort = sequences.sort().root();
-            if (members.contains(sort))
-                listDefaults.add(new Function(memberBinding(sort), SEQUENTIAL, List.of(new Parameter(sortCallback(declaration.syntax()), "$comparing")),
-                        List.of(), at, BodyKind.ABSTRACT, bind(sort)));
             objects.add(sequenceInterface(SEQUENTIAL, List.of(references.get(originalIterable)), listDefaults, at));
             if (!viewArrayCopies.isEmpty())
                 objects.add(sequenceInterface(VIEW_LIST_INPUT, List.of(SEQUENTIAL), List.of(), at));
@@ -4856,8 +3857,6 @@ final class ScalarLowering {
                 // View spans dispatch to older owners until reaching ArraySequence.
                 var defaults = sequenceMembers(sequences.sequence(), slot -> slot != sequences.span().root() && slot != split);
                 defaults.add(new Function(SEQUENCE_ADMITS_NULL, Kind.BOOLEAN, List.of(), List.of(), at, BodyKind.ABSTRACT, SEQUENCE_ADMITS_NULL));
-                if (sequenceLeading) defaults.add(sequenceLeading(sequences.sequence(), sequences.leading().sequence(), true));
-                if (sequenceTuple) defaults.add(sequenceTuple(sequences.sequence(), sequences.tupleConversion().sequence(), null));
                 objects.add(sequenceInterface(NONEMPTY_SEQUENCE, List.of(SEQUENTIAL), defaults, at));
             }
 
@@ -4865,25 +3864,9 @@ final class ScalarLowering {
             objects.add(new ObjectType(EMPTY_ITERATOR,false,false,null,List.of(references.get(originalIterator)),null,List.of(),List.of(),
                     List.of(),iter,StreamAbsence.NONE,loc(sequences.emptyIterator().syntax()),SingletonHolder.INSTANCE));
 
-            if (!sequenceJoins.isEmpty()) addJoinedSequence(objects);
-
             var empty = sequenceMembers(sequences.empty());
-            var savedEmptyUnit = unit;
-            var savedEmptySource = current;
-            current = sequences.empty().unit();
-            unit = current.compilationUnit().getUnit();
-            for (var payload : adjacentPayloads) empty.add(emptyAdjacentGetter(payload));
-            if (emptyIndexed) empty.add(emptyIndexedGetter(emptyIndexedSlot(), SEQUENTIAL));
-            for (var application : indexedApplications)
-                if (application.absence() == StreamAbsence.MAY_BE_EMPTY)
-                    empty.add(emptyIndexedGetter(indexedSlot(application), references.get(originalIterable)));
-            current = savedEmptySource;
-            unit = savedEmptyUnit;
-            if (sequenceLeading) empty.add(sequenceLeading(sequences.empty(), sequences.leading().empty(), false));
-            for (var join : sequenceJoins) empty.add(emptySequenceJoin(join));
             var emptyInterfaces = new ArrayList<>(spanning(integerRangeOrEmpty ? List.of(SEQUENTIAL, RANGE_OR_EMPTY) : List.of(SEQUENTIAL)));
             if (splitting) emptyInterfaces.add(SPLIT_SEQUENCE);
-            for (var join : sequenceJoins) emptyInterfaces.add(joinCapability(join));
             if (!viewArrayCopies.isEmpty()) emptyInterfaces.add(VIEW_LIST_INPUT);
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
@@ -4904,10 +3887,7 @@ final class ScalarLowering {
             if (hasCommonNonemptySequence())
                 arrayMembers.add(sequenceNullabilityGetter(new MemberCall(Kind.BOOLEAN, new FieldRead(ARRAY, field.field(), loc(backing)),
                         ArrayOwner.ADMITS_NULL, List.of(), loc(backing)), backing));
-            if (sequenceTuple)
-                arrayMembers.add(sequenceTuple(nativeSequence, sequences.tupleConversion().arraySequence(), field.field()));
-            var arrayInterfaces = new ArrayList<>(spanning(List.of(!sequenceJoins.isEmpty() ? JOINABLE_NONEMPTY
-                    : hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL)));
+            var arrayInterfaces = new ArrayList<>(spanning(List.of(hasCommonNonemptySequence() ? NONEMPTY_SEQUENCE : SEQUENTIAL)));
             if (splitting) arrayInterfaces.add(SPLIT_SEQUENCE);
             objects.add(new ObjectType(ARRAY_SEQUENCE,false,false,null,arrayInterfaces,null,List.of(field),
                     List.of(new Parameter(ARRAY,"$array")),List.of(initialize, statement(sequences.nonemptyAssertion())),arrayMembers,
@@ -4919,206 +3899,6 @@ final class ScalarLowering {
             unit = savedUnit;
             owner = null;
             formalOwner = false;
-        }
-    }
-    private void addJoinedSequence(List<ObjectType> objects) {
-        current = sequences.sequence().unit();
-        unit = current.compilationUnit().getUnit();
-        var joins = sequences.joins();
-        var at = loc(joins.joined());
-        var capabilities = new ArrayList<>(List.of(NONEMPTY_SEQUENCE));
-        var defaults = new ArrayList<Function>();
-        for (var join : sequenceJoins) {
-            var capability = joinCapability(join);
-            var name = bind(join.root());
-            var slot = new Function(name, SEQUENTIAL, joinParameters(join, join.root()), List.of(), at, BodyKind.ABSTRACT, name);
-            objects.add(sequenceInterface(capability, List.of(SEQUENTIAL), List.of(slot), at));
-            capabilities.add(capability);
-            defaults.add(sequenceJoin(join));
-        }
-        objects.add(sequenceInterface(JOINABLE_NONEMPTY, capabilities, defaults, at));
-
-        var left = new Parameter(NONEMPTY_SEQUENCE, bind(joins.firstCapture()));
-        var right = new Parameter(NONEMPTY_SEQUENCE, bind(joins.secondCapture()));
-        var methods = new ArrayList<Function>();
-        if (selectedIterableRead("size")) {
-            var syntax = joins.size();
-            var sum = (Tree.SumOp) syntax.getSpecifierExpression().getExpression().getTerm();
-            var leftSize = joinedRead(Kind.INTEGER, left, "size", sum.getLeftTerm());
-            var rightSize = joinedRead(Kind.INTEGER, right, "size", sum.getRightTerm());
-            methods.add(joinedReadBody("size", syntax, new BinaryExpr(Kind.INTEGER, BinaryOperator.ADD, leftSize, rightSize, loc(sum))));
-        }
-        if (selectedIterableRead("first"))
-            methods.add(joinedReadBody("first", joins.first(), joinedRead(OPEN_STREAM_OPTIONAL, left, "first", joins.first())));
-        if (selectedIterableRead("last"))
-            methods.add(joinedReadBody("last", joins.last(), joinedRead(OPEN_STREAM_OPTIONAL, right, "last", joins.last())));
-        if (selectedIterableRead("getFromFirst")) methods.add(joinedIndex(joins.index(), left, right));
-
-        var iterator = joins.iterator();
-        var construction = iterator.getSpecifierExpression().getExpression().getTerm();
-        var cursor = new ConstructExpr(references.get(originalIterator), CHAIN_CURSOR.binding(),
-                List.of(sliceField(left, construction), sliceField(right, construction)), loc(construction));
-        methods.add(joinedReadBody("iterator", iterator, cursor));
-        var leftNull = new MemberCall(Kind.BOOLEAN, sliceField(left, joins.joined()), SEQUENCE_ADMITS_NULL, List.of(), at);
-        var rightNull = new MemberCall(Kind.BOOLEAN, sliceField(right, joins.joined()), SEQUENCE_ADMITS_NULL, List.of(), at);
-        methods.add(sequenceNullabilityGetter(new BinaryExpr(Kind.BOOLEAN, BinaryOperator.OR, leftNull, rightNull, at), joins.joined()));
-        var joinedInterfaces = new ArrayList<>(List.of(JOINABLE_NONEMPTY));
-        if (hasJoinedSlices()) {
-            var split = sequences.split().root();
-            var inherited = sequenceMembers(sequences.sequence(), slot -> slot != split && joinedSliceSlots.contains(slot));
-            objects.add(sequenceInterface(JOINED_SPAN_DEFAULT, List.of(SPANNING_SEQUENCE, NONEMPTY_SEQUENCE), inherited,
-                    loc(sequences.spanBody().method())));
-            joinedInterfaces.add(JOINED_SPAN_DEFAULT);
-            if (joinedSliceSlots.contains(split)) joinedInterfaces.add(SPLIT_SEQUENCE);
-            verifiedCaptures.put(joins.firstCapture(), new Parameter(SEQUENTIAL, left.binding()));
-            verifiedCaptures.put(joins.secondCapture(), new Parameter(SEQUENTIAL, right.binding()));
-            try {
-                methods.addAll(sequenceMembers(joins.sliceOwner(), joinedSliceSlots::contains));
-            } finally {
-                verifiedCaptures.remove(joins.firstCapture());
-                verifiedCaptures.remove(joins.secondCapture());
-            }
-        }
-        objects.add(new ObjectType(JOINED_SEQUENCE, false, false, null, joinedInterfaces, null,
-                List.of(collectField(left, at), collectField(right, at)), List.of(left, right),
-                List.of(collectCapture(left, joins.joined()), collectCapture(right, joins.joined())),
-                methods, StreamAbsence.NONEMPTY, at));
-    }
-
-    private Parameter joinParameter(org.eclipse.ceylon.model.typechecker.model.Function method) {
-        return new Parameter(SEQUENTIAL, bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
-    }
-
-    private boolean isAppend(VerifiedSequenceJoins.Slot join) {
-        return join == sequences.joins().append();
-    }
-
-    private boolean tupleAppendEnabled() {
-        return fixedTuples && sequences != null && sequenceJoins.contains(sequences.joins().append());
-    }
-
-    private Reference joinCapability(VerifiedSequenceJoins.Slot join) {
-        return isAppend(join) ? APPENDABLE_SEQUENCE : PREPENDABLE_SEQUENCE;
-    }
-
-    private List<Parameter> joinParameters(VerifiedSequenceJoins.Slot join, org.eclipse.ceylon.model.typechecker.model.Function method) {
-        var input = joinParameter(method);
-        return isAppend(join) ? List.of(input, new Parameter(Kind.BOOLEAN, SEQUENCE_NULLABILITY)) : List.of(input);
-    }
-
-    private Function sequenceJoin(VerifiedSequenceJoins.Slot join) {
-        var method = join.sequence().getDeclarationModel();
-        var parameters = joinParameters(join, method);
-        var input = parameters.getFirst();
-        var condition = loc(join.condition());
-        var argument = new LocalRead(SEQUENTIAL, input.binding(), condition);
-        var nonempty = new CaseTest(argument, NONEMPTY_SEQUENCE, false, condition);
-        var at = loc(join.construct());
-        var receiver = new ThisExpr(NONEMPTY_SEQUENCE, at);
-        var narrowed = new CastExpr(NONEMPTY_SEQUENCE, argument, at);
-        List<Expr> arguments = isAppend(join) ? List.of(receiver, narrowed) : List.of(narrowed, receiver);
-        var construct = new ConstructExpr(SEQUENTIAL, JOINED_SEQUENCE.binding(), arguments, at);
-        var branch = stmt("if", null, null, nonempty, List.of(collectReturn(construct, join.construct())),
-                List.of(collectReturn(new ThisExpr(SEQUENTIAL, loc(join.unchanged())), join.unchanged())), join.condition());
-        return new Function(bind(join.root()), SEQUENTIAL, parameters, List.of(branch), loc(join.sequence()),
-                BodyKind.OVERRIDABLE, bind(method));
-    }
-
-    private Function emptySequenceJoin(VerifiedSequenceJoins.Slot join) {
-        var method = join.empty();
-        var parameters = joinParameters(join, method.getDeclarationModel());
-        var parameter = parameters.getFirst();
-        var returned = method.getSpecifierExpression().getExpression().getTerm();
-        return new Function(bind(join.root()), SEQUENTIAL, parameters,
-                List.of(collectReturn(new LocalRead(SEQUENTIAL, parameter.binding(), loc(returned)), returned)),
-                loc(method), BodyKind.IMPLEMENTED, bind(method.getDeclarationModel()));
-    }
-
-    private boolean selectedIterableRead(String name) {
-        return members.contains(originalIterable.getDirectMember(name, null, false));
-    }
-
-    private Expr joinedRead(Kind kind, Parameter capture, String slot, Node node) {
-        return new MemberCall(kind, sliceField(capture, node), sequenceReadBinding(slot), List.of(), loc(node));
-    }
-
-    private Function joinedReadBody(String slot, Tree.SpecifierStatement syntax, Expr result) {
-        return new Function(sequenceReadBinding(slot), result.type(), List.of(), List.of(collectReturn(result, syntax)),
-                loc(syntax), BodyKind.IMPLEMENTED, bind(syntax.getDeclaration()));
-    }
-
-    private Function joinedIndex(VerifiedSequenceJoins.Indexed indexed, Parameter left, Parameter right) {
-        var parameter = new Parameter(Kind.INTEGER, bind(indexed.parameter()));
-        var cutover = bind(indexed.cutover().getDeclarationModel());
-        var sized = joinedRead(Kind.INTEGER, left, "size", indexed.cutover());
-        var save = stmt("local", cutover, Kind.INTEGER, sized, List.of(), List.of(), indexed.cutover());
-        var index = new LocalRead(Kind.INTEGER, parameter.binding(), loc(indexed.compare()));
-        var cut = new LocalRead(Kind.INTEGER, cutover, loc(indexed.compare()));
-        var compare = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.LESS, index, cut, loc(indexed.compare()));
-        var offset = new BinaryExpr(Kind.INTEGER, BinaryOperator.SUBTRACT, index, cut, loc(indexed.offset()));
-        var slot = sequenceReadBinding("getFromFirst");
-        var before = new MemberCall(OPEN_STREAM_OPTIONAL, sliceField(left, indexed.left()), slot, List.of(index), loc(indexed.left()));
-        var after = new MemberCall(OPEN_STREAM_OPTIONAL, sliceField(right, indexed.right()), slot, List.of(offset), loc(indexed.right()));
-        var result = new SelectExpr(OPEN_STREAM_OPTIONAL, compare, before, after, loc(indexed.body()));
-        return new Function(slot, result.type(), List.of(parameter), List.of(save, collectReturn(result, indexed.body())),
-                loc(indexed.body()), BodyKind.IMPLEMENTED, bind(indexed.body().getDeclaration()));
-    }
-
-    private Function sequenceTuple(VerifiedSequences.Owner owner, Tree.Term conversion, String backing) {
-        var previous = current;
-        current = owner.unit();
-        try {
-            var at = loc(conversion);
-            Expr array;
-            if (backing == null) {
-                var self = new ThisExpr(NONEMPTY_SEQUENCE, at);
-                var admitsNull = new MemberCall(Kind.BOOLEAN, self, SEQUENCE_ADMITS_NULL, List.of(), at);
-                array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(self, admitsNull), at);
-            } else {
-                array = new FieldRead(ARRAY, backing, at);
-            }
-            var tuple = new MemberCall(FIXED_TUPLE, array, ArrayOwner.TO_TUPLE, List.of(), at);
-            return new Function(SEQUENCE_TUPLE, SEQUENTIAL, List.of(),
-                    List.of(stmt("return", null, null, tuple, List.of(), List.of(), conversion)),
-                    at, BodyKind.IMPLEMENTED, SEQUENCE_TUPLE);
-        } finally {
-            current = previous;
-        }
-    }
-    private Function sequenceLeading(VerifiedSequences.Owner owner, Tree.MethodDeclaration method, boolean spread) {
-        var previous = current;
-        current = owner.unit();
-        try {
-            var literal = method.getSpecifierExpression().getExpression().getTerm();
-            var at = loc(literal);
-            var head = LEADING_PARAMETERS.getFirst();
-            var nullability = LEADING_PARAMETERS.getLast();
-            var packed = new TupleExpr(List.of(new LocalRead(head.type(), head.binding(), at)),
-                    List.of(new LocalRead(nullability.type(), nullability.binding(), at)),
-                    spread ? new ThisExpr(NONEMPTY_SEQUENCE, at) : null, at);
-            return new Function(SEQUENCE_WITH_LEADING, FIXED_TUPLE, LEADING_PARAMETERS,
-                    List.of(stmt("return", null, null, packed, List.of(), List.of(), literal)),
-                    loc(method), BodyKind.IMPLEMENTED, SEQUENCE_WITH_LEADING);
-        } finally {
-            current = previous;
-        }
-    }
-    private ObjectType sequenceInterface(Reference type, List<Reference> parents, List<Function> methods, Location at) {
-        return new ObjectType(type, true, false, null, parents, null, List.of(), List.of(), List.of(), methods, StreamAbsence.NONE, at);
-    }
-    private Function abstractSequenceBounds(org.eclipse.ceylon.model.typechecker.model.Function slot, Location at) {
-        var parameters = slot.getFirstParameterList().getParameters().stream()
-                .map(parameter -> new Parameter(Kind.INTEGER, "$" + parameter.getName())).toList();
-        return new Function(memberBinding(slot), SEQUENTIAL, parameters, List.of(), at, BodyKind.ABSTRACT, bind(slot));
-    }
-    private void lowerIntegerClamps(List<Function> functions) {
-        var integer = sequences.viewNavigation().integerClamps();
-        current = integer.unit();
-        unit = current.compilationUnit().getUnit();
-        for (var body : integer.bodies()) {
-            var method = (Tree.MethodDeclaration) body;
-            streamMetadata.add(method);
-            functions.add(function(method));
         }
     }
     private ObjectType subsequenceObject() {
@@ -5247,20 +4027,6 @@ final class ScalarLowering {
             if (!selectedSequenceBodies.contains(body)) continue;
             if (!select.test(sequenceSlots.get(VerifiedSequences.declaration(body)))) continue;
             try {
-                var collect = sequences.collectRefinements();
-                if (body == collect.sequence().method() || body == collect.arraySequence() || body == collect.empty()) {
-                    if (body != collect.sequence().method() || hasCommonNonemptySequence()) functions.add(sequenceCollect(body));
-                    continue;
-                }
-                var sort = sequences.sort().sequence();
-                if (body == sort.method()) {
-                    if (hasCommonNonemptySequence()) functions.add(sequenceSort(sort));
-                    continue;
-                }
-                if (VerifiedSequences.declaration(body) == emptyChain) {
-                    functions.add(emptyChain((Tree.MethodDeclaration) body));
-                    continue;
-                }
                 switch (body) {
                     case Tree.AnyMethod method -> functions.add(function(method));
                     case Tree.AttributeGetterDefinition getter -> functions.add(blockGetter(getter));
@@ -5273,55 +4039,6 @@ final class ScalarLowering {
             finally { loops.clear(); }
         }
         return functions;
-    }
-    private Function sequenceSort(VerifiedSequences.SequenceSort sort) {
-        var method = sort.method().getDeclarationModel();
-        var callback = new Parameter(sortCallback(sort.method()), bind(method.getFirstParameterList().getParameters().getFirst().getModel()));
-        var snapshot = sort.constructor();
-        var instance = new ThisExpr(NONEMPTY_SEQUENCE, loc(snapshot));
-        var admitsNull = new MemberCall(Kind.BOOLEAN, instance, SEQUENCE_ADMITS_NULL, List.of(), loc(snapshot));
-        var array = new ConstructExpr(ARRAY, ARRAY.binding(), List.of(instance, admitsNull), loc(snapshot));
-        var copy = bind(sort.copy().getDeclarationModel());
-        var sortInPlace = sort.sortInPlace();
-        var sortCall = new MemberCall(Kind.VOID, new LocalRead(ARRAY, copy, loc(sortInPlace)), ArrayOwner.SORT_IN_PLACE,
-                List.of(new LocalRead(callback.type(), callback.binding(), loc(sortInPlace))), loc(sortInPlace));
-        var result = sort.result();
-        var wrap = new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(),
-                List.of(new LocalRead(ARRAY, copy, loc(result))), loc(result.getExpression().getTerm()));
-        return new Function(memberBinding(method), SEQUENTIAL, List.of(callback),
-                List.of(stmt("local", copy, ARRAY, array, List.of(), List.of(), sort.copy()),
-                        stmt("eval", null, null, sortCall, List.of(), List.of(), sortInPlace),
-                        collectReturn(wrap, result)), loc(sort.method()), BodyKind.IMPLEMENTED, bind(method));
-    }
-    private Function sequenceCollect(Tree.Statement body) {
-        var collect = sequences.collectRefinements();
-        var method = (Tree.AnyMethod) body;
-        var declaration = method.getDeclarationModel();
-        var callbackModel = declaration.getFirstParameterList().getParameters().getFirst().getModel();
-        var parameters = List.of(new Parameter(collectCallback(body), bind(callbackModel)), sequenceParameter());
-        List<Statement> statements;
-        if (body == collect.empty()) {
-            var self = collect.empty().getSpecifierExpression().getExpression().getTerm();
-            statements = List.of(collectReturn(expr(self), self));
-        } else if (body == collect.sequence().method()) {
-            var original = collect.sequence();
-            var list = new Parameter(SEQUENCE_PROJECTED_LIST, bind(original.projection().object().getDeclarationModel()));
-            statements = materializeProjection(original.projection(), new ThisExpr(NONEMPTY_SEQUENCE, loc(original.projection().object())),
-                    parameters.getFirst(), parameters.getLast(), list, original.array(), original.result());
-        } else {
-            var delegate = collect.delegate();
-            var callback = new LocalRead(collectCallback, bind(callbackModel), loc(delegate));
-            var backing = new FieldRead(ARRAY, storage.get(sequences.backing().getDeclarationModel()), loc(delegate));
-            var resultNull = new LocalRead(Kind.BOOLEAN, SEQUENCE_NULLABILITY, loc(delegate));
-            var value = lowerArrayCollect(backing, callback, resultNull, delegate);
-            var assertion = collect.nonempty();
-            var result = new LocalRead(SEQUENTIAL, bind(collect.result().getDeclarationModel()), loc(collect.result()));
-            var saved = stmt("local", result.binding(), SEQUENTIAL, value, List.of(), List.of(), collect.result());
-            var check = sequenceAssertion(new CaseTest(result, ARRAY_SEQUENCE, true, loc(assertion)),
-                    "nonempty sequence = array.collect(collecting)", assertion);
-            statements = List.of(saved, check, collectReturn(result, collect.arraySequence().getBlock().getStatements().getLast()));
-        }
-        return new Function(bind(collectRoot), SEQUENTIAL, parameters, statements, loc(body), BodyKind.IMPLEMENTED, bind(declaration));
     }
     private Function sequenceShortcut(Tree.SpecifierStatement spec) {
         var declaration = spec.getDeclaration();
@@ -5357,10 +4074,8 @@ final class ScalarLowering {
                 : abstractSourceClass(owner) && m.getDeclarationModel().isFormal() ? Set.of("shared", "formal")
                 : concreteNongenericSourceClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         boolean inferredReverseIndex = insideReverseBody() && m == sequences.reversal().outerIndex();
-        var paired = pairedStreams.get(m.getDeclarationModel());
-        boolean verifiedZip = paired != null && paired.zip() != null;
         if (m.getTypeConstraintList() != null && !ordering(m.getDeclarationModel()) && !projected(m.getDeclarationModel())
-                && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) && !verifiedZip || m.getParameterLists().isEmpty()
+                && !numericFunction(m.getDeclarationModel()) && !replacement(m.getDeclarationModel()) || m.getParameterLists().isEmpty()
                 || owner != null && m.getParameterLists().size() != 1
                 || m.getType() instanceof Tree.FunctionModifier && !inferredReverseIndex
                 || owner != null && m.getTypeParameterList() != null && !genericMember(m.getDeclarationModel()))
@@ -5376,7 +4091,7 @@ final class ScalarLowering {
                 && (!model.isToplevel() || m.getParameterLists().size() != 1 || m.getTypeParameterList() != null))
             reject(m, "Fixed Tuple signatures require direct typed top-level helpers");
         if(owner!=null && !model.getTypeParameters().isEmpty())memberContract(model,m);
-        if (!verifiedZip) validateTypeParameters(model, m);
+        validateTypeParameters(model, m);
         if (model.isDeclaredVoid() && m.getParameterLists().size() > 1) reject(m, "Curried functions require non-void results");
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
@@ -5424,7 +4139,6 @@ final class ScalarLowering {
     private Function functionStage(Tree.AnyMethod m, int list) {
         var model = required(m.getDeclarationModel());
         var slot = owner == null ? null : root(model);
-        boolean paired = pairedStreams.containsKey(model);
         Kind result = functionResult(model, list + 1, m);
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
@@ -5434,7 +4148,7 @@ final class ScalarLowering {
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
-                    && (entryConstructor || entryMember || paired || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
+                    && (entryConstructor || entryMember || projected(model) && list==0 || streamDispatch(model) || genericMember(model) || voidParameter(p,model)
                         || sequenceCallbackSlot(sequenceSlots.get(model)))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !binarySet(model) && !ordinaryApplicationFunctions.contains(model)
@@ -5445,9 +4159,8 @@ final class ScalarLowering {
             if(p instanceof Tree.FunctionalParameterDeclaration functional) {
                 var callback=(org.eclipse.ceylon.model.typechecker.model.Function)pm.getModel();
                 int arity = callback.getFirstParameterList().getParameters().size();
-                if(callback.isDeclaredVoid() && !paired && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
-                        || (paired ? arity != model.getTypeParameters().size()
-                            : entryConstructor || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2
+                if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
+                        || (entryConstructor || sequenceSortSlot(sequenceSlots.get(model)) ? arity != 2
                             : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
@@ -6095,7 +4808,7 @@ final class ScalarLowering {
             if (activeCleanup() != null) reject(r, "Return cannot leave a finally block");
             if (initializerContext) reject(r, "Return from an initializer is unsupported");
             boolean originalSequenceReturn = owner == originalIterable && sequenceSlot != null && r.getDeclaration() == sequenceSlot;
-            var checkedResult = !originalSequenceReturn && r != pairedCursorResult && r.getExpression() != null
+            var checkedResult = !originalSequenceReturn && r.getExpression() != null
                     && !nonReturningValue(r.getExpression())
                     && r.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
                     ? typed.getType() : null;
@@ -6536,10 +5249,6 @@ final class ScalarLowering {
         var snapshots = new ArrayList<Capture>(2);
         for (var condition : list.getConditions()) {
             var is = (Tree.IsCondition) condition;
-            if (is == adjacentHead) {
-                snapshots.add(isCapture(is));
-                continue;
-            }
             var variable = (Tree.Variable) is.getVariable();
             var pull = ungroup(variable.getSpecifierExpression().getExpression());
             if (is.getType().getTypeModel().getDeclaration() != unit.getLanguageModuleDeclaration("Finished")
@@ -7502,21 +6211,26 @@ final class ScalarLowering {
             if (key != null) return upstreamMapLookup(index.getPrimary(), key, index.getTypeModel(), index, "get");
         }
         if (!sourceLibrary && upstreamApplication() && t instanceof Tree.QualifiedMemberExpression member
-                && !member.getStaticMethodReference() && member.getMemberOperator() instanceof Tree.MemberOp
-                && UpstreamIteration.slot(member.getDeclaration(), unit, "first")) {
+                && ReifiedIterableMembers.direct(member)) {
+            var binding = reifiedIterableMembers.resolveRead(member.getDeclaration());
             var input = member.getPrimary();
-            var iterable = ReifiedIterableMembers.iterable(input.getTypeModel(), unit);
-            if (iterable != null && iterable.getTypeArgumentList().getLast().isNothing()) {
+            var iterable = binding == null ? null : ReifiedIterableMembers.iterable(input.getTypeModel(), unit);
+            if (iterable != null) {
+                var checkedResult = member.getTypeModel();
                 var element = iterable.getTypeArgumentList().getFirst();
-                var kind = ReifiedIterableMembers.scalar(element, unit);
-                if (kind == null && openUpstreamNonemptyElement(input.getTypeModel(), unit) != null)
-                    kind = scalar(element, t);
-                if (kind != null && t.getTypeModel().isExactly(element)) {
-                    var source = expr(input);
-                    if (nativeIterableReceiver(source)) {
-                        var raw = new RuntimeMemberCall(Kind.ERASED, publicIterable(source, input),
-                                "getFirst", List.of(), loc(t));
-                        return linkedBoxedRead(raw, kind, t);
+                var result = binding.result();
+                if (result == Kind.ERASED && iterable.getTypeArgumentList().getLast().isNothing()
+                        && checkedResult.isExactly(element)) {
+                    result = ReifiedIterableMembers.scalar(element, unit);
+                    if (result == null && openUpstreamNonemptyElement(input.getTypeModel(), unit) != null)
+                        result = scalar(element, t);
+                } else if (result == Kind.ERASED) result = null;
+                if (result != null) {
+                    var receiver = expr(input);
+                    if (nativeIterableReceiver(receiver)) {
+                        var raw = new RuntimeMemberCall(binding.result(), publicIterable(receiver, input),
+                                binding.name(), List.of(), loc(t));
+                        return binding.result() == Kind.ERASED ? linkedBoxedRead(raw, result, t) : raw;
                     }
                 }
             }
@@ -7532,8 +6246,6 @@ final class ScalarLowering {
             var saved = assertionReads.get(t);
             if (saved != null) return saved;
         }
-        if (t instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
-            reject(t, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
         required(t);
         if (t instanceof Tree.Expression e) return expr(e.getTerm());
         if (upstreamRuntime && t instanceof Tree.RangeOp range) {
@@ -7564,10 +6276,6 @@ final class ScalarLowering {
         if (t instanceof Tree.QualifiedMemberExpression member && (hasEntryOwner(member.getPrimary().getTypeModel())))
             return entryRead(member);
         if (t instanceof Tree.LetExpression let) return let(let);
-        if (t instanceof Tree.QualifiedMemberExpression member && indexedMember(member.getDeclaration()))
-            return indexedRead(member);
-        if (t instanceof Tree.QualifiedMemberExpression member && adjacentMember(member.getDeclaration()))
-            return adjacentRead(member);
         if (t instanceof Tree.OfOp of) {
             if(!(owner instanceof ClassOrInterface c) || !numericProtocols.contains(c)
                     || !(ungroup(of.getTerm()) instanceof Tree.This)
@@ -7668,13 +6376,6 @@ final class ScalarLowering {
                 };
             throw unsupportedRangeMember(member);
         }
-        if (t instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
-            return collectReference(member);
-        if (selectedSequenceBody() && t instanceof Tree.QualifiedMemberExpression member
-                && arrayOperations.containsKey(member.getDeclaration())) {
-            var method = arrayMethod(member.getDeclaration(), member);
-            return new MemberCall(OPEN_STREAM_OPTIONAL,expr(member.getPrimary()),method.binding(),List.of(),loc(member));
-        }
         if (array != null && t instanceof Tree.QualifiedMemberExpression member
                 && member.getPrimary().getTypeModel() != null
                 && member.getPrimary().getTypeModel().resolveAliases().getDeclaration() == array.declaration()) {
@@ -7688,13 +6389,8 @@ final class ScalarLowering {
         }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
         if (linkedCharacter != null && t instanceof Tree.QualifiedMemberExpression member) {
-            if (UpstreamCharacter.property(member)) {
-                var method = UpstreamCharacter.propertyName(member.getDeclaration());
-                var call = new RuntimeCall(scalar(member.getTypeModel(), member), LanguageRuntime.CHARACTER,
-                        method, List.of(characterReceiver(member)), loc(member));
-                // The native hash returns int. Widen before any Ceylon Integer operation consumes it.
-                return method.equals("hashCode") ? new CastExpr(Kind.INTEGER, call, loc(member)) : call;
-            }
+            var binding = member.getDeclaration() instanceof Value ? linkedCharacter.resolve(member) : null;
+            if (binding != null) return characterNativeCall(member, binding, List.of(), member);
             if (linkedCharacter.application(member.getPrimary().getTypeModel()) && member.getDeclaration() instanceof Value
                     && linkedCharacter.protocols.containsKey(member.getDeclaration().getContainer()))
                 return characterProtocolCall(member, List.of(), member);
@@ -8034,9 +6730,7 @@ final class ScalarLowering {
             if (failure != null && failure != CaughtFailure.JVM_THROWABLE) return failure;
         }
         if (!declaration.isVariable() && type.isExactly(initializer.getTypeModel())
-                && (emptyCollectValues.contains(value.type())
-                    || syntax instanceof Tree.ValueModifier && (provenListCarrier(type, value.type())
-                        || canonicalEmptyChain(initializer)))) return value.type();
+                && syntax instanceof Tree.ValueModifier && provenListCarrier(type, value.type())) return value.type();
         return scalar(type, site);
     }
     private boolean admittedTraversalSource(Type type, Expr value) {
@@ -8180,11 +6874,6 @@ final class ScalarLowering {
             var carrier=references.get(unit.getLanguageModuleDeclaration("Comparison"));
             return new SelectExpr(carrier,test,yes,no,loc(n));
         }
-        if (insideJoinedSliceBody() && n == sequences.joins().split().choice()) {
-            consume(yes, FIXED_TUPLE, n);
-            consume(no, FIXED_TUPLE, n);
-            return new SelectExpr(FIXED_TUPLE, test, yes, no, loc(n));
-        }
         var transientCarrier=n instanceof Tree.IfExpression conditional?conditionalBooleanCarrier(conditional,semanticType,yes,no):null;
         var semantic = transientCarrier!=null?transientCarrier:scalar(semanticType, n);
         if (n instanceof Tree.IfExpression conditional && !sourceLibrary && upstreamApplication()
@@ -8193,7 +6882,7 @@ final class ScalarLowering {
                 && conditional.getElseClause().getExpression().getTypeModel().isExactly(semanticType)
                 && UpstreamIteration.PUBLIC_ITERABLE.equals(yes.type()) && yes.type().equals(no.type()))
             return new SelectExpr(semantic, test, yes, no, loc(n));
-        if ((insideArraySequenceBody() || insideSequenceViewBody() || insideJoinedSliceBody()) && semantic.equals(SEQUENTIAL)
+        if ((insideArraySequenceBody() || insideSequenceViewBody()) && semantic.equals(SEQUENTIAL)
                 && yes.type().equals(SEQUENTIAL) && no.type().equals(SEQUENTIAL))
             return new SelectExpr(SEQUENTIAL, test, yes, no, loc(n));
         if (insideSubsequenceBody() && semantic.equals(OPEN_STREAM_OPTIONAL))
@@ -8362,21 +7051,6 @@ final class ScalarLowering {
         if (type != Kind.BYTE && type != Kind.INTEGER && type != Kind.FLOAT && type != Kind.BOOLEAN && type != Kind.STRING)
             reject(n, "Unsupported stringification: only Integer, Boolean and String are supported");
     }
-    private boolean chainTransport(Type type) {
-        var exact = type.resolveAliases();
-        return exact.isExactly(originalIterable.getUnit().getEmptyType())
-                || exact.getDeclaration() == originalIterable && boundedChainApplication(exact);
-    }
-
-    private boolean boundedChainApplication(Type type) {
-        if (type == null || !type.getVarianceOverrides().isEmpty()) return false;
-        var args = type.getTypeArgumentList();
-        if (args.size() != 2) return false;
-        var checking = originalIterable.getUnit();
-        var absent = args.getLast();
-        return boundedIntegerElement(args.getFirst(), checking)
-                && (absent.isNothing() || absent.isExactly(checking.getNullType()));
-    }
 
     private static boolean boundedIntegerElement(Type element, Unit checking) {
         var integer = checking.getIntegerType();
@@ -8386,152 +7060,8 @@ final class ScalarLowering {
                         && element.getCaseTypes().stream().anyMatch(t -> t.isSubtypeOf(checking.getNullType()));
     }
 
-    private boolean canonicalEmptyChain(Tree.Term term) {
-        if (emptyChain == null || !(ungroup(term) instanceof Tree.InvocationExpression call)
-                || !(call.getPrimary() instanceof Tree.QualifiedMemberExpression member)
-                || member.getDeclaration() != emptyChain || !(member.getMemberOperator() instanceof Tree.MemberOp)
-                || member.getStaticMethodReference() || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null)
-            return false;
-        var arguments = call.getPositionalArgumentList().getPositionalArguments();
-        if (arguments.size() != 1 || !(arguments.getFirst() instanceof Tree.ListedArgument argument))
-            return false;
-        var empty = unit.getEmptyType();
-        return member.getPrimary().getTypeModel().isExactly(empty) && argument.getExpression().getTypeModel().isExactly(empty)
-                && call.getTypeModel().isExactly(unit.getIterableType(unit.getNothingType()));
-    }
-
-    private Expr streamChain(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
-        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
-                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Iterable.chain requires one direct positional argument");
-        var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
-        var source = member.getPrimary();
-        var left = source.getTypeModel().resolveAliases();
-        var right = argument.getTypeModel().resolveAliases();
-        var leftApplication = left.getSupertype(originalIterable);
-        var rightApplication = right.getSupertype(originalIterable);
-        var result = call.getTypeModel().getSupertype(originalIterable);
-        boolean leftEmpty = left.isExactly(unit.getEmptyType());
-        boolean rightEmpty = right.isExactly(unit.getEmptyType());
-        boolean emptyResult = canonicalEmptyChain(call);
-        if ((!emptyResult && !boundedChainApplication(result)) || !leftEmpty && !boundedChainApplication(leftApplication)
-                || !rightEmpty && !boundedChainApplication(rightApplication)
-                || !leftEmpty && !rightEmpty && !sameSequenceElement(leftApplication.getTypeArgumentList().getFirst(),
-                        rightApplication.getTypeArgumentList().getFirst()))
-            reject(call, "Iterable.chain requires matching Integer or nullable Integer streams with checked absence, or canonical Empty");
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
-        var expected = member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getType();
-        exactStreams(argument, expected, argument);
-        var iterable = references.get(originalIterable);
-        var receiver = chainOperand(source, iterable);
-        var other = chainOperand(argument, iterable);
-        var dispatched = new MemberCall(iterable, receiver, memberBinding(inheritedChain.root()), List.of(other), loc(call));
-        return emptyResult ? dispatched : adapt(dispatched, call.getTypeModel(), call);
-    }
-
-    private Expr chainOperand(Tree.Term term, Reference iterable) {
-        var type = term.getTypeModel().resolveAliases();
-        var lowered = expr(term);
-        if (!admittedTraversalSource(type, lowered) || lowered.type() == ARRAY
-                || integerSpan != null && integerRangeCarrier(type) || lowered.type() == FIXED_TUPLE)
-            reject(term, "Iterable.chain requires an admitted inherited Iterable producer or canonical Empty");
-        return boundary(lowered, iterable, term);
-    }
-
-    private VerifiedSequenceJoins.Slot sequenceJoinSlot(VerifiedSequences candidate, Declaration member) {
-        if (candidate == null || member == null) return null;
-        var joins = candidate.joins();
-        if (joins.append().matches(member) || member == joins.tupleAppend()) return joins.append();
-        if (joins.prepend().matches(member)) return joins.prepend();
-        return null;
-    }
-
-    private boolean boundedJoinShape(SequenceShape shape, Unit checking) {
-        if (shape == null) return false;
-        var element = shape.element();
-        return (element.isNothing() && shape.absence() == StreamAbsence.MAY_BE_EMPTY)
-                || boundedIntegerElement(element, checking);
-    }
-
-    private Expr sequenceJoinCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
-                                  VerifiedSequenceJoins.Slot join) {
-        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
-                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Sequence append and prepend require one direct positional sequence argument");
-        var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
-        var source = member.getPrimary();
-        boolean tuple = hasTupleOwner(source.getTypeModel(), unit);
-        if (tuple && !isAppend(join) || hasTupleOwner(argument.getTypeModel(), unit))
-            reject(call, "Sequence composition requires canonical Empty, ArraySequence or JoinedSequence arguments, and an admitted receiver");
-        var right = sequenceShape(argument.getTypeModel());
-        if (!boundedJoinShape(right, unit))
-            reject(argument, "Sequence composition requires an Integer or nullable Integer sequence argument, or canonical Empty");
-        if (tuple) {
-            var shape = tupleShape(source);
-            if (shape.terminal() != null && !boundedJoinShape(sequenceShape(shape.terminal()), unit))
-                reject(source, "Tuple append requires an Empty or Integer sequence terminal");
-            tupleShape(call);
-        } else {
-            var left = sequenceShape(source.getTypeModel());
-            if (!boundedJoinShape(left, unit) || !boundedJoinShape(sequenceShape(call.getTypeModel()), unit)
-                    || !left.element().isNothing() && !right.element().isNothing() && !sameSequenceElement(left.element(), right.element()))
-                reject(call, "Sequence append and prepend require matching Integer or nullable Integer sequences, or canonical Empty");
-        }
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
-        var expected = member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getType();
-        exactStreams(argument, expected, argument);
-        var receiver = new CastExpr(joinCapability(join), expr(source), loc(source));
-        var other = boundary(expr(argument), SEQUENTIAL, argument);
-        List<Expr> inputs = isAppend(join) ? List.of(other, new BooleanLiteral(admitsNull(unit.getSequentialElementType(expected)), loc(argument)))
-                : List.of(other);
-        var dispatched = new MemberCall(SEQUENTIAL, receiver, bind(join.root()), inputs, loc(call));
-        return tuple ? adapt(dispatched, call.getTypeModel(), call) : dispatched;
-    }
-
-    private boolean insideJoinedSliceBody() {
-        return hasJoinedSlices() && owner == sequences.joins().sliceOwner().declaration() && selectedSequenceBody();
-    }
-
-    private Declaration joinedSliceFallback(Tree.InvocationExpression call) {
-        if (!insideJoinedSliceBody()) return null;
-        var span = sequences.joins().span();
-        if (call == span.fallback()) return sequences.span().root();
-        for (var slice : span.directional())
-            if (call == slice.fallback()) return slice.slot().root();
-        return null;
-    }
-
     private boolean sequenceSplitSlot(Declaration member) {
         return sequences != null && sequenceSlots.get(member) == sequences.split().root();
-    }
-
-    private Expr sequenceSplit(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
-        var input = member.getPrimary();
-        var type = input.getTypeModel();
-        if (!(hasTupleOwner(type, unit) ? tupleSplitInput(input) : boundedJoinShape(sequenceShape(type), unit))
-                || sequencePair(call.getTypeModel(), unit) == null || call.getNamedArgumentList() != null
-                || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || call.getPositionalArgumentList() == null
-                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
-                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Sequence split requires an admitted sequence, Empty or scalar Tuple and one Integer cut");
-        tupleShape(call);
-        var receiver = new CastExpr(SPLIT_SEQUENCE, receiver(member), loc(input));
-        var arguments = arguments(call);
-        consume(arguments.getFirst(), Kind.INTEGER, call);
-        return new MemberCall(FIXED_TUPLE, receiver, memberBinding(member.getDeclaration()), arguments, loc(call));
-    }
-    private boolean tupleSplitInput(Tree.Term input) {
-        var type = input.getTypeModel();
-        var element = unit.getSequentialElementType(type);
-        var terminal = tupleShape(input).terminal();
-        if (sequencePair(type, unit) != null) return false;
-        if (terminal == null) return boundedIntegerElement(element, unit) || taggedTupleElement(element, unit);
-        return boundedIntegerElement(element, unit) && boundedJoinShape(sequenceShape(terminal), unit);
     }
 
     private Expr linkedIndexedRead(Expr receiver, Expr key, Type checkedResult, Node site) {
@@ -8746,17 +7276,8 @@ final class ScalarLowering {
             var failure = caughtFailure(constructor.getDeclaration());
             if (failure != null) return failureConstructor(c, failure);
         }
-        if (c.getPrimary() instanceof Tree.BaseMemberExpression target) {
-            var unzip = unzipOwner(target.getDeclaration());
-            if (unzip != null) return unzipCall(c, target, unzip);
-        }
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && member.getDeclaration() == originalMap) {
-            var source = specializedType(member.getPrimary().getTypeModel());
-            if (entryStreamType(source)) return entryMap(c, member);
-            if (pairStreamType(source, unit)) return pairMap(c, member, source.resolveAliases());
-        }
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor && singletonOwner(constructor.getDeclaration()))
-            return constructIndexedSingleton(c);
+            return constructPrivateSingleton(c);
         if ((originalEntry != null) && c.getPrimary() instanceof Tree.BaseTypeExpression constructor
                 && constructor.getDeclaration() == unit.getEntryDeclaration()) {
             var positional = c.getPositionalArgumentList();
@@ -8766,19 +7287,6 @@ final class ScalarLowering {
             return constructEntry(c, positional.getPositionalArguments().stream().map(Tree.ListedArgument.class::cast)
                     .map(Tree.ListedArgument::getExpression).toList());
         }
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && chainMethod(member.getDeclaration()))
-            return streamChain(c, member);
-        if (insideJoinedSliceBody() && c == sequences.joins().split().fallback())
-            return new SuperCall(FIXED_TUPLE, SPLIT_SEQUENCE, memberBinding(sequences.split().root()), arguments(c), loc(c));
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
-            if (sequenceSplitSlot(member.getDeclaration())) return sequenceSplit(c, member);
-            var join = sequenceJoinSlot(sequences, member.getDeclaration());
-            if (join != null) return sequenceJoinCall(c, member, join);
-        }
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && tupleConversionMembers.contains(member.getDeclaration()))
-            return tupleConversion(c, member);
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && leadingMembers.contains(member.getDeclaration()))
-            return tupleLeading(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && hasTupleOwner(member.getPrimary().getTypeModel(), unit))
             return tupleCall(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && rangeReceiver(member)) {
@@ -8805,19 +7313,9 @@ final class ScalarLowering {
         if (insideSequenceViewBody() && c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
                 && member.getDeclaration() == sequences.tails().subsequence().declaration())
             return constructSubsequence(c, member);
-        if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member && collectMember(member))
-            return collectCall(c, member);
         if (array != null && c.getPrimary() instanceof Tree.BaseTypeExpression type
                 && type.getDeclaration() == array.declaration())
             return arrayConstructor(c, type);
-        var lexicalSlice = joinedSliceFallback(c);
-        if (lexicalSlice != null)
-            return new SuperCall(SEQUENTIAL, JOINED_SPAN_DEFAULT, memberBinding(lexicalSlice), arguments(c), loc(c));
-        if (hasJoinedSlices() && insideOriginalSequenceBody() && sequences.spanBody().copies().stream().anyMatch(copy -> c == copy.wrap())) {
-            var arguments = arguments(c);
-            consume(arguments.getFirst(), ARRAY, c);
-            return new ConstructExpr(SEQUENTIAL, ARRAY_SEQUENCE.binding(), arguments, loc(c));
-        }
         if (inheritedSequence != null && c == inheritedSequence.arraySequence() && owner == originalIterable) {
             var arguments = arguments(c);
             consume(arguments.getFirst(),ARRAY,c);
@@ -8848,8 +7346,6 @@ final class ScalarLowering {
                     && sequences.trims().stream().anyMatch(trim -> trim.superCall() == c))
                 return new MemberCall(SEQUENTIAL, sequenceSlotReceiver(root(member.getDeclaration()), self(c), c),
                         listTrimBinding(member.getDeclaration()), arguments(c), loc(c));
-            if (selectedSequenceBody() && arrayOperations.containsKey(member.getDeclaration()))
-                return nativeArrayCall(c, member);
             if (selectedSequenceBody() && owner == sequences.sequence().declaration()
                     && ungroup(member.getPrimary()) instanceof Tree.OfOp upcast && ungroup(upcast.getTerm()) instanceof Tree.Super
                     && member.getDeclaration().getContainer() == sequences.list().declaration()
@@ -8862,14 +7358,9 @@ final class ScalarLowering {
             return classNameCall(c);
         if (linkedCharacter != null && c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
             var receiverType = member.getPrimary().getTypeModel();
-            if (linkedCharacter.nativeMethod(member.getDeclaration()) && receiverType != null
-                    && receiverType.resolveAliases().getDeclaration() == linkedCharacter.character) {
-                var args = new ArrayList<Expr>();
-                args.add(characterReceiver(member));
-                args.addAll(arguments(c));
-                return new RuntimeCall(scalar(c.getTypeModel(), c), LanguageRuntime.CHARACTER,
-                        member.getDeclaration().getName(), args, loc(c));
-            }
+            var binding = member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function
+                    ? linkedCharacter.resolve(member) : null;
+            if (binding != null) return characterNativeCall(member, binding, arguments(c), c);
             if (linkedCharacter.application(receiverType)
                     && linkedCharacter.protocols.containsKey(member.getDeclaration().getContainer()))
                 return characterProtocolCall(member, arguments(c), c);
@@ -8894,10 +7385,6 @@ final class ScalarLowering {
                     ? localRead(callback.getDeclaration(), callback) : expr(c.getPrimary());
             if (!(callee.type() instanceof Callable)) reject(c, "Indirect invocation requires an admitted callable");
             var signature = (Callable)callee.type();
-            if (emptyCollectValues.contains(signature)) {
-                var expected = (Callable) signature.parameters().getFirst().carrier();
-                return new IndirectCall(signature.result().carrier(), callee, List.of(discardedCallbackArgument(c, expected)), loc(c));
-            }
             // Parentheses preserve the callable value. The inner term has
             // the checked application even when the wrapper has Unknown type.
             var checkedTarget = ungroup(c.getPrimary()).getTypeModel();
@@ -9046,7 +7533,6 @@ final class ScalarLowering {
         if (c.getNamedArgumentList() != null || c.getPositionalArgumentList() == null)
             reject(c, "Only positional arguments are supported");
         var function = (org.eclipse.ceylon.model.typechecker.model.Function)d;
-        if (pairedStreams.containsKey(d)) return pairedStreamCall(c, member, function, statement);
         var prefixSize = integerVariadicFunctions.get(d);
         if (prefixSize != null) return integerVariadicCall(c, member, function, prefixSize, null, statement);
         var formals = function.getFirstParameterList().getParameters();
@@ -9323,345 +7809,6 @@ final class ScalarLowering {
         prelude.add(new Statement("local", snapshot, value.type(), value, List.of(), List.of(), value.location()));
         return new LocalRead(value.type(), snapshot, value.location());
     }
-    private VerifiedLanguageFunction unzipOwner(Declaration declaration) {
-        if (originalUnzipEntries != null && declaration == originalUnzipEntries.declaration()) return originalUnzipEntries;
-        return originalUnzipPairs != null && declaration == originalUnzipPairs.declaration() ? originalUnzipPairs : null;
-    }
-
-    private Expr unzipCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target, VerifiedLanguageFunction definition) {
-        var operation = definition.declaration().getName();
-        boolean entries = definition.unzip().entries();
-        var positional = call.getPositionalArgumentList();
-        if (positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
-                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, operation + " requires one listed stream argument");
-        var types = target.getTarget().getTypeArgumentList();
-        if (types.size() != 3 || !(entries
-                ? types.getFirst().isExactly(unit.getIntegerType()) && nullableString(types.get(1), unit)
-                : types.getFirst().isExactly(unit.getStringType()) && types.get(1).isExactly(unit.getIntegerType())))
-            reject(call, entries ? "unzipEntries requires Integer keys and nullable String items"
-                    : "unzipPairs requires exact [String,Integer] elements");
-        var absent = types.getLast();
-        if (!absent.isNothing() && !absent.isExactly(unit.getNullType()))
-            reject(call, operation + " requires an exact Null or Nothing absence");
-        var positions = projectedStreamPair(call.getTypeModel(), unit);
-        if (positions == null || fixedPairProjection(positions, unit) == entries || positions.stream().anyMatch(position -> !position.resolveAliases()
-                .getTypeArgumentList().getLast().isExactly(absent)))
-            reject(call, operation + " requires the exact checked projection positions and absence");
-        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
-        var row = entries ? unit.getEntryType(types.getFirst(), types.get(1)) : unit.getTupleType(types.subList(0, 2), null, -1);
-        var expected = originalIterable.appliedType(null, List.of(row, absent));
-        exactStreams(argument, expected, argument);
-        var source = expr(argument);
-        var iterable = references.get(originalIterable);
-        consume(source, iterable, argument);
-        var absence = absent.isNothing() ? StreamAbsence.NONEMPTY : StreamAbsence.MAY_BE_EMPTY;
-        var application = new UnzipApplication(definition, absence);
-        var binding = unzipApplications.computeIfAbsent(application, key -> bind(definition.declaration()) + "$unzip$" + key.absence());
-        return new DirectCall(FIXED_TUPLE, binding, List.of(boundary(source, iterable, argument)), loc(call));
-    }
-
-    private void lowerUnzipApplications(List<Function> lowered) {
-        if (unzipApplications.isEmpty()) return;
-        var savedSource = current;
-        var savedUnit = unit;
-        var savedActuals = typeActuals;
-        try {
-            for (var application : unzipApplications.entrySet()) {
-                var key = application.getKey();
-                var definition = key.owner();
-                current = definition.unit();
-                unit = current.compilationUnit().getUnit();
-                var declaration = definition.declaration();
-                var types = declaration.getTypeParameters();
-                var parameterModel = declaration.getFirstParameterList().getParameters().getFirst().getModel();
-                var parameter = new Parameter(references.get(originalIterable), bind(parameterModel));
-                boolean entries = definition.unzip().entries();
-                typeActuals = Map.of(types.getFirst(), entries ? unit.getIntegerType() : unit.getStringType(),
-                        types.get(1), entries ? unit.getOptionalType(unit.getStringType()) : unit.getIntegerType(),
-                        types.getLast(), key.absence() == StreamAbsence.NONEMPTY ? unit.getNothingType() : unit.getNullType());
-                activeUnzipResult = definition.unzip().result();
-                bindingKinds.put(parameterModel, parameter.type());
-                try {
-                    var result = activeUnzipResult;
-                    var value = tupleValue(result);
-                    lowered.add(new Function(application.getValue(), FIXED_TUPLE, List.of(parameter),
-                            List.of(collectReturn(value, result)), loc(definition.method()), BodyKind.IMPLEMENTED, bind(declaration)));
-                } catch (Rejected ignored) { /* Keep checking the other specialization. */ }
-                finally { bindingKinds.remove(parameterModel); }
-            }
-        } finally {
-            activeUnzipResult = null;
-            typeActuals = savedActuals;
-            current = savedSource;
-            unit = savedUnit;
-        }
-    }
-    private Expr pairedStreamCall(Tree.InvocationExpression call, Tree.BaseMemberExpression target,
-            org.eclipse.ceylon.model.typechecker.model.Function function, boolean statement) {
-        boolean effect = function.isDeclaredVoid();
-        boolean fold = function.getName().equals("foldPairs");
-        boolean search = function.getName().equals("findPair");
-        var definition = required(pairedStreams.get(function));
-        boolean map = definition.pairedMap() != null;
-        var zipBody = definition.zip();
-        boolean zip = zipBody != null;
-        boolean zippedMap = map && activeZip != null && call == activeZip.map();
-        var result = zippedMap ? zipResult(activeZip) : zip ? zipResult(zipBody)
-                : search ? PairedResult.TUPLE : PairedResult.INTEGER;
-        if (effect && !statement) reject(call, "eachPair requires statement position");
-        var operation = pairedOperation(function);
-        var application = required(target.getTarget());
-        var types = application.getTypeArgumentList().stream().map(this::specializedType).toList();
-        var parameters = function.getFirstParameterList().getParameters();
-        var positional = call.getPositionalArgumentList().getPositionalArguments();
-        if (types.size() != function.getTypeParameters().size()
-                || positional.size() != parameters.size() || !positional.stream().allMatch(Tree.ListedArgument.class::isInstance))
-            reject(call, operation + " requires the exact positional stream and callback arguments");
-        if (fold && !types.getFirst().isExactly(unit.getIntegerType()))
-            reject(call, operation + " requires an exact Integer accumulator");
-        if (map && !zippedMap && types.subList(0, 3).stream().anyMatch(type -> !type.isExactly(unit.getIntegerType())))
-            reject(call, "mapPairs requires exactly two Integer streams and an Integer result");
-        var left = pairedInput(types.get(fold || map ? 1 : 0));
-        var right = pairedInput(types.get(fold || map ? 2 : 1));
-        if (left == null || right == null || right == Kind.STRING
-                || left == Kind.STRING && (fold || right != Kind.INTEGER))
-            reject(call, operation + " requires an admitted exact pair of stream element types");
-        if (!search && result == PairedResult.TUPLE && ((left != Kind.INTEGER && left != Kind.STRING) || right != Kind.INTEGER))
-            reject(call, operation + " requires String/Integer or Integer/Integer inputs for zipped pairs");
-        if (result == PairedResult.ENTRY && (left != Kind.STRING || right != Kind.INTEGER))
-            reject(call, operation + " requires String keys and Integer items for zipped entries");
-        var element = pairedResultType(result, left, right);
-        if (search && (!optionalFixedPair(element, unit)
-                || !specializedType(call.getTypeModel()).isExactly(unit.getOptionalType(element))))
-            reject(call, "findPair requires exact String/Integer or Integer/nullable Integer inputs and its checked optional pair result");
-        if (zippedMap && !types.getFirst().isExactly(element))
-            reject(call, "mapPairs requires the verified zip result");
-        int absenceIndex = map ? 3 : 2;
-        var key = new PairedApplication(definition, left, right,
-                map || zip ? mapInputAbsence(types.get(absenceIndex), call) : StreamAbsence.NONE,
-                map || zip ? mapInputAbsence(types.get(absenceIndex + 1), call) : StreamAbsence.NONE, result);
-        if (map || zip) {
-            var expectedResult = key.mappedAbsence() == StreamAbsence.NONEMPTY
-                    ? unit.getNonemptyIterableType(element) : unit.getIterableType(element);
-            if (!specializedType(call.getTypeModel()).isExactly(expectedResult))
-                reject(call, operation + " requires the checked union of both input absences");
-        }
-        var arguments = new ArrayList<Expr>(positional.size());
-        for (int index = 0; index < positional.size(); index++) {
-            var argument = ((Tree.ListedArgument) positional.get(index)).getExpression();
-            var parameter = parameters.get(index);
-            var expected = specializedType(application.getTypedParameter(parameter).getFullType());
-            boolean callback = !zip && parameter == parameters.getLast();
-            if (search && callback && !directPairPredicate(ungroup(argument)))
-                reject(argument, "findPair requires an inline predicate or a direct top-level function reference");
-            if (callback && !specializedType(ungroup(argument).getTypeModel()).isExactly(expected))
-                reject(argument, operation + " requires the exact applied callback signature");
-            exactStreams(argument, expected, argument);
-            var value = callback && zippedMap && result == PairedResult.ENTRY && ungroup(argument) == activeZip.callback()
-                    ? entryConstructorArgument(argument, expected) : expr(argument);
-            var kind = callback && zippedMap ? pairedZipSignature(result, expected, argument)
-                    : appliedParameter(parameter, expected, argument);
-            consume(value, kind, argument);
-            arguments.add(boundary(value, kind, argument));
-        }
-        var binding = pairedApplications.computeIfAbsent(key, added -> {
-            pendingPairedApplications.addLast(added);
-            return bind(function) + "$paired" + pairedApplications.size();
-        });
-        return new DirectCall(effect ? Kind.VOID : scalar(call.getTypeModel(), call), binding, arguments, loc(call));
-    }
-    private static boolean directPairPredicate(Tree.Term term) {
-        return term instanceof Tree.FunctionArgument
-                || term instanceof Tree.BaseMemberExpression member
-                    && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function predicate
-                    && predicate.isToplevel();
-    }
-    private static PairedResult zipResult(VerifiedZip zip) {
-        return zip.entries() ? PairedResult.ENTRY : PairedResult.TUPLE;
-    }
-    private Type pairedResultType(PairedResult result, Kind left, Kind right) {
-        return switch (result) {
-            case INTEGER -> unit.getIntegerType();
-            case TUPLE -> unit.getTupleType(List.of(pairedInputType(left), pairedInputType(right)), null, -1);
-            case ENTRY -> unit.getEntryType(pairedInputType(left), pairedInputType(right));
-        };
-    }
-    private Callable pairedZipSignature(PairedResult result, Type type, Node site) {
-        return result == PairedResult.ENTRY ? entryConstructorSignature(specializedType(type), site)
-                : zipCallbackSignature(type, site);
-    }
-    private Callable zipCallbackSignature(Type type, Node site) {
-        var applied = specializedType(type);
-        var positions = required(streamPairPositions(unit.getCallableReturnType(applied), unit));
-        var result = fixedPairLogical(positions, site);
-        return signature(result, unit.getCallableArgumentTypes(applied).stream().map(input -> closed(input, site)).toList(), site);
-    }
-    private Logical fixedPairLogical(List<Type> positions, Node site) {
-        return new Logical(FIXED_TUPLE, positions.stream().map(position -> closed(position, site)).toList());
-    }
-    private Kind pairedInput(Type type) {
-        if (type.isExactly(unit.getIntegerType())) return Kind.INTEGER;
-        if (type.isExactly(unit.getOptionalType(unit.getIntegerType()))) return optionalPrimitive(Kind.INTEGER);
-        if (type.isExactly(unit.getStringType())) return Kind.STRING;
-        return null;
-    }
-    private Type pairedInputType(Kind kind) {
-        if (kind == Kind.INTEGER) return unit.getIntegerType();
-        if (kind == Kind.STRING) return unit.getStringType();
-        if (kind.equals(optionalPrimitive(Kind.INTEGER))) return unit.getOptionalType(unit.getIntegerType());
-        throw new IllegalStateException("Unrecognized paired stream element");
-    }
-    private StreamAbsence mapInputAbsence(Type type, Node site) {
-        if (type.isNothing()) return StreamAbsence.NONEMPTY;
-        if (type.isExactly(unit.getNullType())) return StreamAbsence.MAY_BE_EMPTY;
-        reject(site, "mapPairs requires an exact Null or Nothing input absence");
-        throw new AssertionError();
-    }
-    private void lowerPairedApplications(List<Function> lowered) {
-        var savedUnit = unit;
-        var savedSource = current;
-        var savedResult = functionResult;
-        var savedBindings = bindings;
-        var savedKinds = bindingKinds;
-        var savedCaptures = captures;
-        try {
-            while (!pendingPairedApplications.isEmpty()) {
-                var application = pendingPairedApplications.removeFirst();
-                var definition = application.owner();
-                current = definition.unit();
-                unit = current.compilationUnit().getUnit();
-                var declaration = definition.declaration();
-                var parameters = declaration.getTypeParameters();
-                var actuals = new IdentityHashMap<TypeParameter, Type>();
-                boolean map = definition.pairedMap() != null;
-                activeZip = definition.zip();
-                int firstInput = map || parameters.size() == 3 ? 1 : 0;
-                if (firstInput == 1) actuals.put(parameters.getFirst(),
-                        pairedResultType(application.result(), application.left(), application.right()));
-                actuals.put(parameters.get(firstInput), pairedInputType(application.left()));
-                actuals.put(parameters.get(firstInput + 1), pairedInputType(application.right()));
-                if (map || activeZip != null) {
-                    int absenceIndex = firstInput + 2;
-                    actuals.put(parameters.get(absenceIndex), application.leftAbsence() == StreamAbsence.NONEMPTY
-                            ? unit.getNothingType() : unit.getNullType());
-                    actuals.put(parameters.get(absenceIndex + 1), application.rightAbsence() == StreamAbsence.NONEMPTY
-                            ? unit.getNothingType() : unit.getNullType());
-                }
-                typeActuals = actuals;
-                bindings = new IdentityHashMap<>(savedBindings);
-                bindings.put(declaration, pairedApplications.get(application));
-                bindingKinds = new IdentityHashMap<>();
-                captures = new IdentityHashMap<>();
-                try {
-                    lowered.add(map ? pairedMap(definition, application) : function(definition.method()));
-                } catch (Rejected ignored) { /* Keep checking the remaining applications. */ }
-                finally { loops.clear(); }
-            }
-        } finally {
-            typeActuals = Map.of();
-            activeZip = null;
-            unit = savedUnit;
-            current = savedSource;
-            functionResult = savedResult;
-            bindings = savedBindings;
-            bindingKinds = savedKinds;
-            captures = savedCaptures;
-        }
-    }
-    private Function pairedMap(VerifiedLanguageFunction definition, PairedApplication application) {
-        var map = definition.pairedMap();
-        var method = definition.method();
-        var declaration = definition.declaration();
-        var captures = new ArrayList<Parameter>();
-        var parameters = declaration.getFirstParameterList().getParameters();
-        for (var parameter : parameters) {
-            var kind = parameter == parameters.getLast() && application.result() != PairedResult.INTEGER
-                    ? pairedZipSignature(application.result(), parameterType(parameter), method) : parameterKind(parameter, method);
-            bindingKinds.put(parameter.getModel(), kind);
-            captures.add(new Parameter(kind, bind(parameter.getModel())));
-        }
-        var iterable = required(references.get(originalIterable));
-        var iterator = required(references.get(originalIterator));
-        var wrapperType = new Reference(bind(declaration) + "$iterable");
-        var cursorType = new Reference(bind(declaration) + "$cursor");
-        addPairedMapCursor(map, captures, cursorType, iterator,
-                declaration.getFirstParameterList().getParameters().getLast().getModel());
-
-        var open = map.iterator().getDeclarationModel();
-        registerVerifiedRefinement(open);
-        var cursor = new ConstructExpr(iterator, cursorType.binding(),
-                captures.stream().map(capture -> sliceField(capture, map.cursor())).toList(), loc(map.cursor()));
-        var iteratorMethod = new Function(memberBinding(open), iterator, List.of(),
-                List.of(collectReturn(cursor, map.iteratorResult())), loc(map.iterator()), BodyKind.IMPLEMENTED, bind(open));
-        var wrapperAt = loc(map.wrapper());
-        streamObjects.add(new ObjectType(wrapperType, false, false, null, List.of(iterable), null,
-                captures.stream().map(capture -> collectField(capture, wrapperAt)).toList(), captures,
-                captures.stream().map(capture -> collectCapture(capture, map.wrapper())).toList(),
-                List.of(iteratorMethod), application.mappedAbsence(), wrapperAt));
-        var wrapper = new ConstructExpr(iterable, wrapperType.binding(),
-                captures.stream().<Expr>map(capture -> new LocalRead(capture.type(), capture.binding(), wrapperAt)).toList(), wrapperAt);
-        return new Function(bind(declaration), iterable, captures,
-                List.of(collectReturn(wrapper, map.wrapperResult())), loc(method));
-    }
-    private void addPairedMapCursor(VerifiedPairedMap map, List<Parameter> captures, Reference cursorType,
-            Reference iterator, Declaration callback) {
-        var savedOwner = owner;
-        var savedPairResult = pairedCursorResult;
-        owner = map.cursor().getAnonymousClass();
-        references.put(owner, cursorType);
-        try {
-            var at = loc(map.cursor());
-            var callbackCapture = captures.getLast();
-            var state = new ArrayList<State>();
-            var initialization = new ArrayList<Statement>();
-            state.add(collectField(callbackCapture, at));
-            initialization.add(collectCapture(callbackCapture, map.cursor()));
-            for (var opening : map.openings()) {
-                var initializer = opening.getSpecifierOrInitializerExpression().getExpression();
-                var value = expr(initializer);
-                consume(value, iterator, opening);
-                var saved = stored(opening.getDeclarationModel(), iterator, false, opening);
-                state.add(saved);
-                initialization.add(collectStore(saved.field(), value, opening));
-            }
-            registerVerifiedRefinement(map.next().getDeclarationModel());
-            verifiedCaptures.put(callback, callbackCapture);
-            var payload = ((Callable) callbackCapture.type()).result().carrier();
-            if (payload == FIXED_TUPLE || entryApplications.containsKey(payload))
-                pairedCursorResult = map.mappedResult();
-            var next = function(map.next());
-            streamObjects.add(new ObjectType(cursorType, false, false, null, List.of(iterator), null,
-                    state, captures, initialization, List.of(next), StreamAbsence.NONE, at));
-        } finally {
-            verifiedCaptures.remove(callback);
-            pairedCursorResult = savedPairResult;
-            owner = savedOwner;
-        }
-    }
-    private static String pairedOperation(org.eclipse.ceylon.model.typechecker.model.Function function) {
-        return switch (function.getName()) {
-            case "anyPair", "everyPair" -> "Paired predicates";
-            default -> function.getName();
-        };
-    }
-    private Expr tupleConversion(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
-        var type = member.getPrimary().getTypeModel();
-        var shape = sequenceShape(type);
-        if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                || !call.getPositionalArgumentList().getPositionalArguments().isEmpty()
-                || !hasTupleOwner(type, unit) && (shape == null || shape.absence() != StreamAbsence.NONEMPTY))
-            reject(call, "Tuple conversion requires a direct zero-argument call on an admitted nonempty sequence");
-        var result = sequenceShape(call.getTypeModel());
-        var elementType = type.resolveAliases().getSupertype(sequences.sequence().declaration()).getTypeArgumentList().getFirst();
-        if (result == null || result.absence() != StreamAbsence.NONEMPTY || !sameSequenceElement(elementType, result.element()))
-            reject(call, "Tuple conversion requires its checked nonempty sequence result");
-        element(result.element(), call);
-        var receiver = receiver(member);
-        return new MemberCall(SEQUENTIAL, new CastExpr(NONEMPTY_SEQUENCE, receiver, loc(member)),
-                SEQUENCE_TUPLE, List.of(), loc(call));
-    }
     private boolean rangeReceiver(Tree.QualifiedMemberExpression member) {
         return integerSpan != null && (integerSpan.integerRangeOrEmpty(member.getPrimary().getTypeModel())
                 || privateRangeCase(member.getPrimary())
@@ -9766,10 +7913,7 @@ final class ScalarLowering {
         consume(value, references.get(originalIterable), argument);
         var arguments = new ArrayList<Expr>();
         arguments.add(value);
-        if (insideOriginalSequenceBody() && hasJoinedSlices() && viewArrayCopies.contains(call)) {
-            arguments.add(new MemberCall(Kind.BOOLEAN, new CastExpr(NONEMPTY_SEQUENCE, self(call), loc(call)),
-                    SEQUENCE_ADMITS_NULL, List.of(), loc(call)));
-        } else if (sequences != null) {
+        if (sequences != null) {
             arguments.add(originalSnapshot ? new LocalRead(Kind.BOOLEAN, SEQUENCE_NULLABILITY, loc(call))
                     : new BooleanLiteral(admitsNull(call.getTypeModel().getTypeArgumentList().getFirst()), loc(call)));
         }
@@ -9925,119 +8069,6 @@ final class ScalarLowering {
                         List.of(collectReturn(boundary(value, output, member), member)), loc(member)),
                 false, loc(member)));
         return new ConstructExpr(signature, adapter, List.of(), loc(member));
-    }
-
-    private Expr entryMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
-        var source = specializedType(member.getPrimary().getTypeModel()).resolveAliases();
-        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty())
-            reject(member, "Entry projection requires an exact Iterable receiver");
-        var arguments = source.getTypeArgumentList();
-        var element = arguments.getFirst();
-        var absence = arguments.getLast();
-        var positional = call.getPositionalArgumentList();
-        if (!admittedEntry(element) || !absence.isNothing() && !absence.isExactly(unit.getNullType())
-                || positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
-                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Entry map requires an admitted Entry stream and one listed projection");
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
-        var parameter = method.getFirstParameterList().getParameters().getFirst();
-        var callback = specializedType(member.getTarget().getTypedParameter(parameter).getFullType());
-        var input = entryMemberInput(callback);
-        if (input == null || !sameEntryType(element, input))
-            reject(member, "Entry map requires an exact checked key or item projection");
-        var expected = originalIterable.appliedType(null, List.of(unit.getCallableReturnType(callback), absence));
-        if (!specializedType(call.getTypeModel()).isExactly(expected))
-            reject(call, "Entry map requires the exact checked projection result and absence");
-
-        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
-        var projection = entryMapArgument(argument, callback, input);
-        return mapProjectionCall(call, member, expected, projection);
-    }
-
-    private Expr entryMapArgument(Tree.Term argument, Type callback, Type input) {
-        if (ungroup(argument) instanceof Tree.FunctionArgument lambda
-                && sameEntryType(input, unit.getEntryType(unit.getIntegerType(), unit.getOptionalType(unit.getStringType())))
-                && nullableString(unit.getCallableReturnType(callback), unit)) {
-            var actual = specializedType(lambda.getTypeModel());
-            var actualInput = entryMemberInput(actual);
-            if (actualInput == null || !sameEntryType(actualInput, input)
-                    || !sameEntryComponent(unit.getCallableReturnType(actual), unit.getCallableReturnType(callback)))
-                reject(lambda, "Inline Entry map requires the exact checked Entry<Integer,String?> to String? signature");
-            return lambda(lambda, entryMemberSignature(callback, input, lambda), false, actualInput);
-        }
-        return entryMemberArgument(argument, callback);
-    }
-
-    private Expr pairMap(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Type source) {
-        var arguments = source.getTypeArgumentList();
-        var element = arguments.getFirst();
-        var absence = arguments.getLast();
-        var positions = projectablePairPositions(element, unit);
-        var positional = call.getPositionalArgumentList();
-        if (source.getDeclaration() != originalIterable || !source.getVarianceOverrides().isEmpty()
-                || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || positions == null || !absence.isNothing() && !absence.isExactly(unit.getNullType())
-                || positional == null || call.getNamedArgumentList() != null || positional.getPositionalArguments().size() != 1
-                || !(positional.getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
-            reject(call, "Fixed-pair map requires an exact [String,Integer] Iterable and one listed projection");
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
-        var formal = method.getFirstParameterList().getParameters().getFirst();
-        var callback = specializedType(member.getTarget().getTypedParameter(formal).getFullType());
-        var argument = ((Tree.ListedArgument) positional.getPositionalArguments().getFirst()).getExpression();
-        var projection = pairMapArgument(argument, element, positions, callback);
-        var expected = originalIterable.appliedType(null, List.of(unit.getCallableReturnType(callback), absence));
-        if (!specializedType(call.getTypeModel()).isExactly(expected))
-            reject(call, "Fixed-pair map requires the exact checked projection result and absence");
-        return mapProjectionCall(call, member, expected, projection);
-    }
-
-    private Expr pairMapArgument(Tree.Term argument, Type element, List<Type> positions, Type callback) {
-        if (!(ungroup(argument) instanceof Tree.FunctionArgument lambda)
-                || lambda.getTypeParameterList() != null || lambda.getParameterLists().size() != 1
-                || lambda.getParameterLists().getFirst().getParameters().size() != 1
-                || !(lambda.getParameterLists().getFirst().getParameters().getFirst() instanceof Tree.ValueParameterDeclaration row)
-                || lambda.getExpression() == null
-                || !(ungroup(lambda.getExpression()) instanceof Tree.IndexExpression index)
-                || !(ungroup(index.getPrimary()) instanceof Tree.BaseMemberExpression receiver)
-                || receiver.getDeclaration() != row.getParameterModel().getModel())
-            throw unsupportedPairMapArgument(argument);
-        var typed = row.getTypedDeclaration();
-        var parameter = row.getParameterModel();
-        var position = sequencePairIndex(index);
-        if (typed.getType() instanceof Tree.ValueModifier || typed.getAnnotationList() != null
-                    && !typed.getAnnotationList().getAnnotations().isEmpty()
-                || parameter.isDefaulted() || parameter.isSequenced()
-                || !specializedType(parameter.getType()).isExactly(element)
-                || !specializedType(lambda.getTypeModel()).isExactly(callback)
-                || position < 0 || !specializedType(index.getTypeModel()).isExactly(positions.get(position)))
-            throw unsupportedPairMapArgument(argument);
-        var output = closed(positions.get(position), index);
-        if (!unit.getCallableReturnType(callback).isExactly(positions.get(position)))
-            throw unsupportedPairMapArgument(argument);
-        var signature = signature(output, List.of(fixedPairLogical(positions, row)), lambda);
-        var at = loc(index);
-        var input = new Parameter(FIXED_TUPLE, "$row");
-        var read = tupleIndexedRead(new LocalRead(input.type(), input.binding(), loc(receiver)), new IntegerLiteral(position, at), index);
-        var adapter = "$closure" + nextClosure++;
-        closures.add(new Closure(adapter, signature, List.of(),
-                new Function("$invoke", output.carrier(), List.of(input),
-                        List.of(collectReturn(boundary(read, output.carrier(), index), index)), loc(lambda)),
-                false, loc(lambda)));
-        return new ConstructExpr(signature, adapter, List.of(), loc(lambda));
-    }
-
-    private Rejected unsupportedPairMapArgument(Node argument) {
-        reject(argument, "Fixed-pair map requires an exact typed unary lambda reading its parameter at [0] or [1]");
-        throw new AssertionError();
-    }
-
-    private Expr mapProjectionCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member, Type expected, Expr projection) {
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) originalMap;
-        var parameter = method.getFirstParameterList().getParameters().getFirst();
-        var owner = receiver(member);
-        var argument = ((Tree.ListedArgument) call.getPositionalArgumentList().getPositionalArguments().getFirst()).getExpression();
-        var adapted = boundary(projection, parameterKind(parameter, argument), argument);
-        return new MemberCall(scalar(expected, call), owner, memberBinding(method), List.of(adapted), loc(call));
     }
 
     private Expr entryTupleBox(Expr value, Node site) {
@@ -10228,40 +8259,6 @@ final class ScalarLowering {
         var arguments = resolved.getTypeArgumentList();
         return !arguments.isEmpty() && streamPairPositions(arguments.getFirst(), unit) != null;
     }
-    private static List<Type> projectablePairPositions(Type type, Unit unit) {
-        var positions = streamPairPositions(type, unit);
-        return positions != null && positions.getFirst().isExactly(unit.getStringType())
-                && positions.getLast().isExactly(unit.getIntegerType()) ? positions : null;
-    }
-    private Tree.Term pairProjectionReceiver(Tree.InvocationExpression call) {
-        if (originalUnzipPairs != null && call.getPrimary() instanceof Tree.BaseMemberExpression target
-                && target.getDeclaration() == originalUnzipPairs.declaration() && call.getPositionalArgumentList() != null) {
-            var arguments = call.getPositionalArgumentList().getPositionalArguments();
-            var types = target.getTarget().getTypeArgumentList();
-            if (types.size() == 3 && types.getFirst().isExactly(call.getUnit().getStringType())
-                    && types.get(1).isExactly(call.getUnit().getIntegerType())
-                    && arguments.size() == 1 && arguments.getFirst() instanceof Tree.ListedArgument listed)
-                return listed.getExpression();
-        }
-        if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member) || member.getDeclaration() != originalMap)
-            return null;
-        var receiver = member.getPrimary();
-        return projectablePairStream(receiver.getTypeModel(), call.getUnit()) ? receiver : null;
-    }
-    private static boolean projectablePairStream(Type type, Unit unit) {
-        if (type == null) return false;
-        var source = type.resolveAliases();
-        return source.getDeclaration() == unit.getIterableDeclaration()
-                && projectablePairPositions(source.getTypeArgumentList().getFirst(), unit) != null;
-    }
-    private boolean defaultPairMapProducer(Tree.Term term) {
-        if (!projectablePairStream(term.getTypeModel(), term.getUnit())) return false;
-        if (term instanceof Tree.SequenceEnumeration stream) return isListed(stream);
-        if (!(term instanceof Tree.InvocationExpression invocation)
-                || !(invocation.getPrimary() instanceof Tree.BaseMemberExpression member)) return false;
-        var verified = pairedStreams.get(member.getDeclaration());
-        return verified != null && verified.zip() != null && !verified.zip().entries();
-    }
     static boolean listedPairElement(Tree.SequenceEnumeration stream, Tree.Term element) {
         var type = stream.getTypeModel();
         return isListed(stream) && pairStreamType(type, stream.getUnit())
@@ -10314,13 +8311,12 @@ final class ScalarLowering {
     }
     private void checkProjectedPairs(List<CheckedUnit> units, List<Tree.Term> roots, boolean fixedPairs) {
         var checking = originalIterable.getUnit();
-        var search = checking.getLanguageModuleDeclaration("findPair");
         var uses = new SequenceViewUses.BoundedStreamUses(type -> {
             var payload = projectedStreamKind(type, checking);
             return payload == Kind.INTEGER || (fixedPairs ? payload == Kind.STRING : payload == Kind.NULLABLE_STRING);
         }, Set.of(originalIterable.getDirectMember("iterator", null, false)),
                 originalIterator.getDirectMember("next", null, false), member -> false, Set.of(),
-                fixedPairs && pairedStreams.containsKey(search) ? Set.of(search) : Set.of(),
+                Set.of(),
                 "A projected stream in a Tuple requires traversal, direct iteration or a direct typed helper");
         var proof = new SequenceViewUses(uses, diagnostics);
         if (fixedPairs) proof.requireExactStreamTransport();
@@ -10352,16 +8348,6 @@ final class ScalarLowering {
         var payload = projectedStreamKind(actual, unit);
         return payload != null && payload == projectedStreamKind(target, unit)
                 && actual.getTypeArgumentList().getLast().isExactly(target.getTypeArgumentList().getLast());
-    }
-    private boolean projectedStreamOperand(Tree.Term expression, int index) {
-        if (!(ungroup(expression) instanceof Tree.InvocationExpression call)
-                || !(call.getPrimary() instanceof Tree.QualifiedMemberExpression map)
-                || map.getDeclaration() != originalMap || !entryStreamType(specializedType(map.getPrimary().getTypeModel()))
-                || call.getPositionalArgumentList() == null) return false;
-        var inputs = call.getPositionalArgumentList().getPositionalArguments();
-        return inputs.size() == 1 && inputs.getFirst() instanceof Tree.ListedArgument input
-                && ungroup(input.getExpression()) instanceof Tree.QualifiedMemberExpression accessor
-                && accessor.getDeclaration() == originalEntry.fields().get(index).getDeclarationModel();
     }
     static int sequencePairIndex(Tree.IndexExpression index) {
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element element)) return -1;
@@ -10472,12 +8458,8 @@ final class ScalarLowering {
             var position = shape.positions().get(index);
             if (projected && !sameProjectedStream(expression.getTypeModel(), position))
                 reject(expression, "Projected-stream Tuple requires exact checked positions");
-            if (projected && tuple != activeUnzipResult) {
-                if (fixedPairProjection(projectedPositions, unit))
-                    reject(expression, "Fixed-pair projected Tuple construction requires original unzipPairs");
-                if (!projectedStreamOperand(expression, index))
-                    reject(expression, "Projected-stream Tuple positions require direct original Entry key and item maps");
-            }
+            if (projected)
+                reject(expression, "Projected-stream Tuple construction is unsupported");
             if (!projected && !sameTuplePosition(position, expression.getTypeModel())) throw unsupportedTupleReceiver(expression);
             nullable.add(new BooleanLiteral(admitsNull(position), loc(expression)));
             var kind = projected ? references.get(originalIterable) : pair ? SEQUENTIAL : tuplePositionKind(position, expression);
@@ -10512,22 +8494,6 @@ final class ScalarLowering {
         var value = expr(expression);
         consume(value, SEQUENTIAL, expression);
         return convertResult(value, SEQUENTIAL, expression);
-    }
-    private Expr tupleLeading(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
-        if (sequences == null || !(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                || call.getPositionalArgumentList().getPositionalArguments().size() != 1
-                || !(call.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument listed))
-            throw unsupportedTupleReceiver(call);
-        var type = call.getTypeModel();
-        if (sequencePair(type, unit) != null) reject(call, "Sequence-valued Tuple pairs require two listed expressions");
-        var head = tupleShape(type, call).positions().getFirst();
-        var receiver = member.getPrimary();
-        if (!receiver.getTypeModel().isSubtypeOf(tupleRestType(type)))
-            reject(call, "withLeading requires a checked Tuple result with the receiver as its tail");
-        return new MemberCall(FIXED_TUPLE, tupleTerminal(receiver), SEQUENCE_WITH_LEADING,
-                List.of(tupleElement(listed.getExpression(), tuplePositionKind(head, listed)),
-                        new BooleanLiteral(admitsNull(head), loc(listed))), loc(call));
     }
     private Rejected unsupportedTupleReceiver(Node site) {
         reject(site, "Tuple requires a listed literal, one final spread, withLeading or a checked immutable value");
@@ -10577,15 +8543,6 @@ final class ScalarLowering {
     private Expr tupleCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
         var declaration = member.getDeclaration();
         var name = declaration.getName();
-        var slice = nativeTupleSlice(sequences, declaration);
-        if (slice != null) {
-            if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
-                    || call.getNamedArgumentList() != null || call.getPositionalArgumentList() == null
-                    || call.getPositionalArgumentList().getPositionalArguments().size() != slice.arity
-                    || !call.getPositionalArgumentList().getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance))
-                reject(call, "Fixed Tuple slicing requires a direct call with the checked Integer bounds");
-            return tupleSlice(slice, member.getPrimary(), arguments(call), call);
-        }
         if (!(member.getMemberOperator() instanceof Tree.MemberOp) || member.getStaticMethodReference()
                 || !Set.of("iterator", "get", "getFromFirst").contains(name)
                 || declaration != unit.getTupleDeclaration().getMember(name, null, false))
@@ -10603,15 +8560,6 @@ final class ScalarLowering {
         throw new AssertionError();
     }
     private Expr tupleIndex(Tree.IndexExpression index) {
-        var slice = tupleBracketSlice(index);
-        if (slice != null) {
-            var range = (Tree.ElementRange) index.getElementOrRange();
-            var bounds = new ArrayList<Expr>();
-            if (range.getLowerBound() != null) bounds.add(expr(range.getLowerBound()));
-            if (range.getUpperBound() != null) bounds.add(expr(range.getUpperBound()));
-            if (range.getLength() != null) bounds.add(expr(range.getLength()));
-            return tupleSlice(slice, index.getPrimary(), bounds, index);
-        }
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
             reject(index, "Fixed Tuple indexes require a single Integer read");
         var key = ((Tree.Element) index.getElementOrRange()).getExpression();
@@ -10643,59 +8591,6 @@ final class ScalarLowering {
     }
     private MemberCall tupleIndexedRead(Expr receiver, Expr index, Node site) {
         return new MemberCall(Kind.ERASED, receiver, sequenceReadBinding("getFromFirst"), List.of(index), loc(site));
-    }
-    private static TupleSlice nativeTupleSlice(VerifiedSequences sequences, Declaration member) {
-        if (sequences == null) return null;
-        if (member == sequences.tupleSpan()) return TupleSlice.INCLUSIVE;
-        if (member == sequences.tupleSpanTo()) return TupleSlice.PREFIX;
-        if (member == sequences.tupleSpanFrom()) return TupleSlice.SUFFIX;
-        if (member == sequences.tupleMeasure()) return TupleSlice.MEASURE;
-        return null;
-    }
-    static TupleSlice tupleBracketSlice(Tree.IndexExpression index) {
-        if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.ElementRange range)) return null;
-        if (range.getLength() != null)
-            return range.getLowerBound() != null && range.getUpperBound() == null ? TupleSlice.MEASURE : null;
-        if (range.getLowerBound() == null) return range.getUpperBound() == null ? null : TupleSlice.PREFIX;
-        return range.getUpperBound() == null ? TupleSlice.SUFFIX : TupleSlice.INCLUSIVE;
-    }
-    private void demandTupleSlice(TupleSlice slice, Tree.Term receiver) {
-        tupleSlices.add(slice);
-        if (receiver.getUnit().isTupleLengthUnbounded(receiver.getTypeModel())) {
-            if (slice == TupleSlice.MEASURE) openTupleMeasures = true;
-            else openTupleSpans = true;
-        }
-    }
-    private Expr tupleSlice(TupleSlice slice, Tree.Term receiver, List<Expr> bounds, Tree.Term site) {
-        var type = receiver.getTypeModel();
-        var shape = tupleShape(receiver);
-        var terminal = shape.terminal();
-        var element = unit.getSequentialElementType(type);
-        if (sequencePair(type, unit) != null || terminal != null
-                && (!boundedIntegerElement(element, unit) || !boundedJoinShape(sequenceShape(terminal), unit)))
-            reject(site, "Fixed Tuple slicing requires a closed scalar Tuple or an open Integer or nullable Integer Tuple");
-        for (var bound : bounds) consume(bound, Kind.INTEGER, site);
-        var result = new MemberCall(SEQUENTIAL, expr(receiver), slice.binding, bounds, loc(site));
-        var checked = site.getTypeModel();
-        if (checked.isExactly(unit.getSequentialType(element))) return result;
-        if (slice == TupleSlice.SUFFIX && site instanceof Tree.IndexExpression) {
-            var bound = bounds.getFirst();
-            if (bound instanceof IntegerLiteral || bound instanceof UnaryExpr signed && signed.operand() instanceof IntegerLiteral) {
-                int length = shape.positions().size();
-                long literal = literalValue(bound);
-                int offset = (int) Math.clamp(literal, 0L, (long) length);
-                if (offset < length && checked.isExactly(unit.getTupleType(shape.positions().subList(offset, length), terminal, -1)))
-                    return boundary(result, FIXED_TUPLE, site);
-                if (offset == length && terminal == null && checked.isExactly(unit.getEmptyType())) return result;
-                if (offset == length && terminal != null) {
-                    // At the seam the suffix adopts the terminal's checked absence and element type.
-                    var suffix = literal == length ? terminal : unit.getSequentialType(unit.getSequentialElementType(terminal));
-                    if (checked.isExactly(suffix)) return result;
-                }
-            }
-        }
-        reject(site, "Fixed Tuple slicing requires its checked Sequential or literal suffix result");
-        throw new AssertionError();
     }
     private Expr sequenceIndex(Tree.IndexExpression index) {
         if (index.getAssigned() || !(index.getElementOrRange() instanceof Tree.Element))
@@ -10761,13 +8656,7 @@ final class ScalarLowering {
             consume(argument, Kind.INTEGER, bound);
             arguments.add(argument);
         }
-        if (backing) {
-            var operation = slice == sequences.measure() ? ArrayOperation.MEASURE
-                    : slice == sequences.spanFrom() ? ArrayOperation.SPAN_FROM
-                    : slice == sequences.spanTo() ? ArrayOperation.SPAN_TO : ArrayOperation.SPAN;
-            var method = arrayMethod(slice.array(), operation, index);
-            return new MemberCall(ARRAY, receiver, method.binding(), arguments, loc(index));
-        }
+        if (backing) reject(index, "Native Array range slicing requires a JVM binding");
         var raw = new MemberCall(SEQUENTIAL, sequenceSlotReceiver(slice.root(), receiver, index),
                 memberBinding(slice.root()), arguments, loc(index));
         return listType(index.getTypeModel(), sequences) ? raw : adapt(raw, index.getTypeModel(), index);
@@ -10847,78 +8736,47 @@ final class ScalarLowering {
                 new CastExpr(target, saved, at), new CastExpr(target, item, at), at), site);
     }
 
-    private ArrayMethod arrayMethod(Declaration member, Node site) {
-        return arrayMethod(member, arrayOperations.get(member), site);
-    }
     private static boolean exactArrayReceiver(Tree.QualifiedMemberExpression member, VerifiedArray array) {
         var type = member.getPrimary().getTypeModel();
         if (type == null) return false;
         var resolved = type.resolveAliases();
         return resolved.getDeclaration() == array.declaration() && resolved.getVarianceOverrides().isEmpty();
     }
-    private boolean collectMember(Tree.StaticMemberOrTypeExpression member) {
-        var declaration = member.getDeclaration();
-        return collectRoot != null && declaration != null && declaration.getRefinedDeclaration() == collectRoot
-                && declaration.getUnit().getPackage().getModule() == collectRoot.getUnit().getPackage().getModule();
+    private boolean boundedJoinShape(SequenceShape shape, Unit checking) {
+        if (shape == null) return false;
+        var element = shape.element();
+        return (element.isNothing() && shape.absence() == StreamAbsence.MAY_BE_EMPTY)
+                || boundedIntegerElement(element, checking);
     }
-    private Expr collectReceiver(Tree.StaticMemberOrTypeExpression member) {
-        if (member.getStaticMethodReference())
-            reject(member, "collect requires a bound instance receiver");
-        var type = required(memberReceiverType(member)).resolveAliases();
-        if (sequences == null || !type.getVarianceOverrides().isEmpty())
-            reject(member, "collect requires an exact Array, Iterable, or sequence receiver");
-        var result = member instanceof Tree.QualifiedMemberExpression qualified ? receiver(qualified) : self(member);
-        var shape = sequenceShape(type, result);
-        var declaration = member.getDeclaration();
-        Logical logical;
-        if (result.type().equals(ARRAY) && declaration == array.collect()
-                && member instanceof Tree.QualifiedMemberExpression qualified && exactArrayReceiver(qualified, array)) {
-            logical = closed(type, member);
-        } else if (shape != null && result.type().equals(SEQUENTIAL) && sequenceSlots.get(declaration) == collectRoot) {
-            if (!shape.element().isNothing()) element(shape.element(), member);
-            logical = closedSequence(shape, member);
-        } else {
-            var application = type.getSupertype(originalIterable);
-            if (declaration != collectRoot || application == null || !admittedTraversalSource(type, result))
-                reject(member, "collect requires an exact Array, Iterable, or sequence receiver");
-            streamApplication(application, member);
-            logical = closed(application, member);
+
+    private Function abstractSequenceBounds(org.eclipse.ceylon.model.typechecker.model.Function slot, Location at) {
+        var parameters = slot.getFirstParameterList().getParameters().stream()
+                .map(parameter -> new Parameter(Kind.INTEGER, "$" + parameter.getName())).toList();
+        return new Function(memberBinding(slot), SEQUENTIAL, parameters, List.of(), at, BodyKind.ABSTRACT, bind(slot));
+    }
+
+    private ObjectType sequenceInterface(Reference type, List<Reference> parents, List<Function> methods, Location at) {
+        return new ObjectType(type, true, false, null, parents, null, List.of(), List.of(), List.of(), methods, StreamAbsence.NONE, at);
+    }
+
+    private void lowerIntegerClamps(List<Function> functions) {
+        var integer = sequences.viewNavigation().integerClamps();
+        current = integer.unit();
+        unit = current.compilationUnit().getUnit();
+        for (var body : integer.bodies()) {
+            var method = (Tree.MethodDeclaration) body;
+            streamMetadata.add(method);
+            functions.add(function(method));
         }
-        if (open(logical)) reject(member, "collect requires a closed element type");
-        return result;
     }
-    private Type collectResult(Tree.StaticMemberOrTypeExpression member) {
-        var arguments = required(member.getTarget()).getTypeArgumentList();
-        if (arguments.size() != 1) reject(member, "collect requires one result type");
-        var result = arguments.getFirst();
-        element(result, member);
-        if (open(closed(result, member))) reject(member, "collect requires a closed result type");
-        return result;
-    }
-    private Type appliedCollectCallback(Tree.StaticMemberOrTypeExpression member) {
-        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
-        return member.getTarget().getTypedParameter(method.getFirstParameterList().getParameters().getFirst()).getFullType();
-    }
-    private boolean exactEmptyCollect(Tree.StaticMemberOrTypeExpression member) {
-        return member.getDeclaration() == sequences.collectRefinements().empty().getDeclarationModel();
-    }
+
     private Callable nothingInputSignature(Type type, Node site) {
         var arity = unit.getCallableArgumentTypes(type).size();
         if (!emptyInputCallback(type, arity)) throw new IllegalStateException("Unexpected verified Empty callback");
         return signature(closed(unit.getCallableReturnType(type), site),
                 Collections.nCopies(arity, new Logical(Kind.BOTTOM, List.of())), site);
     }
-    private Callable emptyCollectValue(Logical result, Callable callback) {
-        var parameters = List.of(new Logical(callback, List.of()));
-        for (var value : emptyCollectValues)
-            if (value.result().equals(result) && value.parameters().equals(parameters)) return value;
-        // This retained slot can discard a checked callback whose input is wider
-        // than Nothing. Ordinary callables keep their own signatures and checks.
-        var value = new Callable("$sig" + signatures.size(), result, parameters);
-        signatures.add(value);
-        emptyCollectValues.add(value);
-        return value;
-    }
+
     private Expr discardedCallbackArgument(Tree.InvocationExpression call, Callable expected) {
         var positional = call.getPositionalArgumentList();
         if (call.getNamedArgumentList() != null || positional == null || positional.getPositionalArguments().size() != 1
@@ -10933,6 +8791,7 @@ final class ScalarLowering {
             consume(value, expected, call);
         return boundary(value, expected, call);
     }
+
     private boolean discardedCallbackResult(Logical actual, Logical expected) {
         if (actual.equals(expected)) return true;
         if (expected.carrier() == Kind.BOOLEAN && actual.carrier() == Kind.BOOLEAN) return true;
@@ -10940,6 +8799,7 @@ final class ScalarLowering {
         return expected.carrier().equals(references.get(comparison)) && actual.carrier() instanceof Reference reference
                 && ancestry(referenceModels.get(reference)).contains(comparison);
     }
+
     private Expr discardedCallbackArgumentValue(Tree.Expression expression, Callable expected) {
         if (!(ungroup(expression) instanceof Tree.FunctionArgument lambda)) return expr(expression);
         var inputs = unit.getCallableArgumentTypes(expression.getTypeModel());
@@ -10947,85 +8807,7 @@ final class ScalarLowering {
         var logical = inputs.stream().map(input -> input.isNothing() ? new Logical(Kind.BOTTOM, List.of()) : closed(input, lambda)).toList();
         return lambda(lambda, signature(expected.result(), logical, lambda), true);
     }
-    private Expr collectCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member) {
-        var recv = collectReceiver(member);
-        var result = collectResult(member);
-        var applied = appliedCollectCallback(member);
-        Expr callback;
-        if (exactEmptyCollect(member)) {
-            callback = discardedCallbackArgument(call, nothingInputSignature(applied, call));
-        } else {
-            var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
-            callback = memberArguments(call, member, method).getFirst();
-            consume(callback, scalar(applied, call), call);
-        }
-        return adapt(collectDispatch(recv, callback, result, call), call.getTypeModel(), call);
-    }
-    private Expr collectReference(Tree.StaticMemberOrTypeExpression member) {
-        var recv = collectReceiver(member);
-        var result = collectResult(member);
-        if (!(member.getTypeArguments() instanceof Tree.TypeArgumentList)
-                || !member.getTarget().getFullType().isExactly(member.getTypeModel()))
-            reject(member, "collect method values require an explicit closed result type and exact substituted signature");
-        var at = loc(member);
-        Callable signature;
-        if (exactEmptyCollect(member)) {
-            var callback = nothingInputSignature(appliedCollectCallback(member), member);
-            signature = emptyCollectValue(closed(unit.getCallableReturnType(member.getTypeModel()), member), callback);
-        } else signature = (Callable) scalar(member.getTypeModel(), member);
-        var parameter = new Parameter(signature.parameters().getFirst().carrier(), "$callback");
-        var capture = new Parameter(recv.type(), "$receiver");
-        var call = collectDispatch(new LocalRead(recv.type(), capture.binding(), at),
-                new LocalRead(parameter.type(), parameter.binding(), at), result, member);
-        var name = "$closure" + nextClosure++;
-        closures.add(new Closure(name, signature, List.of(capture),
-                new Function("$invoke", signature.result().carrier(), List.of(parameter),
-                        List.of(collectReturn(call, member)), at), false, at));
-        return new ConstructExpr(signature, name, List.of(recv), at);
-    }
-    private Callable collectCallback(Node site) {
-        if (collectCallback == null) {
-            var value = new Logical(new Variable(bind(array.collect()), 0), List.of());
-            collectCallback = signature(value, List.of(new Logical(Kind.ERASED, List.of())), site);
-        }
-        return collectCallback;
-    }
-    private Expr collectDispatch(Expr receiver, Expr callback, Type result, Node site) {
-        var resultNull = new BooleanLiteral(admitsNull(result), loc(site));
-        var transported = boundary(callback, collectCallback(site), site, true);
-        if (receiver.type().equals(ARRAY)) return lowerArrayCollect(receiver, transported, resultNull, site);
-        return new MemberCall(SEQUENTIAL, receiver, bind(collectRoot), List.of(transported, resultNull), loc(site));
-    }
-    private Expr lowerArrayCollect(Expr receiver, Expr callback, Expr resultNull, Node site) {
-        return new DirectCall(SEQUENTIAL, bind(array.collect()), List.of(receiver, callback, resultNull), loc(site));
-    }
-    private ArrayMethod arrayMethod(Declaration member, ArrayOperation operation, Node site) {
-        for (var method : sequenceArrayMethods) if (method.operation() == operation) return method;
-        var callback = switch (operation) {
-            case FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE -> null;
-            case SORT -> sortCallback(site);
-            default -> {
-                var slot = (org.eclipse.ceylon.model.typechecker.model.Function) originalIterable.getDirectMember(member.getName(),null,false);
-                yield (Callable) parameterKind(slot.getFirstParameterList().getParameters().getFirst(),site);
-            }
-        };
-        var method = new ArrayMethod(operation,"$array$" + operation.name(),callback,arrayLocation(arrayMemberSyntax(member)));
-        sequenceArrayMethods.add(method);
-        return method;
-    }
-    private Callable sortCallback(Node site) {
-        return (Callable) parameterKind(sequences.sort().root().getFirstParameterList().getParameters().getFirst(), site);
-    }
-    private Expr nativeArrayCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression primary) {
-        var method = arrayMethod(primary.getDeclaration(), call);
-        var arguments = arguments(call);
-        if (method.callback() != null) {
-            var callback = boundary(arguments.getFirst(),method.callback(),call,true);
-            arguments.set(0,callback);
-        }
-        var result = method.operation() == ArrayOperation.EACH ? Kind.VOID : scalar(call.getTypeModel(),call);
-        return new MemberCall(result, expr(primary.getPrimary()), method.binding(), arguments, loc(call));
-    }
+
     private Declaration root(Declaration d) {
         var parent = required(memberRoots.get(d));
         if (parent == d) return d;
@@ -11066,6 +8848,15 @@ final class ScalarLowering {
             reject(m, "Instance receiver must be an admitted source reference");
         }
         return value;
+    }
+
+    private Expr characterNativeCall(Tree.QualifiedMemberExpression member, UpstreamCharacter.Binding binding,
+            List<Expr> arguments, Tree.Term site) {
+        var operands = new ArrayList<Expr>();
+        operands.add(characterReceiver(member));
+        operands.addAll(arguments);
+        var call = new RuntimeCall(scalar(site.getTypeModel(), site), LanguageRuntime.CHARACTER, binding.name(), operands, loc(site));
+        return binding.widensInteger() ? new CastExpr(Kind.INTEGER, call, loc(site)) : call;
     }
 
     private Expr characterReceiver(Tree.QualifiedMemberExpression member) {
@@ -11136,7 +8927,7 @@ final class ScalarLowering {
         if (slice && type.getDeclaration() != originalIterable)
             reject(site, "Iterable.take and skip require an exact Iterable or immutable sequence receiver");
         if(nonemptyStream(application) && slot!=originalReduce && slot!=sequenceSlot && slot!=originalMap && !selectionMethod(declaration)
-                && !slice && !chainQuerySites.contains(site)
+                && !slice
                 && slot!=originalIterable.getDirectMember("iterator",null,false)
                 && slot!=originalIterable.getDirectMember("first",null,false))
             reject(site,"Iterable defaults on nonempty receivers are unsupported");
@@ -11297,7 +9088,7 @@ final class ScalarLowering {
             if(ungroup(expression) instanceof Tree.FunctionArgument lambda && expected instanceof Callable context) {
                 // Construct inline lambdas at their checked result; stored callable
                 // values still pass exact logical consumption without variance.
-                result.add(lambda(lambda,context,projectionResult(method) || reduction(method) || method.getRefinedDeclaration() == collectRoot));
+                result.add(lambda(lambda,context,projectionResult(method) || reduction(method)));
             } else result.add(expr(expression));
         }
         return result;
@@ -11494,14 +9285,6 @@ final class ScalarLowering {
             }
             return;
         }
-        if (collectRoot != null && implementation.getRefinedDeclaration() == collectRoot)
-            reject(n, "Source-defined Iterable.collect refinements are unsupported");
-        if (inheritedChain != null && implementation.getRefinedDeclaration() == inheritedChain.root())
-            reject(n, "Source-defined Iterable.chain refinements are unsupported");
-        if (inheritedPaired != null && implementation.getRefinedDeclaration() == inheritedPaired.root())
-            reject(n, "Source-defined Iterable.paired refinements are unsupported");
-        if (inheritedIndexed != null && implementation.getRefinedDeclaration() == inheritedIndexed.root())
-            reject(n, "Source-defined Iterable.indexed refinements are unsupported");
         if (iterableSliceSlot(implementation.getRefinedDeclaration()))
             reject(n, "Source-defined Iterable.take and skip refinements are unsupported");
         if (equalityRefinement(implementation)) return;
@@ -11812,15 +9595,7 @@ final class ScalarLowering {
                     if (!formalOwner && member.isFormal()
                             && (!abstractClass || !member.isShared() || member.isActual()))
                         reject(declaration, "Class formal members require plain shared declarations in an abstract source class");
-                    if (inheritedCollect != null && declaration == inheritedCollect.method()) {
-                        lowered.add(iterableCollect(inheritedCollect));
-                    } else if (inheritedChain != null && declaration == inheritedChain.method()) {
-                        lowered.add(iterableChain());
-                    } else if (inheritedPaired != null && declaration == inheritedPaired.getter()) {
-                        for (var payload : adjacentPayloads) lowered.add(adjacentGetter(payload));
-                    } else if (inheritedIndexed != null && declaration == inheritedIndexed.getter()) {
-                        for (var application : indexedApplications) lowered.add(indexedGetter(application));
-                    } else if (iterableSliceSlot(member)) {
+                    if (iterableSliceSlot(member)) {
                         lowered.add(iterableSlice(iterableSlices.stream().filter(slice -> slice.root() == member).findFirst().orElseThrow()));
                     } else if (declaration instanceof Tree.AnyMethod method) {
                         var implementation = function(method);

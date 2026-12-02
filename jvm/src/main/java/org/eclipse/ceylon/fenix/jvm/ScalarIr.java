@@ -91,29 +91,9 @@ final class ScalarIr {
     static final OptionalReference OPTIONAL_FIXED_TUPLE = new OptionalReference(FIXED_TUPLE);
     static final Reference OBJECT = new Reference("java.lang.Object");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
-    enum TupleSlice {
-        INCLUSIVE("$tupleSpan", 402, 2), PREFIX("$tupleSpanTo", 472, 1), SUFFIX("$tupleSpanFrom", 484, 1),
-        MEASURE("$tupleMeasure", 352, 2);
-
-        final String binding;
-        final Location location;
-        final int arity;
-
-        TupleSlice(String binding, int line, int arity) {
-            this.binding = binding;
-            this.location = new Location("language/runtime/ceylon/language/Tuple.java", line, 5);
-            this.arity = arity;
-        }
-    }
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
                            String size, String emptyRead, String first, String last, String index,
-                           String open, String next, String admitsNull, String leading, String rest, String conversion, TupleAppend append,
-                           Set<TupleSlice> slices, String terminalMeasure, TupleSpan terminalSpan, TupleSplit split) {
-        FixedTupleOwner { slices = Set.copyOf(slices); }
-    }
-    record TupleAppend(Reference capability, String binding, Reference finished) {}
-    record TupleSpan(Reference capability, String span, String reverse) {}
-    record TupleSplit(Reference capability, String prefix, String suffix) {}
+                           String open, String next, String admitsNull, String rest) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
@@ -398,35 +378,27 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
-    enum ArrayOperation { FIRST, LAST, GET_FROM_FIRST, SPAN_FROM, SPAN_TO, SPAN, MEASURE, EACH, COUNT, ANY, EVERY, FIND, FIND_LAST, REDUCE, SORT }
-    record ArrayMethod(ArrayOperation operation, String binding, Callable callback, Location location) {}
-    record ComparisonOrdering(Reference smaller, Reference larger, Location sortInPlace) {}
     record ArraySequenceBridge(Reference sequential, Reference arraySequence, Reference empty, String sequenceSlot,
-                               List<ArrayMethod> methods, ComparisonOrdering ordering, Location location) {
-        ArraySequenceBridge { methods = List.copyOf(methods); }
-    }
+                               Location location) {}
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, boolean tupleConversion, Reference viewListInput) {
+                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput) {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";
         static final String ADMITS_NULL = "$admitsNull";
-        static final String SORT_IN_PLACE = "$sortInPlace";
-        static final String TO_TUPLE = "$toTuple";
         static final String COPY_VIEW = "$copyView";
     }
     record IterableBridge(Reference source, String iteratorSlot, String nextSlot) {}
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
-                       boolean readsProcessArguments, boolean copiesProcessArguments, IterableBridge stringIterableBridge,
-                       boolean callsUpstreamFrequencies) {
+                       boolean readsProcessArguments, boolean copiesProcessArguments, IterableBridge stringIterableBridge) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
             this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, false, null, false);
+                    false, false, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

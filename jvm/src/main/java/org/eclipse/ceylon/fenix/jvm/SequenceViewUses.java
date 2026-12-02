@@ -40,9 +40,7 @@ final class SequenceViewUses {
     private final Predicate<Declaration> rangeCollection;
     private final Predicate<Declaration> rangeSlices;
     record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
-                     Declaration sequenceRest, Set<Declaration> reads, Map<Declaration, ScalarIr.TupleSlice> slices,
-                     Declaration terminalSpan, Declaration terminalMeasure, Declaration split,
-                     Predicate<Declaration> append, Declaration reversed, Predicate<Type> reverseInput,
+                     Declaration sequenceRest, Set<Declaration> reads, Declaration reversed, Predicate<Type> reverseInput,
                      Predicate<Tree.InvocationExpression> variadicSpread, boolean explicitRoots) {}
     private TupleUses tuples;
     private Set<Tree.Term> materializedTuples = Set.of();
@@ -656,12 +654,8 @@ final class SequenceViewUses {
                     return;
                 }
                 var policy = joined == null ? tuples : derived ? joined.tuple() : null;
-                var slice = ScalarLowering.tupleBracketSlice(index);
                 if (flow == Flow.TUPLE_SPANNED || flow.isTupleReversal()) {
                     if (!(index.getElementOrRange() instanceof Tree.Element)) reject(index);
-                } else if (policy != null && !policy.explicitRoots() && policy.exact().test(value.getTypeModel())
-                        && slice != null && (joined == null || openTuple(value))) {
-                    followTupleSlice(index, call, policy, openTuple(value), slice);
                 } else if (joined != null && index.getElementOrRange() instanceof Tree.ElementRange range) {
                     var slot = joined.rangedSlot().apply(range);
                     if (flow == Flow.ORIGINAL && slot != null && joined.slices().contains(slot)
@@ -722,13 +716,6 @@ final class SequenceViewUses {
         return value.getUnit().isTupleLengthUnbounded(value.getTypeModel());
     }
 
-    private void followTupleSlice(Tree.Term slice, Call call, TupleUses policy, boolean open, ScalarIr.TupleSlice kind) {
-        if (joined != null)
-            joinedSlices.add(kind == ScalarIr.TupleSlice.MEASURE ? policy.terminalMeasure() : policy.terminalSpan());
-        var result = slice.getTypeModel();
-        if (!result.isExactly(slice.getUnit().getEmptyType()))
-            follow(slice, call, !open && policy.exact().test(result) ? Flow.ORIGINAL : Flow.TUPLE_SPANNED);
-    }
 
     private void followTupleMember(TupleUses policy, Tree.Term value, Call call, boolean derived,
                                    Tree.QualifiedMemberExpression member, Declaration slot) {
@@ -737,23 +724,10 @@ final class SequenceViewUses {
             if (!member.getTypeModel().isExactly(member.getUnit().getEmptyType()))
                 follow(member, call, (joined == null ? derived : policy.exact().test(member.getTypeModel()))
                         ? Flow.DERIVED : Flow.ORIGINAL);
-        } else if (policy.split() != null && slot == policy.split()) {
-            var invocation = directInvocation(member);
-            if (invocation == null) reject(member);
-            else {
-                if (joined != null) joinedSlices.add(policy.terminalSpan());
-                follow(invocation, call, Flow.TUPLE_SPLIT_PAIR);
-            }
-        } else if (policy.exact().test(value.getTypeModel()) && policy.slices().containsKey(slot)
-                && (joined == null || openTuple(value))) {
-            var invocation = directInvocation(member);
-            if (invocation == null) reject(member);
-            else followTupleSlice(invocation, call, policy, openTuple(value), policy.slices().get(slot));
         } else if (policy.reversed() != null && slot == policy.reversed()
                 && policy.exact().test(value.getTypeModel()) && policy.reverseInput().test(value.getTypeModel())) {
             follow(member, call, Flow.TUPLE_REVERSED);
-        } else if (policy.append().test(member.getDeclaration())) followInvocation(member, call);
-        else if (!policy.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null) reject(member);
+        } else if (!policy.reads().contains(slot) || slot instanceof Function && directInvocation(member) == null) reject(member);
     }
 
     private void followInvocation(Tree.StaticMemberOrTypeExpression member, Call call) {

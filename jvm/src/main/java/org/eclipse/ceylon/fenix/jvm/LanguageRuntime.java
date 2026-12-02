@@ -172,7 +172,7 @@ final class LanguageRuntime {
         if (!expected.isEmpty())
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
-        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY);
+        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER);
         var memberFiles = new TreeMap<String, byte[]>();
         // Index the same bytes that were verified, independent of subsequent path changes.
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
@@ -209,6 +209,11 @@ final class LanguageRuntime {
 
     boolean isUpstream() {
         return members != null;
+    }
+
+    JvmInstanceMembers upstreamMembers() {
+        if (!isUpstream()) throw new IllegalStateException("Public JVM bindings require the upstream language runtime");
+        return members;
     }
 
     ReifiedIterableMembers reifiedIterableMembers() {

@@ -600,9 +600,7 @@ final class JavaEmitter {
         var sequence = type(tuple.sequential());
         var nonempty = type(tuple.sequence());
         var empty = singleton(tuple.empty());
-        var interfaces = nonempty + (tuple.append() == null ? "" : ", " + type(tuple.append().capability()));
-        if (tuple.split() != null) interfaces += ", " + type(tuple.split().capability());
-        line("private static final class " + owner + " implements " + interfaces + " {", null);
+        line("private static final class " + owner + " implements " + nonempty + " {", null);
         line("private final " + element + "[] prefix;", null);
         line("private final boolean[] nullable;", null);
         line("private final " + sequence + " terminal;", null);
@@ -625,11 +623,6 @@ final class JavaEmitter {
         line("}", null);
         line("return new " + owner + "(prefix, nullable, terminal);", null);
         line("}", null);
-        if (tuple.leading() != null) {
-            line("public " + owner + " " + tuple.leading() + "(" + element + " head, boolean nullable) {", null);
-            line("return pack(new " + element + "[]{head}, new boolean[]{nullable}, this);", null);
-            line("}", null);
-        }
         line("public long " + tuple.size() + "() { return prefix.length + terminal." + tuple.size() + "(); }", null);
         line("public " + element + " " + tuple.first() + "() { return " + tuple.index() + "(0); }", null);
         line("public " + element + " " + tuple.last() + "() { return terminal." + tuple.emptyRead()
@@ -649,45 +642,6 @@ final class JavaEmitter {
         line("for (boolean position : nullable) if (position) return true;", null);
         line("return terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull() + "();", null);
         line("}", null);
-        if (tuple.conversion() != null) {
-            // The native Tuple path uses a raw int narrowing and indexed reads.
-            line("public " + owner + " " + tuple.conversion() + "() {", null);
-            line("if (terminal == " + empty + ") return this;", null);
-            line("int offset = prefix.length;", null);
-            line("int size = (int) terminal." + tuple.size() + "();", null);
-            line(element + "[] copy = new " + element + "[offset + size];", null);
-            line(reference("java.lang.System") + ".arraycopy(prefix, 0, copy, 0, offset);", null);
-            line("for (int i = 0; i < size; i++) copy[offset + i] = terminal." + tuple.index() + "(i);", null);
-            line("boolean[] positions = " + array + ".copyOf(nullable, copy.length);", null);
-            line("if (size > 0 && terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull()
-                    + "()) " + array + ".fill(positions, offset, copy.length, true);", null);
-            line("return new " + owner + "(copy, positions);", null);
-            line("}", null);
-        }
-        if (tuple.append() != null) tupleAppend(tuple, owner, sequence, iterator, element, array);
-        if (tuple.slices().stream().anyMatch(slice -> slice != TupleSlice.MEASURE))
-            tupleSpan(tuple, owner, sequence, empty, element, array);
-        if (tuple.slices().contains(TupleSlice.PREFIX)) {
-            var at = TupleSlice.PREFIX.location;
-            line("public " + sequence + " " + TupleSlice.PREFIX.binding + "(long to) {", at);
-            line("return to < 0 ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(0, to);", at);
-            line("}", at);
-        }
-        if (tuple.slices().contains(TupleSlice.SUFFIX)) {
-            var at = TupleSlice.SUFFIX.location;
-            line("public " + sequence + " " + TupleSlice.SUFFIX.binding + "(long from) {", at);
-            line("long size = " + tuple.size() + "();", at);
-            line("return from >= size ? " + empty + " : " + TupleSlice.INCLUSIVE.binding + "(from, size - 1);", at);
-            line("}", at);
-        }
-        if (tuple.split() != null) {
-            var split = tuple.split();
-            line("public " + sequence + " " + split.prefix() + "(long to) { return "
-                    + TupleSlice.PREFIX.binding + "(to); }", TupleSlice.PREFIX.location);
-            line("public " + sequence + " " + split.suffix() + "(long from) { return "
-                    + TupleSlice.SUFFIX.binding + "(from); }", TupleSlice.SUFFIX.location);
-        }
-        if (tuple.slices().contains(TupleSlice.MEASURE)) tupleMeasure(tuple, owner, sequence, empty, element, array);
         line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
@@ -700,104 +654,6 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
     }
-    // Pinned native Tuple.span, with an optional dispatch slot for the proven open terminal.
-    private void tupleSpan(FixedTupleOwner tuple, String owner, String sequence, String empty,
-                           String element, String arrays) {
-        var at = TupleSlice.INCLUSIVE.location;
-        var math = reference("java.lang.Math");
-        line("public " + sequence + " " + TupleSlice.INCLUSIVE.binding + "(long from, long end) {", at);
-        checkedInt("first", "from", at);
-        line("long fromIndex = first;", at);
-        line("long toIndex = end;", at);
-        line("long lastIndex = " + tuple.size() + "() - 1;", at);
-        line("boolean reverse = toIndex < fromIndex;", at);
-        line("if (reverse) { long swap = fromIndex; fromIndex = toIndex; toIndex = swap; }", at);
-        line("if (toIndex < 0 || fromIndex > lastIndex) return " + empty + ";", at);
-        line("fromIndex = " + math + ".max(fromIndex, 0);", at);
-        line("toIndex = " + math + ".min(toIndex, lastIndex);", at);
-        if (tuple.terminalSpan() != null) {
-            var span = tuple.terminalSpan();
-            line("if (toIndex >= prefix.length && !terminal." + tuple.emptyRead() + "()) {", at);
-            line("var tail = (" + type(span.capability()) + ") terminal;", at);
-            line("long tailEnd = toIndex - prefix.length;", at);
-            line("if (fromIndex >= prefix.length) {", at);
-            line("long start = fromIndex - prefix.length;", at);
-            line("return reverse ? tail." + span.span() + "(tailEnd, start) : tail." + span.span() + "(start, tailEnd);", at);
-            line("}", at);
-            line(element + "[] values = " + arrays + ".copyOfRange(prefix, (int) fromIndex, prefix.length);", at);
-            line("boolean[] positions = " + arrays + ".copyOfRange(nullable, (int) fromIndex, prefix.length);", at);
-            line("var result = new " + owner + "(values, positions, tail." + span.span() + "(0, tailEnd));", at);
-            line("return reverse ? result." + span.reverse() + "() : result;", at);
-            line("}", at);
-        }
-        line("int start = (int) fromIndex;", at);
-        line("int stop = (int) toIndex + 1;", at);
-        line("if (!reverse) return new " + owner + "(" + arrays + ".copyOfRange(prefix, start, stop), "
-                + arrays + ".copyOfRange(nullable, start, stop));", at);
-        line(element + "[] values = new " + element + "[stop - start];", at);
-        line("boolean[] positions = new boolean[values.length];", at);
-        line("for (int source = stop - 1, target = 0; source >= start; source--, target++) {", at);
-        line("values[target] = prefix[source];", at);
-        line("positions[target] = nullable[source];", at);
-        line("}", at);
-        line("return new " + owner + "(values, positions);", at);
-        line("}", at);
-    }
-    // The crossing branch also runs at the prefix boundary, with a zero-length terminal measure.
-    private void tupleMeasure(FixedTupleOwner tuple, String owner, String sequence, String empty,
-                              String element, String arrays) {
-        var at = TupleSlice.MEASURE.location;
-        line("public " + sequence + " " + TupleSlice.MEASURE.binding + "(long from, long length) {", at);
-        line("if (from < 0) { length = length + from; from = 0; }", at);
-        line("long lastIndex = " + tuple.size() + "() - 1;", at);
-        line("if (from > lastIndex || length <= 0) return " + empty + ";", at);
-        line("long count = length > lastIndex - from ? lastIndex - from + 1 : length;", at);
-        line("long end = from + count;", at);
-        line("if (end >= prefix.length && from >= prefix.length) return terminal." + tuple.terminalMeasure()
-                + "(from - prefix.length, count);", at);
-        checkedInt("start", "from", at);
-        checkedInt("stop", reference("java.lang.Math") + ".min(end, prefix.length)", at);
-        line(element + "[] values = " + arrays + ".copyOfRange(prefix, start, stop);", at);
-        line("boolean[] positions = " + arrays + ".copyOfRange(nullable, start, stop);", at);
-        line("if (end < prefix.length) return new " + owner + "(values, positions);", at);
-        line(sequence + " tail = terminal." + tuple.terminalMeasure() + "(0, count - (prefix.length - start));", at);
-        line("return new " + owner + "(values, positions, tail);", at);
-        line("}", at);
-    }
-    // Pinned native Tuple.append, using private sequence slots and checked element nullability.
-    private void tupleAppend(FixedTupleOwner tuple, String owner, String sequence, String iterator,
-                             String element, String arrays) {
-        var append = tuple.append();
-        var binding = append.binding();
-        line("public " + owner + " " + binding + "(" + sequence + " elements, boolean admitsNull) {", null);
-        line("if (terminal." + tuple.emptyRead() + "()) {", null);
-        line("int length = prefix.length;", null);
-        checkedInt("count", "elements." + tuple.size() + "()", null);
-        line(element + "[] copy = new " + element + "[length + count];", null);
-        line(reference("java.lang.System") + ".arraycopy(prefix, 0, copy, 0, length);", null);
-        line("int position = length;", null);
-        line(iterator + " cursor = elements." + tuple.open() + "();", null);
-        line(element + " item;", null);
-        line("while ((item = cursor." + tuple.next() + "()) != " + singleton(append.finished()) + ") copy[position++] = item;", null);
-        line("boolean[] positions = " + arrays + ".copyOf(nullable, copy.length);", null);
-        line("if (admitsNull) " + arrays + ".fill(positions, length, copy.length, true);", null);
-        line("return new " + owner + "(copy, positions);", null);
-        line("}", null);
-        line("return new " + owner + "(prefix, nullable, ((" + type(append.capability()) + ") terminal)."
-                + binding + "(elements, admitsNull));", null);
-        line("}", null);
-    }
-
-    /********************************************************************************
-     * Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others
-     *
-     * This program and the accompanying materials are made available under the
-     * terms of the Apache License, Version 2.0 which is available at
-     * http://www.apache.org/licenses/LICENSE-2.0
-     *
-     * SPDX-License-Identifier: Apache-2.0
-     ********************************************************************************/
-    // Adapted from ceylon.language.Array's native stream path and ArrayIterator.
     private void array(ArrayOwner array) {
         var name = type(array.type());
         var cursor = type(array.iterator());
@@ -836,17 +692,6 @@ final class JavaEmitter {
                     + "(view, admitsNull) : new " + name + "(source, admitsNull);", array.constructor());
             line("}", null);
         }
-        if (array.tupleConversion()) {
-            // Both callers provide an immutable boxed backing by the time it reaches the Tuple.
-            var tuple = type(FIXED_TUPLE);
-            line("private " + tuple + " " + ArrayOwner.TO_TUPLE + "() {", null);
-            line("if (elements.length == 0) throw new " + reference("ceylon.language.AssertionError")
-                    + "(\"array must not be empty\");", null);
-            line("boolean[] positions = new boolean[elements.length];", null);
-            line("if (admitsNull) " + reference("java.util.Arrays") + ".fill(positions, true);", null);
-            line("return new " + tuple + "(elements, positions);", null);
-            line("}", null);
-        }
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
@@ -866,7 +711,6 @@ final class JavaEmitter {
             line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
             line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
             line("}", null);
-            for (var method : sequence.methods()) arrayMethod(name, sequence, method);
         }
         line("}", null);
     }
@@ -896,116 +740,6 @@ final class JavaEmitter {
                 + "(" + wide + " + \" cannot be safely converted into a 32-bit integer\");", at);
     }
 
-    private void arrayMethod(String owner, ArraySequenceBridge sequence, ArrayMethod method) {
-        var at = method.location();
-        var binding = method.binding();
-        var callback = method.callback() == null ? "" : type(method.callback()) + " callback";
-        var operation = method.operation();
-        switch (operation) {
-            case FIRST -> line("public java.lang.Object " + binding + "() { return elements.length > 0 ? elements[0] : null; }", at);
-            case LAST -> line("public java.lang.Object " + binding + "() { return elements.length > 0 ? elements[elements.length - 1] : null; }", at);
-            case GET_FROM_FIRST -> {
-                line("public java.lang.Object " + binding + "(long index) {", at);
-                line("return index < 0 || index >= elements.length ? null : elements[(int) index];", at);
-                line("}", null);
-            }
-            case SPAN_FROM, SPAN_TO -> {
-                boolean suffix = operation == ArrayOperation.SPAN_FROM;
-                line("private " + owner + " " + binding + "(long bound) {", at);
-                if (suffix) {
-                    line("int from = (int) java.lang.Math.clamp(bound, 0L, elements.length);", at);
-                    line("int to = elements.length;", at);
-                } else {
-                    line("int from = 0;", at);
-                    line("int to = (int) (java.lang.Math.clamp(bound, -1L, elements.length - 1L) + 1L);", at);
-                }
-                line("return new " + owner + "(java.util.Arrays.copyOfRange(elements, from, to), admitsNull);", at);
-                line("}", null);
-            }
-            case SPAN -> {
-                line("private " + owner + " " + binding + "(long from, long to) {", at);
-                line("boolean descending = from > to;", at);
-                line("long lower = descending ? to : from;", at);
-                line("long upper = descending ? from : to;", at);
-                line("int start = (int) java.lang.Math.clamp(lower, 0L, elements.length);", at);
-                line("int end = (int) (java.lang.Math.clamp(upper, -1L, elements.length - 1L) + 1L);", at);
-                line("java.lang.Object[] copy = java.util.Arrays.copyOfRange(elements, start, end);", at);
-                line("if (descending) {", at);
-                line("for (int left = 0, right = copy.length - 1; left < right; left++, right--) {", at);
-                line("java.lang.Object item = copy[left];", at);
-                line("copy[left] = copy[right];", at);
-                line("copy[right] = item;", at);
-                line("}", null);
-                line("}", null);
-                line("return new " + owner + "(copy, admitsNull);", at);
-                line("}", null);
-            }
-            case MEASURE -> {
-                // The original ArraySequence.measure guard establishes positive overlap.
-                line("private " + owner + " " + binding + "(long from, long length) {", at);
-                line("long end = from + length;", at);
-                line("int startOffset = (int) java.lang.Math.max(from, 0L);", at);
-                line("int endOffset = (int) java.lang.Math.min(end, elements.length);", at);
-                line("return new " + owner + "(java.util.Arrays.copyOfRange(elements, startOffset, endOffset), admitsNull);", at);
-                line("}", null);
-            }
-            case EACH -> {
-                line("public void " + binding + "(" + callback + ") {", at);
-                line("for (java.lang.Object elem : elements) callback.$invoke(elem);", at);
-                line("}", null);
-            }
-            case COUNT -> {
-                line("public long " + binding + "(" + callback + ") {", at);
-                line("int count = 0;", at);
-                line("for (java.lang.Object elem : elements) if (callback.$invoke(elem)) count++;", at);
-                line("return count;", at);
-                line("}", null);
-            }
-            case ANY, EVERY -> {
-                boolean every = operation == ArrayOperation.EVERY;
-                line("public boolean " + binding + "(" + callback + ") {", at);
-                line("for (java.lang.Object elem : elements) if (" + (every ? "!" : "") + "callback.$invoke(elem)) return " + !every + ";", at);
-                line("return " + every + ";", at);
-                line("}", null);
-            }
-            case FIND, FIND_LAST -> {
-                line("public java.lang.Object " + binding + "(" + callback + ") {", at);
-                line(operation == ArrayOperation.FIND
-                        ? "for (int i = 0; i < elements.length; i++) {"
-                        : "for (int i = elements.length - 1; i >= 0; i--) {", at);
-                line("java.lang.Object elem = elements[i];", at);
-                line("if (elem != null && callback.$invoke(elem)) return elem;", at);
-                line("}", null);
-                line("return null;", at);
-                line("}", null);
-            }
-            case REDUCE -> {
-                line("public java.lang.Object " + binding + "(" + callback + ") {", at);
-                line("if (elements.length == 0) return null;", at);
-                line("java.lang.Object partial = elements[0];", at);
-                line("for (int i = 1; i < elements.length; i++) partial = callback.$invoke(partial, elements[i]);", at);
-                line("return partial;", at);
-                line("}", null);
-            }
-            case SORT -> {
-                var ordering = sequence.ordering();
-                line("private " + type(sequence.sequential()) + " " + binding + "(" + callback + ") {", at);
-                line("if (elements.length == 0) return " + singleton(sequence.empty()) + ";", at);
-                line("var copy = new " + owner + "(elements.clone(), admitsNull);", at);
-                line("copy." + ArrayOwner.SORT_IN_PLACE + "(callback);", at);
-                line("return new " + type(sequence.arraySequence()) + "(copy);", at);
-                line("}", null);
-                var nativeAt = ordering.sortInPlace();
-                line("private void " + ArrayOwner.SORT_IN_PLACE + "(" + callback + ") {", nativeAt);
-                line("java.util.Arrays.sort(elements, (left, right) -> {", nativeAt);
-                line("var order = callback.$invoke(left, right);", nativeAt);
-                line("return order == " + singleton(ordering.larger()) + " ? 1 : order == "
-                        + singleton(ordering.smaller()) + " ? -1 : 0;", nativeAt);
-                line("});", null);
-                line("}", null);
-            }
-        }
-    }
     private void producer(Producer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         // The verified map comprehension retains its Iterable receiver as $owner.

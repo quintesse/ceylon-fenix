@@ -8,6 +8,7 @@ import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
+import org.eclipse.ceylon.model.typechecker.model.Value;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Reified virtual members linked from checked declarations to the authenticated runtime interface. */
@@ -113,6 +114,26 @@ final class ReifiedIterableMembers {
         descriptor.append(")").append(descriptor(result));
         return members.contains(LanguageRuntime.ITERABLE, root.getName(), descriptor.toString())
                 ? new Binding(root.getName(), List.copyOf(physical), result) : null;
+    }
+
+    Binding resolveRead(Declaration target) {
+        if (!(target instanceof Value value) || !(value.getRefinedDeclaration() instanceof Value root)) return null;
+        var unit = value.getUnit();
+        var owner = unit.getIterableDeclaration();
+        if (root.getContainer() != owner || root != owner.getDirectMember(root.getName(), null, false)) return null;
+        var logical = root.getType().resolveAliases();
+        var element = owner.getTypeParameters().getFirst().getType();
+        var absent = owner.getTypeParameters().getLast().getType();
+        Kind result;
+        if (logical.isExactly(unit.getIntegerType())) result = Kind.INTEGER;
+        else if (logical.isExactly(unit.getBooleanType())) result = Kind.BOOLEAN;
+        else if (logical.isExactly(element) || logical.isUnion() && logical.getCaseTypes().size() == 2
+                && logical.getCaseTypes().stream().anyMatch(type -> type.isExactly(element))
+                && logical.getCaseTypes().stream().anyMatch(type -> type.isExactly(absent))) result = Kind.ERASED;
+        else return null;
+        var name = SourceLibrarySymbols.getter(root.getName());
+        return members.contains(LanguageRuntime.ITERABLE, name, "()" + descriptor(result))
+                ? new Binding(name, List.of(), result) : null;
     }
 
     static Kind resultCarrier(Type raw, TypeParameter variable, Unit unit) {
