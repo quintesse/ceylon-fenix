@@ -1782,6 +1782,105 @@ class CompileCommandTest {
         assertFalse(Files.exists(dir.resolve("rejected")));
     }
 
+    @Test void linkedPlatformLeavesKeepCheckedAliasesAndObjectIdentity() throws Exception {
+        var archive = dir.resolve("language.jar");
+        copyRuntimeFixture(archive);
+        fixture("""
+                import ceylon.language { hash=identityHash, upper=infinity, endOfInput=finished }
+                class Token() {}
+                Integer identityHash(Identifiable item) { print("local hash"); return 19; }
+                Float infinity = 2.0;
+                Token marked(Token item) { print("argument"); return item; }
+                Finished sentinel() => endOfInput;
+                shared void run() {
+                    value token = Token();
+                    print(identityHash(token));
+                    print(infinity);
+                    print(hash { identifiable = marked(token); } == hash(token));
+                    print(upper > 1.0);
+                    {String?*} inputs = {null, "tail"};
+                    value cursor = inputs.iterator();
+                    if (!is Finished first = cursor.next()) { print(if (exists first) then first else "null data"); }
+                    if (!is Finished second = cursor.next()) { print(if (exists second) then second else "missing"); }
+                    if (is Finished end = cursor.next()) { print(end === sentinel()); }
+                    if (is Finished again = cursor.next()) { print(again === sentinel()); }
+                }
+                """);
+        var compiled = compileFixture("--out", "linked", "--entry", "run", "--language-runtime",
+                archive.toString(), "test.ceylon");
+        assertEquals(0, compiled.exit, compiled.err);
+        var classes = dir.resolve("linked/classes");
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(archive).keySet()));
+        var invocations = invocations(Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"))).stream()
+                .map(CompileCommandTest::memberKey).toList();
+        assertEquals(2, Collections.frequency(invocations, "ceylon/language/identityHash_.identityHash(Ljava/lang/Object;)J"));
+        assertEquals(1, Collections.frequency(invocations, "ceylon/language/infinity_.get_()D"));
+        assertBatchExit("", packFixture("linked.jar", "linked/classes"));
+        for (var artifact : List.of("linked/classes", "linked.jar"))
+            assertBatchExit("local hash\n19\n2.0\nargument\ntrue\ntrue\nnull data\ntail\ntrue\ntrue\n",
+                    process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                            artifact + File.pathSeparator + archive, program)));
+    }
+
+    @Test void linkedIdentityHashUsesTheAuthenticatedBooleanBox() throws Exception {
+        var archive = dir.resolve("language.jar");
+        copyRuntimeFixture(archive);
+        fixture("""
+                import ceylon.language { platformHash=identityHash }
+                Integer hashed(Boolean flag) => platformHash(flag);
+                shared void run() {
+                    print(platformHash(true) == hashed(true));
+                    print(platformHash(false) == hashed(false));
+                }
+                """);
+        var sparse = compileFixture("--out", "rejected", "--entry", "run", "--language-runtime",
+                archive.toString(), "test.ceylon");
+        assertEquals(1, sparse.exit, sparse.err);
+        assertTrue(sparse.err.contains("No public boxed representation"), sparse.err);
+        assertFalse(Files.exists(dir.resolve("rejected")));
+
+        var upstream = upstreamBootstrap();
+        var language = upstream.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
+        var common = upstream.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar");
+        var model = upstream.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
+        var linked = compileFixture("--out", "linked", "--entry", "run", "--language-runtime", language.toString(),
+                "--java-dependency", common.toString(), "--java-dependency", model.toString(), "test.ceylon");
+        assertEquals(0, linked.exit, linked.err);
+        var classes = dir.resolve("linked/classes");
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        var calls = invocations(Files.readAllBytes(classes.resolve(program.replace('.', '/') + ".class"))).stream()
+                .map(CompileCommandTest::memberKey).toList();
+        var hash = "ceylon/language/identityHash_.identityHash(Ljava/lang/Object;)J";
+        assertEquals(3, Collections.frequency(calls, hash));
+        for (int i = 0; i < calls.size(); i++) if (calls.get(i).equals(hash))
+            assertEquals("ceylon/language/Boolean.instance(Z)Lceylon/language/Boolean;", calls.get(i - 1));
+        Files.writeString(dir.resolve("BooleanIdentityObserver.java"), """
+                import java.util.Arrays;
+                public class BooleanIdentityObserver {
+                    public static void main(String[] args) throws Exception {
+                        var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        var hashed = Arrays.stream(program.getDeclaredMethods())
+                                .filter(method -> method.getReturnType() == long.class
+                                        && Arrays.equals(method.getParameterTypes(), new Class<?>[] {boolean.class}))
+                                .findFirst().orElseThrow();
+                        hashed.setAccessible(true);
+                        for (boolean flag : new boolean[] {true, false}) {
+                            long expected = System.identityHashCode(ceylon.language.Boolean.instance(flag));
+                            if ((long) hashed.invoke(null, flag) != expected)
+                                throw new AssertionError("Wrong linked Boolean identity");
+                        }
+                        program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var cp = String.join(File.pathSeparator, language.toString(), common.toString(), model.toString(), classes.toString());
+        assertBatchExit("", compileObserver(cp, "BooleanIdentityObserver.java"));
+        assertBatchExit("true\ntrue\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                cp + File.pathSeparator + "observer", "BooleanIdentityObserver")));
+    }
+
     @Test void nativeClassNameArchiveLinksThroughPublicCliWithVerifiedOwner() throws Exception {
         var archive = dir.resolve("language.jar");
         assertBatchExit("", process("java", List.of("-cp", lib + "/*",

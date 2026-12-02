@@ -78,13 +78,17 @@ final class LanguageRuntime {
 
     // Authenticate contents independently of ZIP timestamps, ordering and compression.
     private static final Map<String, Pin> NATIVE_PINS = Map.ofEntries(
-            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(2085, "3e1f9b9dde8affc3156223f1115a34c438195e324160e78df134bbfa47a99091")),
+            Map.entry("META-INF/ceylon-fenix/jvm-leaf-bindings.tsv", new Pin(287, "e2e4c857ea830e43e2fcbb11fdfd11f2aa204b76f99241c9789582b542e35d74")),
+            Map.entry("META-INF/ceylon-fenix/jvm-leaf-source-map.tsv", new Pin(914, "7794e90a8a18cd79a6e9f6285b99ca4cd4ea1976b10642506a4cceca8df28c7e")),
+            Map.entry("META-INF/ceylon-fenix/library-entries.tsv", new Pin(3675, "799f0c8a7e239553f85d614f6d5b620f0c9687692ad323091a44b67ef8757b38")),
+            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(2419, "90ac93c55a3241cc6a998eb46a34498a63ce65e731ece970a26ac4256c59c13f")),
             Map.entry("META-INF/licenses/language-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
             Map.entry("META-INF/licenses/model-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
             Map.entry("ceylon/language/Binary$impl.class", new Pin(1194, "9597e60c14514de6bbe6c41facfd92c78814cf155470a0c270b61f4de6b15d5a")),
             Map.entry("ceylon/language/Binary.class", new Pin(1031, "e70b8fd2ac00488763a7ed0a5e9171f4800a65503a9ce8854ae40ac0d2d8f757")),
             Map.entry("ceylon/language/Comparable.class", new Pin(1172, "8cbadd5fc3d1776196019bd57882cbe7951b43f7699fe37a5e9513c39f8316bf")),
-            Map.entry("ceylon/language/Comparison.class", new Pin(653, "3d3c7ad9799446f85a3608513cc10a5042d81a55e0f8145f73974c5fd58aaa96")),
+            Map.entry("ceylon/language/Comparison.class", new Pin(653, "99703e933fdcb22c4d8fffbfcf11d5ae35c6b6692c8e8f4b0f022886ce2f5800")),
+            Map.entry("ceylon/language/Finished.class", new Pin(313, "c675e5bc3bac81c8936840b9615cf5fa0ccbf3b2584a38158e615c5921e502d3")),
             Map.entry("ceylon/language/Invertible$impl.class", new Pin(866, "de2dd216944d47908f538d38bed89a86da2dd0e467c2fc08d79395dc391ddd33")),
             Map.entry("ceylon/language/Invertible.class", new Pin(636, "bad6e6b91faa5a9628a7f0ec36d95f110cd25b8dec8b319d4e9e19c406ed9aeb")),
             Map.entry("ceylon/language/NativeAnnotation$annotation$.class", new Pin(615, "c41e21e65a8fa80891b3486b725d36fe79ba5bd654adc691c53c82ec7a183cd0")),
@@ -94,6 +98,10 @@ final class LanguageRuntime {
             Map.entry("ceylon/language/className_.class", new Pin(1017, "b826ef60f6a404a763a59703720f8e63d47b37168dcc0d60f582a6c44809138d")),
             Map.entry("ceylon/language/equal_$$t1$holder.class", new Pin(423, "5bb30da295915b282cce2cc0aceec1fb4e71bb3644d4552a9b0e26de72dc13f0")),
             Map.entry("ceylon/language/equal_.class", new Pin(793, "6ae1c0d1118936f54ff5b24b1315405f6c9510ba91b3afaa84df4f3a1f9c1f89")),
+            Map.entry("ceylon/language/finished_$$t6$holder.class", new Pin(435, "1a70fb97b96a6dd487e6e4199b47c6ac67a2d526aa767664ff94dcd3789da094")),
+            Map.entry("ceylon/language/finished_.class", new Pin(772, "4eaafa99254259ca09a43bdbec31693296ea10dcccf78e4b4800ae8f3890440a")),
+            Map.entry("ceylon/language/identityHash_.class", new Pin(596, "ebe674f3bd95affa336276035f2646ebf4e212dffa81cb39d0bc0127ddd68a10")),
+            Map.entry("ceylon/language/infinity_.class", new Pin(516, "67c700115ca8d83a8309b9bc51d9536d2840dce9f051ac087e5d89a8237d58f1")),
             Map.entry("ceylon/language/larger_$$t3$holder.class", new Pin(427, "d8420e51629e820848243665432191a7f3d230206a065838828da7871480facf")),
             Map.entry("ceylon/language/larger_.class", new Pin(872, "d1a482723b5c3e9a3c9fe31cd2ba5204da8da28c73d52354a8a3e87a1bdcbeba")),
             Map.entry("ceylon/language/largest_.class", new Pin(817, "669965cd4bd08c81c91e967ddd45fce1f751c10ff53edac5d408d07e09c20307")),
@@ -151,6 +159,8 @@ final class LanguageRuntime {
             var entry = enumeration.nextElement();
             var name = entry.getName();
             if (!seen.add(name)) throw invalid(supplied, "duplicate ZIP entry " + name);
+            if (name.equalsIgnoreCase(JarFile.MANIFEST_NAME) || name.startsWith("META-INF/versions/"))
+                throw invalid(supplied, "JAR manifests and multi-release entries are unsupported (unexpected entry " + name + ")");
             if (entry.isDirectory() && entry.getSize() == 0
                     && NATIVE_PINS.keySet().stream().anyMatch(path -> path.startsWith(name))) continue;
             var pin = NATIVE_PINS.get(name);

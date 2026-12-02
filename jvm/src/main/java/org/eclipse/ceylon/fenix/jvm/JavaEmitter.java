@@ -2,7 +2,6 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
-import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 

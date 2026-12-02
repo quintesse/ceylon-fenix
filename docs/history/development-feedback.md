@@ -19130,3 +19130,47 @@ Repacked authentic content linked. Modified class content, changed
 source provenance and a changed pinned Binary body failed before
 publication.
 [Independent stock evidence](<E:/fenix-validation/bootstrap-m24-self-protocol-consumer-20261202/independent review/frozen-cc5cadc7 relocated self protocols>)
+
+
+### Finished and checked JVM platform declarations
+
+The final CLI focus passed nine of nine in 41.813 seconds. Both
+restored tests, the aliased native call and Boolean identity tests,
+and the maintained upstream archive rejection case passed. The
+historical checked native declaration and malformed member tests
+passed two of two in 8.891 seconds.
+[Focused logs and XML](<E:/fenix-validation/bootstrap-m24-finished-platform-preview-20261202>)
+
+Round 1 ran the full command in 438.563 seconds with 733 tests,
+624 passes, and 109 failures. It exposed a prior-green diagnostic
+regression. Independent stock review also reproduced the upstream
+Boolean boxing regression. Round 2 was canceled after 69.790 seconds
+when round 1's diagnostic finding arrived. The round 2 inputs had the
+Boolean fix and lacked the subsequent diagnostic correction.
+[Round 1 evidence](<E:/fenix-validation/bootstrap-m24-platform-finished-20261203/evidence>) · [Canceled round 2 wrapper](<E:/fenix-validation/bootstrap-m24-platform-finished-round-2-20261203/evidence>)
+
+The sibling-free round 3 tree `8b052e50a9711365a32d2a2efaf9716a846f8b7a`
+ran on Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 430.855 seconds. Of 734 tests, 626
+passed, 108 failed and zero skipped. CLI passed 99 of 132,
+JVM passed 353 of 428, and the typechecker passed all 174.
+All 1,961 input hashes and three runtime JAR pins matched.
+Both maintained targets recovered, with no prior-pass loss
+or already-failing diagnostic category change. The comparison
+compound now reaches its missing boxed Integer dependency.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-platform-finished-round-3-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-platform-finished-round-3-20261203/evidence/status-vs-self-protocols.json>)
+
+Separate frozen compiler preparation succeeded in 1.347 seconds.
+Independent stock verification covers canonical Finished across
+class directories, executable JARs and separate defining loaders,
+nullable cursor data, authentic JVM static symbols and source maps,
+and checked Ceylon aliases and Java consumers. It also checks the
+real upstream Boolean boxes and the Fenix absent-box refusal.
+The two archive builds match SHA-256
+`1e3a5dbef9f4f2d0e4aad315649dbaf73e100ed9a0dd2450fd6546dc40e33b62`.
+[Independent replay](<E:/fenix-validation/bootstrap-m24-finished-platform-20261203/independent review>)

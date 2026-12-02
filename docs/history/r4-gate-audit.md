@@ -5273,3 +5273,51 @@ The clean suite recorded 622 passes and 110 failures with no prior
 pass losses. All original Ceylon units and assertions are preserved.
 The branch remains on hold.
 [Frozen evidence](<E:/fenix-validation/bootstrap-m24-public-self-protocols-20261202/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-self-protocol-consumer-20261202/independent review/frozen-cc5cadc7 relocated self protocols>)
+
+
+### M24 demand recovery for Finished and checked JVM platform declarations
+
+The starting point is `e839a76b` with 110 failures. The maintained
+Finished cross-process case and the independently compiled JVM-leaf
+observer are two distinct whole targets. The actual boxed Integer
+owner and the old filename-sensitive comparison outcomes remain
+outside this increment. A public Iterator contract would also
+require verified payload transport and a separate consumer ABI.
+
+The shared public writer emits the original checked Finished base
+and object. Applications link transitive Comparison demand to the
+same authenticated archive. Published JVM implementations use
+ordinary expression, block and return lowering with Java platform
+symbols bound by their checked declarations. The historic checker
+shape verification remains available to its tests and is separate
+from the production selection of checked native JVM implementations.
+
+Stock Java observes identityHash's single real platform invocation
+and widening, the positive infinity bits, canonical cursor
+exhaustion and defining-loader identity. The public source map names
+`identityHash.ceylon:22:19` and `infinity.ceylon:29:19`. The archive
+records real entry bytes and checked platform symbols. Authentication
+continues to compare entries against independent pinned fingerprints.
+
+The first review found that a semantically valid Boolean could reach
+the upstream identity hash as a Java Boolean box. The corrected
+boundary applies authenticated upstream boxing before the call. The
+Fenix archive accepts already-proven Identifiable object references
+and diagnoses a Boolean that requires an unavailable public box.
+The new witness verifies both Boolean identities against the original
+upstream instance and checks that every hash call uses that instance
+factory. It also checks the located refusal with the sparse archive.
+
+The first full review also found that the located Float and Byte
+refusals had lost their existing diagnostic prefix. The corrected
+messages preserve the Integer-specific box requirement and the
+other missing-box diagnostics. Both historical and new assertions
+remain in the suite.
+
+Independent review approved `8b052e50a9711365a32d2a2efaf9716a846f8b7a`.
+The two maintained cases recovered and both new cases passed. The
+separate stock observer verified the real original JVM member calls,
+object equality avoidance, source positions and identity across
+loaders. The bootstrap check continues to reject alias and Java
+binding lookalikes. The branch remains on hold.
+[Frozen evidence](<E:/fenix-validation/bootstrap-m24-platform-finished-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-finished-platform-20261203/independent review>)

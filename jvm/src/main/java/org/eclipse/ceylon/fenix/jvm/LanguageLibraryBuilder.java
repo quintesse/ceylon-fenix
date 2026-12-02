@@ -11,6 +11,10 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.CheckedUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
+import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
+import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 
 /** Builds the pinned native bootstrap archive from the staged compiler distribution. */
 public final class LanguageLibraryBuilder {
@@ -71,7 +75,8 @@ public final class LanguageLibraryBuilder {
                 var file = sources.resolve("ceylon/language/" + annotation.owner() + ".java");
                 javaFiles.add(write(file, project(annotation).getBytes(StandardCharsets.UTF_8)));
             }
-            addCheckedDeclarations(checked, sources, javaFiles, provenance);
+            var emitted = addCheckedDeclarations(checked, sources, javaFiles, provenance);
+            recordJvmOrigins(checked, emitted, classes);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), diagnostics, writer, manager -> manager))
@@ -83,6 +88,7 @@ public final class LanguageLibraryBuilder {
                     VerifiedLanguageSlice.sourceDigests().get("language/src/ceylon/language/className.ceylon"));
             provenance.forEach((path, digest) -> record.append(digest).append('\t').append(path).append('\n'));
             write(classes.resolve("META-INF/ceylon-fenix/library-sources.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
+            recordEntries(classes);
             var jar = stage.resolve("library.jar");
             packageClasses(classes, jar);
             new OutputPublication().publish(jar, output);
@@ -93,14 +99,20 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static void addCheckedDeclarations(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
+    private static Map<String, JavaEmitter.Output> addCheckedDeclarations(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
             Map<String, String> provenance) throws IOException {
         var diagnostics = new ArrayList<org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic>();
         var units = new ArrayList<>(checked.orderingUnits());
+        units.add(checked.finished().unit());
+        provenance.putAll(VerifiedLanguageSlice.finishedSourceDigests());
         var nativeByte = checked.nativeNumbers().bytes().getType();
         for (var protocol : checked.numericProtocols()) {
             if (nativeByte.getSupertype(protocol.declaration()) == null) continue;
             units.add(protocol.unit());
+        }
+        for (var body : checked.publishedJvmDeclarations()) {
+            units.add(body.unit());
+            provenance.put(body.leaf().upstream(), body.leaf().digest());
         }
         var lowering = new ScalarLowering(diagnostics);
         var application = lowering.lowerVerifiedLibrary(checked, units);
@@ -137,6 +149,49 @@ public final class LanguageLibraryBuilder {
         provenance.putAll(VerifiedLanguageSlice.comparisonSourceDigests());
         provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
         provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
+        return emitted;
+    }
+
+    private static void recordJvmOrigins(VerifiedLanguageSlice checked, Map<String, JavaEmitter.Output> emitted,
+            Path root) throws IOException {
+        var bindings = new StringBuilder();
+        var mappings = new StringBuilder();
+        for (var body : checked.publishedJvmDeclarations()) {
+            var declaration = (TypedDeclaration)body.implementation().getDeclarationModel();
+            var owner = declaration.getQualifiedNameString().replace("::", ".") + "_";
+            var member = declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function
+                    ? declaration.getName() : "get_";
+            var abi = CheckedLibraryExports.descriptor(CheckedLibraryExports.argumentCarriers(declaration),
+                    CheckedLibraryExports.carrier(declaration.getType()));
+            var used = new LinkedHashSet<PlatformJavaMembers.Key>();
+            body.implementation().visit(new Visitor() {
+                @Override public void visit(Tree.StaticMemberOrTypeExpression expression) {
+                    var target = body.symbols().get(expression.getDeclaration());
+                    if (target != null) used.add(target.key());
+                    super.visit(expression);
+                }
+            });
+            for (var target : used)
+                bindings.append(body.leaf().upstream()).append('\t').append(target.owner()).append('\t')
+                        .append(target.name()).append('\t').append(target.descriptor()).append('\t')
+                        .append(owner).append('\t').append(member).append('\t').append(abi).append('\n');
+            mappings.append(Objects.requireNonNull(emitted.get(owner)).sourceMap());
+        }
+        var metadata = root.resolve("META-INF/ceylon-fenix");
+        write(metadata.resolve("jvm-leaf-bindings.tsv"), bindings.toString().getBytes(StandardCharsets.UTF_8));
+        write(metadata.resolve("jvm-leaf-source-map.tsv"), mappings.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void recordEntries(Path root) throws IOException {
+        var entries = new TreeMap<String, byte[]>();
+        try (var files = Files.walk(root)) {
+            for (var file : files.filter(Files::isRegularFile).toList())
+                entries.put(root.relativize(file).toString().replace(File.separatorChar, '/'), Files.readAllBytes(file));
+        }
+        var record = new StringBuilder();
+        entries.forEach((name, bytes) -> record.append(name).append('\t').append(bytes.length).append('\t')
+                .append(NativeNumbers.digest(bytes)).append('\n'));
+        write(root.resolve("META-INF/ceylon-fenix/library-entries.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static Pin metadata(String name, String digest) {

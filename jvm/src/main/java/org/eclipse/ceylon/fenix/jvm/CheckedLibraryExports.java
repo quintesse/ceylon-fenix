@@ -32,9 +32,10 @@ final class CheckedLibraryExports {
         var exports = new CheckedLibraryExports(bindings);
         var objects = new LinkedHashMap<ScalarIr.Reference, DeclarationShape>();
         var declarations = new LinkedHashMap<ScalarIr.Reference, ClassOrInterface>();
-        var methods = new LinkedHashMap<String, Function>();
+        var methods = new LinkedHashMap<String, TypedDeclaration>();
         for (var unit : units) for (var syntax : unit.compilationUnit().getDeclarations()) {
             var declaration = syntax.getDeclarationModel();
+            if (declaration.isNativeHeader() || declaration.isNativeImplementation() && !bindings.containsKey(declaration)) continue;
             var model = syntax instanceof Tree.ObjectDefinition item ? item.getAnonymousClass() : declaration;
             var kind = syntax instanceof Tree.ObjectDefinition ? Shape.OBJECT
                     : model instanceof org.eclipse.ceylon.model.typechecker.model.Interface ? Shape.INTERFACE : Shape.CLASS;
@@ -44,8 +45,8 @@ final class CheckedLibraryExports {
                 var physical = Objects.requireNonNull(references.get(owner));
                 objects.put(physical, shape);
                 declarations.put(physical, owner);
-            } else if (model instanceof Function method) {
-                methods.put(Objects.requireNonNull(bindings.get(method)), method);
+            } else if (model instanceof TypedDeclaration typed) {
+                methods.put(Objects.requireNonNull(bindings.get(typed)), typed);
             }
         }
 
@@ -72,7 +73,10 @@ final class CheckedLibraryExports {
             var declaration = Objects.requireNonNull(methods.get(function.binding()));
             var owner = exports.declarations.get(declaration);
             var signature = exports.signature(owner, declaration, false);
-            var typeParameters = declaration.getTypeParameters().stream().map(exports::methodParameter).toList();
+            if (declaration instanceof Value value) signature = new Member(owner.binaryName(), "get_", true,
+                    value.getName(), signature.result(), List.of(), owner.binaryName(), "get_", false);
+            var typeParameters = declaration instanceof Function method
+                    ? method.getTypeParameters().stream().map(exports::methodParameter).toList() : List.<String>of();
             functions.put(function.binding(), new PublishedFunction(owner, signature, typeParameters));
         }
         return new Linkage(Map.copyOf(objects), Map.of(), Map.copyOf(implementations), Map.copyOf(slots),
@@ -102,8 +106,12 @@ final class CheckedLibraryExports {
 
     private void member(ClassOrInterface owner, ScalarIr.Function method, Map<String, Member> implementations,
             Map<String, String> slots, Map<String, Member> publicSlots) {
-        var declared = owner.getMembers().stream().filter(member -> method.implementation().equals(bindings.get(member)))
-                .filter(TypedDeclaration.class::isInstance).map(TypedDeclaration.class::cast).findFirst().orElse(null);
+        var declared = bindings.entrySet().stream()
+                .filter(entry -> method.implementation().equals(entry.getValue()))
+                .map(Map.Entry::getKey).filter(TypedDeclaration.class::isInstance).map(TypedDeclaration.class::cast)
+                .filter(member -> member.getContainer() instanceof ClassOrInterface container
+                        && (owner == container || owner.getType().getSupertype(container) != null))
+                .findFirst().orElse(null);
         var shape = declarations.get(owner);
         var signature = declared == null ? provider(owner, method, shape)
                 : signature(shape, declared, owner.getSelfType() == null && shape.shape() == Shape.INTERFACE
@@ -185,6 +193,10 @@ final class CheckedLibraryExports {
         var unit = type.getDeclaration().getUnit();
         if (type.isExactly(unit.getStringType()))
             return new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
+        if (type.isExactly(unit.getIdentifiableType()))
+            return new TypeUse("java.lang.Object", "java.lang.Object", "Identifiable", Set.of("java.lang.Object"));
+        if (type.isExactly(unit.getFloatType()))
+            return scalarGetter(ScalarIr.Kind.FLOAT);
         if (type.isExactly(unit.getIntegerType()))
             return scalarGetter(ScalarIr.Kind.INTEGER);
         if (type.isExactly(unit.getBooleanType()))
@@ -217,6 +229,7 @@ final class CheckedLibraryExports {
         var erasure = type(checked).erasure();
         return switch (erasure) {
             case "long" -> ScalarIr.Kind.INTEGER;
+            case "double" -> ScalarIr.Kind.FLOAT;
             case "boolean" -> ScalarIr.Kind.BOOLEAN;
             case "java.lang.String" -> ScalarIr.Kind.STRING;
             case "java.lang.Object" -> ScalarIr.Kind.ERASED;
@@ -232,6 +245,7 @@ final class CheckedLibraryExports {
     private static String descriptor(ScalarIr.Kind type) {
         if (type == ScalarIr.Kind.BOOLEAN) return "Z";
         if (type == ScalarIr.Kind.INTEGER) return "J";
+        if (type == ScalarIr.Kind.FLOAT) return "D";
         if (type == ScalarIr.Kind.STRING) return "Ljava/lang/String;";
         if (type == ScalarIr.Kind.ERASED) return "Ljava/lang/Object;";
         return "L" + ((ScalarIr.Reference) type).binding().replace('.', '/') + ";";

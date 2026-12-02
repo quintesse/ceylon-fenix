@@ -50,6 +50,7 @@ public final class VerifiedLanguageSlice {
     private final String nativeName;
     private final String stringDeclaration;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
+    private final List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations;
     private final VerifiedStreamUnit iterator;
     private final VerifiedStreamUnit iterable;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
@@ -75,7 +76,8 @@ public final class VerifiedLanguageSlice {
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
-            List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
+            List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations,
+            List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
@@ -90,6 +92,7 @@ public final class VerifiedLanguageSlice {
         this.nativeName = nativeName;
         this.stringDeclaration = stringDeclaration;
         this.jvmLeaves = List.copyOf(jvmLeaves);
+        this.publishedJvmDeclarations = List.copyOf(publishedJvmDeclarations);
         this.iterator = streams.getFirst();
         this.iterable = streams.getLast();
         this.runtimeObjects = List.copyOf(runtimeObjects);
@@ -117,7 +120,7 @@ public final class VerifiedLanguageSlice {
         var protocols = VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name),
-                false, false, false, false, false, false, false, false, protocols);
+                false, false, false, false, false, false, protocols, LanguageBootstrap::loadForPublication);
     }
 
     /** Checks the usual bundle with the supplied, byte-pinned Comparison source stream. */
@@ -303,18 +306,29 @@ public final class VerifiedLanguageSlice {
     private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
             boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
             boolean emptyOrSingleton, boolean optionalSingleton, boolean formatHelpers, Set<String> selected) {
+        return check(resources, nominalRuntime, characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton,
+                formatHelpers, selected, sources -> LanguageBootstrap.load(sources, checkJvmLeaves, runtimeObjects,
+                        nominalRuntime, selected.contains(VerifiedFloatParser.SOURCE),
+                        selected.contains(VerifiedStringBuilder.SOURCE), formatHelpers, PlatformJavaMembers::resolveRequests));
+    }
+
+    private static VerifiedLanguageSlice check(LanguageBootstrap.Resources resources, boolean nominalRuntime,
+            boolean characterRuntime, boolean emptySequence, boolean emptyOrSingleton, boolean optionalSingleton,
+            boolean formatHelpers, Set<String> selected,
+            java.util.function.Function<LanguageBootstrap.Resources, LanguageBootstrap.Model> load) {
         try {
-            return TypeCache.doWithoutCaching(() -> verify(resources, checkJvmLeaves, runtimeObjects, nominalRuntime,
-                    characterRuntime, emptySequence, emptyOrSingleton, optionalSingleton, formatHelpers, selected));
+            return TypeCache.doWithoutCaching(() -> verify(resources, nominalRuntime, characterRuntime,
+                    emptySequence, emptyOrSingleton, optionalSingleton, formatHelpers, selected, load));
         } finally {
             Type.resetDepth(0);
         }
     }
 
-    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean checkJvmLeaves,
-            boolean runtimeObjects, boolean nominalRuntime, boolean characterRuntime, boolean emptySequence,
-            boolean emptyOrSingleton, boolean optionalSingleton, boolean formatHelpers, Set<String> selected) {
-        var language = LanguageBootstrap.load(name -> {
+    private static VerifiedLanguageSlice verify(LanguageBootstrap.Resources resources, boolean nominalRuntime,
+            boolean characterRuntime, boolean emptySequence, boolean emptyOrSingleton, boolean optionalSingleton,
+            boolean formatHelpers, Set<String> selected,
+            java.util.function.Function<LanguageBootstrap.Resources, LanguageBootstrap.Model> load) {
+        var language = load.apply(name -> {
             var characterSource = characterRuntime ? VerifiedCharacterRuntime.source(name) : null;
             var pin = name.equals(ANNOTATIONS) ? PINS.get(name)
                     : name.equals(STRING_SOURCE) && selected.contains(name) ? STRING_SHA256
@@ -340,9 +354,7 @@ public final class VerifiedLanguageSlice {
             } catch (NoSuchAlgorithmException e) {
                 throw new IllegalStateException(e);
             }
-        }, checkJvmLeaves, runtimeObjects, nominalRuntime, selected.contains(VerifiedFloatParser.SOURCE),
-                selected.contains(VerifiedStringBuilder.SOURCE), formatHelpers,
-                PlatformJavaMembers::resolveRequests);
+        });
         var annotations = declarations(language.units(), ANNOTATIONS);
         var extrema = language.executable().stream()
                 .filter(function -> EXTREMA_PINS.containsKey(function.unit().sourceName())).toList();
@@ -357,7 +369,8 @@ public final class VerifiedLanguageSlice {
         var everyPair = selected.contains(EVERY_PAIR.source()) ? language.executable().stream()
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
-                language.classNameHeader().getName(), language.jvmLeaves(), language.streams(), language.runtimeObjects(),
+                language.classNameHeader().getName(), language.jvmLeaves(), language.publishedJvmDeclarations(),
+                language.streams(), language.runtimeObjects(),
                 language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -487,6 +500,7 @@ public final class VerifiedLanguageSlice {
     public String nativeName() { return nativeName; }
     public String stringDeclaration() { return stringDeclaration; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
+    public List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations() { return publishedJvmDeclarations; }
     public List<VerifiedRuntimeObjects> runtimeObjects() { return runtimeObjects; }
     public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }
     public List<VerifiedNumericUnit> numericProtocols() { return numericProtocols; }
@@ -506,6 +520,10 @@ public final class VerifiedLanguageSlice {
     public static Map<String, String> comparisonSourceDigests() {
         return Map.of("language/src/" + VerifiedComparisonUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
                 VerifiedComparisonUnit.SHA256);
+    }
+    public static Map<String, String> finishedSourceDigests() {
+        return Map.of("language/src/" + VerifiedFinishedUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
+                VerifiedFinishedUnit.SHA256);
     }
     public static Map<String, String> comparableSourceDigests() {
         return Map.of("language/src/" + VerifiedComparableUnit.SOURCE.substring(LanguageBootstrap.ROOT.length()),
