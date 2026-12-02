@@ -696,6 +696,49 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
     }
 
+    @Test void appliedTupleResultsKeepTypesAndAbsenceByPosition() throws Exception {
+        objects.execute("""
+                [Right,Left] reversed<Left,Right>(Left left, Right right) => [right,left];
+                [Iterable<Right,RightEmpty>,Iterable<Left,LeftEmpty>]
+                exchange<Left,Right,LeftEmpty,RightEmpty>(
+                        Iterable<Left,LeftEmpty> left, Iterable<Right,RightEmpty> right)
+                        given LeftEmpty satisfies Null
+                        given RightEmpty satisfies Null
+                        => [right,left];
+                [Iterable<Right,RightEmpty>,Iterable<Left,LeftEmpty>]
+                relay<Left,Right,LeftEmpty,RightEmpty>(
+                        [Iterable<Left,LeftEmpty>,Iterable<Right,RightEmpty>] sides)
+                        given LeftEmpty satisfies Null
+                        given RightEmpty satisfies Null
+                        => exchange { right=sides[1]; left=sides[0]; };
+                {Integer*} numbers(Boolean present) {
+                    print("numbers");
+                    if (present) { return {5,6}; }
+                    return empty;
+                }
+                {String?+} words() {
+                    print("words");
+                    return {null,"tag"};
+                }
+                shared void run() {
+                    let ([name, scalarNumber] = reversed<Integer?,String>(17,"scalar"));
+                    print(name); print(scalarNumber else -1);
+                    let ([missing, tag] = reversed<String,Integer?>("named",null));
+                    print(missing else -2); print(tag);
+                    value columns = relay<Integer,String?,Null,Nothing>([numbers(false),words()]);
+                    print("assembled");
+                    let ([right,left] = columns);
+                    for (word in right) { print(word else "missing"); }
+                    for (number in left) { print(number); } else { print("empty first"); }
+                    for (word in right) { print(word else "missing"); }
+                    value inverse = exchange(words(),numbers(true));
+                    for (number in inverse[0]) { print(number); }
+                    for (word in inverse[1]) { print(word else "missing"); }
+                }
+                """, "scalar\n17\n-2\nnamed\nnumbers\nwords\nassembled\nmissing\ntag\nempty first\n"
+                        + "missing\ntag\nwords\nnumbers\n5\n6\nmissing\ntag\n");
+    }
+
     @Test void originalUnzipPairsReplaysColumnsIndependentlyWithCheckedAbsence() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/unzip-pairs.ceylon"));
         var compiled = objects.helper.compile(source);

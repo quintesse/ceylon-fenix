@@ -5138,3 +5138,48 @@ programs ran as classes and executable JARs with their embedded and
 pinned runtimes. The branch remains on hold with the preserved
 assertions and remaining cases recorded.
 [Independent stock evidence](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/independent-stock>)
+
+### M24 demand recovery for applied Tuple results and stream consumers
+
+This batch starts at `bc4e2b9e` with 116 failures. The strongest
+predictions are the existing original unzipPairs and projected Entry
+stream JVM cases, plus the combined Entry-producer CLI case. Their
+first shared gaps are a closed applied result that carries multiple
+checked stream positions, the checked argument proof for direct
+generic calls, and transport of the extracted positions to ordinary
+consumers. The packaged witness also places an indexed Singleton
+beside independently mapped Entry and Tuple streams. Selection of
+actual class bodies therefore needs its own receiver-application
+evidence. The public Comparison and first-class owner inventory is a
+separate export and consumer problem.
+
+The closed applied call now preserves the checked result and parameter
+types throughout nested member invocations. Each aggregate stream
+position keeps its own element and absence types through construction,
+direct return, indexing and local destructuring. The ordinary fixed
+Tuple calling path also passes independently named swapped scalar
+applications with nullable positions. Checked direct arguments let
+the projected streams reach an ordinary generic consumer. Singleton
+actual bodies follow receiver applications and the compiler leaves
+unrelated Tuple and Entry projection slots on their actual receivers.
+
+Independent replay found an erased callback retained by a linked column
+received a raw pinned String on a late pull. Checked stream callback
+adaptation now reads the authenticated box, preserving raw Java text,
+null data and Finished. Independent named calls preserve written
+argument order. The original producers remain lazy and cursor replay
+retains separate source and callback observations.
+
+Both original unzip JVM tests and the combined packaged Entry producer
+test recovered. Existing grouped Tuple and Entry refusal assertions
+are unchanged. Four cases in each group now execute. The other cases
+retain located diagnostics and no publication. The separately
+compiled source-library ABI still refuses the wider published
+source signature and remains a separate capability.
+
+Independent review approved `cae76b07194238642dff9483fae04e120856c87a`.
+The original CLI package runs, independent callback columns, two
+unchanged refusal groups, and the stock consumer of the authentic
+upstream runtime were independently exercised. The branch remains on
+hold.
+[Comparison and independent evidence](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence>)

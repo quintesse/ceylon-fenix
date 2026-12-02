@@ -16,6 +16,7 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Parameter;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Value;
@@ -78,6 +79,12 @@ final class SequenceViewUses {
     }
 
     private Set<Tree.InvocationExpression> terminalReceiverCalls = Set.of();
+
+    private Predicate<Function> appliedFunctions = ignored -> false;
+
+    void allowAppliedFunctions(Predicate<Function> declarations) {
+        appliedFunctions = declarations;
+    }
 
     void allowTerminalReceiverCalls(Set<Tree.InvocationExpression> calls) {
         terminalReceiverCalls = calls;
@@ -178,17 +185,11 @@ final class SequenceViewUses {
                 else followTupleMember(value, call, member, slot(member.getDeclaration()));
             }
             case Tree.IndexExpression index when index.getPrimary() == value && !index.getAssigned() -> {
-                if (boundedStream != null) {
-                    reject(index);
-                    return;
-                }
                 if (flow.isPair()) {
                     var position = ScalarLowering.sequencePairIndex(index);
                     if (position < 0) reject(index);
                     else projectPair(index, call, flow, position);
-                    return;
-                }
-                if (!(index.getElementOrRange() instanceof Tree.Element)) reject(index);
+                } else if (boundedStream != null || !(index.getElementOrRange() instanceof Tree.Element)) reject(index);
             }
             case Tree.IsOp test when test.getTerm() == value && !flow.isPair() && supportsGuard(value) -> {}
             case Tree.Nonempty test when test.getTerm() == value && !flow.isPair() && supportsGuard(value) -> {}
@@ -275,6 +276,10 @@ final class SequenceViewUses {
                     && variable.getDeclarationModel().getType().isExactly(variable.getUnit().getNullType()) -> {
                 // This synthetic complement contains only outer null.
             }
+            case Tree.SpecifiedArgument argument -> {
+                if (!followDirectArgument(argument, specifier.getExpression(), argument.getParameter(), call, flow))
+                    rejectArgument(argument, flow);
+            }
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call, flow);
             case Tree.FunctionArgument lambda -> followReturn(lambda, specifier, call, flow);
             case null, default -> {
@@ -338,22 +343,35 @@ final class SequenceViewUses {
         if (tuples != null && flow == Flow.ORIGINAL && parents.get(argument) instanceof Tree.SequencedArgument arguments
                 && parents.get(arguments) instanceof Tree.SequenceEnumeration stream
                 && ScalarLowering.listedPairElement(stream, argument.getExpression())) return;
-        if (parents.get(argument) instanceof Tree.PositionalArgumentList arguments
-                && parents.get(arguments) instanceof Tree.InvocationExpression invocation
-                && invocation.getPrimary() instanceof Tree.BaseMemberExpression member
-                && member.getDeclaration() instanceof Function target) {
-            if (boundedStream != null && boundedStream.terminalFunctions().contains(target)) return;
-            if (helper(methods.get(target)) && !recursiveCall(target, caller)) {
-                int index = arguments.getPositionalArguments().indexOf(argument);
-                var parameters = target.getFirstParameterList().getParameters();
-                if (index >= 0 && index < parameters.size() && parameters.get(index).getModel() instanceof Value parameter
-                        && local(parameter, flow) && exactStreamTransport(argument.getExpression(), parameter.getType(), flow)) {
-                    followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
-                    return;
-                }
-            }
+        if (followDirectArgument(argument, argument.getExpression(), argument.getParameter(), caller, flow)
+                || callableTupleArgument(argument, flow)) return;
+        rejectArgument(argument, flow);
+    }
+
+    private boolean followDirectArgument(Node argument, Tree.Expression expression, Parameter formal, Call caller, Flow flow) {
+        var list = parents.get(argument);
+        if (!(list instanceof Tree.PositionalArgumentList || list instanceof Tree.NamedArgumentList)
+                || !(parents.get(list) instanceof Tree.InvocationExpression invocation)
+                || !(invocation.getPrimary() instanceof Tree.BaseMemberExpression member)
+                || !(member.getDeclaration() instanceof Function target)
+                || formal == null || !target.getFirstParameterList().getParameters().contains(formal)) return false;
+        if (boundedStream != null && boundedStream.terminalFunctions().contains(target)) return true;
+        if (appliedFunctions.test(target) && member.getTarget() != null
+                && member.getTarget().getTypeArgumentList().stream().noneMatch(Type::involvesTypeParameters)) {
+            var expected = member.getTarget().getTypedParameter(formal).getFullType();
+            // The applied body validates its actual carrier boundaries with this substitution.
+            return transport(expected, flow) && expression.getTypeModel().isSubtypeOf(expected);
         }
-        if (callableTupleArgument(argument, flow)) return;
+        if (helper(methods.get(target)) && !recursiveCall(target, caller)
+                && formal.getModel() instanceof Value parameter && local(parameter, flow)
+                && exactStreamTransport(expression, parameter.getType(), flow)) {
+            followBinding(parameter, methods.get(target), new Call(target, invocation, caller), flow);
+            return true;
+        }
+        return false;
+    }
+
+    private void rejectArgument(Node argument, Flow flow) {
         if (flow.isPair()) rejectPair(argument);
         else reject(argument);
     }
@@ -411,13 +429,17 @@ final class SequenceViewUses {
             var payload = ScalarLowering.fixedTupleCursorElement(method.getDeclarationModel().getType(), method.getUnit());
             if (payload != null && expression.getTypeModel().isSubtypeOf(payload)) return;
         }
-        if (!(body instanceof Tree.AnyMethod method) || !helper(method)
-                || !transport(method.getDeclarationModel().getType(), flow)) {
+        if (!(body instanceof Tree.AnyMethod method)) {
             reject(site);
             return;
         }
         var target = method.getDeclarationModel();
-        if (exactStreamTransport && !flow.isPair() && !exactStreamTransport(expression, target.getType(), flow)) {
+        var applied = appliedFunctions.test(target);
+        if (!applied && (!helper(method) || !transport(target.getType(), flow))) {
+            reject(site);
+            return;
+        }
+        if (!applied && exactStreamTransport && !flow.isPair() && !exactStreamTransport(expression, target.getType(), flow)) {
             reject(site);
             return;
         }
@@ -431,10 +453,9 @@ final class SequenceViewUses {
             for (var reference : references.getOrDefault(target, List.of())) {
                 var invocation = directInvocation(reference);
                 if (invocation == null || !(reference instanceof Tree.BaseMemberExpression)) reject(reference);
-                else {
-
-                    follow(invocation, null, flow);
-                }
+                else if (applied && !invocation.getTypeModel().involvesTypeParameters()
+                        && !transport(invocation.getTypeModel(), flow)) reject(invocation);
+                else follow(invocation, null, flow);
             }
         }
     }

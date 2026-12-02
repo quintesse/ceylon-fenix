@@ -19016,3 +19016,41 @@ and Singleton identities, the independently written residual, and
 linked private Entry fields and pair positions. The pinned launches
 carry no duplicate public runtime owners.
 [Stock launches and source maps](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/stock-probes>)
+
+
+### Checked Tuple results and stream consumers
+
+The combined focused cohort passed 15 of 18 cases. The three
+previously failing positives and both new tests passed. The two
+preserved refusal groups and the independent source-library ABI
+case account for the failures.
+[Focused invocations and XML](<E:/fenix-validation/bootstrap-m24-aggregate-cohort/runs>)
+
+The clean command ran in the sibling-free copy of
+`cae76b07194238642dff9483fae04e120856c87a` with Windows 11 Pro
+build 26200, Ryzen 9 5950X, and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 445.814 seconds with 730 tests, 615 passes, 115
+failures and no skips. CLI passed 88 of 128, JVM passed 353 of
+428, and the typechecker passed all 174. Both changed historical
+refusal groups contain executable programs. The diagnostic classes
+of already-failing tests are unchanged. All 1,959 input digests
+and three runtime JAR pins matched.
+[Wrapper, inputs and XML](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence/status-vs-indexed.json>) · [Raw diagnostic details](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence/changed-already-red-messages.json>)
+
+Separate frozen CLI preparation succeeded in 1.380 seconds. Stock
+verification covers the original projected Tuple and Entry columns,
+ordered generic and named arguments, the linked nullable and throwing
+callback cases, the absence descriptors and the retained stream
+identities. The class and executable JAR runs preserve original
+source locations and authenticated owners.
+[Stock launches](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence/stock-probes>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-aggregates-20261202/evidence/independent-stock>)
+
+The separate ordinary exchange probe runs with the embedded runtime.
+With pins it still reports a located refusal when its public Iterable
+formals would enter the private Tuple storage. The existing packaged
+compound and independent private producer run in both modes.
