@@ -18,6 +18,7 @@ final class UpstreamIteration {
             java.util.List.of(ScalarIr.Kind.ERASED, ScalarIr.Kind.ERASED));
     static final ScalarIr.Reference STRINGS = new ScalarIr.Reference(LanguageRuntime.SEQUENTIAL,
             java.util.List.of(new ScalarIr.Reference(LanguageRuntime.STRING)));
+    static final String STRING_VIEW = "$upstreamStringIterable";
     static final String COPY_ARGUMENTS = "$copyProcessArguments";
     static final ScalarIr.Reference CHARACTER_RANGE = new ScalarIr.Reference(RANGE_OWNER,
             java.util.List.of(new ScalarIr.Reference(LanguageRuntime.CHARACTER)));

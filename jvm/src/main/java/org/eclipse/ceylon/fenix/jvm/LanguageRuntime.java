@@ -92,12 +92,12 @@ final class LanguageRuntime {
 
     private final byte[] archive;
     private final Set<String> classEntries;
-    private final byte[] iterable;
+    private final JvmInstanceMembers members;
 
-    private LanguageRuntime(byte[] archive, Set<String> classEntries, byte[] iterable) {
+    private LanguageRuntime(byte[] archive, Set<String> classEntries, JvmInstanceMembers members) {
         this.archive = archive;
         this.classEntries = classEntries;
-        this.iterable = iterable;
+        this.members = members;
     }
 
     static LanguageRuntime prepare(Path supplied, PreparedJavaDependencies dependencies) throws IOException {
@@ -172,7 +172,8 @@ final class LanguageRuntime {
         if (!expected.isEmpty())
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
-        byte[] iterable = null;
+        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY);
+        var memberFiles = new TreeMap<String, byte[]>();
         // Index the same bytes that were verified, independent of subsequent path changes.
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
@@ -181,11 +182,12 @@ final class LanguageRuntime {
                 dependencies.rejectBinaryCollision(binaryName(name),
                         "language runtime binary");
                 owners.add(name);
-                if (name.equals(classEntry(ITERABLE))) iterable = zip.readAllBytes();
+                var owner = binaryName(name);
+                if (memberOwners.contains(owner)) memberFiles.put(owner, zip.readAllBytes());
             }
         }
-        if (iterable == null) throw invalid(supplied, "missing upstream Iterable JVM metadata");
-        return new LanguageRuntime(archive, Set.copyOf(owners), iterable);
+        if (!memberFiles.keySet().equals(memberOwners)) throw invalid(supplied, "missing upstream JVM member metadata");
+        return new LanguageRuntime(archive, Set.copyOf(owners), new JvmInstanceMembers(memberFiles));
     }
 
     private static DependencyInputException invalid(Path supplied, String reason) {
@@ -206,12 +208,12 @@ final class LanguageRuntime {
     }
 
     boolean isUpstream() {
-        return iterable != null;
+        return members != null;
     }
 
     ReifiedIterableMembers reifiedIterableMembers() {
         if (!isUpstream()) throw new IllegalStateException("Public Iterable requires the upstream language runtime");
-        return new ReifiedIterableMembers(iterable);
+        return new ReifiedIterableMembers(members);
     }
 
     static boolean standaloneSingleton(String binding) {

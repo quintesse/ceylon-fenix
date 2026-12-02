@@ -1,11 +1,7 @@
 package org.eclipse.ceylon.fenix.jvm;
 
-import java.lang.classfile.ClassFile;
-import java.lang.reflect.AccessFlag;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
@@ -20,22 +16,27 @@ final class ReifiedIterableMembers {
     private static final String ERASED_CALLBACK = "$reifiedMemberCallback";
 
     record Binding(String name, List<Kind> parameters, Kind result) {}
-    private record Method(String name, String descriptor) {}
+    private final JvmInstanceMembers members;
 
-    private final Set<Method> interfaceMethods;
+    ReifiedIterableMembers(JvmInstanceMembers members) {
+        this.members = members;
+    }
 
-    ReifiedIterableMembers(byte[] bytes) {
-        var owner = ClassFile.of().parse(bytes);
-        if (!owner.thisClass().asInternalName().equals(LanguageRuntime.ITERABLE.replace('.', '/'))
-                || !owner.flags().has(AccessFlag.INTERFACE) || !owner.flags().has(AccessFlag.PUBLIC))
-            throw new IllegalStateException("Invalid public Iterable JVM owner");
-        var methods = new HashSet<Method>();
-        for (var method : owner.methods()) {
-            if (method.flags().has(AccessFlag.PUBLIC) && !method.flags().has(AccessFlag.STATIC)
-                    && !method.flags().has(AccessFlag.BRIDGE) && !method.flags().has(AccessFlag.SYNTHETIC))
-                methods.add(new Method(method.methodName().stringValue(), method.methodType().stringValue()));
-        }
-        interfaceMethods = Set.copyOf(methods);
+    boolean binds(String owner, Declaration target, String name, String descriptor) {
+        return target != null && target.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.TypeDeclaration model
+                && model.getQualifiedNameString().replace("::", ".").equals(owner)
+                && members.contains(owner, name, descriptor);
+    }
+
+    Binding appliedResult(Tree.InvocationExpression call) {
+        if (!(call.getPrimary() instanceof Tree.QualifiedMemberExpression member) || !direct(member)
+                || !(member.getDeclaration() instanceof Function method) || !method.getTypeParameters().isEmpty()
+                || method.getParameterLists().size() != 1 || !method.getFirstParameterList().getParameters().isEmpty()
+                || method.getRefinedDeclaration().getContainer() != call.getUnit().getIterableDeclaration()) return null;
+        var result = PublicAppliedTypes.map(call.getTypeModel().resolveAliases(), call.getUnit());
+        if (result == null || !members.contains(LanguageRuntime.ITERABLE, method.getName(), "()" + descriptor(result)))
+            return null;
+        return new Binding(method.getName(), List.of(), result);
     }
 
     static boolean direct(Tree.StaticMemberOrTypeExpression member) {
@@ -69,13 +70,49 @@ final class ReifiedIterableMembers {
         var descriptor = new StringBuilder("(").append(descriptor(NominalDescriptor.TYPE));
         physical.forEach(parameter -> descriptor.append(descriptor(parameter)));
         descriptor.append(")").append(descriptor(result));
-        return interfaceMethods.contains(new Method(root.getName(), descriptor.toString()))
+        return members.contains(LanguageRuntime.ITERABLE, root.getName(), descriptor.toString())
                 ? new Binding(root.getName(), List.copyOf(physical), result) : null;
     }
 
     private static String descriptor(Kind kind) {
-        return kind == Kind.ERASED ? "Ljava/lang/Object;"
-                : "L" + ((Reference) kind).binding().replace('.', '/') + ";";
+        if (kind == Kind.ERASED) return "Ljava/lang/Object;";
+        if (kind == Kind.INTEGER) return "J";
+        if (kind == Kind.BOOLEAN) return "Z";
+        return "L" + ((Reference) kind).binding().replace('.', '/') + ";";
+    }
+
+    Binding resolveOrdinary(Declaration target) {
+        if (!(target instanceof Function method) || !method.getTypeParameters().isEmpty()
+                || !(method.getRefinedDeclaration() instanceof Function root)) return null;
+        var unit = method.getUnit();
+        var owner = unit.getIterableDeclaration();
+        if (root.getContainer() != owner || root != owner.getDirectMember(root.getName(), null, false)
+                || root.getParameterLists().size() != 1) return null;
+        var element = owner.getTypeParameters().getFirst().getType();
+        var expectedResult = root.getType().resolveAliases();
+        Kind result;
+        if (expectedResult.isExactly(unit.getIntegerType())) result = Kind.INTEGER;
+        else if (expectedResult.isExactly(unit.getBooleanType())) result = Kind.BOOLEAN;
+        else if (expectedResult.getDeclaration() == owner
+                && expectedResult.getTypeArgumentList().getFirst().isExactly(element)) result = UpstreamIteration.PUBLIC_ITERABLE;
+        else return null;
+        var physical = new ArrayList<Kind>();
+        for (var formal : root.getFirstParameterList().getParameters()) {
+            if (formal.isDefaulted() || formal.isSequenced()) return null;
+            var type = root.getTypedReference().getTypedParameter(formal).getFullType().resolveAliases();
+            if (type.isExactly(unit.getIntegerType())) physical.add(Kind.INTEGER);
+            else {
+                var arguments = positions(type, unit);
+                if (arguments == null || arguments.size() != 1 || !arguments.getFirst().isExactly(element)
+                        || !unit.getCallableReturnType(type).isExactly(unit.getBooleanType())) return null;
+                physical.add(CALLABLE);
+            }
+        }
+        var descriptor = new StringBuilder("(");
+        physical.forEach(parameter -> descriptor.append(descriptor(parameter)));
+        descriptor.append(")").append(descriptor(result));
+        return members.contains(LanguageRuntime.ITERABLE, root.getName(), descriptor.toString())
+                ? new Binding(root.getName(), List.copyOf(physical), result) : null;
     }
 
     static Kind resultCarrier(Type raw, TypeParameter variable, Unit unit) {
@@ -87,7 +124,7 @@ final class ReifiedIterableMembers {
         return arguments.getFirst().isExactly(variable.getType()) && (absent.isNothing()
                 || absent.isExactly(unit.getNullType())
                 || absent.getDeclaration() == unit.getIterableDeclaration().getTypeParameters().getLast())
-                ? LinkedMapRuntime.ITERABLE : null;
+                ? UpstreamIteration.PUBLIC_ITERABLE : null;
     }
 
     static Type iterable(Type type, Unit unit) {
