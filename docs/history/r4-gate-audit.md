@@ -4537,3 +4537,48 @@ cases and passed both added tests. The two differing
 rejection expectations account for the only prior cases that stopped
 passing. The branch remains on hold with 128 reported failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-local-and-anonymous-objects)
+
+### 2026-12-02 M24 fixed Tuple callable transport
+
+This recovery starts from `6c51fabc`. Of the 128 remaining cases, the
+strongest target is original `zipPairs` through the already executable
+original `mapPairs` body. The next missing boundary is the callback's
+closed ordered Tuple result. Its cursor consumer must receive the fresh
+pair from each invocation and distinguish cursor exhaustion. Contextual
+public Sequential literals are the runner-up with one direct CLI case.
+
+The predicted change retains checked positional types through callable
+parameters, results, lexical captures and indirect invocations. It can
+reuse the existing fixed Tuple representation and cursor protocol.
+Independent callbacks with different position order and nullability
+will verify that an erased carrier does not lose the checked types.
+The original Entry constructor reference presents a different boundary
+and stays in the regression ledger while its requirements are traced.
+
+A closed fixed Tuple callable retains the ordered logical types of its
+positions. Existing dedicated Tuple construction provides its JVM
+carrier. The checked use scan admits callable returns, positional
+indirect arguments and captures for that fixed shape. Tuple cursor
+returns use the same checked payload proof in application code and in
+the applied original library body. The caller marshals a checked
+argument to the applied parameter carrier before capturing it for a
+named call. The same conversion boxes an Integer supplied to an
+applied optional Integer parameter.
+
+The original `zipPairs` witness executes the source callback at
+`zip.ceylon:56` from the retained `mapPairs` cursor at `pairs.ceylon:50`.
+It verifies independent opens, fresh Tuple identity per pull, ordered
+effects and the shared Finished instance. An
+independent fixture verifies four ordered callable signatures and
+executes mutable local pair cursors through an indirectly invoked
+callback. It also checks a retained Tuple argument, a nullable
+position and a fallback supplied to an applied optional parameter.
+
+#### Independent approval of fixed Tuple callable transport
+
+Independent round 1 review approved frozen tree
+`74ce81bcd46c1de11bda2b5a16e5ddcfa476e248`. The closure's compiler and
+test blobs match the reviewed tree. It recovered the original `zipPairs`
+case and passed the added independent fixture. All
+earlier passing cases still pass. The branch remains on hold with 127
+reported failures. [Current reproducers](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#fixed-tuple-callable-transport)

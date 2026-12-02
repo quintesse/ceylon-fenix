@@ -22,7 +22,7 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 
 /** Proves bounded uses of private collection carriers. */
 final class SequenceViewUses {
-    record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Declaration rest,
+    record TupleUses(Predicate<Type> exact, Predicate<Type> pair, Predicate<Type> transport, Predicate<Type> callable, Declaration rest,
                      Set<Declaration> reads, Predicate<Tree.InvocationExpression> variadicSpread) {}
     private final TupleUses tuples;
     private final Map<Declaration, Declaration> slots;
@@ -203,6 +203,7 @@ final class SequenceViewUses {
                     && parents.get(arguments) instanceof Tree.Tuple
                     && ScalarLowering.finalTupleSpread(arguments.getPositionalArguments()) -> {}
             case Tree.Return returned -> followReturn(enclosingBody(returned), returned, call, flow);
+            case Tree.FunctionArgument lambda when lambda.getExpression() == value && callableTupleResult(lambda, value, flow) -> {}
             case Tree.ExpressionStatement ignored -> {} // The result is discarded.
             case null, default -> {
                 if (flow.isPair()) rejectPair(use == null ? value : use);
@@ -271,6 +272,7 @@ final class SequenceViewUses {
                 // This synthetic complement contains only outer null.
             }
             case Tree.MethodDeclaration method -> followReturn(method, specifier, call, flow);
+            case Tree.FunctionArgument lambda -> followReturn(lambda, specifier, call, flow);
             case null, default -> {
                 if (flow.isPair()) rejectPair(specifier);
                 else reject(specifier);
@@ -311,9 +313,21 @@ final class SequenceViewUses {
 
     private void followBinding(Declaration binding, Node body, Call call, Flow flow) {
         for (var read : references.getOrDefault(binding, List.of())) {
-            if (enclosingBody(read) == body) follow(read, call, flow);
+            var consumer = enclosingBody(read);
+            if (consumer == body || consumer instanceof Tree.FunctionArgument && binding instanceof Value value
+                    && callableTuple(value.getType(), flow)) follow(read, call, flow);
             else reject(read);
         }
+    }
+
+    private boolean callableTuple(Type type, Flow flow) {
+        return tuples != null && flow == Flow.ORIGINAL && tuples.callable().test(type);
+    }
+
+    private boolean callableTupleResult(Tree.FunctionArgument lambda, Tree.Term expression, Flow flow) {
+        var callable = lambda.getTypeModel();
+        var result = callable == null ? null : lambda.getUnit().getCallableReturnType(callable);
+        return expression != null && callableTuple(result, flow) && expression.getTypeModel().isSubtypeOf(result);
     }
 
     private void followArgument(Tree.ListedArgument argument, Call caller, Flow flow) {
@@ -335,8 +349,27 @@ final class SequenceViewUses {
                 }
             }
         }
+        if (callableTupleArgument(argument, flow)) return;
         if (flow.isPair()) rejectPair(argument);
         else reject(argument);
+    }
+
+    private boolean callableTupleArgument(Tree.ListedArgument argument, Flow flow) {
+        if (!callableTuple(argument.getExpression().getTypeModel(), flow)
+                || !(parents.get(argument) instanceof Tree.PositionalArgumentList arguments)
+                || !(parents.get(arguments) instanceof Tree.InvocationExpression invocation)) return false;
+        var callee = invocation.getPrimary();
+        if (callee instanceof Tree.StaticMemberOrTypeExpression member
+                && member.getDeclaration() instanceof Function function && !function.isParameter()) return false;
+        var unit = argument.getUnit();
+        var callable = callee.getTypeModel();
+        if (callable == null || callable.getDeclaration() != unit.getCallableDeclaration() || unit.isCallableVariadic(callable)) return false;
+        var inputs = unit.getCallableArgumentTypes(callable);
+        int index = arguments.getPositionalArguments().indexOf(argument);
+        if (unit.getCallableRequiredParamCount(callable) != inputs.size()
+                || inputs.size() != arguments.getPositionalArguments().size() || index < 0) return false;
+        var expected = inputs.get(index);
+        return callableTuple(expected, flow) && argument.getExpression().getTypeModel().isSubtypeOf(expected);
     }
 
     private void followVariadicSpread(Tree.SpreadArgument spread, Tree.InvocationExpression invocation, Call caller, Flow flow) {
@@ -365,19 +398,24 @@ final class SequenceViewUses {
     }
 
     private void followReturn(Node body, Node site, Call call, Flow flow) {
+        var expression = site instanceof Tree.Return returned ? returned.getExpression()
+                : ((Tree.SpecifierOrInitializerExpression) site).getExpression();
+        if (body instanceof Tree.FunctionArgument lambda) {
+            if (callableTupleResult(lambda, expression, flow)) return;
+        }
+        if (body instanceof Tree.AnyMethod method && expression != null && callableTuple(expression.getTypeModel(), flow)) {
+            var payload = ScalarLowering.fixedTupleCursorElement(method.getDeclarationModel().getType(), method.getUnit());
+            if (payload != null && expression.getTypeModel().isSubtypeOf(payload)) return;
+        }
         if (!(body instanceof Tree.AnyMethod method) || !helper(method)
                 || !transport(method.getDeclarationModel().getType(), flow)) {
             reject(site);
             return;
         }
         var target = method.getDeclarationModel();
-        if (exactStreamTransport && !flow.isPair()) {
-            var result = site instanceof Tree.Return returned ? returned.getExpression()
-                    : ((Tree.SpecifierOrInitializerExpression) site).getExpression();
-            if (!exactStreamTransport(result, target.getType(), flow)) {
-                reject(site);
-                return;
-            }
+        if (exactStreamTransport && !flow.isPair() && !exactStreamTransport(expression, target.getType(), flow)) {
+            reject(site);
+            return;
         }
         // A view received as an argument can return only to that same call.
         // A view created within a helper may return from any direct call to it.

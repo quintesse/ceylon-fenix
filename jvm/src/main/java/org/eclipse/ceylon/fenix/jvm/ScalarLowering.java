@@ -701,6 +701,11 @@ final class ScalarLowering {
                 if (hasTupleOwner(expected, expression.getUnit())) checkTupleTransport(actual, expected, n);
                 return;
             }
+            var payload = fixedTupleCursorElement(expected, unit);
+            if (payload != null) {
+                checkTupleTransport(actual, payload, n);
+                return;
+            }
             reject(n, "Fixed Tuple transport requires a checked fixed shape or a supported collection type");
         }
         if(actual.isExactly(expected)) return;
@@ -1183,7 +1188,8 @@ final class ScalarLowering {
         reads.add(originalIterable.getDirectMember("iterator", null, false));
         return new SequenceViewUses.TupleUses(type -> fixedTupleTransportType(type, checking),
                 type -> sequencePair(type, checking) != null,
-                type -> tupleTransport(type, checking), tuple.getDirectMember("rest", null, false),
+                type -> tupleTransport(type, checking), type -> fixedCallableTuple(type, checking),
+                tuple.getDirectMember("rest", null, false),
                 reads, this::hasNonemptyVariadicSpread);
     }
 
@@ -2165,7 +2171,12 @@ final class ScalarLowering {
         var t = specializedType(required(type)).resolveAliases();
         var k = scalar(t, n);
         if (entryApplications.containsKey(k)) reject(n, "Entry callable signatures require direct typed top-level helpers");
-        if (k == FIXED_TUPLE || k.equals(OPTIONAL_FIXED_TUPLE))
+        if (k == FIXED_TUPLE) {
+            if (!fixedCallableTuple(t, unit))
+                reject(n, "Callable Tuple positions require a closed fixed scalar shape");
+            return new Logical(k, unit.getTupleElementTypes(t).stream().map(position -> closed(position, n)).toList());
+        }
+        if (k.equals(OPTIONAL_FIXED_TUPLE))
             reject(n, "Fixed Tuple callable signatures require direct typed helpers");
         var sequence = sequenceShape(t);
         if (sequence != null) {
@@ -7306,7 +7317,10 @@ final class ScalarLowering {
             value = iterationValue(value, kind, actual, expected, expression);
             if (value.type() instanceof Callable && kind instanceof Callable && actual.isSubtypeOf(expected))
                 value = boundary(value, kind, expression);
-            if (value.type() != NonReturning.INSTANCE) consume(value, kind, expression);
+            if (value.type() != NonReturning.INSTANCE) {
+                consume(value, kind, expression);
+                value = boundary(value, kind, expression);
+            }
             operands[formals.indexOf(formal)] = named ? snapshotArgument(value, prelude) : value;
         }
         var result = method.isDeclaredVoid() ? Kind.VOID : scalar(specializedType(target.getType()), call);
@@ -7968,6 +7982,24 @@ final class ScalarLowering {
     private static boolean fixedTupleTransportType(Type type, Unit unit) {
         return hasTupleOwner(type, unit) || optionalFixedPair(optionalTuplePresent(type, unit), unit);
     }
+
+    private boolean fixedCallableTuple(Type type, Unit unit) {
+        if (!hasTupleOwner(type, unit)) return false;
+        var resolved = type.resolveAliases();
+        if (unit.isTupleLengthUnbounded(resolved)) return false;
+        var positions = unit.getTupleElementTypes(resolved);
+        return !positions.isEmpty() && resolved.isExactly(unit.getTupleType(positions, null, -1))
+                && sequencePair(resolved, unit) == null && projectedStreamPair(resolved, unit) == null;
+    }
+
+    static Type fixedTupleCursorElement(Type type, Unit unit) {
+        if (type == null) return null;
+        var result = type.resolveAliases();
+        if (!result.isUnion() || !(unit.getLanguageModuleDeclaration("Finished") instanceof ClassOrInterface finished)
+                || result.getCaseTypes().stream().noneMatch(part -> part.getDeclaration() == finished)) return null;
+        var payload = result.minus(finished.getType());
+        return streamPairPositions(payload, unit) == null ? null : payload;
+    }
     private static List<Type> streamPairPositions(Type type, Unit unit) {
         if (!hasTupleOwner(type, unit)) return null;
         var resolved = type.resolveAliases();
@@ -8156,9 +8188,10 @@ final class ScalarLowering {
         var shape = tupleShape(term);
         if (term instanceof Tree.BaseMemberExpression read && bindingKinds.get(read.getDeclaration()) == FIXED_TUPLE) {
             var declaration = read.getDeclaration();
-            if (frames.stream().anyMatch(frame -> frame.outer.contains(declaration)))
-                reject(read, "Fixed Tuple locals cannot be captured");
-            return new LocalRead(FIXED_TUPLE, bind(declaration), loc(read));
+            if (frames.stream().anyMatch(frame -> frame.outer.contains(declaration)
+                    && (!frame.callable || !fixedCallableTuple(specializedType(read.getTypeModel()), unit))))
+                reject(read, "Fixed Tuple capture requires a closed fixed scalar shape and a callable scope");
+            return localRead(declaration, read);
         }
         if (!(term instanceof Tree.Tuple tuple) || tuple.getSequencedArgument() == null)
             throw unsupportedTupleReceiver(term);
@@ -9269,7 +9302,7 @@ final class ScalarLowering {
             if (superclass != null && upstreamBase == null) seen.addAll(ancestry(referenceModels.get(superclass)));
             for (var satisfied : streamProtocol(model) || upstreamBase != null ? List.<Type>of() : model.getSatisfiedTypes()) {
                 var type = specializedType(satisfied).resolveAliases();
-                if (pairStreamType(type, unit)) reject(syntax, "Fixed-pair producers require a listed stream");
+                if (pairStreamType(type, unit) && local == null) reject(syntax, "Fixed-pair producers require a listed stream");
                 if (entryStreamType(type)) reject(syntax, "Entry producers require a listed stream");
                 var ref = references.get(type.getDeclaration());
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)

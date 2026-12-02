@@ -279,6 +279,80 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void appliedCallablesRetainTheOrderAndNullabilityOfFixedTupleResults() throws Exception {
+        var source = """
+                Result invoke<Result,Item>({Item*} input, Item fallback, Result(Item) callback) {
+                    for (item in input) {
+                        value retained = () => callback(item);
+                        return retained();
+                    }
+                    return callback(fallback);
+                }
+                {[Integer,Integer]*} pairValues(Integer start, [Integer,Integer](Integer) pair) {
+                    object source satisfies {[Integer,Integer]*} {
+                        shared actual Iterator<[Integer,Integer]> iterator() => object satisfies Iterator<[Integer,Integer]> {
+                            variable Integer index = start;
+                            shared actual [Integer,Integer]|Finished next() {
+                                if (index > start + 1) { return finished; }
+                                value item = index;
+                                index = index + 1;
+                                return pair(item);
+                            }
+                        };
+                    }
+                    return source;
+                }
+                void emitPairs({[Integer,Integer]*} pairs) {
+                    for (pair in pairs) {
+                        let ([first, second] = pair);
+                        print(first);
+                        print(second);
+                    }
+                }
+                shared void run() {
+                    value left = invoke({2}, 0, (Integer n) => ["left", n]);
+                    value right = invoke({3}, 0, (Integer n) => [n, "right"]);
+                    value absent = invoke({null,4}, 0, (Integer? n) => [n, "nullable"]);
+                    let ([text1, number1] = left);
+                    let ([number2, text2] = right);
+                    let ([number3, text3] = absent);
+                    print(text1);
+                    print(number1);
+                    print(number2);
+                    print(text2);
+                    print(number3 else -1);
+                    print(text3);
+                    value check = ([Integer,String] pair) => pair[0] == 3 && pair[1] == "right";
+                    value examined = () => check(right);
+                    print(examined());
+                    value fallback = invoke<[Integer?,String],Integer?>(empty, 7, (Integer? n) => [n, "fallback"]);
+                    let ([number4, text4] = fallback);
+                    print(number4 else -1);
+                    print(text4);
+                    value pairs = pairValues(4, (Integer n) => [n, n * 10]);
+                    emitPairs(pairs);
+                    emitPairs(pairs);
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-callables")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("left\n2\n3\nright\n-1\nnullable\ntrue\n7\nfallback\n4\n40\n5\n50\n4\n40\n5\n50\n", run.output());
+        var shapes = new HashSet<List<ScalarIr.Kind>>();
+        for (var signature : ir[0].signatures()) {
+            if (signature.parameters().size() == 1 && signature.result().carrier().equals(ScalarIr.FIXED_TUPLE))
+                shapes.add(signature.result().arguments().stream().map(ScalarIr.Logical::carrier).toList());
+        }
+        assertEquals(Set.of(List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER),
+                List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.STRING),
+                List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.INTEGER),
+                List.of(new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER), ScalarIr.Kind.STRING)), shapes);
+    }
+
     @Test void zipEntriesUsesOriginalMapPairsAndOrderedShortestInputTraversal() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-entries.ceylon"));
         var ir = new ScalarIr.Application[1];

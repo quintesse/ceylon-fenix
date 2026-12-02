@@ -18548,3 +18548,34 @@ The already-failing tests retain their diagnostic classifications.
 All 1,960 frozen path digests and three pinned JAR hashes matched across
 the run. A separate `:cli:prepareCompiler` succeeded in 1.086 seconds.
 [Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/status-vs-list-position-queries.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/diagnostic-class-changes.json>)
+
+### Fixed Tuple callable transport
+
+The final focused wrapper passed all nine cases in 18.334 seconds.
+The existing fixed Tuple owner and type rejection passed in a separate
+5.158-second wrapper. [Focused wrapper](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/focus-g.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/focus-g>)
+
+Stock JDK launches on `74ce81bcd46c1de11bda2b5a16e5ddcfa476e248`
+verified the original `zipPairs` output in classes and an executable
+JAR. The independent consumer produced identical output with embedded
+classes and the pinned runtime, including from a packaged application.
+The original callback and indirect invocation source positions mapped
+to the checked library bodies. Pinned original `zipPairs` still gives
+a located carrier diagnostic without publishing an application.
+[Stock CLI, JDK and mapping checks](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/stock-probes/checks.json>)
+
+The sibling-free replica used Temurin JDK 25.0.4.1 on Windows 11 Pro
+build 26200 with the three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper ran 712 cases in 411.571 seconds and exited 1. CLI passed
+79 of 124, JVM passed 332 of 414, and the typechecker passed all 174.
+There were 127 failures and zero skips. One original JVM case recovered
+and the added test passed. Every previous passing case still passes and
+the already-failing cases retain their diagnostic classifications.
+All 1,960 frozen path digests and three pinned JAR hashes matched. A
+separate `:cli:prepareCompiler` invocation succeeded in 1.104 seconds.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/status-vs-local-objects.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/diagnostic-class-changes.json>)
