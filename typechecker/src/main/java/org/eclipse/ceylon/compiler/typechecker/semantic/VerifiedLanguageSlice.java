@@ -113,6 +113,13 @@ public final class VerifiedLanguageSlice {
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
     }
 
+    public static VerifiedLanguageSlice checkForPublication() {
+        var protocols = VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name),
+                false, false, false, false, false, false, false, false, protocols);
+    }
+
     /** Checks the usual bundle with the supplied, byte-pinned Comparison source stream. */
     public static VerifiedLanguageSlice checkWithComparison(Supplier<InputStream> comparison) {
         return check(name -> name.equals(VerifiedComparisonUnit.SOURCE) ? comparison.get()

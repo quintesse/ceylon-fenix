@@ -48,12 +48,14 @@ final class SourceLibrarySymbols {
         String binaryName() { return packageName + "." + name; }
     }
     record PublishedFunction(DeclarationShape owner, Member signature, List<String> typeParameters) {}
+    record DefaultArguments(Member signature, List<String> providers, int required) {}
     record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
                    Map<String, Member> implementations, Map<String, String> slots,
-                   Map<String, PublishedFunction> functions) {
+                   Map<String, PublishedFunction> functions, Map<String, Member> publicSlots,
+                   Map<String, List<DefaultArguments>> defaults, Set<String> companions) {
         Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
                 Map<String, Member> implementations, Map<String, String> slots) {
-            this(objects, values, implementations, slots, Map.of());
+            this(objects, values, implementations, slots, Map.of(), Map.of(), Map.of(), Set.of());
         }
     }
 
@@ -74,12 +76,14 @@ final class SourceLibrarySymbols {
     private static final TypeUse VOID = new TypeUse("void", "void", "void", Set.of());
     private static final TypeUse FLOAT = new TypeUse("double", "double", "Float", Set.of());
     private static final TypeUse INTEGER = new TypeUse("long", "long", "Integer", Set.of());
+    private static final TypeUse BOOLEAN = new TypeUse("boolean", "boolean", "Boolean", Set.of());
 
     private static final class Rejected extends RuntimeException {
         Rejected() { super(null, null, false, false); }
     }
 
     private final List<Diagnostic> diagnostics;
+    private final PublishedProtocols protocols;
     private final Map<Declaration, Owner> owners = new IdentityHashMap<>();
     private final Map<Declaration, DeclarationShape> declarations = new IdentityHashMap<>();
     private final Map<Declaration, Member> members = new IdentityHashMap<>();
@@ -91,12 +95,13 @@ final class SourceLibrarySymbols {
     private final boolean windows = System.getProperty("os.name").startsWith("Windows");
     private String source;
 
-    private SourceLibrarySymbols(List<Diagnostic> diagnostics) {
+    private SourceLibrarySymbols(PublishedProtocols protocols, List<Diagnostic> diagnostics) {
+        this.protocols = protocols;
         this.diagnostics = diagnostics;
     }
 
-    static SourceLibrarySymbols inspect(TypecheckResult checked, List<Diagnostic> diagnostics) {
-        var symbols = new SourceLibrarySymbols(diagnostics);
+    static SourceLibrarySymbols inspect(TypecheckResult checked, PublishedProtocols protocols, List<Diagnostic> diagnostics) {
+        var symbols = new SourceLibrarySymbols(protocols, diagnostics);
         for (var unit : checked.units()) {
             symbols.source = unit.sourceName();
             var syntax = unit.compilationUnit();
@@ -145,8 +150,9 @@ final class SourceLibrarySymbols {
         var members = imported.getImportMemberOrTypeList();
         if (name.equals("ceylon.language") && members.getImportWildcard() == null
                 && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
-                    && Set.of("String", "null", "print", "shared", "formal", "default", "actual")
-                            .contains(member.getDeclarationModel().getName()))) return;
+                    && (protocols.owner(member.getDeclarationModel()) != null
+                        || Set.of("String", "null", "print", "shared", "formal", "default", "actual")
+                            .contains(member.getDeclarationModel().getName())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
     }
 
@@ -233,6 +239,9 @@ final class SourceLibrarySymbols {
                 var parent = edge.resolveAliases();
                 if (!(parent.getDeclaration() instanceof Interface) || parent.involvesTypeParameters())
                     reject(klass, "Source library class satisfaction requires one closed source interface");
+                if (protocols.owner(parent.getDeclaration()) != null
+                        && !parent.getTypeArgumentList().getFirst().isExactly(model.getType()))
+                    reject(klass, "Published source library protocol requires the exact source-library self type: " + parent.asString());
                 appliedParents.add(type(parent, owner, model, owner.shared(), klass));
             }
             parents = List.copyOf(appliedParents);
@@ -283,7 +292,11 @@ final class SourceLibrarySymbols {
                 boolean exported = owner.shared() && declaration.isShared();
                 for (var parameter : method.getParameterLists().getFirst().getParameters()) {
                     var checked = parameter.getParameterModel();
-                    if (checked.isDefaulted() || checked.isSequenced()
+                    boolean inherited = declaration.isActual() && protocols.slot(root(declaration)) != null
+                            && parameter instanceof Tree.ValueParameterDeclaration value
+                            && value.getTypedDeclaration() instanceof Tree.AttributeDeclaration attribute
+                            && attribute.getSpecifierOrInitializerExpression() == null;
+                    if (checked.isDefaulted() && !inherited || checked.isSequenced()
                             || !(parameter instanceof Tree.ValueParameterDeclaration && checked.getModel() instanceof Value))
                         reject(parameter, "Source library methods require inline required reference parameters");
                     requireName(checked.getName(), false, parameter);
@@ -311,6 +324,7 @@ final class SourceLibrarySymbols {
         if (kind == ScalarIr.Kind.INTEGER) return INTEGER;
         if (kind == ScalarIr.Kind.STRING) return STRING;
         if (kind == ScalarIr.Kind.FLOAT) return FLOAT;
+        if (kind == ScalarIr.Kind.BOOLEAN) return BOOLEAN;
         throw new IllegalStateException("Unsupported scalar library getter " + kind);
     }
 
@@ -320,14 +334,16 @@ final class SourceLibrarySymbols {
         var result = type == null ? VOID : type(type, owner, model, owner.shared() && declaration.isShared(), syntax);
         var root = root(declaration);
         var rootDeclaration = owners.get(root.getContainer());
-        if (rootDeclaration == null)
+        var published = protocols.slot(root);
+        if (rootDeclaration == null && published == null)
             reject(syntax, "Source library refinement requires a supplied source declaration");
         var name = declaration.getName();
         var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
                 || attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression;
         members.put(declaration, new Member(owner.binaryName(), javaName, declaration.isShared(),
-                name, result, inputs, rootDeclaration.binaryName(), root.getName(), callable));
+                name, result, inputs, rootDeclaration == null ? published.owner() : rootDeclaration.binaryName(),
+                root.getName(), callable));
         memberSites.put(declaration, syntax);
     }
 
@@ -337,11 +353,28 @@ final class SourceLibrarySymbols {
         var unit = site.getUnit();
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
+        if (type.isExactly(unit.getIntegerType())) return INTEGER;
+        if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
         if (declaration instanceof TypeParameter parameter && parameter.getContainer() == model
                 && model instanceof Interface)
             return new TypeUse(parameter.getName(), "java.lang.Object",
                     owners.get(model).binaryName() + "#" + model.getTypeParameters().indexOf(parameter), Set.of());
         var target = owners.get(declaration);
+        var published = protocols.owner(declaration);
+        if (published != null) {
+            var actuals = type.getTypeArgumentList();
+            if (!type.getVarianceOverrides().isEmpty() || actuals.size() != 1
+                    || !(actuals.getFirst().getDeclaration() instanceof ClassOrInterface)
+                    || !owners.containsKey(actuals.getFirst().getDeclaration()))
+                reject(site, "Source library protocol applications require the exact source-library self type: " + type.asString());
+            var self = actuals.getFirst();
+            var view = self.getSupertype(declaration);
+            if (view == null || !view.isExactly(type))
+                reject(site, "Source library protocol applications require the exact source-library self type: " + type.asString());
+            var argument = type(self, owner, model, exported, site);
+            return new TypeUse(applied(published, List.of(argument.javaName())), published,
+                    applied(published, List.of(argument.logical())), Set.of(published, argument.erasure()));
+        }
         if (target == null || target.shape() == Shape.VALUE || !type.getVarianceOverrides().isEmpty())
             reject(site, "Source library types require admitted source references, String or String?");
         if (!target.shared() && (exported || !owner.packageName().equals(target.packageName())))
@@ -358,7 +391,7 @@ final class SourceLibrarySymbols {
         var occupied = new HashMap<String, Declaration>();
         for (var parent : model.getSatisfiedTypes())
             for (var inherited : parent.getDeclaration().getMembers()) {
-                var member = members.get(inherited);
+                var member = memberShape(inherited);
                 if (member == null || !member.shared()) continue;
                 signature(occupied, erased(member), inherited, owner.syntax());
                 if (inherited instanceof Function method) {
@@ -376,7 +409,7 @@ final class SourceLibrarySymbols {
             signature(occupied, erased(member), actual, syntax);
             var root = root(actual);
             if (root != actual) {
-                signature(occupied, erased(members.get(root)), actual, syntax);
+                signature(occupied, erased(memberShape(root)), actual, syntax);
                 var inherited = model.getType().getTypedReference((TypedDeclaration)root, List.of()).getType();
                 requireJavaApplication(((TypedDeclaration)actual).getType(), inherited, syntax,
                         "Source library refinement requires a Java-compatible applied result");
@@ -384,9 +417,24 @@ final class SourceLibrarySymbols {
         }
     }
 
+    private Member memberShape(Declaration declaration) {
+        var sourceMember = members.get(declaration);
+        if (sourceMember != null) return sourceMember;
+        var exported = protocols.slot(declaration);
+        if (exported == null) return null;
+        var parameters = declaration instanceof Function method
+                ? method.getFirstParameterList().getParameters().stream()
+                    .map(parameter -> CheckedLibraryExports.type(parameter.getType())).toList()
+                : List.<TypeUse>of();
+        return new Member(exported.owner(), exported.name(), true, declaration.getName(),
+                CheckedLibraryExports.type(((TypedDeclaration)declaration).getType()), parameters,
+                exported.owner(), exported.name(), true);
+    }
+
     private void requireJavaApplication(Type source, Type expected, Node site, String message) {
         var target = expected.resolveAliases();
-        if (target.getTypeArgumentList().isEmpty() || !owners.containsKey(target.getDeclaration())) return;
+        if (target.getTypeArgumentList().isEmpty()
+                || !owners.containsKey(target.getDeclaration()) && protocols.owner(target.getDeclaration()) == null) return;
         var view = source.resolveAliases().getSupertype(target.getDeclaration());
         if (view == null || !sameJavaType(view, target))
             reject(site, message + ": " + source.asString() + " cannot be represented as " + expected.asString());
@@ -444,6 +492,16 @@ final class SourceLibrarySymbols {
                         typedExpression(initializer.getExpression(), attribute.getDeclarationModel().getType());
                 }
                 case Tree.ExpressionStatement effect -> expression(effect.getExpression());
+                case Tree.IfStatement conditional -> {
+                    for (var condition : conditional.getIfClause().getConditionList().getConditions()) {
+                        if (!(condition instanceof Tree.BooleanCondition test))
+                            reject(condition, "Source library branches require Boolean expressions");
+                        expression(((Tree.BooleanCondition)condition).getExpression());
+                    }
+                    statements(conditional.getIfClause().getBlock(), returnType);
+                    if (conditional.getElseClause() != null)
+                        statements(conditional.getElseClause().getBlock(), returnType);
+                }
                 case Tree.Return result -> {
                     if (result.getExpression() != null) typedExpression(result.getExpression(), Objects.requireNonNull(returnType));
                 }
@@ -461,19 +519,28 @@ final class SourceLibrarySymbols {
         switch (term) {
             case Tree.Expression expression -> expression(expression.getTerm());
             case Tree.StringLiteral ignored -> {}
+            case Tree.NaturalLiteral ignored -> {}
             case Tree.This ignored -> {}
+            case Tree.BinaryOperatorExpression binary -> {
+                expression(binary.getLeftTerm());
+                expression(binary.getRightTerm());
+            }
+            case Tree.UnaryOperatorExpression unary -> expression(unary.getTerm());
             case Tree.BaseMemberExpression member -> {
                 var declaration = member.getDeclaration();
                 if (declaration instanceof Function)
                     reject(term, "Source library methods require direct calls");
                 if (!members.containsKey(declaration) && !parameters.contains(declaration) && !owners.containsKey(declaration)
-                        && declaration != term.getUnit().getNullValueDeclaration())
+                        && protocols.slot(declaration) == null
+                        && declaration != term.getUnit().getNullValueDeclaration()
+                        && declaration != term.getUnit().getTrueValueDeclaration()
+                        && declaration != term.getUnit().getFalseValueDeclaration())
                     reject(term, "Unsupported source-library reference");
             }
             case Tree.QualifiedMemberExpression member -> {
                 if (member.getDeclaration() instanceof Function)
                     reject(term, "Source library methods require direct calls");
-                if (!members.containsKey(member.getDeclaration()))
+                if (memberShape(member.getDeclaration()) == null)
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
             }
@@ -490,17 +557,26 @@ final class SourceLibrarySymbols {
                 reject(constructor, "Source library construction requires a supplied concrete class");
         } else if (primary instanceof Tree.BaseMemberExpression member
                 && member.getDeclaration() instanceof Function
-                && (members.containsKey(member.getDeclaration())
+                && (memberShape(member.getDeclaration()) != null
                     || member.getDeclaration() == invocation.getUnit().getLanguageModuleDeclaration("print"))) {
             // A supplied instance method or an admitted top-level call.
         } else if (primary instanceof Tree.QualifiedMemberExpression member
-                && member.getDeclaration() instanceof Function && members.containsKey(member.getDeclaration())
+                && member.getDeclaration() instanceof Function && memberShape(member.getDeclaration()) != null
                 && !member.getStaticMethodReference()) {
             expression(member.getPrimary());
         } else reject(primary, "Source libraries support direct calls to supplied members and print");
+        var target = ((Tree.MemberOrTypeExpression) primary).getTarget();
+        if (invocation.getNamedArgumentList() != null && primary instanceof Tree.StaticMemberOrTypeExpression member
+                && member.getDeclaration() instanceof Function method && protocols.slot(root(method)) != null) {
+            var written = CheckedArguments.written(invocation, method.getFirstParameterList().getParameters());
+            if (written == null || target == null)
+                reject(invocation, "Published protocol calls require checked specified arguments");
+            for (var argument : written.entrySet())
+                typedExpression(argument.getValue(), target.getTypedParameter(argument.getKey()).getFullType());
+            return;
+        }
         if (invocation.getNamedArgumentList() != null || invocation.getPositionalArgumentList() == null)
             reject(invocation, "Source library calls require listed positional arguments");
-        var target = ((Tree.MemberOrTypeExpression) primary).getTarget();
         for (var argument : invocation.getPositionalArgumentList().getPositionalArguments()) {
             if (!(argument instanceof Tree.ListedArgument) || argument.getParameter() == null || target == null)
                 reject(argument, "Source library calls require checked listed positional arguments");

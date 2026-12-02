@@ -78,13 +78,19 @@ final class LanguageRuntime {
 
     // Authenticate contents independently of ZIP timestamps, ordering and compression.
     private static final Map<String, Pin> NATIVE_PINS = Map.ofEntries(
-            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(1646, "efc63f15b1dd71d94f2abecbb3ffe4e730a76a8c1c6f0a7bffc8b7a63290ee18")),
+            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(2085, "3e1f9b9dde8affc3156223f1115a34c438195e324160e78df134bbfa47a99091")),
             Map.entry("META-INF/licenses/language-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
             Map.entry("META-INF/licenses/model-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
+            Map.entry("ceylon/language/Binary$impl.class", new Pin(1194, "9597e60c14514de6bbe6c41facfd92c78814cf155470a0c270b61f4de6b15d5a")),
+            Map.entry("ceylon/language/Binary.class", new Pin(1031, "e70b8fd2ac00488763a7ed0a5e9171f4800a65503a9ce8854ae40ac0d2d8f757")),
             Map.entry("ceylon/language/Comparable.class", new Pin(1172, "8cbadd5fc3d1776196019bd57882cbe7951b43f7699fe37a5e9513c39f8316bf")),
             Map.entry("ceylon/language/Comparison.class", new Pin(653, "3d3c7ad9799446f85a3608513cc10a5042d81a55e0f8145f73974c5fd58aaa96")),
+            Map.entry("ceylon/language/Invertible$impl.class", new Pin(866, "de2dd216944d47908f538d38bed89a86da2dd0e467c2fc08d79395dc391ddd33")),
+            Map.entry("ceylon/language/Invertible.class", new Pin(636, "bad6e6b91faa5a9628a7f0ec36d95f110cd25b8dec8b319d4e9e19c406ed9aeb")),
             Map.entry("ceylon/language/NativeAnnotation$annotation$.class", new Pin(615, "c41e21e65a8fa80891b3486b725d36fe79ba5bd654adc691c53c82ec7a183cd0")),
+            Map.entry("ceylon/language/Ordinal.class", new Pin(362, "c67f83b19cab85c22c56f9c97b2a055a6b1b539005710a6a8c798a1f2f5aaba5")),
             Map.entry("ceylon/language/SharedAnnotation$annotation$.class", new Pin(543, "7476de6889bae8ae2cc3a8cae3a41696ac951d46e868ca2ac0f65f136ea2cdb0")),
+            Map.entry("ceylon/language/Summable.class", new Pin(348, "98a8cceae9704bfc477478c392457c775c042bdf21ed44cce2f5338cc3bd3618")),
             Map.entry("ceylon/language/className_.class", new Pin(1017, "b826ef60f6a404a763a59703720f8e63d47b37168dcc0d60f582a6c44809138d")),
             Map.entry("ceylon/language/equal_$$t1$holder.class", new Pin(423, "5bb30da295915b282cce2cc0aceec1fb4e71bb3644d4552a9b0e26de72dc13f0")),
             Map.entry("ceylon/language/equal_.class", new Pin(793, "6ae1c0d1118936f54ff5b24b1315405f6c9510ba91b3afaa84df4f3a1f9c1f89")),

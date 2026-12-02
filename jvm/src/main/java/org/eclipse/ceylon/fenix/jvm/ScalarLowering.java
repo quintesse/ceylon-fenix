@@ -3701,6 +3701,13 @@ final class ScalarLowering {
         for(var candidate:candidates) if(demand.contains(candidate.declaration())) {
             libraryUnits.add(candidate.unit()); comparableOwners.addAll(candidate.metadataOwners());
             arithmeticOwners.put(candidate.declaration().getName(),candidate.declaration());
+            if (sourceLibrary) {
+                var published = publishedProtocols.owner(candidate.declaration());
+                if (published != null) {
+                    publishedClassNames.put(candidate.declaration(), published);
+                    publishedUnits.add(candidate.unit());
+                }
+            }
             syntax(candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
             units.add(candidate.unit());
         }
@@ -3708,20 +3715,27 @@ final class ScalarLowering {
     Application lower(TypecheckResult checked, EntryPoint entry) {
         return lower(checked, entry, null);
     }
-    Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime) {
+    private PublishedProtocols publishedProtocols;
+
+    Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, PublishedProtocols protocols) {
         sourceLibrary = true;
+        publishedProtocols = protocols;
         return lower(checked, null, runtime);
     }
     SourceLibrarySymbols.Linkage verifiedLibraryLinkage(ScalarIr.Application ir, List<CheckedUnit> units) {
         return CheckedLibraryExports.link(ir, units, references, bindings);
     }
 
-    Application lowerVerifiedOrdering(VerifiedLanguageSlice certificate) {
+    Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units) {
         var comparison = certificate.comparison();
         var comparable = certificate.comparable();
-        var units = certificate.orderingUnits();
+        nativeNumbers = certificate.nativeNumbers();
         comparisonOwners.addAll(comparison.metadataOwners());
         comparableOwners.addAll(comparable.metadataOwners());
+        for (var protocol : certificate.numericProtocols()) if (units.contains(protocol.unit())) {
+            comparableOwners.addAll(protocol.metadataOwners());
+            arithmeticOwners.put(protocol.declaration().getName(), protocol.declaration());
+        }
         originalComparable = comparable.declaration().getDeclarationModel();
         for (var function : certificate.extrema()) metadataSites.add(function.method());
         libraryUnits.addAll(units);
@@ -4694,6 +4708,10 @@ final class ScalarLowering {
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !ordinaryApplicationFunctions.contains(model) && defaults == null
                     && !(model.isFormal() && libraryUnits.contains(current))
+                    && !(model.isActual() && publishedProtocolSlot(root(model)) != null
+                        && p instanceof Tree.ValueParameterDeclaration value
+                        && value.getTypedDeclaration() instanceof Tree.AttributeDeclaration attribute
+                        && attribute.getSpecifierOrInitializerExpression() == null)
                     || pm.isSequenced() && !(list == 0 && (comparing(model) || integerVariadicFunctions.containsKey(model))))
                 reject(p, "Defaulted and sequenced parameters are unsupported");
             var td = p instanceof Tree.ValueParameterDeclaration v ? v.getTypedDeclaration() : ((Tree.FunctionalParameterDeclaration)p).getTypedDeclaration();
@@ -7550,7 +7568,9 @@ final class ScalarLowering {
         var getter=(Value)required(protocol.getDirectMember("negated",null,false));
         var receiver=new CastExpr(references.get(protocol),value,loc(n));
         var binding = memberBinding(getter);
-        return adapt(new MemberCall(scalar(getter.getType(),n),receiver,binding,List.of(),loc(n)),argument,n);
+        var published = publishedProtocolSlot(getter);
+        return adapt(published == null ? new MemberCall(scalar(getter.getType(),n),receiver,binding,List.of(),loc(n))
+                : publishedProtocolInvocation(published, receiver, List.of(), n), argument, n);
     }
     private Expr arithmeticOperator(Tree.BinaryOperatorExpression n) {
         String protocolName=n instanceof Tree.SumOp ? "Summable" : n instanceof Tree.DifferenceOp ? "Invertible"
@@ -7574,7 +7594,9 @@ final class ScalarLowering {
         var left=new CastExpr(references.get(protocol),boundary(receiver,references.get(protocol),n),loc(n));
         var right=boundary(input,Kind.ERASED,n);
         var binding = memberBinding(method);
-        var result=adapt(new MemberCall(scalar(method.getType(),n),left,binding,List.of(right),loc(n)),argument,n);
+        var published = publishedProtocolSlot(method);
+        var result = adapt(published == null ? new MemberCall(scalar(method.getType(),n),left,binding,List.of(right),loc(n))
+                : publishedProtocolInvocation(published, left, List.of(right), n), argument, n);
         return prefix.isEmpty()?result:region(prefix,result,n);
     }
 
@@ -8145,6 +8167,11 @@ final class ScalarLowering {
             var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
             return integerVariadicCall(c, member, function, prefixSize, spread, statement);
         }
+        if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
+                && ReifiedIterableMembers.direct(member)
+                && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
+                && publishedProtocolSlot(method) instanceof PublishedProtocols.Slot published)
+            return publishedProtocolCall(c, member, method, published, statement);
         if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
                 && ReifiedIterableMembers.direct(member)
                 && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
@@ -8757,6 +8784,42 @@ final class ScalarLowering {
         if (result == Kind.VOID && !statement) reject(call, "Void call is only supported as a statement");
         var value = completeMemberCall(call, method, defaultRoot, receiver, supplied);
         return statement ? value : adapt(value, call.getTypeModel(), call);
+    }
+
+    private PublishedProtocols.Slot publishedProtocolSlot(Declaration member) {
+        if (publishedProtocols == null) return null;
+        return publishedProtocols.slot(PublishedProtocols.root(member));
+    }
+
+    private Expr publishedProtocolInvocation(PublishedProtocols.Slot slot, Expr receiver, List<Expr> inputs, Node site) {
+        var cast = new CastExpr(new Reference(slot.owner()), receiver, loc(site));
+        return new RuntimeMemberCall(slot.result(), cast, slot.name(), inputs, loc(site));
+    }
+
+    private Expr publishedProtocolCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function method, PublishedProtocols.Slot slot, boolean statement) {
+        var formals = method.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, formals);
+        if (written == null || !slot.arities().contains(written.size())
+                || !written.keySet().containsAll(formals.subList(0, written.size())))
+            reject(call, "Public protocol calls require an authenticated positional signature");
+        var prelude = new ArrayList<Statement>();
+        var receiver = member instanceof Tree.QualifiedMemberExpression qualified ? receiver(qualified)
+                : memberSelf(method, member);
+        receiver = snapshotArgument(receiver, prelude);
+        var values = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var entry : written.entrySet()) {
+            var formal = entry.getKey();
+            var source = entry.getValue();
+            var actual = member.getTarget().getTypedParameter(formal).getFullType();
+            var value = valueForParameter(source, formal);
+            consume(value, appliedParameter(formal, actual, source), source);
+            value = boundary(value, slot.arguments().get(formals.indexOf(formal)), source);
+            values.put(formal, snapshotArgument(value, prelude));
+        }
+        var inputs = formals.subList(0, values.size()).stream().map(values::get).toList();
+        var invocation = publishedProtocolInvocation(slot, receiver, inputs, call);
+        return region(prelude, statement ? invocation : adapt(invocation, call.getTypeModel(), call), call);
     }
 
     private Expr defaultedMemberReference(Tree.StaticMemberOrTypeExpression member,
@@ -9899,6 +9962,9 @@ final class ScalarLowering {
     }
 
     private Expr property(Declaration d, Expr receiver, Node n, Type semanticType) {
+        var published = publishedProtocolSlot(d);
+        if (published != null)
+            return adapt(publishedProtocolInvocation(published, receiver, List.of(), n), semanticType, n);
         if (d instanceof org.eclipse.ceylon.model.typechecker.model.Function f) return reference(f, receiver, (Tree.Term)n);
         if (!(d instanceof org.eclipse.ceylon.model.typechecker.model.Value)) reject(n, "Unsupported member reference");
         var slot = d == objectString ? (Value)objectString : (Value)root(d);

@@ -3047,6 +3047,94 @@ class CompileCommandTest {
         }
     }
 
+    @Test void linkedSelfProtocolsKeepNamedArgumentOrderAcrossArtifacts() throws Exception {
+        var sourceRoot = Files.createDirectory(dir.resolve("source"));
+        var packageRoot = Files.createDirectory(sourceRoot.resolve("witness"));
+        var source = packageRoot.resolve("Toggle.ceylon");
+        Files.writeString(source, """
+                import ceylon.language { Bits=Binary, Positions=Ordinal, Inverse=Invertible }
+                shared class Toggle(shared Boolean selected) satisfies Bits<Toggle> {
+                    shared actual Toggle not => Toggle(!selected);
+                    shared actual Toggle leftLogicalShift(Integer count) => this;
+                    shared actual Toggle rightLogicalShift(Integer count) => this;
+                    shared actual Toggle rightArithmeticShift(Integer count) => this;
+                    shared actual Toggle and(Toggle other) => other;
+                    shared actual Toggle or(Toggle other) => this;
+                    shared actual Toggle xor(Toggle other) => other;
+                    shared actual Boolean get(Integer position) => selected;
+                    shared actual Toggle flip(Integer position) => not;
+                    shared actual Toggle set(Integer position, Boolean enabled) {
+                        print(enabled);
+                        return Toggle(enabled);
+                    }
+                    Bits<Toggle> receiving(Bits<Toggle> view) { print("receiver"); return view; }
+                    Boolean flag() { print("flag"); return false; }
+                    Integer position() { print("position"); return 0; }
+                    shared Toggle explicit(Bits<Toggle> view)
+                            => receiving(view).set { bit = flag(); index = position(); };
+                    shared Toggle inherited(Bits<Toggle> view)
+                            => receiving(view).set { index = position(); };
+                }
+                shared class Counter(shared Integer stored) satisfies Positions<Counter> {
+                    shared actual Counter successor => Counter(stored + 1);
+                    shared actual Counter predecessor => Counter(stored - 1);
+                    shared Counter step(Positions<Counter> view) => view.successor;
+                }
+                shared class Ledger(shared Integer amount) satisfies Inverse<Ledger> {
+                    shared actual Ledger plus(Ledger other) => Ledger(amount + other.amount);
+                    shared actual Ledger negated => Ledger(-amount);
+                    shared actual Ledger minus(Ledger other) => Ledger(27);
+                    shared Ledger through(Inverse<Ledger> left, Ledger other) => left.minus(other);
+                }
+                """);
+        var runtime = dir.resolve("language.jar");
+        copyRuntimeFixture(runtime);
+        var artifact = dir.resolve("witness.jar");
+        var compiled = compileFixture("--library", "--source-root", sourceRoot.toString(), "--out", artifact.toString(),
+                "--language-runtime", runtime.toString(), source.toString());
+        assertEquals(0, compiled.exit, compiled.err);
+        assertEquals(Set.of("witness/Toggle.class", "witness/Counter.class", "witness/Ledger.class"),
+                jarClassDigests(artifact).keySet());
+        try (var jar = new JarFile(artifact.toFile())) {
+            var toggle = jarBytes(jar, "witness/Toggle.class");
+            var counter = jarBytes(jar, "witness/Counter.class");
+            assertEquals(List.of("ceylon/language/Binary.set(JZ)Ljava/lang/Object;"), interfaceCalls(toggle, "explicit"));
+            assertEquals(List.of("ceylon/language/Binary.set(J)Ljava/lang/Object;"), interfaceCalls(toggle, "inherited"));
+            assertEquals(List.of("ceylon/language/Ordinal.getSuccessor()Ljava/lang/Object;"), interfaceCalls(counter, "step"));
+        }
+        Files.writeString(dir.resolve("ProtocolObserver.java"), """
+                import witness.Counter;
+                import witness.Ledger;
+                import witness.Toggle;
+                import ceylon.language.Invertible;
+                public class ProtocolObserver {
+                    public static void main(String[] args) {
+                        var toggle = new Toggle(true);
+                        if (toggle.explicit(toggle).getSelected() || !toggle.inherited(toggle).getSelected())
+                            throw new AssertionError("Wrong explicit or default Boolean");
+                        var counter = new Counter(4);
+                        if (counter.step(counter).getStored() != 5)
+                            throw new AssertionError("Wrong Ordinal refinement");
+                        var ledger = new Ledger(9);
+                        if (ledger.through(ledger, ledger).getAmount() != 27
+                                || ledger.through(new Adjustment(), ledger).getAmount() != 34)
+                            throw new AssertionError("Wrong typed minus refinement");
+                    }
+                    private static final class Adjustment implements Invertible<Ledger> {
+                        public Ledger plus(Ledger other) { throw new AssertionError("Unexpected plus"); }
+                        public Ledger getNegated() { throw new AssertionError("Unexpected negated"); }
+                        @Override public Ledger minus(Ledger other) { return new Ledger(34); }
+                    }
+                }
+                """);
+        Files.createDirectory(dir.resolve("empty"));
+        var cp = runtime + File.pathSeparator + artifact;
+        assertBatchExit("", compileObserver(cp, "ProtocolObserver.java"));
+        assertBatchExit("receiver\nflag\nposition\nfalse\nreceiver\nposition\ntrue\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        cp + File.pathSeparator + "observer", "ProtocolObserver")));
+    }
+
     @Test void linksOriginalByteOwnerAndPreservesPrivateScalarCarriers() throws Exception {
         String root = "boxed-byte";
         String edgeSource = root + "/edges.ceylon";

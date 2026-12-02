@@ -5229,3 +5229,47 @@ mutation rejection, actual owner descriptors, external Java
 and Ceylon calls, and separate runtime and application loaders.
 The branch remains on hold.
 [Independent replay](<E:/fenix-validation/bootstrap-m24-ordering-consumer-20261202/independent review>) · [Frozen evidence](<E:/fenix-validation/bootstrap-m24-public-ordering-20261202/evidence>)
+
+
+### M24 demand recovery for independently consumed self protocols
+
+The starting point is `dba04078` with 112 failures. The maintained
+additive and Binary tests compile Ceylon implementations separately
+from the library and execute an independent Java consumer. The
+comparison work supplies the existing public writer and authenticated
+slot index. The stronger collection-export alternative also needs
+native element boxing and a published cursor contract. JVM leaf
+publication has its own metadata and observer requirements.
+
+The native Byte declaration supplies the checked self-protocol
+ancestry. Candidate interfaces emit through the shared public writer.
+The archive includes Summable, Invertible, Binary and Ordinal. The
+original Enumerable default still requires the unpublished native
+Integer owner, so Enumerable remains outside the archive. The
+original Byte owner itself and the imported source files are unchanged.
+
+The new source example uses aliases, executes a named Binary call
+with explicitly reversed argument order, invokes a different Ordinal
+getter, and dispatches a typed actual default from a distinct Ceylon
+implementation and an independently compiled Java implementation.
+Early stock review exposed a typed Java override that fell through
+to the original default when its public generic parameter was erased
+in Java source. Preserving the checked generic signature keeps
+Object erasure at the JVM boundary and lets both implementations
+supply the bridge.
+
+The two preserved independent-artifact tests and the new alias test
+pass. Original default bodies stay on checked companion paths.
+An omitted argument calls the virtual provider and then the full
+method. An exception from the provider or negation preserves identity
+and suppresses the later call. Archive fingerprints cover the exact
+compiled interfaces, companions and original source provenance.
+Two independent builds had SHA-256
+`a98cd897f59087267fb11d8d26a2c68a1306061fefa588ca7022dd43796c8088`.
+The relocated observer verified the real bodies and archive ownership.
+
+Independent review approved `cc5cadc7e95a19654ce36687ecfd318edb167931`.
+The clean suite recorded 622 passes and 110 failures with no prior
+pass losses. All original Ceylon units and assertions are preserved.
+The branch remains on hold.
+[Frozen evidence](<E:/fenix-validation/bootstrap-m24-public-self-protocols-20261202/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-self-protocol-consumer-20261202/independent review/frozen-cc5cadc7 relocated self protocols>)

@@ -42,11 +42,12 @@ final class SourceLibraryCompiler {
         }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
-        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics);
+        var protocols = PublishedProtocols.resolve(checked, runtime);
+        var symbols = SourceLibrarySymbols.inspect(checked, protocols, diagnostics);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
-        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime); }
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, protocols); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()

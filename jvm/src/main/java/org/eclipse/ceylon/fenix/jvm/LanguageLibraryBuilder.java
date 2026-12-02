@@ -7,8 +7,10 @@ import java.util.*;
 import java.util.jar.*;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
+import org.eclipse.ceylon.compiler.typechecker.semantic.CheckedUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit;
 
 /** Builds the pinned native bootstrap archive from the staged compiler distribution. */
 public final class LanguageLibraryBuilder {
@@ -45,7 +47,7 @@ public final class LanguageLibraryBuilder {
         var output = destination.toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
-        var checked = VerifiedLanguageSlice.check();
+        var checked = VerifiedLanguageSlice.checkForPublication();
         Files.createDirectories(output.getParent());
         var stage = Files.createTempDirectory(output.getParent(), ".fenix-library-");
         try {
@@ -69,7 +71,7 @@ public final class LanguageLibraryBuilder {
                 var file = sources.resolve("ceylon/language/" + annotation.owner() + ".java");
                 javaFiles.add(write(file, project(annotation).getBytes(StandardCharsets.UTF_8)));
             }
-            addCheckedOrdering(checked, sources, javaFiles, provenance);
+            addCheckedDeclarations(checked, sources, javaFiles, provenance);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), diagnostics, writer, manager -> manager))
@@ -91,15 +93,44 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static void addCheckedOrdering(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
+    private static void addCheckedDeclarations(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
             Map<String, String> provenance) throws IOException {
         var diagnostics = new ArrayList<org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic>();
-        var units = checked.orderingUnits();
+        var units = new ArrayList<>(checked.orderingUnits());
+        var nativeByte = checked.nativeNumbers().bytes().getType();
+        for (var protocol : checked.numericProtocols()) {
+            if (nativeByte.getSupertype(protocol.declaration()) == null) continue;
+            units.add(protocol.unit());
+        }
         var lowering = new ScalarLowering(diagnostics);
-        var application = lowering.lowerVerifiedOrdering(checked);
+        var application = lowering.lowerVerifiedLibrary(checked, units);
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
-        for (var entry : JavaEmitter.emitLibrary(application, symbols).entrySet()) {
+        var emitted = JavaEmitter.emitLibrary(application, symbols);
+        var protocolOwners = new TreeMap<String, CheckedUnit>();
+        for (var protocol : checked.numericProtocols()) if (units.contains(protocol.unit()))
+            protocolOwners.put(protocol.declaration().getQualifiedNameString().replace("::", "."), protocol.unit());
+        boolean removed;
+        do {
+            removed = false;
+            for (var owner : protocolOwners.keySet()) {
+                var output = emitted.get(owner);
+                var companion = emitted.get(owner + "$impl");
+                if (output != null && java.util.stream.Stream.of(output, companion).filter(Objects::nonNull)
+                        .flatMap(unit -> unit.referencedTypes().stream())
+                        .anyMatch(type -> type.startsWith("ceylon.language.") && !emitted.containsKey(type))) {
+                    emitted.remove(owner);
+                    emitted.remove(owner + "$impl");
+                    removed = true;
+                }
+            }
+        } while (removed);
+        for (var entry : protocolOwners.entrySet()) if (emitted.containsKey(entry.getKey())) {
+            var source = VerifiedNumericUnit.RESOURCES.stream()
+                    .filter(resource -> resource.source().equals(entry.getValue().sourceName())).findFirst().orElseThrow();
+            provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
+        }
+        for (var entry : emitted.entrySet()) {
             var file = root.resolve(entry.getKey().replace('.', '/') + ".java");
             javaFiles.add(write(file, entry.getValue().source().getBytes(StandardCharsets.UTF_8)));
         }

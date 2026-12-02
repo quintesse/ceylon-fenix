@@ -51,12 +51,20 @@ final class CheckedLibraryExports {
 
         var implementations = new LinkedHashMap<String, Member>();
         var slots = new LinkedHashMap<String, String>();
+        var publicSlots = new LinkedHashMap<String, Member>();
+        var defaults = new LinkedHashMap<String, List<DefaultArguments>>();
+        var companions = new java.util.LinkedHashSet<String>();
         for (var object : application.objects()) {
             var owner = Objects.requireNonNull(declarations.get(object.type()));
             for (var state : object.state()) if (state.getter() != null)
-                exports.member(owner, state.getter(), implementations, slots);
+                exports.member(owner, state.getter(), implementations, slots, publicSlots);
             for (var method : object.members())
-                exports.member(owner, method, implementations, slots);
+                exports.member(owner, method, implementations, slots, publicSlots);
+            if (object.formal() && owner.getSelfType() != null
+                    && object.members().stream().anyMatch(method -> method.bodyKind() != ScalarIr.BodyKind.ABSTRACT))
+                companions.add(objects.get(object.type()).binaryName());
+            var omitted = exports.defaultArguments(owner, object.members());
+            if (!omitted.isEmpty()) defaults.put(objects.get(object.type()).binaryName(), omitted);
         }
 
         var functions = new LinkedHashMap<String, PublishedFunction>();
@@ -67,7 +75,8 @@ final class CheckedLibraryExports {
             var typeParameters = declaration.getTypeParameters().stream().map(exports::methodParameter).toList();
             functions.put(function.binding(), new PublishedFunction(owner, signature, typeParameters));
         }
-        return new Linkage(Map.copyOf(objects), Map.of(), Map.copyOf(implementations), Map.copyOf(slots), Map.copyOf(functions));
+        return new Linkage(Map.copyOf(objects), Map.of(), Map.copyOf(implementations), Map.copyOf(slots),
+                Map.copyOf(functions), Map.copyOf(publicSlots), Map.copyOf(defaults), Set.copyOf(companions));
     }
 
     private DeclarationShape shape(CheckedUnit unit, Declaration declaration, Shape kind) {
@@ -92,17 +101,59 @@ final class CheckedLibraryExports {
     }
 
     private void member(ClassOrInterface owner, ScalarIr.Function method, Map<String, Member> implementations,
-            Map<String, String> slots) {
+            Map<String, String> slots, Map<String, Member> publicSlots) {
         var declared = owner.getMembers().stream().filter(member -> method.implementation().equals(bindings.get(member)))
-                .filter(TypedDeclaration.class::isInstance).map(TypedDeclaration.class::cast).findFirst().orElseThrow(
-                        () -> new IllegalStateException("Public member has no checked declaration on " + owner + ": " + method.implementation()));
+                .filter(TypedDeclaration.class::isInstance).map(TypedDeclaration.class::cast).findFirst().orElse(null);
         var shape = declarations.get(owner);
-        var signature = signature(shape, declared, shape.shape() == Shape.INTERFACE
-                && method.bodyKind() != ScalarIr.BodyKind.ABSTRACT);
+        var signature = declared == null ? provider(owner, method, shape)
+                : signature(shape, declared, owner.getSelfType() == null && shape.shape() == Shape.INTERFACE
+                        && method.bodyKind() != ScalarIr.BodyKind.ABSTRACT);
         implementations.put(method.implementation(), signature);
+        if (declared == null || declared.getRefinedDeclaration() == declared) publicSlots.put(method.binding(), signature);
         var previous = slots.putIfAbsent(method.binding(), signature.javaName());
         if (previous != null && !previous.equals(signature.javaName()))
             throw new IllegalStateException("Conflicting checked public slot: " + method.binding());
+    }
+
+    private Member provider(ClassOrInterface owner, ScalarIr.Function function, DeclarationShape shape) {
+        for (var member : owner.getMembers()) {
+            if (!(member instanceof Function method) || method.getParameterLists().size() != 1) continue;
+            var parameters = method.getFirstParameterList().getParameters();
+            for (int i = 0; i < parameters.size(); i++) {
+                var parameter = parameters.get(i);
+                var binding = bindings.get(parameter.getModel());
+                if (!parameter.isDefaulted() || binding == null || !(binding + "$default").equals(function.binding()))
+                    continue;
+                var visible = providerName(method, parameter);
+                var inputs = parameters.subList(0, i).stream().map(earlier -> type(earlier.getType())).toList();
+                return new Member(shape.binaryName(), visible, method.isShared(), parameter.getName(),
+                        type(parameter.getType()), inputs, shape.binaryName(), visible, false);
+            }
+        }
+        throw new IllegalStateException("Public member has no checked declaration on " + owner + ": " + function.implementation());
+    }
+
+    static String providerName(Function method, org.eclipse.ceylon.model.typechecker.model.Parameter parameter) {
+        return method.getName() + "$" + parameter.getName();
+    }
+
+    private List<DefaultArguments> defaultArguments(ClassOrInterface owner, List<ScalarIr.Function> emitted) {
+        var defaults = new ArrayList<DefaultArguments>();
+        for (var member : owner.getMembers()) {
+            if (!(member instanceof Function method) || method.getParameterLists().size() != 1
+                    || method.getRefinedDeclaration() != method) continue;
+            var parameters = method.getFirstParameterList().getParameters();
+            int required = parameters.size();
+            while (required > 0 && parameters.get(required - 1).isDefaulted()) required--;
+            if (required == parameters.size()) continue;
+            var trailing = parameters.subList(required, parameters.size());
+            if (trailing.stream().anyMatch(parameter -> emitted.stream().noneMatch(
+                    function -> function.binding().equals(bindings.get(parameter.getModel()) + "$default")))) continue;
+            var shape = declarations.get(owner);
+            defaults.add(new DefaultArguments(signature(shape, method, false),
+                    trailing.stream().map(parameter -> providerName(method, parameter)).toList(), required));
+        }
+        return List.copyOf(defaults);
     }
 
     private Member signature(DeclarationShape owner, TypedDeclaration declaration, boolean eraseParameters) {
@@ -134,6 +185,8 @@ final class CheckedLibraryExports {
         var unit = type.getDeclaration().getUnit();
         if (type.isExactly(unit.getStringType()))
             return new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
+        if (type.isExactly(unit.getIntegerType()))
+            return scalarGetter(ScalarIr.Kind.INTEGER);
         if (type.isExactly(unit.getBooleanType()))
             return new TypeUse("boolean", "boolean", "Boolean", Set.of());
         if (type.getDeclaration() instanceof TypeParameter parameter) {
@@ -161,11 +214,13 @@ final class CheckedLibraryExports {
     }
 
     static ScalarIr.Kind carrier(Type checked) {
-        return switch (type(checked).erasure()) {
+        var erasure = type(checked).erasure();
+        return switch (erasure) {
+            case "long" -> ScalarIr.Kind.INTEGER;
             case "boolean" -> ScalarIr.Kind.BOOLEAN;
             case "java.lang.String" -> ScalarIr.Kind.STRING;
             case "java.lang.Object" -> ScalarIr.Kind.ERASED;
-            default -> new ScalarIr.Reference(type(checked).erasure());
+            default -> new ScalarIr.Reference(erasure);
         };
     }
 
@@ -176,6 +231,7 @@ final class CheckedLibraryExports {
 
     private static String descriptor(ScalarIr.Kind type) {
         if (type == ScalarIr.Kind.BOOLEAN) return "Z";
+        if (type == ScalarIr.Kind.INTEGER) return "J";
         if (type == ScalarIr.Kind.STRING) return "Ljava/lang/String;";
         if (type == ScalarIr.Kind.ERASED) return "Ljava/lang/Object;";
         return "L" + ((ScalarIr.Reference) type).binding().replace('.', '/') + ";";

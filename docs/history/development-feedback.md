@@ -19093,3 +19093,40 @@ repacked copy with the same class and provenance bytes linked.
 Mutations to the class and provenance entries, and extra or duplicate
 entries, were rejected transactionally.
 [Independent stock evidence](<E:/fenix-validation/bootstrap-m24-ordering-consumer-20261202/independent review>)
+
+
+### Self-typed protocols and external source libraries
+
+The focused cohort passed seven of seven in 36.888 seconds.
+Both maintained independent-library tests, the new alias and
+written-order test, and the neighboring library and ordering
+cases passed. The final receiver proof only elides checked
+upcasts within the generated public inheritance graph. The
+archive bytes remained identical after that adjustment.
+[Focused logs and XML](<E:/fenix-validation/bootstrap-m24-public-protocol-preview-20261202>)
+
+The sibling-free frozen tree `cc5cadc7e95a19654ce36687ecfd318edb167931`
+ran on Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 420.252 seconds. Of 732 tests, 622
+passed, 110 failed and zero skipped. CLI passed 95 of 130,
+JVM passed 353 of 428, and the typechecker passed all 174.
+All 1,961 frozen input digests and three runtime JAR pins
+matched. There were no prior-pass losses or changes to the
+failure classification of remaining tests. The seven raw message
+changes report a different first unsupported producer or consumer,
+a different first located diagnostic, or ordering of existing reports.
+[Frozen wrapper, inputs, and XML](<E:/fenix-validation/bootstrap-m24-public-self-protocols-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-self-protocols-20261202/evidence/status-vs-ordering.json>) · [Raw diagnostic details](<E:/fenix-validation/bootstrap-m24-public-self-protocols-20261202/evidence/changed-already-red-messages.json>)
+
+Separate frozen compiler preparation succeeded in 1.289 seconds.
+Independent stock tests verified both original companions, no archive
+owner duplication, checked polymorphic override from both source and
+Java, exception identity, and receiver, argument and provider order.
+Repacked authentic content linked. Modified class content, changed
+source provenance and a changed pinned Binary body failed before
+publication.
+[Independent stock evidence](<E:/fenix-validation/bootstrap-m24-self-protocol-consumer-20261202/independent review/frozen-cc5cadc7 relocated self protocols>)
