@@ -3349,3 +3349,136 @@ The sibling-free clean suite passed all 696 tests in 572.971 seconds,
 57.029 seconds below budget. The matched range replay resolved the
 timing signal without changing coverage.
 [Independent approval](#m23-independent-approval) · [Validation and timing](development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies) · [Closure workspace manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/closure-workspace.json>) · [Staged manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/closure-staged.json>)
+
+
+## 2026-12-02 Bootstrap M24 baseline dependency and witness inventory
+
+This inventory uses the committed tree at `6fa6c4d6`, the M23 closure. All 78 production `*Product.java` and 46 production `Linked*.java` files are in the [JVM backend package](../../jvm/src/main/java/org/eclipse/ceylon/fenix/jvm/). Each appears once in the nine groups below. This is source inspection. The last execution evidence for this tree is [the M23 clean run and timing review](development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies), which reports 696 passing tests in 572.971 seconds. No M24 candidate was run for this inventory.
+
+### Production dependencies
+
+The counts below are distinct inventoried Java types directly named by each baseline source, including signatures, constants and static imports. They show which callers must be examined when removing helpers. A reference to a constant or nested type does not imply execution of a product body.
+
+| Production source | Product types referenced | Linked types referenced | Dependency |
+| --- | ---: | ---: | --- |
+| LanguageLibraryBuilder | 70 | 1 | Builds/stages each selected runtime and publishes its archive |
+| LanguageRuntime | 69 | 6 | Loads and authenticates runtime entries and available bindings |
+| ScalarLowering | 26 | 46 | Resolves checked application declarations and their argument/result carriers |
+| SourceLibrarySymbols | 9 | 42 | Transports checked signatures across independently compiled libraries |
+| JavaEmitter | 7 | 16 | Emits representation conversions, classes, callbacks and calls |
+| LanguageSelectionReport | 17 | 0 | Attributes staged output to the selection |
+| NativeSourceInventory | 12 | 0 | Declares pinned native source inputs |
+| NativeNumbers | 8 | 0 | Selects numeric native bodies and their call boundaries |
+| SourceLibraryCompiler | 0 | 6 | Builds separately compiled interfaces and their ABI |
+
+To reproduce the inventory and inspect the individual production callers, run the following in PowerShell at the repo root. The final search identifies `IntegerFormatRuntimeProduct.emit` as a production client of the checked Iterable follow emitter. Change the name to inspect another class.
+
+~~~powershell
+$baseline = '6fa6c4d6'
+$production = git ls-tree -r --name-only $baseline | Where-Object { $_ -match '/src/main/java/' }
+($production | Where-Object { $_ -match '/[^/]*Product\.java$' }).Count
+($production | Where-Object { $_ -match '/Linked[^/]*\.java$' }).Count
+git grep -n -w IterableFollowRuntimeProduct $baseline -- ':(glob)**/src/main/java/**/*.java'
+~~~
+
+[CompileCommandTest](../../cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java) launches the public compiler and packaged programs, invokes classfile checks and compiles the Java observers named below. The source-built fixtures are in [language-slice](../../cli/src/test/resources/programs/language-slice/). The [upstream program fixtures](../../cli/src/test/resources/programs/) run against a separately supplied runtime. The [builder tests](../../jvm/src/test/java/org/eclipse/ceylon/fenix/jvm/LanguageLibraryBuilderTest.java) also cover allocation conflicts, companion routes and publication failures. Test names and observers below identify where each behavior is established.
+
+#### Public callables, iteration and map refinements
+
+**Runtime construction and verification** — `CallableRuntimeProduct`, `SingletonRuntimeProduct`, `SingletonMapRuntimeProduct`, `IterableMapRuntimeProduct`, `EmptySequenceRuntimeProduct`, `EmptyOrSingletonRuntimeProduct`, `EveryPairRuntimeProduct`, `TupleRuntimeProduct`, `CallableSequenceProduct`.
+
+**Linked calls and carriers** — `LinkedCallable`, `LinkedIterable`, `LinkedIterator`, `LinkedRuntimeIteration`, `LinkedSingleton`, `LinkedEmptySequence`, `LinkedEmptyOrSingleton`, `LinkedPairs`, `LinkedTuple`, `LinkedArgumentSequences`.
+
+These products build the public Callable, Iterable, Iterator, Singleton, Empty and Tuple surfaces. SourceLibraryCompiler and SourceLibrarySymbols publish separately compiled signatures. ScalarLowering and JavaEmitter adapt captured callbacks, boxing, result bridges, leading reified arguments and fixed/variadic slots. ReifiedIterableMembers authenticates the virtual map/fold/scan descriptor. The standalone Singleton profile publishes map before it implements Iterable.
+
+The independently compiled Callable, EveryPair, Empty, Tuple and optional Singleton cases in CompileCommandTest check capture, null as data, terminal Finished identity and cross-artifact ownership. invokesOriginalMapsAcrossIndependentLibraries checks eager/lazy dispatch and public bytecode. PipelineObserver and CheckedPipelineFixture observe 42 versus 40 after changing the checked specifier. The upstream range, UTF-8 byte length, nonempty-map-fold and listed-entry programs exercise the upstream/private calling boundaries.
+
+#### Iterable defaults, views and native forwards
+
+**Runtime construction and verification** — `IterableLoopsProduct`, `IterableAccumulatorProduct`, `IterableViewProduct`, `IterablePredicateProduct`, `IterableNestedProduct`, `IterableTableProduct`, `IterableEnumerationProduct`, `IterableMaterializationProduct`, `IterableCompanionProduct`, `IterableFollowRuntimeProduct`, `PrimitiveIterableRuntimeProduct`.
+
+**Linked calls and carriers** — `LinkedIterableLoops`, `LinkedIterableAccumulators`, `LinkedIterableViews`, `LinkedIterablePredicates`, `LinkedIterableNested`, `LinkedIterableTables`, `LinkedIterableMaterialization`, `LinkedIterableCardinality`.
+
+The defaults share receiver-explicit companion bodies, checked source allocation and native array/string forwards. CheckedPredicateBody, CheckedNestedIterableBody, CheckedIterableTableBody and NativeIterableViews consume these definitions. ScalarLowering and SourceLibrarySymbols use recognizers for concrete receiver and argument carriers. JavaEmitter also consumes callback shapes. Retiring a companion requires preserving virtual overrides, lazy cursor state and descriptor forwarding at both public entries.
+
+The registered language-slice application and its Java observers use concrete and interface receivers. The packaged upstream excerpt, predicate count/filter, Character map and Character fold cases observe code-point order, effects, laziness or seed/result as appropriate. WrapperIterableObserver and IterableCollectObserver exercise materialization in the separate selected runtime. A successful upstream run covers an upstream implementation, while a registered run exercises the Fenix-built owner.
+
+#### Maps, entries and list membership
+
+**Runtime construction and verification** — `InternalMapRuntimeProduct`, `KeyViewsRuntimeProduct`, `MapItemsRuntimeProduct`, `SummaryRuntimeProduct`, `EntryTupleMetamodelProduct`, `CorrespondenceCompanionProduct`, `ListPrefixRuntimeProduct`, `SearchableListRuntimeProduct`, `SearchableListRangesProduct`.
+
+**Linked calls and carriers** — `LinkedMapRuntime`, `LinkedKeyViews`, `LinkedMapItems`, `LinkedSummary`, `LinkedCorrespondenceCompanion`, `LinkedSearchableList`.
+
+InternalMap and Summary depend on map/entry carriers and native iterators. MapItemsSources and CheckedMappedItemsBody supply nested item bodies and list helpers. EntryTupleMetamodelProduct also supplies boxing/type information to other families. SearchableList ranges, correspondence and List prefixes depend on the receiver, reified key/item types and authenticated classfile slots. ScalarLowering and SourceLibrarySymbols consume the surviving shapes.
+
+The packaged ballot tally, lookup, frequency-map and histogram examples exercise upstream key lookup, fallback, typed entries and order. The registered combined program, TextListObserver, verifyGeneratedMapContracts and verifyRegisteredTypeMetamodel exercise the Fenix-built map/list routes and bridges. The upstream map programs alone give no evidence of how the registered bodies were generated.
+
+#### Array storage, sequences and ranges
+
+**Runtime construction and verification** — `PrimitiveArrayRuntimeProduct`, `SelectedArrayRuntimeProduct`, `SelectedSequenceRuntimeProduct`, `SelectedScalarRuntimeProduct`, `SelectedSpanRuntimeProduct`, `PublicRangeProduct`.
+
+**Linked calls and carriers** — `LinkedArraySequenceSlices`, `LinkedPublicRanges`, `LinkedRuntimeMeasures`.
+
+The builder stages pinned primitive/native arrays and selected source methods. LanguageSelectionReport and LanguageRuntime verify the selected artifact. VariadicSequenceSlices and RegisteredMeasureTraversal depend on checked sequence and integer measure behavior. ScalarLowering, SourceLibraryCompiler and SourceLibrarySymbols consume the bounded public sequence ABI alongside private listed sequences.
+
+NullableArrayObserver, PrimitiveArrayObserver, ArraySequenceSliceObserver and SequenceSpanObserver check storage and slicing in the mixed artifact. The packaged upstream-range case traverses public ranges and checks terminal and private traversal boundaries. Source repeatability, element reification and real dispatch matter when replacing the selected profiles.
+
+#### String, Character, Category and formatting text
+
+**Runtime construction and verification** — `CategoryRuntimeProduct`, `CharacterRuntimeProduct`, `StringRuntimeProduct`, `StringBuilderRuntimeProduct`.
+
+**Linked calls and carriers** — `LinkedCharacter`, `LinkedString`, `LinkedStringBuilder`, `LinkedFormatText`.
+
+The String and Character native counterparts require checked interfaces and public scalar boxing. CategoryRuntimeProduct contributes both interface defaults and native call evidence. NominalModelBindings consumes Character constants, and UpstreamFrequencies uses LinkedString. The Float formatter also consumes text/builder operations through ScalarLowering and SourceLibrarySymbols.
+
+linksNativeStringToSelectedCategoryAndRelocatedCallers exercises Category callbacks, separate Java observation and the selected artifact. linksCharacterAcrossIndependentCursorLibrariesAndGenericProtocols and invokesLinkedNativeStringThroughCheckedCalls exercise boxed Character and String slots. Float formatter/builder observers cover the text path used by formatting.
+
+#### Checked static calls, integer and numeric protocols
+
+**Runtime construction and verification** — `CheckedEmissionRuntimeProduct`, `CheckedNumericRuntimeProduct`, `CheckedOrderingRuntimeProduct`, `AdditiveRuntimeProduct`, `BinaryRuntimeProduct`, `NumberRuntimeProduct`, `ByteRuntimeProduct`, `IntegerCompleteRuntimeProduct`, `IntegerParserRuntimeProduct`, `IntegerFormatRuntimeProduct`, `MixedFloatRuntimeProduct`.
+
+**Linked calls and carriers** — `LinkedNumericProtocols`.
+
+CheckedRuntimeAllocation reserves emitted owners. CheckedStaticBindings authenticates checked top-level targets and generic signatures. CheckedOrderingRuntimeProduct.Slot is imported by unrelated collection bodies, native forwarding checks and allocation code. NativeNumbers, LanguageLibraryBuilder, JavaEmitter and ScalarLowering consume these numeric families. Splitting the shared slot representation alone leaves the implementations and specialized call branches in place.
+
+CheckedEmissionObserver, CheckedOrderingObserver, CheckedNumericObserver, CompleteIntegerObserver and IntegerParserObserver inspect or execute the mixed runtime. Independent Additive, Binary, Byte and Number tests exercise defaults, bridges and private/public carrier boundaries. The mixed integer parser case checks the offending Unicode input and formatting output. MixedFloatObserver exercises the co-selected complete Float owner.
+
+#### Float arithmetic, collections and parser/formatter
+
+**Runtime construction and verification** — `FloatAggregateRuntimeProduct`, `FloatArrayRuntimeProduct`, `FloatCompleteRuntimeProduct`, `FloatDirectRuntimeProduct`, `FloatExtremaRuntimeProduct`, `FloatFormatHelpersRuntimeProduct`, `FloatIndexedRuntimeProduct`, `FloatNativeAggregateRuntimeProduct`, `FloatNativeExtremaRuntimeProduct`, `FloatPairRuntimeProduct`, `FloatParseRuntimeProduct`, `FloatParserRuntimeProduct`, `FloatProtocolRuntimeProduct`.
+
+**Linked calls and carriers** — `LinkedFloatAbsence`, `LinkedFloatAggregates`, `LinkedFloatArray`, `LinkedFloatCallables`, `LinkedFloatFormat`, `LinkedFloatIndex`, `LinkedFloatParseResult`, `LinkedFloatStreams`.
+
+NativeNumbers, LanguageLibraryBuilder and LanguageRuntime stage and authenticate the native owner and Ceylon-derived functions. ScalarLowering, JavaEmitter and SourceLibrarySymbols handle doubles, boxed Float, Float|Absent, source iterable/iterator, fixed callables and array transport. Aggregate/extrema products distinguish the checked traversal body from the native static forward and its primitive calling convention.
+
+transportsFloatThroughIndependentlyCompiledSingletonConsumers exercises the complete profile, independently compiled producers/consumers and the stock JVM. Its verifyFloat* helpers inspect array access, NaN/extrema/aggregate routes, parse result, descriptor and callable slots. The formatter upstream observer exercises caller-source compatibility with a different runtime. Evidence of a general numeric ABI would also require an independently selected application of the same calling convention.
+
+#### Descriptors, registration and metamodel
+
+**Runtime construction and verification** — `BinaryDescriptorProduct`, `RuntimeModelProduct`, `NominalDescriptorProduct`, `NominalRuntimeProduct`, `TypeMetamodelProduct`, `TypeParameterMapsProduct`, `DeclarationContainersProduct`, `OpenNominalProduct`, `AppliedClassProduct`, `AppliedInterfaceProduct`.
+
+**Linked calls and carriers** — `LinkedTypeParameterMaps`, `LinkedDeclarationContainers`, `LinkedOpenNominal`, `LinkedAppliedClass`, `LinkedAppliedInterface`.
+
+LanguageLibraryBuilder, LanguageRuntime and NativeSourceInventory establish artifact ownership and registered native sources. AppliedInterfaceSources and MapItemsSources also use the declaration container surface. The linked recognizers in ScalarLowering and SourceLibrarySymbols require registered declarations, open/applied model types and argument maps. Descriptor ownership and defining-loader identity survive independent class loading.
+
+RegisteredLanguageObserver, RegisteredModelObserver and TypeMetamodelObserver run against the registered archive or expanded form. The tests exercise type literals, selected open/applied declarations, registration failures and changed/missing entries. NominalRuntimeObserver checks the separate descriptor profile. These observations establish selected runtime/model behavior, with no claim of arbitrary reflective or metamodel support.
+
+#### JVM runtime objects, exceptions, environment and serialization
+
+**Runtime construction and verification** — `RuntimeObjectProduct`, `NativeThrowableProduct`, `OperatingSystemRuntimeProduct`, `SerializationHelpersRuntimeProduct`, `ContextualRuntimeProduct`.
+
+**Linked calls and carriers** — `LinkedNativeThrowables`.
+
+LanguageLibraryBuilder stages native objects and throwable counterparts. NativeSourceInventory, ContextualBodyEmitter, NativeNumbers and ScalarLowering have specific dependencies. Replacing construction or member calls must preserve original JVM storage and exception identity, Java-backed resources and authenticated relocation.
+
+RuntimeObjectsObserver checks live JVM environment and object storage. OperatingSystemObserver, ContextualObserver and SerializationHelpersObserver check the selected interfaces, resources and Java-backed collections. The resource protocols and typed catches run with explicit owners and check cleanup and throwable identity.
+
+
+### Shared capabilities and retirement evidence
+
+1. **Resolve a checked declaration to a JVM call.** The checker already supplies the refined declaration, receiver type, substituted parameters and result. `ReifiedIterableMembers.resolve` derives a descriptor for the public virtual call and looks it up in the authenticated interface. It currently requires one unconstrained method type parameter and a callback returning it. `CheckedStaticBindings` already verifies independently checked top-level calls against binding records and generic signatures. Generalizing these paths to other arities, default bridges, value accessors, primitive/boxed carrier choices and companion entries would remove repeated member-name switches. Apply the same decision to application lowering and independent source-library export/import. A third, independently named method plus classfile and execution evidence establishes that a convention works beyond the incumbent names.
+2. **Compile checked bodies and their state.** `CheckedProducerSyntax`, `CheckedPredicateBody` and `CheckedStreamBody` already lower parts of projections, predicates and loops. Products still select particular methods, result kinds, cursor types and native routes. Compile iteration, captured locals, predicates, early return, narrowing, nested producers and virtual callbacks from source syntax. Exercise an independently checked body variation with observable effects, along with empty/nonempty inputs, null elements, short-circuiting and eager overrides. The M23 Pipeline witness establishes source sensitivity for the checked map expression. An independently changed fold, searchable-list operation or Float parser still needs its own evidence.
+3. **Construct and verify each selected artifact from shared facts.** Distinguish the typed method body, public interface, covariant bridge, receiver-explicit entry and native source forwarding. Register the emitted slots/owners and source attribution once per selected artifact. Independently validate bytecode, original pins and registered loader ownership where a wrong owner could produce the same output. `IterableMapRuntimeProduct` and `SingletonMapRuntimeProduct` still have concrete archive and binding clients after M23. Removing these names alone gives no new body coverage. Standalone and expanded profiles can publish different methods on the same nominal owner.
+4. **Preserve native behavior while generalizing the caller.** A verified Java counterpart can remain the implementation of a native declaration. Select its slot from declaration identity and actual classfile data. Test against the Fenix-built artifact and against upstream only when both support the call. For signed/unsigned scalars, nullable boxing, Throwable identity and defining-loader identity, retain a cross-artifact witness for the distinction that actually matters.
+
+A promising first cut is the shared Iterable default/loop/callback convention. Six methods in `IterableLoopsProduct` already feed checked syntax to `CheckedStreamBody.lowerDefault`. The builder still supplies method-specific result/descriptor selection, and `LinkedIterableLoops` reads a closed method list and authenticates its named slots. A replacement needs the source-selected JVM result and callback calling convention, checked/default and receiver-explicit entry points, and the original native forwards. The existing packaged predicate-count and mapped-override cases can exercise callback order and virtual dispatch. A separately named or independently varied body provides the missing proof of generality. This is a dependency observation, with the full inventory available for other retirement choices.

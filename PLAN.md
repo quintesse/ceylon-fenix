@@ -1,5 +1,9 @@
 # Ceylon Fenix: current implementation plan
 
+## Bootstrap M24 — retire specialized runtime builders and callers
+
+The [baseline dependency and witness inventory](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) accounts for all 78 product classes and 46 linked classes at M23 commit `6fa6c4d6`. It identifies the builder and compiler callers, existing runtime witnesses and shared capabilities needed to retire each group. Implementation and candidate validation are pending.
+
 ## Bootstrap M23 — compile the original map implementations
 
 **Closed on 2026-12-02 after independent round 1 approval of candidate 1.** The Fenix-built runtime lowers the original Iterable comprehension and the eager Singleton and Empty refinements from checked Ceylon declarations. The standalone Singleton profile, reified absence descriptors and registered native forwards retain their existing runtime contracts. The remaining product classes supply the selected public interface, binding records and artifact verification.
