@@ -3641,3 +3641,18 @@ Candidate `5f68b58c` removes the 78 Product and 46 Linked production files prese
 - `--selected-contextual`, `--selected-jvm-leaves`, `--selected-string-contains-every`, `--singleton`, `--singleton-map`, `--string`, `--string-builder`.
 
 The final focused run exercised upstream public Iterable dispatch, the checked projection fixture and native className. A separate verified JVM launch against the upstream JAR printed `ceylon.language.null_`. The no-runtime probe rejected className at line 1, column 27, exited 1 and published no file. Stock JDK 25 numeric probes produced identical 14-line traces with embedded and authenticated upstream scalar owners, including bound subtraction, both Byte.set arities and the checked Float predicate bodies. The independently emitted Iterable.map body was exercised through a test-side compiler fixture. The production library builder does not publish that body or the Singleton and Empty refinements.
+
+### Candidate 1 independent review and direct sequence reproducer
+
+The reviewer rebuilt all JVM backend Java sources from `5f68b58c` with stock JDK 25. On the packaged upstream fixture, disassembly showed two virtual `Iterable.map` calls and calls to `getFirst`, `fold` and `scan`. The verified launch printed `4/29/16/29/9/9/10/10/11/13/16/25` on separate lines. Class-load tracing located `Iterable$impl` in the pinned upstream JAR. The checked map fixture emitted calls to `Iterator.next` and `Callable.$call$` and used the authentic Finished sentinel. Separately, disassembly and class-loading verified that the native className call ran the Fenix-built archive. The independently built map fixture does not establish a publicly exported Fenix-built Iterable, Singleton or Empty implementation.
+
+The reviewer requested changes. The compiler still generated Java implementing native Array.sequence by cloning an array. It also injected a private parameter and recognized individual AST sites for the ordinary Iterable.sequence body. A public CLI program compiled and ran the first through the generated clone. The direct original Iterable default instead reached javac with a missing generated method on a private producer.
+
+Save this input as `sequence.ceylon` and compile with the public CLI and no explicit language runtime. The M23 compiler produced an executable that printed `1` and `2` under `java -Xverify:all --limit-modules java.base`. Candidate 1 exited 3 in generated javac and did not publish the output. This is a proposed regression in ordinary Iterable body compilation and receiver dispatch. The existing `SequenceCompilerTest` compound programs retain the same success expectation.
+
+~~~ceylon
+shared void run() {
+    value primary = {1, 2}.sequence();
+    for (item in primary) { print(item); }
+}
+~~~
