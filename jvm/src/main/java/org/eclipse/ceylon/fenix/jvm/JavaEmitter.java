@@ -27,247 +27,13 @@ final class JavaEmitter {
     private String instance = "this";
     private String genericReturn;
     private SourceLibrarySymbols.Linkage library;
-    private Map<Reference, String> comparisonOwners = Map.of();
-    private Variable extremumElement;
-    private String staticTypeParameter = "Element";
     private boolean checkPlatformResult;
-    private boolean publicFloatCursors;
     private boolean directReturns;
     private void line(String value, Location location) {
         if (location != null) map.append(line).append("\t").append(location.source().replace("\t", "\\t"))
                 .append("\t").append(location.line()).append("\t").append(location.column()).append("\n");
         text.append(value).append("\n"); line++;
     }
-    static Map<String, String> emitFinished(Expr getter) {
-        return Map.of("ceylon/language/Finished.java", """
-                package ceylon.language;
-                public abstract sealed class Finished permits finished_ {
-                    Finished() {}
-                    public abstract java.lang.String getString();
-                }
-                """, "ceylon/language/finished_.java", """
-                package ceylon.language;
-                public final class finished_ extends Finished {
-                    private static final finished_ INSTANCE = new finished_();
-                    private finished_() {}
-                    public static Finished get_() { return INSTANCE; }
-                    @Override public java.lang.String getString() { return %s; }
-                }
-                """.formatted(new JavaEmitter().expression(getter)));
-    }
-    static Map<String, String> emitComparison(List<ComparisonOwner> owners) {
-        return emitComparison(owners, "");
-    }
-    static Map<String, String> emitComparison(List<ComparisonOwner> owners, String metadata) {
-        return emitComparison(owners, metadata, owners.stream().collect(java.util.stream.Collectors.toMap(
-                ComparisonOwner::name, owner -> "ceylon/language/" + owner.name() + ".java")));
-    }
-
-    static Map<String, String> emitComparison(List<ComparisonOwner> owners, String metadata, Map<String, String> paths) {
-        var names = new LinkedHashMap<Reference, String>();
-        for (var owner : owners) names.put(owner.object().type(), "ceylon.language." + owner.name());
-        var cases = owners.stream().filter(owner -> owner.object().hasSingletonHolder())
-                .map(ComparisonOwner::name).toList();
-        var generated = new TreeMap<String, String>();
-        for (var owner : owners) {
-            var emitter = new JavaEmitter();
-            emitter.comparisonOwners = names;
-            emitter.line("package ceylon.language;", null);
-            if (owner.object().abstractClass()) metadata.lines().forEach(line -> emitter.line(line, null));
-            emitter.comparisonOwner(owner, cases);
-            generated.put(Objects.requireNonNull(paths.get(owner.name()), owner.name()), emitter.output().source());
-        }
-        return generated;
-    }
-    private void comparisonOwner(ComparisonOwner owner, List<String> cases) {
-        var object = owner.object();
-        var name = owner.name();
-        var header = object.abstractClass()
-                ? "public abstract sealed class " + name + " permits " + String.join(", ", cases)
-                : "public final class " + name + " extends " + type(object.superclass());
-        line(header + " {", object.location());
-        emitCondition();
-        objectConstructor(object, name, object.hasSingletonHolder() ? "private " : "",
-                object.parameters().stream().map(p -> type(p.type()) + " " + p.binding()).toList());
-        for (var state : object.state())
-            functionBody(state.getter(), "public " + type(state.getter().result()) + " getString()", false);
-        for (var member : object.members())
-            functionBody(member, "public " + type(member.result()) + " getReversed()", false);
-        if (object.hasSingletonHolder()) {
-            line("public static " + name + " get_() { return $holder.$value; }", object.location());
-            line("private static final class $holder {", null);
-            line("private static final " + name + " $value = new " + name + "();", object.location());
-            line("}", null);
-        }
-        line("}", null);
-    }
-    static String emitComparable(ObjectType comparable) {
-        var emitter = new JavaEmitter();
-        emitter.line("package ceylon.language;", null);
-        emitter.line("public interface Comparable {", comparable.location());
-        emitter.emitCondition();
-        for (var member : comparable.members()) emitter.function(member, false, true);
-        emitter.line("}", null);
-        return emitter.output().source();
-    }
-    static Map<String, String> emitGenericComparable(ObjectType comparable, String other) {
-        return emitGenericComparable(comparable, other, "");
-    }
-    static Map<String, String> emitGenericComparable(ObjectType comparable, String other, String metadata) {
-        return emitGenericComparable(comparable, other, metadata, "ceylon/language/Comparable.java", "ceylon/language/Comparable$impl.java");
-    }
-
-    static Map<String, String> emitGenericComparable(ObjectType comparable, String other, String metadata, String source, String companionSource) {
-        var declaration = "<" + other + " extends java.lang.Object & Comparable<" + other + ">>";
-        var application = "<" + other + ">";
-        var emitter = new JavaEmitter();
-        emitter.line("package ceylon.language;", null);
-        metadata.lines().forEach(line -> emitter.line(line, null));
-        emitter.line("public interface Comparable" + declaration + " {", comparable.location());
-        emitter.line("default Comparable$impl" + application + " $ceylon$language$Comparable$impl() {"
-                + " return new Comparable$impl<>(this); }", null);
-        var companion = new JavaEmitter();
-        companion.instance = "this.$owner";
-        companion.line("package ceylon.language;", null);
-        companion.line("public final class Comparable$impl" + declaration + " {", comparable.location());
-        companion.line("private final Comparable" + application + " $owner;", null);
-        companion.line("public Comparable$impl(Comparable" + application + " owner) { this.$owner = owner; }", null);
-        companion.emitCondition();
-        for (var member : comparable.members()) {
-            var parameter = member.parameters().getFirst().binding();
-            var signature = emitter.type(member.result()) + " " + member.binding() + "(" + other + " " + parameter + ")";
-            if (member.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", member.location());
-            else {
-                emitter.line("default " + signature + " { return $ceylon$language$Comparable$impl()."
-                        + member.binding() + "(" + parameter + "); }", member.location());
-                companion.functionBody(member, "public " + signature, false);
-            }
-        }
-        emitter.line("}", null);
-        companion.line("}", null);
-        return Map.of(source, emitter.output().source(), companionSource, companion.output().source());
-    }
-    static Map<String, String> emitNumber(ObjectType number,
-            org.eclipse.ceylon.model.typechecker.model.Interface model) {
-        return emitNumericInterface(number, model, null, false, null);
-    }
-    static Map<String, String> emitCheckedNumericInterface(ObjectType lowered,
-            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, CheckedRuntimeAllocation allocation) {
-        return emitNumericInterface(lowered, model, defaultBit, true, allocation);
-    }
-
-    private static Map<String, String> emitNumericInterface(ObjectType lowered,
-            org.eclipse.ceylon.model.typechecker.model.Interface model, Expr defaultBit, boolean checkedMetadata,
-            CheckedRuntimeAllocation allocation) {
-        var name = model.getName();
-        var bounds = NumberRuntimeProduct.parameters(model);
-        var parameters = model.getTypeParameters().stream().map(p -> p.getName()).toList();
-        var application = "<" + String.join(", ", parameters) + ">";
-        var applied = name + application;
-        var support = allocation == null ? null : allocation.companionSlots(model);
-        var accessor = support == null ? "$ceylon$language$" + name + "$impl" : support.accessor().member();
-        var companionType = support == null ? name + "$impl" : support.simpleName();
-        var hasCompanion = defaultBit != null || lowered.members().stream().anyMatch(m -> m.bodyKind() != BodyKind.ABSTRACT);
-        if (allocation != null && hasCompanion != (support != null))
-            throw new IllegalStateException("Checked companion allocation disagrees with the body of " + model.getQualifiedNameString());
-        var emitter = new JavaEmitter();
-        var companion = new JavaEmitter();
-        var header = NumberRuntimeProduct.header(model);
-        int newline = header.indexOf('\n');
-        emitter.line(header.substring(0, newline), null);
-        if (checkedMetadata) CheckedEmissionRuntimeProduct.checkedTypeMetadata(model).lines().forEach(line -> emitter.line(line, null));
-        emitter.line(header.substring(newline + 1) + " {", lowered.location());
-        if (hasCompanion) {
-            emitter.line("default " + companionType + application + " " + accessor + "() { return new "
-                    + companionType + "<>(this); }", null);
-            companion.instance = "this.$owner";
-            companion.line("package ceylon.language;", null);
-            companion.line("public final class " + companionType + bounds + " {", lowered.location());
-            companion.line("private final " + applied + " $owner;", null);
-            companion.line("public " + companionType + "(" + applied + " owner) { this.$owner = owner; }", null);
-            companion.emitCondition();
-        }
-        var regions = new ExpressionRegions();
-        for (var loweredMember : lowered.members()) {
-            var member = model.getMembers().stream().filter(candidate -> candidate instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
-                    && LinkedNumericProtocols.javaName(typed).equals(loweredMember.binding())).findFirst().orElse(null);
-            if (member == null && loweredMember.binding().equals("getString") && name.equals("Integral")) {
-                emitter.line("java.lang.String getString();", loweredMember.location());
-                continue;
-            }
-            var checked = (org.eclipse.ceylon.model.typechecker.model.TypedDeclaration) Objects.requireNonNull(member, loweredMember.binding());
-            var arguments = loweredMember.parameters().stream().map(Parameter::binding).toList();
-            var signature = NumberRuntimeProduct.signature(checked, arguments, checkedMetadata);
-            if (loweredMember.bodyKind() == BodyKind.ABSTRACT) emitter.line(signature + ";", loweredMember.location());
-            else {
-                emitter.line("default " + signature + " { return " + accessor + "()." + loweredMember.binding()
-                        + "(" + String.join(", ", arguments) + "); }", loweredMember.location());
-                companion.genericReturn = checked.getType().getDeclaration()
-                        instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter type ? type.getName() : null;
-                companion.functionBody(regions.function(loweredMember), "public " + signature, false);
-            }
-            if (defaultBit != null && checked.getName().equals("set")) {
-                var index = arguments.getFirst();
-                var setter = (org.eclipse.ceylon.model.typechecker.model.Function) checked;
-                var bit = setter.getFirstParameterList().getParameters().getLast().getModel();
-                var slots = Objects.requireNonNull(allocation).defaultArgument(bit);
-                var supplier = slots.supplier().member();
-                var forwarder = slots.forwarder().member();
-                var overload = slots.overload().member();
-                emitter.line("default boolean " + forwarder + "(long " + index + ") { return "
-                        + accessor + "()." + supplier + "(" + index + "); }", loweredMember.location());
-                emitter.line("default " + parameters.getFirst() + " " + overload + "(long " + index
-                        + ") { return " + allocation.member(setter).member() + "(" + index + ", " + forwarder + "(" + index + ")); }",
-                        loweredMember.location());
-                companion.line("public boolean " + supplier + "(long " + index + ") { return "
-                        + companion.expression(defaultBit) + "; }", defaultBit.location());
-            }
-        }
-        emitter.line("}", null);
-        var sources = new TreeMap<String, String>();
-        sources.put(allocation == null ? "ceylon/language/" + name + ".java" : allocation.source(model), emitter.output().source());
-        if (hasCompanion) {
-            companion.line("}", null);
-            sources.put(allocation == null ? "ceylon/language/" + companionType + ".java" : allocation.companionSource(model),
-                    companion.output().source());
-        }
-        return sources;
-    }
-
-    static String emitExtremum(String name, Function function) { return emitExtremum(name, function, false); }
-    static String emitExtremum(String name, Function function, boolean recursiveBound) {
-        return emitBoundedBinaryHolder(name, LanguageRuntime.COMPARABLE, "Element", function, recursiveBound);
-    }
-
-    static String emitCheckedNumericHolder(String name, String bound, String parameter, Function function) {
-        return emitBoundedBinaryHolder(name, bound, parameter, function, true);
-    }
-
-    private static String emitBoundedBinaryHolder(String name, String bound, String typeParameter, Function function,
-            boolean recursiveBound) {
-        var emitter = new JavaEmitter();
-        emitter.extremumElement = (Variable) function.result();
-        emitter.staticTypeParameter = typeParameter;
-        emitter.line("package ceylon.language;", null);
-        emitter.line("public final class " + name + "_ {", function.location());
-        emitter.line("private " + name + "_() {}", null);
-        emitter.emitCondition();
-        var parameters = String.join(", ", function.parameters().stream()
-                .map(parameter -> emitter.type(parameter.type()) + " " + parameter.binding()).toList());
-        emitter.functionBody(function, "public static <" + typeParameter + " extends " + bound
-                + (recursiveBound ? "<" + typeParameter + ">" : "") + "> " + typeParameter + " "
-                + name + "(" + parameters + ")", false);
-        emitter.line("}", null);
-        return emitter.output().source();
-    }
-
-    static String emitCheckedDefault(Function function, String signature) {
-        var emitter = new JavaEmitter();
-        emitter.directReturns = true;
-        emitter.functionBody(function, signature, false);
-        return emitter.output().source();
-    }
-
     record IterableComprehension(String instanceMethod, String staticMethod, String classes) {}
 
     static IterableComprehension emitIterableComprehension(Tree.MethodDeclaration syntax, String viewName,
@@ -315,12 +81,13 @@ final class JavaEmitter {
 
                 """ : "";
         var classes = """
-                final class %1$s<R, A> implements Iterable<R, A>, ReifiedType {
+                final class %1$s<R, A> extends ceylon.language.impl.BaseIterable<R, A> {
                     private final Iterable<?, A> source;
                     private final TypeDescriptor resultType;
                 %2$s
 
                     %1$s(Iterable<?, A> source, TypeDescriptor resultType%3$s) {
+                        super(resultType, %14$s);
                         this.source = source;
                         this.resultType = resultType;
                 %4$s    }
@@ -356,7 +123,8 @@ final class JavaEmitter {
                 """.formatted(viewName, fields.indent(4).stripTrailing(), captures.isEmpty() ? "" : ", " + captures,
                 assignments.indent(8), emitter.expression(checked.open()), arguments, fields.indent(8),
                 assignments.indent(12), emitter.expression(checked.finished()), emitter.expression(checked.pull()),
-                emitter.expression(checked.yielded()), descriptorBody, absenceAccessor);
+                emitter.expression(checked.yielded()), descriptorBody, absenceAccessor,
+                receiverAbsence ? "source.$mappedAbsentType$()" : "TypeDescriptor.klass(Null.class)");
         return new IterableComprehension(method, helper, classes);
     }
 
@@ -395,131 +163,6 @@ final class JavaEmitter {
                 """.formatted(result, model.getType().getDeclaration().getName(), model.getName(), callback, expression);
     }
 
-    static String emitCheckedProducer(CheckedPredicateBody.ObjectBody producer) {
-        var emitter = new JavaEmitter();
-        emitter.directReturns = true;
-        var name = producer.name().substring(producer.name().lastIndexOf('.') + 1);
-        var base = producer.generalView()
-                ? producer.cursor() ? "ceylon.language.impl.BaseIterator<java.lang.Object>" : "ceylon.language.impl.BaseIterable<java.lang.Object,Null>"
-                : producer.cursor() ? "ceylon.language.impl.BaseIterator<Element>" : "ceylon.language.impl.BaseIterable<Element,Null>";
-        var at = producer.methods().getFirst().body().location();
-        var renderType = producer.generalView() ? "$viewType" : "$elementType";
-        emitter.line("final class " + name + "<Element> extends " + base + " {", at);
-        emitter.emitCondition();
-        if (!producer.cursor()) emitter.line("private final TypeDescriptor " + renderType + ";", at);
-        for (var capture : producer.captures())
-            emitter.line("private final " + emitter.checkedParameter(capture) + ";", at);
-        for (var field : producer.fields())
-            emitter.line("private " + emitter.checkedParameter(field.binding())
-                    + (producer.generalView() ? "" : " = " + emitter.expression(field.initial())) + ";", at);
-        var parameters = producer.captures().stream().map(emitter::checkedParameter).toList();
-        var absence = producer.generalView() && !producer.cursor() ? ", TypeDescriptor $absent" : "";
-        emitter.line(name + "(TypeDescriptor $descriptor" + absence
-                + (parameters.isEmpty() ? "" : ", " + String.join(", ", parameters)) + ") {", at);
-        emitter.line(producer.cursor() ? "super($descriptor);" : producer.generalView()
-                ? "super($descriptor, $absent);" : "super($descriptor, Null.$TypeDescriptor$);", at);
-        if (!producer.cursor()) emitter.line("this." + renderType + " = $descriptor;", at);
-        for (var capture : producer.captures())
-            emitter.line("this." + capture.binding() + " = " + capture.binding() + ";", at);
-        if (producer.generalView()) for (var field : producer.fields())
-            emitter.line("this." + field.binding().binding() + " = " + emitter.expression(field.initial()) + ";", at);
-        emitter.line("}", at);
-        if (!producer.cursor() && producer.methods().stream().noneMatch(method -> method.body().binding().equals("toString")))
-            emitter.line("@Override public java.lang.String toString() { return Iterable.$predicateString$(" + renderType + ", this); }", at);
-        var regions = new ExpressionRegions();
-        for (var method : producer.methods()) {
-            var function = regions.function(method.body());
-            emitter.functionBody(function, "@Override public " + emitter.type(function.result()) + " " + function.binding() + "()", false);
-        }
-        emitter.line("}", at);
-        return emitter.output().source();
-    }
-
-    static String emitCheckedStandaloneCallback(Closure closure) {
-        var emitter = new JavaEmitter();
-        emitter.directReturns = true;
-        emitter.summaryClosure(closure, true);
-        return emitter.output().source();
-    }
-
-    static String emitCheckedHolder(String pkg, String owner, Function function) {
-        var emitter = new JavaEmitter();
-        emitter.line("package " + pkg + ";", null);
-        emitter.line("public final class " + owner + " {", function.location());
-        emitter.line("private " + owner + "() {}", null);
-        emitter.emitCondition();
-        var parameters = function.parameters().stream().map(emitter::checkedParameter).toList();
-        var signature = "public static " + emitter.type(function.result()) + " " + function.binding()
-                + "(" + String.join(", ", parameters) + ")";
-        emitter.functionBody(function, signature, false);
-        emitter.line("}", null);
-        return emitter.output().source();
-    }
-
-    record CheckedStaticMethod(Function function, boolean shared) {}
-    record CheckedStaticField(String name, Kind type, Expr initializer) {}
-
-    static String emitCheckedHolder(String pkg, String owner, boolean shared, List<CheckedStaticMethod> methods,
-                                    List<CheckedStaticField> fields) {
-        var emitter = new JavaEmitter();
-        // Let javac verify both completion and definite assignment for checked holder bodies.
-        emitter.directReturns = true;
-        emitter.line("package " + pkg + ";", null);
-        emitter.line((shared ? "public " : "") + "final class " + owner + " {", null);
-        emitter.line("private " + owner + "() {}", null);
-        emitter.emitCondition();
-        for (var field : fields)
-            emitter.line("static final " + emitter.type(field.type()) + " " + field.name() + " = "
-                    + emitter.expression(field.initializer()) + ";", field.initializer().location());
-        for (var method : methods) {
-            var function = method.function();
-            var signature = (method.shared() ? "public " : "") + "static " + emitter.type(function.result()) + " "
-                    + function.binding() + "(" + String.join(", ",
-                            function.parameters().stream().map(emitter::checkedParameter).toList()) + ")";
-            emitter.functionBody(function, signature, false);
-        }
-        emitter.line("}", null);
-        return emitter.output().source();
-    }
-
-    private String checkedParameter(Parameter parameter) {
-        var carrier = type(parameter.type());
-        if (parameter.type() instanceof Reference applied && !applied.arguments().isEmpty()) {
-            var arguments = applied.arguments().stream().map(argument -> "? extends " + type(argument)).toList();
-            carrier += "<" + String.join(", ", arguments) + ">";
-        }
-        return carrier + " " + parameter.binding();
-    }
-    static Output emitJvmLeaf(VerifiedJvmLeaves.Body body) {
-        var emitter = new JavaEmitter();
-        var leaf = body.leaf();
-        var owner = leaf.owner().substring("ceylon.language.".length());
-        var target = body.platform().owner() + "." + body.platform().name();
-        emitter.line("package ceylon.language;", null);
-        emitter.line("public final class " + owner + " {",
-                new Location(leaf.source(), body.implementation().getIdentifier().getToken().getLine(),
-                        body.implementation().getIdentifier().getToken().getCharPositionInLine() + 1));
-        emitter.line("    private " + owner + "() {}", null);
-        if (leaf == VerifiedJvmLeaves.Leaf.IDENTITY_HASH) {
-            var argument = body.argument().getIdentifier().getText();
-            emitter.line("    public static long " + leaf.member() + "(java.lang.Object " + argument + ") {", null);
-            target = "(long) " + target + "(" + argument + ")";
-        } else {
-            emitter.line("    public static double " + leaf.member() + "() {", null);
-        }
-        var token = body.member().getIdentifier().getToken();
-        emitter.line("        return " + target + ";",
-                new Location(leaf.source(), token.getLine(), token.getCharPositionInLine() + 1));
-        emitter.line("    }", null);
-        emitter.line("}", null);
-        return emitter.output();
-    }
-    static String emitIterator(org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit iterator) {
-        var model = iterator.declaration();
-        return "package ceylon.language;\npublic interface " + model.getName() + "<"
-                + model.getTypeParameters().getFirst().getName() + "> {\n"
-                + "    java.lang.Object " + iterator.owners().getLast().getDeclarationModel().getName() + "();\n}\n";
-    }
     static Output emitInitializationError(VerifiedInitializationError error) {
         var emitter = new JavaEmitter();
         emitter.line("/* Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others", null);
@@ -540,9 +183,7 @@ final class JavaEmitter {
             var owner = Objects.requireNonNull(library.objects().get(object.type()));
             var emitter = libraryEmitter(library, owner.packageName());
             var closures = app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
-            var enumerations = app.listedProducers().stream().filter(producer -> producer.nativeListing() != null
-                    && object.type().equals(producer.nativeListing().libraryOwner())).toList();
-            emitter.libraryObject(object, owner, closures, enumerations);
+            emitter.libraryObject(object, owner, closures);
             output.put(owner.binaryName(), emitter.output());
             if (object.singleton() instanceof FirstAccessObject) cells.add(owner.packageName());
         }
@@ -572,38 +213,16 @@ final class JavaEmitter {
         return type.javaName();
     }
     private static String visibility(boolean shared) { return shared ? "public " : ""; }
-    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures,
-            List<ListedProducer> enumerations) {
+    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures) {
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
         var parents = owner.parents().isEmpty() ? "" : " implements "
                 + String.join(", ", owner.parents().stream().map(this::logicalType).toList());
-        boolean floatList = owner.parents().stream().anyMatch(parent -> parent.logical().equals("List<Float>"));
-        if (floatList) parents += ", " + linkedIterableType(LinkedIterable.FLOAT, false);
         line(visibility(owner.shared()) + (iface ? "interface " : "final class ") + declaration + parents + " {",
                 object.location());
         emitCondition();
         if (!iface) {
-            var absence = library.iterableAbsence().get(object.type());
-            if (absence != null) emitIterableAbsence(object, absence);
-            if (owner.parents().stream().anyMatch(parent -> parent.logical().equals("Iterable<Float,Nothing>")))
-                emitNonemptyMapAbsence(object);
-            if (floatList) {
-                var slots = object.members().stream().map(member -> library.implementations().get(member.implementation()).javaName()).toList();
-                if (!slots.contains("getSize")) {
-                    line("public long getSize() {", object.location());
-                    line("var lastIndex = getLastIndex();", null);
-                    line("return 1 + (lastIndex == null ? -1 : lastIndex.longValue());", null);
-                    line("}", null);
-                }
-                if (!slots.contains("getRest")) {
-                    line("public " + reference(LanguageRuntime.LIST) + "<? extends " + reference(LanguageRuntime.FLOAT) + "> getRest() {", object.location());
-                    line("return new " + reference(ListPrefixRuntimeProduct.OWNER) + "<>(" + reference(LanguageRuntime.FLOAT)
-                            + ".$TypeDescriptor$, this).getRest();", null);
-                    line("}", null);
-                }
-            }
             boolean singleton = object.singleton() instanceof FirstAccessObject;
             var constructor = owner.constructor();
             var parameters = new ArrayList<String>();
@@ -617,8 +236,7 @@ final class JavaEmitter {
                         first.sourceName(), owner.name() + "::new", object.location());
         }
         for (var member : object.members()) libraryMember(member, iface);
-        for (var closure : closures) nativeClosure(closure);
-        for (var producer : enumerations) listedProducer(producer);
+        for (var closure : closures) erasedClosure(closure, false);
         if (checkPlatformResult) {
             line("private static <T> T $checkPlatformResult(T result) {", null);
             line("if (result == null) throw new " + reference(LanguageRuntime.ASSERTION_ERROR)
@@ -628,102 +246,34 @@ final class JavaEmitter {
         }
         line("}", null);
     }
-    private void nativeClosure(Closure closure) {
-        if (LinkedArgumentSequences.registered(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
-                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
-            summaryClosure(closure);
-            return;
-        }
-        if (LinkedCallable.binary(closure.signature())) {
-            binaryClosure(closure);
-            return;
-        }
-        var at = closure.location();
-        var integer = reference(LanguageRuntime.INTEGER);
-        var typeDescriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
-        var element = descriptor(LanguageRuntime.INTEGER);
-        var nullableElement = typeDescriptor + ".union(" + element + ", " + descriptor(LanguageRuntime.NULL_CLASS) + ")";
-        boolean optional = LinkedCallable.optionalInput(closure.signature());
-        boolean optionalResult = LinkedCallable.optionalResult(closure.signature());
-        var input = optional ? nullableElement : element;
-        var result = optionalResult ? nullableElement : element;
-        var tuple = descriptor(LanguageRuntime.TUPLE, input, input, descriptor(LanguageRuntime.EMPTY));
-        line("private static final class " + closure.binding() + " extends "
-                + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + integer + "> {", at);
-        for (var capture : closure.captures())
-            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
-        line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
-                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        line("super(" + result + ", " + tuple + ", \"" + LinkedCallable.logical(closure.signature()) + "\", (short)-1);", at);
-        for (var capture : closure.captures())
-            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
-        line("}", null);
-        line("@Override public " + integer + " $call$(" + reference("java.lang.Object") + " argument) {", at);
-        var cast = "((" + integer + ")argument)";
-        var unboxed = cast + ".longValue()";
-        var operand = optional ? library != null ? cast
-                : "argument == null ? null : new " + boxName(Kind.INTEGER) + "(" + unboxed + ")" : unboxed;
-        var invocation = "$invoke(" + operand + ")";
-        line("return " + (optionalResult ? invocation : integer + ".instance(" + invocation + ")") + ";", at);
-        line("}", null);
-        instance = closure.ownerCapture() ? "this.$owner" : "this";
-        var parameter = closure.body().parameters().getFirst();
-        functionBody(closure.body(), "private " + (optionalResult ? integer : "long") + " $invoke("
-                + type(parameter.type()) + " " + parameter.binding() + ")", false);
-        instance = "this";
-        line("}", null);
-    }
-
-    private void summaryClosure(Closure closure) {
-        summaryClosure(closure, false);
-    }
-
-    private void summaryClosure(Closure closure, boolean standalone) {
+    private void erasedClosure(Closure closure, boolean standalone) {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
-        boolean fixed = LinkedArgumentSequences.registered(signature);
-        var resultBox = reference(fixed ? LinkedArgumentSequences.box(result)
-                : LinkedIterableNested.callback(signature) ? LanguageRuntime.ITERABLE : LinkedSummary.box(result));
+        var resultBox = reference(UpstreamCallable.box(result));
         var inputs = closure.body().parameters();
-        var arguments = fixed ? expression(closure.nativeArgumentsDescriptor()) : summaryArguments(inputs);
         line((standalone ? "final class " : "private static final class ") + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + resultBox + "> {", at);
         for (var capture : closure.captures())
             line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
         line((standalone ? "" : "private ") + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                 .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        var nativeResult = closure.nativeResultDescriptor();
-        var resultDescriptor = nativeResult == null ? summaryDescriptor(result) : expression(nativeResult);
-        var logical = fixed ? "Fixed argument sequence callable"
-                : nativeResult == null ? LinkedSummary.logical(signature) : "Iterable collecting callback";
-        int index = LinkedArgumentSequences.variadic(signature) ? inputs.size() - 1 : -1;
-        line("super(" + resultDescriptor + ", " + arguments + ", \"" + logical + "\", (short)" + index + ");", at);
-        for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        line("super(" + erasedDescriptor(result) + ", " + erasedArguments(inputs) + ", "
+                + quote(UpstreamCallable.logical(signature)) + ", (short)-1);", at);
+        for (var capture : closure.captures())
+            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
         line("}", null);
-        if (index >= 0) variadicClosureBridges(closure, index, resultBox);
-        else {
-            var formals = new ArrayList<String>();
-            var operands = new ArrayList<String>();
-            boolean variadicSlot = fixed && inputs.size() > 3;
-            for (int i = 0; i < inputs.size(); i++) {
-                var name = variadicSlot ? "arguments[" + i + "]" : "argument" + i;
-                if (!variadicSlot) formals.add(reference("java.lang.Object") + " " + name);
-                operands.add(fixed ? argumentSequenceUnbox(inputs.get(i).type(), name) : summaryUnbox(inputs.get(i).type(), name));
-            }
-            if (variadicSlot) formals.add(reference("java.lang.Object") + "... arguments");
-            line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
-            if (variadicSlot) line("if (arguments.length != " + inputs.size() + ") throw new UnsupportedOperationException();", at);
-            if (result == Kind.VOID) {
-                line("$invoke(" + String.join(", ", operands) + ");", at);
-                line("return null;", at);
-            } else {
-                line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-                line("return " + (fixed ? argumentSequenceBox(result, "result")
-                        : nativeResult == null ? summaryBox(result, "result") : "result") + ";", at);
-            }
-            line("}", null);
+        var formals = new ArrayList<String>();
+        var operands = new ArrayList<String>();
+        for (int i = 0; i < inputs.size(); i++) {
+            var name = "argument" + i;
+            formals.add(reference("java.lang.Object") + " " + name);
+            operands.add(erasedUnbox(inputs.get(i).type(), name));
         }
+        line("@Override public " + resultBox + " $call$(" + String.join(", ", formals) + ") {", at);
+        line("var result = $invoke(" + String.join(", ", operands) + ");", at);
+        line("return " + erasedBox(result, "result") + ";", at);
+        line("}", null);
         instance = closure.ownerCapture() ? "this.$owner" : "this";
         functionBody(closure.body(), "private " + type(result) + " $invoke(" + String.join(", ", inputs.stream()
                 .map(input -> type(input.type()) + " " + input.binding()).toList()) + ")", false);
@@ -731,64 +281,8 @@ final class JavaEmitter {
         line("}", null);
     }
 
-    private void variadicClosureBridges(Closure closure, int index, String resultBox) {
-        var at = closure.location();
-        var inputs = closure.body().parameters();
-        var signature = closure.signature();
-        var object = reference("java.lang.Object");
-        var sequential = reference(LanguageRuntime.SEQUENTIAL);
-        var empty = reference(LanguageRuntime.EMPTY_SINGLETON) + ".get_()";
-        var tuple = reference(LanguageRuntime.TUPLE);
-        var element = expression(closure.nativeTailElementDescriptor());
-        var formals = new ArrayList<String>();
-        var operands = new ArrayList<String>();
-        for (int i = 0; i < index; i++) {
-            formals.add(object + " argument" + i);
-            var operand = index < 4 ? "argument" + i : "arguments[" + i + "]";
-            operands.add(argumentSequenceUnbox(inputs.get(i).type(), operand));
-        }
-        formals.add(sequential + "<?> tail");
-        line("@Override public " + resultBox + " $callvariadic$("
-                + (index < 4 ? String.join(", ", formals) : object + "... arguments") + ") {", at);
-        if (index >= 4) {
-            line("if (arguments.length != " + (index + 1) + ") throw new UnsupportedOperationException();", at);
-            line("var tail = (" + sequential + "<?>) arguments[" + index + "];", at);
-        }
-        operands.add(LinkedArgumentSequences.nonempty(signature) ? "(" + reference(LanguageRuntime.SEQUENCE) + ") tail" : "tail");
-        line("var result = $invoke(" + String.join(", ", operands) + ");", at);
-        line("return " + argumentSequenceBox(signature.result().carrier(), "result") + ";", at);
-        line("}", null);
-
-        int required = LinkedArgumentSequences.nonempty(signature) ? index + 1 : index;
-        for (int arity = required; arity <= 3; arity++) {
-            var supplied = java.util.stream.IntStream.range(0, arity).mapToObj(i -> "argument" + i).toList();
-            var items = supplied.subList(index, arity);
-            var tail = items.isEmpty() ? empty : tuple + ".instance(" + element + ", new " + object + "[]{"
-                    + String.join(", ", items) + "}, " + empty + ")";
-            var call = new ArrayList<>(supplied.subList(0, index));
-            call.add(tail);
-            line("@Override public " + resultBox + " $call$("
-                    + String.join(", ", supplied.stream().map(name -> object + " " + name).toList())
-                    + ") { return $callvariadic$(" + String.join(", ", call) + "); }", at);
-        }
-        line("@Override public " + resultBox + " $call$(" + object + "... arguments) {", at);
-        line("if (arguments.length < " + required + ") throw new UnsupportedOperationException();", at);
-        line("var tail = arguments.length == " + index + " ? " + empty + " : " + tuple + ".instance("
-                + element + ", java.util.Arrays.copyOfRange(arguments, " + index + ", arguments.length), " + empty + ");", at);
-        if (index >= 4) {
-            line("var packed = java.util.Arrays.copyOf(arguments, " + (index + 1) + ");", at);
-            line("packed[" + index + "] = tail;", at);
-            line("return $callvariadic$(packed);", at);
-        } else {
-            var prefix = java.util.stream.IntStream.range(0, index).mapToObj(i -> "arguments[" + i + "]")
-                    .collect(java.util.stream.Collectors.joining(", "));
-            line("return $callvariadic$(" + (prefix.isEmpty() ? "" : prefix + ", ") + "tail);", at);
-        }
-        line("}", null);
-    }
-
-    private String summaryArguments(List<Parameter> inputs) {
-        var types = inputs.stream().map(input -> summaryDescriptor(input.type())).toList();
+    private String erasedArguments(List<Parameter> inputs) {
+        var types = inputs.stream().map(input -> erasedDescriptor(input.type())).toList();
         var empty = descriptor(LanguageRuntime.EMPTY);
         var first = types.getFirst();
         var tail = types.size() == 1 ? empty : descriptor(LanguageRuntime.TUPLE, types.getLast(), types.getLast(), empty);
@@ -797,87 +291,40 @@ final class JavaEmitter {
         return descriptor(LanguageRuntime.TUPLE, elements, first, tail);
     }
 
-    private String argumentSequenceUnbox(Kind kind, String value) {
-        if (kind == Kind.BOOLEAN) return "((" + reference(LanguageRuntime.BOOLEAN) + ")(" + value + ")).booleanValue()";
-        if (LinkedArgumentSequences.SEQUENCE.equals(kind)) return "(" + type(kind) + ")(" + value + ")";
-        if (kind == Kind.NULL) return value;
-        return summaryUnbox(kind, value);
-    }
-
-    private String argumentSequenceBox(Kind kind, String value) {
-        return kind == Kind.NULL || LinkedArgumentSequences.SEQUENCE.equals(kind) ? value : summaryBox(kind, value);
-    }
-
-    private String summaryDescriptor(Kind kind) {
-        var owner = descriptor(LinkedSummary.box(kind));
+    private String erasedDescriptor(Kind kind) {
+        var owner = descriptor(UpstreamCallable.box(kind));
         if (kind == Kind.VOID || kind == Kind.ERASED) return descriptor(LanguageRuntime.ANYTHING);
         if (kind instanceof UnionValue union) return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union("
                 + descriptor(LanguageRuntime.STRING) + "," + descriptor(LanguageRuntime.INTEGER)
                 + (union.nullable() ? "," + descriptor(LanguageRuntime.NULL_CLASS) : "") + ")";
-        return LinkedSummary.nullable(kind) ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + owner + ", "
+        return UpstreamCallable.nullable(kind) ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + owner + ", "
                 + descriptor(LanguageRuntime.NULL_CLASS) + ")" : owner;
     }
 
-    private String summaryUnbox(Kind kind, String value) {
+    private String erasedUnbox(Kind kind, String value) {
         if (kind instanceof UnionValue)
             return value + " instanceof " + reference(LanguageRuntime.STRING) + " text ? text.toString() : " + value;
-        var cast = "((" + reference(LinkedSummary.box(kind)) + ")(" + value + "))";
+        var cast = "((" + reference(UpstreamCallable.box(kind)) + ")(" + value + "))";
+        if (kind == Kind.BOOLEAN) return cast + ".booleanValue()";
         if (kind == Kind.INTEGER) return cast + ".longValue()";
         if (kind == Kind.CHARACTER) return cast + ".intValue()";
         if (kind == Kind.STRING) return cast + ".toString()";
         if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + cast + ".toString()";
         if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
-                && !optional.runtimeBox() && !sharedIntegerBox(optional.present()))
+                && !optional.runtimeBox())
             return value + " == null ? null : new " + boxName(Kind.INTEGER) + "(" + cast + ".longValue())";
         return cast;
     }
 
-    private String summaryBox(Kind kind, String value) {
-        var owner = reference(LinkedSummary.box(kind));
+    private String erasedBox(Kind kind, String value) {
+        var owner = reference(UpstreamCallable.box(kind));
         if (kind == Kind.INTEGER || kind == Kind.CHARACTER || kind == Kind.STRING || kind == Kind.BOOLEAN)
             return owner + ".instance(" + value + ")";
         if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + owner + ".instance(" + value + ")";
         if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
-                && !optional.runtimeBox() && !sharedIntegerBox(optional.present()))
+                && !optional.runtimeBox())
             return value + " == null ? null : " + owner + ".instance(" + value + ".$value)";
         return value;
-    }
-
-    private void binaryClosure(Closure closure) {
-        var at = closure.location();
-        var bool = reference(NominalRuntimeProduct.BOOLEAN);
-        var signature = closure.signature();
-        var left = signature.parameters().getFirst().carrier();
-        var right = signature.parameters().getLast().carrier();
-        var leftType = predicateDescriptor(left);
-        var rightType = predicateDescriptor(right);
-        var elementType = left == Kind.ERASED || right == Kind.ERASED ? predicateDescriptor(Kind.ERASED)
-                : left.equals(LinkedString.OPTIONAL_CHARACTER) || right.equals(LinkedString.OPTIONAL_CHARACTER)
-                    ? predicateDescriptor(LinkedString.OPTIONAL_CHARACTER) : leftType;
-        var tail = descriptor(LanguageRuntime.TUPLE, rightType, rightType, descriptor(LanguageRuntime.EMPTY));
-        var arguments = descriptor(LanguageRuntime.TUPLE, elementType, leftType, tail);
-        line("private static final class " + closure.binding() + " extends "
-                + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + bool + "> {", at);
-        for (var capture : closure.captures())
-            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
-        line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
-                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        line("super(" + descriptor(NominalRuntimeProduct.BOOLEAN) + ", " + arguments + ", \""
-                + LinkedCallable.logical(signature) + "\", (short)-1);", at);
-        for (var capture : closure.captures())
-            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
-        line("}", null);
-        var object = reference("java.lang.Object");
-        line("@Override public " + bool + " $call$(" + object + " left, " + object + " right) {", at);
-        line("return " + bool + ".instance($invoke(" + predicateOperand(left, "left")
-                + ", " + predicateOperand(right, "right") + "));", at);
-        line("}", null);
-        instance = closure.ownerCapture() ? "this.$owner" : "this";
-        var inputs = closure.body().parameters().stream()
-                .map(parameter -> type(parameter.type()) + " " + parameter.binding()).toList();
-        functionBody(closure.body(), "private boolean $invoke(" + String.join(", ", inputs) + ")", false);
-        instance = "this";
-        line("}", null);
     }
 
     private String descriptor(String owner, String... parameters) {
@@ -885,19 +332,6 @@ final class JavaEmitter {
                 + (parameters.length == 0 ? "" : ", " + String.join(", ", parameters)) + ")";
     }
 
-    private String predicateDescriptor(Kind kind) {
-        if (kind == Kind.ERASED) return descriptor(LanguageRuntime.ANYTHING);
-        var character = descriptor(LanguageRuntime.CHARACTER);
-        return kind == Kind.CHARACTER ? character
-                : reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".union(" + character + ", "
-                    + descriptor(LanguageRuntime.NULL_CLASS) + ")";
-    }
-
-    private String predicateOperand(Kind kind, String name) {
-        if (kind == Kind.ERASED) return name;
-        var character = "((" + reference(LanguageRuntime.CHARACTER) + ")" + name + ")";
-        return kind == Kind.CHARACTER ? character + ".intValue()" : character;
-    }
     private void libraryMember(Function function, boolean iface) {
         var shape = Objects.requireNonNull(library.implementations().get(function.implementation()));
         var parameters = new ArrayList<String>();
@@ -932,9 +366,9 @@ final class JavaEmitter {
         line("private static boolean " + conditionName() + "(boolean b) { return b; }", null);
     }
     private String conditionName() { return library == null ? "condition" : "$condition"; }
+    private boolean narrowsAppliedResult;
+
     Output emit(Application app) {
-        publicFloatCursors = app.objects().stream().flatMap(object -> object.interfaces().stream())
-                .anyMatch(parent -> LinkedIterable.floatTransport(parent) || LinkedSingleton.Numeric.FLOAT.cursor.equals(parent));
         line("package org.eclipse.ceylon.fenix.generated;", null);
         line("public final class Program {", null);
         emitCondition();
@@ -961,8 +395,8 @@ final class JavaEmitter {
             line("}",null);
         }
         for (var closure : app.closures()) {
-            if (LinkedCallable.nativeSignature(closure.signature())) {
-                nativeClosure(closure);
+            if (UpstreamCallable.accepts(closure.signature())) {
+                erasedClosure(closure, false);
                 continue;
             }
             line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + " {", closure.location());
@@ -992,17 +426,12 @@ final class JavaEmitter {
             line("private static " + declaration + name
                     + (object.superclass() == null ? "" : " extends " + type(object.superclass()))
                     + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ")
-                            + String.join(", ", object.interfaces().stream().map(this::implementedInterface).toList())) + " {", object.location());
+                            + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
             if (!object.formal()) {
                 objectConstructor(object, name, "private ", object.parameters().stream()
                         .map(p -> type(p.type()) + " " + p.binding()).toList());
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
-            if (object.interfaces().contains(LinkedIterable.FLOAT_NONEMPTY)) emitNonemptyMapAbsence(object);
-            if (!object.formal() && object.interfaces().stream().anyMatch(LinkedIterable::integerTransport))
-                emitIterableAbsence(object, true);
-            if (!object.formal() && object.interfaces().contains(LinkedIterable.INTEGER_NONEMPTY))
-                emitIterableAbsence(object, false);
             if (object.streamAbsence() == StreamAbsence.OPEN)
                 line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
             if (object.streamAbsence() == StreamAbsence.NONEMPTY)
@@ -1025,7 +454,10 @@ final class JavaEmitter {
         for (var value : app.values()) topLevelValue(value);
         if (app.copiesProcessArguments()) emitProcessArgumentCopy(app.array());
         if (app.stringIterableBridge() != null) emitStringIterableBridge(app.stringIterableBridge());
-        if (app.callsUpstreamFrequencies()) emitUpstreamFrequencies();
+        if (narrowsAppliedResult) {
+            line("@java.lang.SuppressWarnings(\"unchecked\")", null);
+            line("private static <T> T $narrowApplied(java.lang.Object value) { return (T) value; }", null);
+        }
         var storeArguments = app.readsProcessArguments()
                 ? reference("org.eclipse.ceylon.compiler.java.Util") + ".storeArgs(args); " : "";
         line("public static void main(" + reference("java.lang.String") + "[] args) { "
@@ -1035,8 +467,8 @@ final class JavaEmitter {
     }
     private void emitProcessArgumentCopy(ArrayOwner array) {
         var sequence = array.sequence();
-        line("private static " + type(sequence.sequential()) + " " + LinkedRuntimeIteration.COPY_ARGUMENTS
-                + "(" + type(LinkedRuntimeIteration.STRINGS) + " arguments) {", null);
+        line("private static " + type(sequence.sequential()) + " " + UpstreamIteration.COPY_ARGUMENTS
+                + "(" + type(UpstreamIteration.STRINGS) + " arguments) {", null);
         line("if (arguments.getEmpty()) return " + singleton(sequence.empty()) + ";", null);
         var object = reference("java.lang.Object");
         line(object + "[] elements = new " + object + "[" + reference("java.lang.Math")
@@ -1052,13 +484,13 @@ final class JavaEmitter {
         // The upstream BaseIterable inherits legacy methods with erased return signatures.
         line("@java.lang.SuppressWarnings(\"unchecked\")", null);
         line("private static " + reference(LanguageRuntime.ITERABLE) + "<? extends " + string + ", ?> "
-                + UpstreamFrequencies.STRING_VIEW
+                + UpstreamIteration.STRING_VIEW
                 + "(" + type(bridge.source()) + " source) {", null);
-        line("return new " + reference(LinkedRuntimeIteration.BASE_ITERABLE) + "<" + string + ", " + absent + ">("
+        line("return new " + reference(UpstreamIteration.BASE_ITERABLE) + "<" + string + ", " + absent + ">("
                 + descriptor(LanguageRuntime.STRING) + ", " + descriptor(LanguageRuntime.NULL) + ") {", null);
         line("public " + reference(LanguageRuntime.ITERATOR) + "<" + string + "> iterator() {", null);
         line("var cursor = source." + bridge.iteratorSlot() + "();", null);
-        line("return new " + reference(LinkedRuntimeIteration.BASE_ITERATOR) + "<" + string + ">("
+        line("return new " + reference(UpstreamIteration.BASE_ITERATOR) + "<" + string + ">("
                 + descriptor(LanguageRuntime.STRING) + ") {", null);
         line("public " + object + " next() {", null);
         line(object + " element = cursor." + bridge.nextSlot() + "();", null);
@@ -1069,40 +501,6 @@ final class JavaEmitter {
         line("}", null);
         line("};", null);
         line("}", null);
-    }
-
-    private void emitUpstreamFrequencies() {
-        var iterable = reference(LanguageRuntime.ITERABLE);
-        var map = reference(UpstreamFrequencies.MAP_OWNER);
-        var integer = reference(LanguageRuntime.INTEGER);
-        // Lowering has checked that the receiver element is exactly the applied Map key.
-        line("@java.lang.SuppressWarnings(\"unchecked\")", null);
-        line("private static <Key> " + map + "<? extends Key, ? extends " + integer + "> "
-                + UpstreamFrequencies.CALL + "(" + iterable + "<?, ?> source) {", null);
-        line("return ((" + iterable + "<? extends Key, ?>) source).frequencies();", null);
-        line("}", null);
-    }
-    private String implementedInterface(Reference owner) {
-        return LinkedIterable.projected(owner) ? linkedIterableType(owner, false) : type(owner);
-    }
-
-    private String linkedIterableType(Kind carrier, boolean wildcardAbsent) {
-        var absence = LinkedIterable.FLOAT_NONEMPTY.equals(carrier) || LinkedIterable.INTEGER_NONEMPTY.equals(carrier) ? "java.lang.Void" : LanguageRuntime.NULL_CLASS;
-        return reference(LanguageRuntime.ITERABLE) + "<" + reference(LinkedIterable.floatTransport(carrier)
-                ? LanguageRuntime.FLOAT : LanguageRuntime.INTEGER)
-                + "," + (wildcardAbsent ? "?" : reference(absence)) + ">";
-    }
-
-    private void emitNonemptyMapAbsence(ObjectType object) {
-        var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
-        line("public " + descriptor + " " + LinkedIterable.MAPPED_ABSENCE
-                + "() { return " + descriptor + ".nothing(); }", object.location());
-    }
-
-    private void emitIterableAbsence(ObjectType object, boolean optional) {
-        var type = reference(LanguageRuntime.TYPE_DESCRIPTOR);
-        var value = optional ? descriptor(LanguageRuntime.NULL_CLASS) : type + ".nothing()";
-        line("public " + type + " " + IterableLoopsProduct.ABSENCE + "() { return " + value + "; }", object.location());
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
@@ -1657,10 +1055,6 @@ final class JavaEmitter {
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
     private void listedProducer(ListedProducer p) {
-        if (p.nativeListing() != null) {
-            nativeListing(p);
-            return;
-        }
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
@@ -1679,35 +1073,6 @@ final class JavaEmitter {
         }
         line("default: return "+singleton(p.finished())+";",p.location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
-    }
-    private void nativeListing(ListedProducer producer) {
-        var listing = producer.nativeListing();
-        var at = producer.location();
-        var name = producer.binding();
-        line("private static final class " + name + " extends " + reference(IterableEnumerationProduct.LAZY)
-                + "<" + reference(listing.box()) + ", " + reference(LanguageRuntime.NULL_CLASS) + "> {", at);
-        for (var capture : producer.captures())
-            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
-        line("private " + name + "(" + String.join(", ", producer.captures().stream()
-                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
-        var absent = listing.nonempty() ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".NothingType"
-                : reference(LanguageRuntime.NULL_CLASS) + ".$TypeDescriptor$";
-        line("super(" + expression(listing.element()) + ", " + absent + ", " + producer.values().size() + ", " + listing.spread() + ");", at);
-        for (var capture : producer.captures())
-            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
-        line("}", null);
-        line("@Override protected java.lang.Object $evaluate$(int index) {", at);
-        line("switch (index) {", at);
-        instance = producer.ownerCapture() ? name + ".this.$owner" : name + ".this";
-        for (int index = 0; index < producer.values().size(); index++) {
-            var value = producer.values().get(index);
-            line("case " + index + ": {", value.location());
-            line("return " + expression(value) + ";", value.location());
-            line("}", null);
-        }
-        instance = "this";
-        line("default: throw new java.lang.AssertionError(index);", at);
-        line("}", null); line("}", null); line("}", null);
     }
     private void producerConstructor(String binding,Reference iterable,List<Parameter> captures,Location location) {
         line("private static final class "+binding+" implements "+type(iterable)+" {",location);
@@ -1772,7 +1137,6 @@ final class JavaEmitter {
         if (k instanceof OptionalValue p) {
             if (p.runtimeBox()) return reference(publicNumericBox(p.present()).binding());
             if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
-            if (sharedIntegerBox(p.present())) return reference(LanguageRuntime.INTEGER);
             if (numeric(p.present())) return boxName(p.present());
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
         }
@@ -1783,44 +1147,30 @@ final class JavaEmitter {
         if (k instanceof Callable c) {
             if (ReifiedIterableMembers.refinementCallback(c))
                 return reference(LanguageRuntime.CALLABLE) + "<?>";
-            if (LinkedCallable.nativeSignature(c))
-                return reference(LanguageRuntime.CALLABLE) + "<" + (LinkedIterableLoops.upstreamPredicate(c) ? "? extends " : "")
-                        + reference(LinkedCallable.javaResult(c)) + ">";
+            if (UpstreamCallable.accepts(c))
+                return reference(LanguageRuntime.CALLABLE) + "<"
+                        + (c.result().carrier() == Kind.BOOLEAN ? "? extends " : "")
+                        + reference(UpstreamCallable.box(c.result().carrier())) + ">";
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
-        if (LinkedIterable.projected(k)) return linkedIterableType(k, library == null);
-        if (publicFloatCursors && LinkedSingleton.Numeric.FLOAT.cursor.equals(k))
-            return reference(LanguageRuntime.ITERATOR) + "<" + reference(LanguageRuntime.FLOAT) + ">";
-        if (LinkedNativeThrowables.SUPPRESSED.equals(k))
-            return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
-        if (LinkedRuntimeIteration.STRINGS.equals(k))
+        if (UpstreamIteration.STRINGS.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
-        if (LinkedRuntimeIteration.ERASED_ITERABLE.equals(k))
+        if (UpstreamIteration.ERASED_ITERABLE.equals(k))
             return reference(LanguageRuntime.ITERABLE) + "<?, ?>";
-        if (UpstreamFrequencies.map(k)) {
+        if (PublicAppliedTypes.map(k)) {
             var applied = (Reference) k;
             return reference(applied.binding()) + "<" + applied.arguments().stream()
                     .map(argument -> "? extends " + type(argument)).collect(java.util.stream.Collectors.joining(", ")) + ">";
         }
         // Iterator.next() is erased. Check the Entry owner before unboxing the checked fields.
-        if (UpstreamFrequencies.entry(k)) return reference(UpstreamFrequencies.ENTRY_OWNER) + "<?, ?>";
-        if (LinkedSummary.INTEGER_ARRAY.equals(k))
-            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.INTEGER) + ">";
-        if (LinkedSearchableList.CHARACTERS.equals(k))
-            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.CHARACTER) + ">";
-        if (LinkedFloatArray.CARRIER.equals(k))
-            return reference(FloatArrayRuntimeProduct.OWNER) + "<" + reference(LanguageRuntime.FLOAT) + ">";
-        if (DeferredFloat.TYPE.equals(k) || LinkedFloatArray.SIZE_MARKER.equals(k)) return reference(((Reference) k).binding());
-        if (LinkedFloatIndex.LIST.equals(k)) return reference(LanguageRuntime.LIST) + "<" + reference(LanguageRuntime.FLOAT) + ">";
+        if (PublicAppliedTypes.entry(k)) return reference(PublicAppliedTypes.ENTRY) + "<?, ?>";
         if (k == OBJECT) return reference(OBJECT.binding());
         if (k instanceof Reference r) {
-            if (r.equals(LinkedRuntimeIteration.CHARACTER_RANGE))
+            if (r.equals(UpstreamIteration.CHARACTER_RANGE))
                 return reference(r.binding()) + "<" + reference(LanguageRuntime.CHARACTER) + ">";
-            if (r.binding().equals(LinkedRuntimeIteration.BASE_ITERABLE) || r.binding().equals(LinkedRuntimeIteration.BASE_ITERATOR))
+            if (r.binding().equals(UpstreamIteration.BASE_ITERABLE) || r.binding().equals(UpstreamIteration.BASE_ITERATOR))
                 return reference(r.binding()) + "<" + r.arguments().stream().map(this::type).collect(java.util.stream.Collectors.joining(", ")) + ">";
-            if (!comparisonOwners.isEmpty())
-                return reference(Objects.requireNonNull(comparisonOwners.get(r), "Unlinked Comparison reference " + r));
             if (library != null) {
                 if (LanguageRuntime.standaloneReference(r.binding()))
                     return reference(r.binding());
@@ -1832,13 +1182,12 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return r.binding();
         }
-        if (k.equals(extremumElement)) return staticTypeParameter;
         if (k == Kind.ERASED || k == Kind.BOTTOM || k == Identity.IDENTIFIABLE || k instanceof Variable) return reference("java.lang.Object");
         return switch ((Scalar)k) { case BYTE -> "byte"; case CHARACTER -> "int"; case FLOAT -> "double"; case INTEGER -> "long"; case BOOLEAN -> "boolean";
             case STRING, NULLABLE_STRING, NULL -> reference("java.lang.String"); case VOID -> "void"; };
     }
     private String singleton(Reference owner) {
-        if (library != null || !comparisonOwners.isEmpty()) return type(owner) + ".get_()";
+        if (library != null) return type(owner) + ".get_()";
         return LanguageRuntime.standaloneSingleton(owner.binding())
                 ? reference(owner.binding()) + ".get_()" : owner.binding() + ".$instance()";
     }
@@ -2027,7 +1376,7 @@ final class JavaEmitter {
                         ? optional.present() : runtimeUnionBox(x.operand().type());
                 var carrier=boxed == x.tested()
                         ? reference(publicNumericBox(boxed).binding())
-                        : sharedIntegerBox(x.tested())?reference(LanguageRuntime.INTEGER):numeric(x.tested())?boxName(x.tested())
+                        : numeric(x.tested())?boxName(x.tested())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
                     :x.tested()==Kind.CHARACTER?reference(LanguageRuntime.CHARACTER):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
@@ -2077,8 +1426,7 @@ final class JavaEmitter {
                 yield concatenation(x, parts);
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
-            case ConstructExpr x -> mapped(x, "new " + (LinkedFloatArray.CARRIER.equals(x.type()) ? reference(x.binding()) + "<>"
-                    : library != null && !LinkedCallable.nativeSignature(x.type()) && !LinkedIterableLoops.STREAM.equals(x.type()) ? type(x.type())
+            case ConstructExpr x -> mapped(x, "new " + (library != null && !UpstreamCallable.accepts(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, (library == null ? x.binding()
@@ -2107,13 +1455,13 @@ final class JavaEmitter {
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case IndirectCall x -> {
                 var callee = "(" + expression(x.callable()) + ")";
-                if (!LinkedCallable.nativeSignature(x.callable().type()))
-                    yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
-                if (LinkedNativeThrowables.writer(x.callable().type()))
-                    yield mapped(x, callee + ".$call$(" + summaryBox(Kind.STRING, expression(x.arguments().getFirst())) + ")");
-                if (LinkedIterablePredicates.callback(x.callable().type())) {
-                    var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
-                    yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ").booleanValue()");
+                if (UpstreamCallable.accepts(x.callable().type())) {
+                    var signature = (Callable) x.callable().type();
+                    var operands = new ArrayList<String>();
+                    for (int i = 0; i < x.arguments().size(); i++)
+                        operands.add(erasedBox(signature.parameters().get(i).carrier(), expression(x.arguments().get(i))));
+                    var call = callee + ".$call$(" + String.join(", ", operands) + ")";
+                    yield mapped(x, erasedUnbox(signature.result().carrier(), call));
                 }
                 if (ReifiedIterableMembers.refinementCallback(x.callable().type())) {
                     var parameters = ((Callable) x.callable().type()).parameters();
@@ -2121,17 +1469,11 @@ final class JavaEmitter {
                     for (int i = 0; i < parameters.size(); i++) {
                         var carrier = parameters.get(i).carrier();
                         var argument = expression(x.arguments().get(i));
-                        operands.add(carrier instanceof Variable ? argument : summaryBox(carrier, argument));
+                        operands.add(carrier instanceof Variable ? argument : erasedBox(carrier, argument));
                     }
                     yield mapped(x, callee + ".$call$(" + String.join(", ", operands) + ")");
                 }
-                if (LinkedCallable.binary(x.callable().type()))
-                    yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");
-                var input = expression(x.arguments().getFirst());
-                if (!LinkedCallable.optionalInput(x.callable().type()))
-                    input = reference(LanguageRuntime.INTEGER) + ".instance(" + input + ")";
-                yield mapped(x, callee + ".$call$(" + input + ")"
-                        + (LinkedCallable.optionalResult(x.callable().type()) ? "" : ".longValue()"));
+                yield mapped(x, callee + ".$invoke(" + arguments(x.arguments()) + ")");
             }
             case ExternalStaticCall x -> reference(x.target().binaryOwner()) + "." + x.target().methodName()
                     + "(" + arguments(x.arguments()) + ")";
@@ -2149,10 +1491,6 @@ final class JavaEmitter {
                     yield mapped(x, reference(publicNumericBox(source).binding()) + ".instance(" + value + ")");
                 if (source instanceof OptionalValue optional && optional.runtimeBox() && target == optional.present())
                     yield mapped(x, "(" + value + ")." + publicNumericRead(target) + "()");
-                if (sharedIntegerBox(source) && !numeric(target))
-                    yield mapped(x, reference(LanguageRuntime.INTEGER) + ".instance(" + value + ")");
-                if (!numeric(source) && sharedIntegerBox(target))
-                    yield mapped(x, "((" + reference(LanguageRuntime.INTEGER) + ")(" + value + ")).longValue()");
                 if(numeric(source) && !numeric(target)) yield mapped(x,"new "+boxName(source)+"("+value+")");
                 if(!numeric(source) && numeric(target)) yield mapped(x,"(("+boxName(target)+")("+value+")).$value");
                 yield mapped(x,"(("+type(target)+")("+value+"))");
@@ -2163,7 +1501,13 @@ final class JavaEmitter {
                 yield mapped(x, x.type() == Kind.CHARACTER
                         ? "((" + owner + ")(" + value + ")).intValue()" : owner + ".instance(" + value + ")");
             }
-            case CastExpr x -> mapped(x,"(("+type(x.type())+")("+expression(x.operand())+"))");
+            case CastExpr x -> {
+                if (PublicAppliedTypes.map(x.type())) {
+                    narrowsAppliedResult = true;
+                    yield mapped(x, "Program.<" + type(x.type()) + ">$narrowApplied(" + expression(x.operand()) + ")");
+                }
+                yield mapped(x, "((" + type(x.type()) + ")(" + expression(x.operand()) + "))");
+            }
             case PrintExpr x -> reference("java.lang.System") + ".out.println(" + expression(x.operand()) + ")";
             case RegionExpr x -> {
                 statements(x.region().statements());
@@ -2173,7 +1517,6 @@ final class JavaEmitter {
         };
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
-    private boolean sharedIntegerBox(Kind kind) { return library != null && library.sharedIteration() && kind == Kind.INTEGER; }
     private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
     private String tupleExpression(TupleExpr tuple) {
         var owner = type(FIXED_TUPLE);
