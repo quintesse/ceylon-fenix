@@ -22,17 +22,28 @@ public final class VerifiedNativeNumbers {
     private final ClassOrInterface integer, floating;
     private final Value infinity;
     private final CheckedUnit unit;
-    private final List<Tree.AttributeDeclaration> predicates;
+    private final List<SourceGetter> getters;
+    public record SourceGetter(CheckedUnit unit, Tree.AttributeDeclaration declaration) {}
+
     private VerifiedNativeNumbers(ClassOrInterface integer, ClassOrInterface floating, Value infinity,
-            CheckedUnit unit, List<Tree.AttributeDeclaration> predicates) {
-        this.integer=integer; this.floating=floating; this.infinity=infinity; this.unit=unit; this.predicates=List.copyOf(predicates);
+            CheckedUnit unit, List<SourceGetter> getters) {
+        this.integer=integer; this.floating=floating; this.infinity=infinity; this.unit=unit; this.getters=List.copyOf(getters);
     }
     public ClassOrInterface bytes() { return (ClassOrInterface)integer.getUnit().getLanguageModuleDeclaration("Byte"); }
     public ClassOrInterface integer() { return integer; }
     public ClassOrInterface floating() { return floating; }
     public Value infinity() { return infinity; }
     public CheckedUnit unit() { return unit; }
-    public List<Tree.AttributeDeclaration> predicates() { return predicates; }
+    public List<Tree.AttributeDeclaration> predicates() {
+        return getters.stream().filter(getter -> getter.unit() == unit).map(SourceGetter::declaration)
+                .filter(getter -> getter.getDeclarationModel().getType().isExactly(unit.compilationUnit().getUnit().getBooleanType()))
+                .toList();
+    }
+
+    public SourceGetter sourceGetter(Declaration member) {
+        return getters.stream().filter(getter -> getter.declaration().getDeclarationModel() == member)
+                .findFirst().orElse(null);
+    }
     static VerifiedNativeNumbers verified(List<CheckedUnit> units, Module module) {
         var pkg=module.getPackage("ceylon.language");
         var integer=(ClassOrInterface)pkg.getDirectMember("Integer",null,false);
@@ -51,22 +62,29 @@ public final class VerifiedNativeNumbers {
         }
 
         var u=units.stream().filter(x->VerifiedLanguageSourceSet.matchesSource(x, LanguageBootstrap.ROOT + "ceylon/language/Float.ceylon")).findFirst().orElseThrow();
-        var declaration=(Tree.ClassDefinition)u.compilationUnit().getDeclarations().getFirst();
-        require(declaration.getDeclarationModel()==floating);
-        var predicates=new ArrayList<Tree.AttributeDeclaration>();
-        for(var name:List.of("undefined","infinite","finite")) {
-            var member=(Value)floating.getDirectMember(name,null,false);
-            require(member.isShared() && !member.isNative() && !member.isVariable()
-                && member.getType().getDeclaration()==pkg.getDirectMember("Boolean",null,false));
-            var syntax=declaration.getClassBody().getStatements().stream()
-                .filter(x->x instanceof Tree.AttributeDeclaration a && a.getDeclarationModel()==member)
-                .map(x->(Tree.AttributeDeclaration)x).findFirst().orElseThrow();
-            require(syntax.getSpecifierOrInitializerExpression()!=null);
-            predicates.add(syntax);
-        }
+        var integerUnit = units.stream().filter(x -> VerifiedLanguageSourceSet.matchesSource(x, PINS.getFirst().source()))
+                .findFirst().orElseThrow();
+        var getters = new ArrayList<SourceGetter>();
+        collectGetters(integerUnit, integer, getters);
+        collectGetters(u, floating, getters);
+        collectGetters(byteUnits.getFirst(), bytes, getters);
         var infinity=(Value)pkg.getDirectMember("infinity",null,false);
         require(infinity.isNative() && infinity.isShared() && infinity.getType().getDeclaration()==floating);
-        return new VerifiedNativeNumbers(integer,floating,infinity,u,predicates);
+        return new VerifiedNativeNumbers(integer,floating,infinity,u,getters);
+    }
+
+    private static void collectGetters(CheckedUnit unit, ClassOrInterface owner, List<SourceGetter> getters) {
+        require(unit.compilationUnit().getDeclarations().getFirst() instanceof Tree.ClassDefinition definition
+                && definition.getDeclarationModel() == owner);
+        var definition = (Tree.ClassDefinition) unit.compilationUnit().getDeclarations().getFirst();
+        for (var statement : definition.getClassBody().getStatements()) {
+            if (statement instanceof Tree.AttributeDeclaration getter) {
+                var member = getter.getDeclarationModel();
+                if (member.isShared() && !member.isNative() && !member.isVariable() && !member.isLate()
+                        && getter.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)
+                    getters.add(new SourceGetter(unit, getter));
+            }
+        }
     }
     private static void require(boolean value) { if(!value) throw new IllegalStateException("Pinned numeric declaration mismatch"); }
 }

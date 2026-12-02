@@ -27,6 +27,28 @@ final class NativeNumbers {
 
     static Set<String> inputs() { return PINS.keySet(); }
 
+    static JvmInstanceMembers embeddedMembers() {
+        return EmbeddedMembers.MEMBERS;
+    }
+
+    private static final class EmbeddedMembers {
+        private static final JvmInstanceMembers MEMBERS = readMembers();
+
+        private static JvmInstanceMembers readMembers() {
+            var classfiles = new HashMap<String, byte[]>();
+            for (var owner : Set.of(LanguageRuntime.BYTE, LanguageRuntime.FLOAT, LanguageRuntime.INTEGER)) {
+                var name = "numeric-abi/" + owner.replace('.', '/') + ".class";
+                try (var input = NativeNumbers.class.getResourceAsStream(name)) {
+                    if (input == null) throw new IllegalStateException("Missing native numeric ABI: " + name);
+                    classfiles.put(owner, input.readAllBytes());
+                } catch (IOException e) {
+                    throw new UncheckedIOException("Cannot read native numeric ABI: " + name, e);
+                }
+            }
+            return new JvmInstanceMembers(classfiles);
+        }
+    }
+
     static Set<String> embeddedOwners(LanguageRuntime runtime) {
         return runtime == null ? OWNERS : OWNERS.stream()
                 .filter(name -> !runtime.owns(name))
