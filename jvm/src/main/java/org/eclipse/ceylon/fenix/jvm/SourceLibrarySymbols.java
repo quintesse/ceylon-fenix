@@ -489,7 +489,9 @@ final class SourceLibrarySymbols {
             if (!(argument instanceof Tree.ListedArgument) || argument.getParameter() == null || target == null)
                 reject(argument, "Source library calls require checked listed positional arguments");
             var supplied = ((Tree.ListedArgument) argument).getExpression();
-            typedExpression(supplied, target.getTypedParameter(argument.getParameter()).getFullType());
+            expression(supplied);
+            requireJavaApplication(supplied.getTypeModel(), target.getTypedParameter(argument.getParameter()).getFullType(),
+                    supplied, "Source library argument requires a Java-compatible applied type");
         }
     }
 
