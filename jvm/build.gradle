@@ -1,27 +1,10 @@
 dependencies { api project(':typechecker') }
 
-// The descriptor runtime compiles this exact closure from source with isolated javac.
-def modelSupport = 'org/eclipse/ceylon/fenix/jvm/library/model-support'
-def modelSourceList = layout.projectDirectory.file("src/main/resources/${modelSupport}/sources.tsv")
-def modelJava = 'model/src/main/java/'
-tasks.named('processResources') {
-    def sources = providers.fileContents(modelSourceList).asText.map { manifest ->
-        manifest.readLines().drop(1).collect { it.split('\t', -1)[0].substring(modelJava.length()) }
-    }
-    from(rootProject.file(modelJava)) {
-        include sources.get()
-        into "${modelSupport}/java"
-    }
-    from(rootProject.file('licenses/common-LICENSE')) {
-        into modelSupport
-    }
-}
-
 // Separate worker JVMs isolate the legacy checker's process-global state.
 // JUnit remains sequential inside each worker; no compiler models are shared.
 tasks.named('test') { maxParallelForks = 3 }
 
-// The checked interface collision test uses the same pinned export as the frontend and CLI.
+// The checked source graph test uses the same pinned export as the frontend and CLI.
 tasks.named('processTestResources') {
     from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
         into 'org/eclipse/ceylon/fenix/pinned-language'

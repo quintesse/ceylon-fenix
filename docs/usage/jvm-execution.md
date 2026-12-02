@@ -5,6 +5,8 @@ compiler. Parsing, checking, admission, lowering and publication remain distinct
 The checker accepts more constructs than the executable subset. Full Ceylon
 source compatibility remains the goal; the current bounds are temporary.
 
+Examples that build a historical runtime profile with a named `LanguageLibraryBuilder` flag describe M23 commit `6fa6c4d6`. See the [standalone native archive](jvm-language-library.md) and [M24 cutover record](../history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) for the branch status.
+
 ## Compile, run and package
 
 Run from the project root after provisioning build dependencies:

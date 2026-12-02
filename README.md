@@ -36,7 +36,7 @@ compilation adds its own execution limits.
 
 See the [JVM execution guide](docs/usage/jvm-execution.md#current-behavior) for
 examples and the executable subset. The [standalone language-library guide](docs/usage/jvm-language-library.md)
-covers the optional local runtime slice. Full Ceylon execution and the complete
+covers the local native bootstrap archive and identifies the retired M23 profiles. Full Ceylon execution and the complete
 original language runtime remain project goals.
 
 ## Quick start
@@ -74,7 +74,7 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 | Check explicit source batches; packages, diagnostics, AST/type reports and API | [Typechecking](docs/usage/typechecking.md) |
 | Compile/run/package applications; source objects, loops, output and API | [JVM execution](docs/usage/jvm-execution.md) |
 | Compile a source library JAR and call it from separately compiled Java | [Source libraries](docs/usage/jvm-execution.md#compile-and-use-a-source-library) |
-| Build the JDK 25 language slice, call it from Java, or link it to a Ceylon application | [Standalone language-library slice](docs/usage/jvm-language-library.md), [Character and iterator example](docs/usage/jvm-language-library.md#link-character-through-an-iterator) |
+| Build the JDK 25 native bootstrap archive and call it from Java | [Standalone language-library slice](docs/usage/jvm-language-library.md) |
 | Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
 | Current status, approved next action and unresolved decisions | [Implementation plan](PLAN.md) |
 | Historical commands, results, reviews and approvals | [Project history](docs/history/README.md) |

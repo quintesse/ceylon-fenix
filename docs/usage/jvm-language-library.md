@@ -9,9 +9,15 @@ java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBu
 
 The builder reads its pinned sources from the staged compiler JARs and uses
 JDK 25 javac with empty class, source and module paths and annotation processing
-disabled. It publishes the JAR after checking the native binding. Choose a
+disabled. It publishes the JAR after compiling the pinned native sources. Choose a
 fresh output path. An existing destination is preserved. In Java code the same
 build is available as `org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder.build(Path)`.
+
+The M24 builder produces the pinned native `ceylon.language.className_` implementation, its checked annotation projections, metadata and licenses. The archive records the upstream revision and source SHA-256 digests in `META-INF/ceylon-fenix/library-sources.tsv`. An isolated Java consumer can invoke `className(null)` and `className("sample")` and observe `ceylon.language.null_` and `java.lang.String`.
+
+## Historical M23 runtime profiles
+
+The following examples describe the implementation at commit `6fa6c4d6`. M24 retires the flags, their larger runtime archives and the registered launcher. The [M24 inventory and witness record](../history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) tracks their Ceylon behaviors.
 
 Java code can use `ceylon.language.Finished` and get the sole sentinel in
 its defining loader via `ceylon.language.finished_.get_()`. The sentinel's
