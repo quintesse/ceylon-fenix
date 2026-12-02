@@ -4033,3 +4033,84 @@ Complete projects contain 2 retired packaging cases, 1 renamed case, and 0 unacc
 The independent reviewer approved the bulk retirement criterion on frozen `1c37cdae`. The two earlier review rounds removed remaining Range and sequence implementations, detached ordinary member admission from method-name inventories, and identified the public/private carrier regression in the packaged ballot tally. On the final candidate the reviewer exercised the ballot fixture with empty, repeated and Unicode inputs, inspected the emitted virtual call and confirmed upstream owner origins. A separately typed String-Iterable identity relay preserved spaces, empty arguments and emoji across the same public carrier. Original native className and the test-side checked map body also passed. No remaining live ordinary-operation helper or moved name selector was identified in the reviewed backend.
 
 **Merge recommendation: hold.** The clean suite leaves 148 active failures out of 702, with no skips. All 1,960 frozen inputs and the three pinned runtime JARs matched before and after the sibling-free run. The reviewer accepted the timing analysis and required changes for merge readiness. The branch remains unmerged. [Final regression index](#m24-candidate-3-regression-index) · [Runtime growth review](development-feedback.md#2026-12-02-bootstrap-m24-bulk-retirement)
+
+### 2026-12-02 M24 checked private Iterable defaults
+
+The first recovery increment selected checked private Iterable defaults before
+inherited default-argument dispatch. Six independent stream cases used bodies
+that the scalar backend could already lower, including `size` and its checked
+call to `count`, the `any` and `every` loops, generic `fold` and saved callables.
+The runner-up, inherited default arguments and retained callable arities,
+had six diagnostics around `Binary.set`, with repeated coverage of the same
+numeric protocol or compound witnesses. The initial expectations included
+restoring the six stream cases while preserving the packaged upstream calls
+and the existing sequence and tuple diagnostics.
+
+The compiler selects the checked refinement slot of a private receiver, then
+walks the original checked body to discover its member dependencies. It skips
+annotations. Ordinary body lowering and virtual dispatch still handle each
+selected declaration. Source class ancestry and the same checked base criteria
+used by upstream iteration lowering determine whether a source class uses the
+private owner. Calls selected for authenticated public result slots keep that
+route, including calls whose receivers require a bridge from a private literal.
+The String bridge forwards existing Ceylon String boxes and the Finished
+singleton and boxes Java Strings once.
+
+The stock JDK witness checks `size` dispatch to a source `count` override and
+the independent `longerThan` loop with early exit and exhaustion. It verifies
+three original declaration locations in `Iterable.ceylon`. The packaged ballot
+case also executes `{"a", "a"}.frequencies()` and checks the value `2`. Candidate
+3 compiled that literal call, but executing it tried to cast an already-boxed
+Ceylon String to a Java String. The first recovery draft incorrectly tried to
+lower its original body privately. Matching the application call route during
+demand selection removed the compiler regression, and forwarding the existing
+box addresses the separate execution bug in the same path.
+
+The preserved `originalFoldExecutes` and `m32OnlyProgramsDoNotSelectFold`
+assertions expect 5 and 6 default bodies, respectively. Their samples now reach
+those assertions with 1 and 2 bodies. The old policy eagerly selected `empty`,
+`any`, `every` and `each`. The fold sample still checks its complete execution
+oracle before failing the body count. The sparse selection leaves both gates
+open pending a decision about their coverage of the former private layout.
+
+`upstreamMapUsesTheOriginalDefaultForSourceReceivers` now reaches conversion
+from private `Iterable<Integer?>` to the authenticated public result. The
+mixed public/private witness also exposes missing checked first/last getter
+transport and the reverse conversion into a private exact stream. Both remain
+open with their original assertions.
+
+The second frozen tree `487a09c5b36e4c9ab5f19f977227e2bfa66849cc`
+passed 561 of 703 cases in the sibling-free clean run. Candidate 3 passed
+554 of 702. Six previously failing JVM cases now pass, the new private
+dispatch witness passes, and every candidate 3 passing case still passes.
+
+| Recovered `StreamCompilerTest` case | Preserved execution |
+| --- | --- |
+| `foldEffectsEmptyIdentityAndRetainedTransport` | Callback and receiver order, empty identity and retained fold |
+| `nullableReferenceResultsNarrowStoreCaptureAndRetain` | Null payloads, narrowing, storage and capture |
+| `numericPayloadBitsAndVirtualOverrides` | Exact numeric payloads, private cursor transport and virtual default dispatch |
+| `ordinaryGenericMembersAndAlphaRenamedOverrides` | Checked generic applications and source overrides |
+| `retainedStreamArgumentsKeepExactLogicalApplications` | Exact checked stream and callable arguments |
+| `traceShortCircuitLoopElseAndNestedTransfers` | Predicate order, short-circuiting, loop `else` and nested control transfers |
+
+The reviewer also supplied a public `frequencies()` call directly on a
+comprehension over an empty private source with a user-defined element.
+The frozen public CLI compiled it using the three pinned JARs. `javap`
+showed `invokeinterface` of `ceylon.language.Iterable.frequencies`, and
+the stock JDK verified the classes, exited zero and printed `0`.
+[Probe source, compiler transcript and launch result](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence>)
+
+The 142 failing cases include both body-count gates and the unresolved
+carrier, collection, sequence, tuple, range, defaults, independent-library
+and native runtime families. The 78 Product and 46 Linked production files
+remain deleted relative to M23. All tracked Ceylon sources and the existing
+test assertions are preserved. [All 142 current reproducers](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/regression-index.md>) · [Clean suite and timing comparisons](development-feedback.md#checked-private-iterable-defaults-recovery)
+
+#### Independent approval of the private default recovery
+
+The independent reviewer approved the second frozen tree. Review verified
+the six recovered cases, public CLI call ownership, raw and boxed String
+transport, Finished identity, and the timing comparison. The validated
+compiler and test inputs matched the working tree before closure. This
+approval closes the private default recovery. The remaining 142 failures
+keep M24 open and the branch on hold.

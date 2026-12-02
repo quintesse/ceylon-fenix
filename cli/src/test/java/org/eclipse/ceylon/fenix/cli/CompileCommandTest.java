@@ -900,15 +900,20 @@ class CompileCommandTest {
                     report(counts);
                     print(counts.get("literal") else 0);
                     print(counts.get("absent") else 0);
+                    print({"a", "a"}.frequencies().get("a") else 0);
                     report(process.arguments.frequencies());
                 }
                 """);
         var compiled = command(fixture.compileArguments());
         assertEquals(0, compiled.exit(), compiled.err());
         assertEquals("", compiled.err());
+        var calls = invocations(Files.readAllBytes(dir.resolve("app/classes/" + UPSTREAM_PROGRAM + ".class")));
+        assertEquals(3L, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && call.owner().asInternalName().equals("ceylon/language/Iterable")
+                && call.name().equalsString("frequencies")).count());
         var app = new UpstreamApplication("", dir.resolve("app/classes") + File.pathSeparator + fixture.runtimeClassPath(),
                 UPSTREAM_PROGRAM.replace('/', '.'));
-        assertFrequencyOutput(app, List.of("0", "2", "=1", "literal=2", "two words=1"), "", "two words");
+        assertFrequencyOutput(app, List.of("0", "2", "2", "=1", "literal=2", "two words=1"), "", "two words");
     }
 
     @Test

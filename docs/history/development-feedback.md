@@ -18123,3 +18123,63 @@ witness took 6.083. None of the new cases crossed the review screen.
 [Comparison with M23](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-m23.json>)
 [Comparison with batch start](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-batch-start.json>)
 [Comparison with candidate 2](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-candidate-2.json>)
+
+### Checked private Iterable defaults recovery
+
+Both source-only replicas ran on Windows 11 Pro build 26200 with an AMD
+Ryzen 9 5950X and Temurin JDK 25.0.4.1. Gradle used the pinned 9.2.1
+wrapper, offline dependencies and up to four workers. Each replica had
+the three pinned runtime JARs provisioned and no sibling legacy checkout.
+The focused runs and the clean runs executed serially.
+
+The first frozen tree `aadd6e7c4cb79df744956334c2c8f2cf9cca61f0`
+ran all 703 cases in 323.285 seconds. It exited 1 with 561 passes,
+142 failures and no skips. The six recovered cases and new JVM
+witness account for the difference from candidate 3. No candidate 3
+passing case failed. The timing review found no case or wrapper growth
+threshold crossed against M23, batch start or candidate 3. The last
+task was `:cli:test` at 323.255 seconds. All 1,960 paths and all three
+JAR hashes matched before and after the run. [First frozen wrapper, XML and comparisons](<E:/fenix-validation/bootstrap-m24-private-defaults-20261202/evidence>)
+
+Independent review found a missing public dispatch guard for a direct
+listed literal. The follow-up also corrected the existing String bridge
+for private cursors carrying an existing Ceylon box. The focused run took
+21.697 seconds and passed all five selected JVM and CLI tests, including
+the expanded public ballot witness and exact private dispatch witness.
+The ballot case verifies three public interface calls and the count of
+two equal strings from the direct literal. [Focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-private-defaults-20261202/evidence/public-literal-focused>)
+
+Both frozen runs used the maintained clean completion command.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The final tree `487a09c5b36e4c9ab5f19f977227e2bfa66849cc` ran 703 cases
+in **314.266568 seconds** and exited 1. CLI passed 75 of 120, JVM passed
+312 of 409, and the typechecker passed all 174. There were 142 failures,
+zero errors and zero skips. The checker finished at 200.443 seconds,
+JVM tests at 303.842 seconds and CLI tests at 314.242 seconds. A separate
+`:cli:prepareCompiler` invocation succeeded in 1.353 seconds using the
+artifacts staged in the clean run. All 1,960 tracked paths and three pinned
+JARs matched before and after the suite. The tracked-file manifest SHA-256
+was `f17534e20c9628e1a0c428e24f1686820533c8b8303050aff79774d2f7f605a0`.
+[Final frozen wrapper, manifest and XML](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence>)
+
+The final wrapper was 1.906 seconds faster than candidate 3, 258.705
+seconds faster than M23 and 294.260 seconds faster than batch start. Many
+M23 successes still terminate earlier with a diagnostic in M24. Among
+the cases passing in both candidate 3 and the final run, summed JUnit
+time fell by 3.355 seconds across 75 CLI controls, 4.605 across 305 JVM
+controls and 2.015 across 174 checker controls. Against M23 the common
+passing CLI, JVM and checker cases used 30.870, 14.095 and 3.052 more
+summed seconds, respectively. Against batch start the corresponding
+deltas were +0.861, −29.581 and −1.740 seconds. Forks overlap, so these
+are case workloads.
+
+No common passing case crossed the five-second and 25% growth threshold.
+The expanded packaged literal case took 1.293 seconds, compared with
+1.334 seconds in candidate 3 and 1.232 in M23. The new private default
+witness took 1.138 seconds. Its six recovered stream compilation and
+stock JVM execution peers took 0.959–1.494 seconds with a 1.178-second
+median. Neither witness reached the review threshold. [Candidate 3 comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-candidate-3.json>) · [M23 comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-m23.json>) · [Batch-start comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-batch-start.json>)

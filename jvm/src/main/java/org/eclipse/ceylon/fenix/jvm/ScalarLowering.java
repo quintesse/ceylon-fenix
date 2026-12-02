@@ -773,17 +773,21 @@ final class ScalarLowering {
         }
         if (sequenceCandidate != null) indexSequenceSlots(sequenceCandidate);
         Set<Declaration> selected = Collections.newSetFromMap(new IdentityHashMap<>());
+        var sourceUnits = Collections.newSetFromMap(new IdentityHashMap<Unit, Boolean>());
+        for (var user : checked.units()) sourceUnits.add(user.compilationUnit().getUnit());
         for(var u:List.copyOf(units)) visitDemand(u, new Visitor(){
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
-            private final Set<Tree.StaticMemberOrTypeExpression> directIterableUses = Collections.newSetFromMap(new IdentityHashMap<>());
+            private final Set<Tree.QualifiedMemberExpression> publicResultMembers = Collections.newSetFromMap(new IdentityHashMap<>());
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
                 var binding = upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u)
                         ? reifiedIterableMembers.appliedResult(call) : null;
                 if (binding != null) {
                     terminalReceiverCalls.add(call);
-                    var input = ungroup(((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary());
+                    var member = (Tree.QualifiedMemberExpression) call.getPrimary();
+                    publicResultMembers.add(member);
+                    var input = ungroup(member.getPrimary());
                     var element = UpstreamIteration.element(input.getTypeModel(), call.getUnit());
                     if (element != null && element.isExactly(call.getUnit().getStringType())) demand[1] = true;
                 }
@@ -824,6 +828,8 @@ final class ScalarLowering {
                     :n instanceof Tree.SpecifierStatement spec && spec.getRefinement() ? spec.getDeclaration():null;
                 if (upstreamRuntime && n instanceof Tree.Term term && upstreamEmptyInputs.contains(term)) return;
                 if(d!=null) {
+                    if (!publicResultMembers.contains(n) && privateStreamUse(n, d, sourceUnits))
+                        selected.add(d.getRefinedDeclaration());
                     if (sequenceCandidate != null && (d == sequenceCandidate.emptyObject().syntax().getDeclarationModel()
                             || d == sequenceCandidate.emptyIterator().syntax().getDeclarationModel()
                             || sequenceSlots.containsKey(d))) sequences = sequenceCandidate;
@@ -983,6 +989,19 @@ final class ScalarLowering {
             references.put(array.declaration(), ARRAY);
             referenceModels.put(ARRAY, array.declaration());
         }
+        var checkedBodies = new IdentityHashMap<Declaration, Tree.Declaration>();
+        for (var candidate : candidates) {
+            sourceUnits.add(candidate.unit().compilationUnit().getUnit());
+            for (var statement : candidate.syntax().getInterfaceBody().getStatements()) {
+                if (statement instanceof Tree.Declaration body && body.getDeclarationModel().isShared())
+                    checkedBodies.put(body.getDeclarationModel(), body);
+            }
+        }
+        selectStreamDependencies(selected, checkedBodies, sourceUnits);
+        for (var declaration : selected) {
+            if (!checkedBodies.containsKey(declaration)) continue;
+            demand[declaration.getContainer() == originalIterator ? 0 : 1] = true;
+        }
         if(demand[1])demand[0]=true;
         for(int i=0;i<2;i++) if(demand[i]) {
             var candidate=candidates.get(i);
@@ -1004,6 +1023,65 @@ final class ScalarLowering {
                 syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
         }
         if (sequences != null) registerSequenceOwners(selected);
+    }
+
+    private boolean privateStreamUse(Node use, Declaration declaration, Set<Unit> sourceUnits) {
+        if (!streamMember(declaration.getRefinedDeclaration())) return false;
+        if (use instanceof Tree.QualifiedMemberExpression member) {
+            if (!ReifiedIterableMembers.direct(member)) return false;
+            var receiver = ungroup(member.getPrimary());
+            return receiver instanceof Tree.SequenceEnumeration || privateStreamReceiver(receiver.getTypeModel(), use.getUnit(), sourceUnits);
+        }
+        ClassOrInterface receiver = null;
+        if (use instanceof Tree.BaseMemberExpression && use.getScope() != null)
+            receiver = ModelUtil.getContainingClassOrInterface(use.getScope());
+        else if (declaration.isActual() && declaration.getContainer() instanceof ClassOrInterface container)
+            receiver = container;
+        return receiver != null && privateStreamReceiver(receiver.getType(), use.getUnit(), sourceUnits);
+    }
+
+    private boolean privateStreamReceiver(Type type, Unit checking, Set<Unit> sourceUnits) {
+        if (type == null) return false;
+        var receiver = type.resolveAliases();
+        var model = receiver.getDeclaration();
+        if (model == originalIterator) return !upstreamRuntime || !upstreamIterator(receiver, checking);
+        if (model == originalIterable)
+            return !upstreamRuntime || !upstreamIterable(receiver, checking)
+                    && (sourceLibrary || openUpstreamNonemptyElement(receiver, checking) == null);
+        if (!sourceUnits.contains(model.getUnit())) return false;
+        if (upstreamRuntime) {
+            for (var ancestor = model; ancestor instanceof org.eclipse.ceylon.model.typechecker.model.Class source
+                    && sourceUnits.contains(source.getUnit()); ancestor = source.getExtendedType().getDeclaration()) {
+                if (checkedUpstreamIterationBase(source, checking) != null) return false;
+            }
+        }
+        return true;
+    }
+
+    private void selectStreamDependencies(Set<Declaration> selected, Map<Declaration, Tree.Declaration> bodies, Set<Unit> sourceUnits) {
+        var pending = new ArrayDeque<Tree.Declaration>();
+        for (var declaration : selected) {
+            var body = bodies.get(declaration);
+            if (body != null) pending.addLast(body);
+        }
+        var dependencies = new Visitor() {
+            @Override public void visit(Tree.AnnotationList annotations) {}
+            @Override public void visit(Tree.StaticMemberOrTypeExpression member) {
+                demand(member, member.getDeclaration());
+                super.visit(member);
+            }
+            @Override public void visit(Tree.SpecifierStatement refinement) {
+                if (refinement.getRefinement()) demand(refinement, refinement.getDeclaration());
+                super.visit(refinement);
+            }
+            private void demand(Node use, Declaration declaration) {
+                if (declaration == null || !privateStreamUse(use, declaration, sourceUnits)) return;
+                var slot = declaration.getRefinedDeclaration();
+                var body = bodies.get(slot);
+                if (body != null && selected.add(slot)) pending.addLast(body);
+            }
+        }.setExceptionHandler((e, n) -> { throw new IllegalStateException("Stream body selection failed", e); });
+        while (!pending.isEmpty()) pending.removeFirst().visit(dependencies);
     }
 
     private static Declaration directCallTarget(Tree.Term term) {
@@ -4912,8 +4990,12 @@ final class ScalarLowering {
     }
 
     private Reference upstreamIterationBase(ClassOrInterface model, Unit unit) {
+        return sourceOwners.contains(model) ? checkedUpstreamIterationBase(model, unit) : null;
+    }
+
+    private Reference checkedUpstreamIterationBase(ClassOrInterface model, Unit unit) {
         if (!upstreamRuntime || !(model instanceof org.eclipse.ceylon.model.typechecker.model.Class c)
-                || c.isAnonymous() || c.isAbstract() || !sourceOwners.contains(model) || !model.getTypeParameters().isEmpty()
+                || c.isAnonymous() || c.isAbstract() || !model.getTypeParameters().isEmpty()
                 || model.getExtendedType().getDeclaration() != unit.getBasicDeclaration()
                 || model.getSatisfiedTypes().size() != 1) return null;
         var applied = model.getSatisfiedTypes().getFirst().resolveAliases();

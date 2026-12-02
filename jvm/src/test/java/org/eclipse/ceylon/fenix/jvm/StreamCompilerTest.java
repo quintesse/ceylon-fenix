@@ -775,6 +775,47 @@ class StreamCompilerTest extends StreamCompilerTestSupport {
         assertEquals(6,ir[0].objects().stream().flatMap(o->o.members().stream()).filter(f->f.location().source().endsWith("/Iterable.ceylon") && f.bodyKind()!=ScalarIr.BodyKind.ABSTRACT).count());
         assertTrue(ir[0].producers().isEmpty());
     }
+    @Test void demandsOnlyTheCheckedPrivateDefaultsAndTheirDelegates() throws Exception {
+        var source = new SourceUnit("test.ceylon", "", """
+                class Cursor() satisfies Iterator<Integer> {
+                    variable Integer position = 0;
+                    shared actual Integer|Finished next() {
+                        print("pull");
+                        if (++position == 1) { return 7; }
+                        return finished;
+                    }
+                }
+                class Values() satisfies {Integer*} {
+                    shared actual Iterator<Integer> iterator() => Cursor();
+                    shared actual Integer count(Boolean selecting(Integer element)) {
+                        print("override");
+                        return if (selecting(7)) then 42 else 0;
+                    }
+                }
+                shared void run() {
+                    {Integer*} values = Values();
+                    print(values.size);
+                    print(values.longerThan(0));
+                    print(values.longerThan(1));
+                }
+                """);
+        ScalarIr.Application[] lowered = {null};
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("private-defaults")),
+                application -> {
+                    lowered[0] = application;
+                    return new JavaEmitter().emit(application);
+                }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("override\n42\npull\ntrue\npull\npull\nfalse\n", run.output());
+        var defaults = lowered[0].objects().stream().flatMap(owner -> owner.members().stream())
+                .filter(member -> member.bodyKind() != ScalarIr.BodyKind.ABSTRACT
+                        && member.location().source().endsWith("/Iterable.ceylon"))
+                .map(member -> member.location().line()).sorted().toList();
+        assertEquals(List.of(194, 199, 954), defaults);
+    }
     @Test void originalFoldExecutes() throws Exception {
         var source="""
 class Cursor(Integer length) satisfies Iterator<Integer> {

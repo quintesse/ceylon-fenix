@@ -432,8 +432,10 @@ final class JavaEmitter {
                 + descriptor(LanguageRuntime.STRING) + ") {", null);
         line("public " + object + " next() {", null);
         line(object + " element = cursor." + bridge.nextSlot() + "();", null);
-        line("return element == " + reference(LanguageRuntime.SINGLETON) + ".get_() ? element : " + string
-                + ".instance((" + reference("java.lang.String") + ") element);", null);
+        // A private cursor can already carry the Ceylon box in an upstream application.
+        line("if (element == " + reference(LanguageRuntime.SINGLETON) + ".get_() || element instanceof " + string
+                + ") return element;", null);
+        line("return " + string + ".instance((" + reference("java.lang.String") + ") element);", null);
         line("}", null);
         line("};", null);
         line("}", null);
