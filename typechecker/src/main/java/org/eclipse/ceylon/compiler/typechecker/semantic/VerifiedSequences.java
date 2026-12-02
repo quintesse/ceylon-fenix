@@ -135,10 +135,9 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","chain","slice","paired","indexed");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","slice","paired","indexed");
         var singleton = owner(units, pkg, "Singleton", "Singleton", "iterator", "indexed");
         var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
-        VerifiedStreamChain.verifyEmpty((Tree.MethodDeclaration) body(empty, "chain"), iterable);
         var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
         var selection = emptySelect.getDeclarationModel();
         var selectionUnit = selection.getUnit();
@@ -185,7 +184,6 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         var emptyIterator = owner(units, pkg, "Empty", "emptyIterator", "next");
         var constructor = (Tree.ClassDefinition) arraySequence.syntax();
         var backing = (Tree.AttributeDeclaration) constructor.getClassBody().getStatements().getFirst();
-        verifyChainPredicateRefinements(iterable, empty, arraySequence, array, backing);
         var assertion = (Tree.Assertion) constructor.getClassBody().getStatements().get(1);
         var arraySequenceMethod = (Function) array.declaration().getDirectMember("sequence", null, false);
         require(backing.getDeclarationModel().getType().getDeclaration() == array.declaration()
@@ -323,45 +321,6 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
 
     private static Tree.Term splitPosition(Tree.Tuple pair, int index) {
         return ((Tree.ListedArgument) pair.getSequencedArgument().getPositionalArguments().get(index)).getExpression().getTerm();
-    }
-
-    private static void verifyChainPredicateRefinements(Interface iterable, Owner empty, Owner arraySequence,
-                                                        VerifiedArray array, Tree.AttributeDeclaration backing) {
-        var unit = iterable.getUnit();
-        var element = arraySequence.declaration().getTypeParameters().getFirst().getType();
-        for (var name : List.of("any", "every", "count", "find", "findLast")) {
-            var slot = iterable.getDirectMember(name, null, false);
-            var onArray = (Tree.SpecifierStatement) body(arraySequence, name);
-            var arrayMethod = (Function) onArray.getDeclaration();
-            boolean search = name.equals("find") || name.equals("findLast");
-            var result = search ? unit.getOptionalType(element) : name.equals("count") ? unit.getIntegerType() : unit.getBooleanType();
-            var input = search ? ModelUtil.intersectionType(element, unit.getObjectType(), unit) : element;
-            verifyChainQueryRefinement(arrayMethod, slot, result);
-            var callback = VerifiedStreamUnit.verifyPredicate(arrayMethod, input);
-            var invocation = (Tree.InvocationExpression) onArray.getSpecifierExpression().getExpression().getTerm();
-            var member = (Tree.QualifiedMemberExpression) invocation.getPrimary();
-            require(member.getMemberOperator() instanceof Tree.MemberOp
-                    && member.getDeclaration() == array.declaration().getDirectMember(name, null, false)
-                    && reads(member.getPrimary(), backing.getDeclarationModel()) && onlyReads(invocation, callback));
-            if (name.equals("findLast")) continue;
-            var onEmpty = (Tree.MethodDeclaration) body(empty, name);
-            var emptyMethod = onEmpty.getDeclarationModel();
-            verifyChainQueryRefinement(emptyMethod, slot, search ? unit.getNullType() : result);
-            VerifiedStreamUnit.verifyPredicate(emptyMethod, unit.getNothingType());
-            var constant = onEmpty.getSpecifierExpression().getExpression().getTerm();
-            require(switch (name) {
-                case "find" -> reads(constant, unit.getNullValueDeclaration());
-                case "count" -> isZero(constant);
-                case "every" -> reads(constant, unit.getTrueValueDeclaration());
-                default -> reads(constant, unit.getFalseValueDeclaration());
-            });
-        }
-    }
-
-    private static void verifyChainQueryRefinement(Function method, Declaration slot, Type result) {
-        require(method.isActual() && method.getRefinedDeclaration() == slot
-                && method.getType().isExactly(result) && method.getTypeParameters().isEmpty()
-                && method.getParameterLists().size() == 1);
     }
 
     private static TupleConversion verifyTupleConversion(Owner sequential, Owner sequence, Owner arraySequence, VerifiedArray array,

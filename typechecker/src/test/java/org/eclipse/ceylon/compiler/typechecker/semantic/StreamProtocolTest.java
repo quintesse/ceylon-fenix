@@ -10,6 +10,23 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamProtocolTest {
+    private static VerifiedStreamChain checkedChain(TypecheckResult checked) {
+        var iterable = checked.executableStreamUnits().getLast();
+        var declaration = iterable.declaration().getDirectMember("chain", null, false);
+        var syntax = (Tree.MethodDeclaration) iterable.syntax().getInterfaceBody().getStatements().stream()
+                .filter(statement -> VerifiedSequences.declaration(statement) == declaration).findFirst().orElseThrow();
+        var sequences = checked.executableSequences();
+        var empty = sequences.empty();
+        var refinement = empty.declaration().getDirectMember("chain", null, false);
+        var emptySyntax = (Tree.MethodDeclaration) ((Tree.InterfaceDefinition) empty.syntax())
+                .getInterfaceBody().getStatements().stream()
+                .filter(statement -> VerifiedSequences.declaration(statement) == refinement).findFirst().orElseThrow();
+        VerifiedStreamChain.verifyEmpty(emptySyntax, iterable.declaration());
+        VerifiedStreamChain.verifyPredicateRefinements(iterable.declaration(), empty, sequences.arraySequence(),
+                checked.executableArray());
+        return VerifiedStreamChain.verify(iterable.unit(), syntax, iterable.declaration(), iterable.classSources());
+    }
+
     @Test void forPairCarriesTheCheckedTypeOfEachPositionalBinding() {
         var checked = CeylonTypechecker.check(List.of(new SourceUnit("for-pair.ceylon", "", """
                 shared void run() {
@@ -436,7 +453,7 @@ class StreamProtocolTest {
             assertTrue(invocation.getTypeModel().isExactly(expected), invocation.getTypeModel().asString());
         }
         assertEquals("JoinedSequence", joins.joined().getDeclarationModel().getName());
-        assertSame(checked.executableStreamUnits().getLast().chain().cursor().owner().getDeclarationModel(),
+        assertSame(checkedChain(checked).cursor().owner().getDeclarationModel(),
                 ((Tree.BaseTypeExpression) ((Tree.InvocationExpression) joins.iterator().getSpecifierExpression()
                         .getExpression().getTerm()).getPrimary()).getDeclaration());
     }
@@ -571,7 +588,7 @@ class StreamProtocolTest {
         var tree = checked.units().getFirst().compilationUnit();
         var unit = tree.getUnit();
         var iterable = checked.executableStreamUnits().getLast();
-        var chain = iterable.chain();
+        var chain = checkedChain(checked);
         var emptyChain = checked.executableSequences().empty().declaration().getDirectMember("chain", null, false);
         var methods = tree.getDeclarations().stream().map(Tree.MethodDeclaration.class::cast).toList();
         for (int index = 0; index < methods.size(); index++) {
@@ -595,7 +612,7 @@ class StreamProtocolTest {
                 """)));
         assertTrue(checked.successful(), checked.diagnostics().toString());
         var iterable = checked.executableStreamUnits().getLast();
-        var chain = iterable.chain();
+        var chain = checkedChain(checked);
         var tree = checked.units().getFirst().compilationUnit();
         var queries = List.of(chain.empty(), chain.size());
         var types = List.of(tree.getUnit().getBooleanType(), tree.getUnit().getIntegerType());
@@ -617,7 +634,7 @@ class StreamProtocolTest {
         assertTrue(checked.successful(), checked.diagnostics().toString());
         var tree = checked.units().getFirst().compilationUnit();
         var unit = tree.getUnit();
-        var queries = checked.executableStreamUnits().getLast().chain().predicates();
+        var queries = checkedChain(checked).predicates();
         var results = List.of(unit.getBooleanType(), unit.getIntegerType(), unit.getBooleanType());
         for (int i = 0; i < queries.size(); i++) {
             var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i + 1);
@@ -643,7 +660,7 @@ class StreamProtocolTest {
         assertTrue(checked.successful(), checked.diagnostics().toString());
         var tree = checked.units().getFirst().compilationUnit();
         var unit = tree.getUnit();
-        var searches = checked.executableStreamUnits().getLast().chain().searches();
+        var searches = checkedChain(checked).searches();
         for (int i = 0; i < searches.size(); i++) {
             var declaration = (Tree.MethodDeclaration) tree.getDeclarations().get(i + 1);
             var invocation = (Tree.InvocationExpression) declaration.getSpecifierExpression().getExpression().getTerm();
@@ -803,8 +820,12 @@ class StreamProtocolTest {
             assertEquals(1,iterator.declaration().getTypeParameters().size());assertTrue(iterator.declaration().getTypeParameters().getFirst().isCovariant());
             assertEquals(2,iterable.declaration().getTypeParameters().size());
             assertSame(unit.getLanguageModuleDeclaration("Category"),iterable.declaration().getSatisfiedTypes().getFirst().getDeclaration());
-            assertEquals(29,iterable.owners().size());
-            assertTrue(iterable.owners().contains(iterable.chain().method()));
+            var chainMember = iterable.declaration().getDirectMember("chain", null, false);
+            var owners = new ArrayList<>(iterable.owners());
+            owners.add((Tree.Declaration) iterable.syntax().getInterfaceBody().getStatements().stream()
+                    .filter(statement -> VerifiedSequences.declaration(statement) == chainMember).findFirst().orElseThrow());
+            assertEquals(29,owners.size());
+            assertTrue(owners.contains(checkedChain(checked).method()));
             assertTrue(iterable.owners().contains(iterable.paired().getter()));
             var indexed = iterable.indexed();
             assertTrue(iterable.owners().contains(indexed.getter()));
@@ -946,7 +967,7 @@ class StreamProtocolTest {
             }
             assertNotNull(iterable.declaration().getDirectMember("contains",null,false));
             assertFalse(iterable.owns(iterable.declaration().getDirectMember("contains",null,false)));
-            for(var owner:iterable.owners()) assertNotNull(owner.getAnnotationList().getAnonymousAnnotation());
+            for(var owner:owners) assertNotNull(owner.getAnnotationList().getAnonymousAnnotation());
             for(var name:List.of("any","every","count")) {
                 var original=checked.executableLanguageFunctions().stream().filter(f->f.declaration().getName().equals(name)).findFirst().orElseThrow();
                 assertSame(unit.getLanguageModuleDeclaration(name),original.declaration());assertInstanceOf(Tree.MethodDefinition.class,original.method());

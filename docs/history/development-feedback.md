@@ -18830,3 +18830,53 @@ String pairs and neighboring private nullable Integer pairs. The
 pinned version of the larger paired batch publishes no artifact
 because it still requires applied producer transport.
 [Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/stock-probes>)
+
+
+### Checked chained Iterable methods
+
+The focused JVM and CLI checks exercise the original constructor and
+two-operand cursor, source override dispatch, callback identity,
+checked absence and nullability, and neighboring stream, range and
+runtime boundaries. After moving the historical source proof into
+test scope, all 55 StreamProtocol cases passed in 49.939 seconds.
+[Focused JVM and CLI XML](<E:/fenix-validation/bootstrap-m24-chain-20261202/focus-r>) / [Checker wrapper and XML](<E:/fenix-validation/bootstrap-m24-chain-20261202/focus-s>)
+
+The sibling-free replica of `487fbe4a4bc7d5210c72e39534473ad2a07fde1c`
+ran the clean command using Windows 11 Pro build 26200, Ryzen 9 5950X,
+Temurin JDK 25.0.4.1 and the three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 416.458 seconds with 724 tests run, 603 passes, 121
+failures and no skips. CLI passed 81 of 126, JVM passed 348 of 424,
+and the typechecker passed all 174. Two original full cases recovered
+and three added cases passed. The two newly failing historical rejection
+groups contain now-executable programs. No new internal diagnostic
+class appears. The 1,960 input digests and three pinned JAR hashes
+matched. The M24 timing decision requires only the elapsed time and
+totals below 600 seconds.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence>) / [Status comparison](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/status-vs-adjacent.json>) / [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/changed-already-red-messages.json>)
+
+Round 1 ran the same command in 429.783 seconds with 722 tests, 598
+passes, 124 failures and no skips. Callback carrier identity and the
+Span use-site diagnostic were corrected. The second freeze stopped
+at checker test compilation after 14.817 seconds. The retired
+verifier still had inferred-type test clients, which now use the
+same proof from test scope.
+[Round 1 receipt](<E:/fenix-validation/bootstrap-m24-chain-20261202/evidence/completion.json>) / [Round 2 receipt](<E:/fenix-validation/bootstrap-m24-chain-round-2-20261202/evidence/completion.json>)
+
+A separate frozen `:cli:prepareCompiler` succeeded in 1.301 seconds.
+The compiler archive contains the pinned Iterable, Empty and
+ChainedIterator sources. The original source-shape observer is
+compiled as a test class. Stock JDK class and JAR runs match for
+the three original traces, with the original cursor and Empty
+refinement mapped at `ChainedIterator.ceylon:19,23-27` and
+`Empty.ceylon:126`. A separate proxy checks canonical Empty,
+argument and callback identity, lazy opening and virtual queries.
+The pinned upstream archive and the application-embedded implementation
+both reach the original absence assertion for two physically empty
+inputs claiming nonempty types. A packaged independent generic
+factory retains the checked nullable marker with a nonnull value.
+[Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/independent-stock>) / [Pinned absence oracle](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/pinned-oracle/output.txt>) / [Packaged single-element metadata](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/open-marker-stock/observer.txt>)

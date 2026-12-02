@@ -67,6 +67,54 @@ public record VerifiedStreamChain(CheckedUnit unit, Tree.MethodDeclaration metho
         return new VerifiedStreamChain(source, method, wrapper, empty, size, predicates, searches, iterator, construction, cursor);
     }
 
+    static void verifyPredicateRefinements(Interface iterable, VerifiedSequences.Owner empty, VerifiedSequences.Owner arraySequence,
+                                                        VerifiedArray array) {
+        var syntax = (Tree.ClassDefinition) arraySequence.syntax();
+        var backing = (Tree.AttributeDeclaration) syntax.getClassBody().getStatements().getFirst();
+        var unit = iterable.getUnit();
+        var element = arraySequence.declaration().getTypeParameters().getFirst().getType();
+        for (var name : List.of("any", "every", "count", "find", "findLast")) {
+            var slot = iterable.getDirectMember(name, null, false);
+            var onArray = (Tree.SpecifierStatement) body(arraySequence, name);
+            var arrayMethod = (Function) onArray.getDeclaration();
+            boolean search = name.equals("find") || name.equals("findLast");
+            var result = search ? unit.getOptionalType(element) : name.equals("count") ? unit.getIntegerType() : unit.getBooleanType();
+            var input = search ? ModelUtil.intersectionType(element, unit.getObjectType(), unit) : element;
+            verifyChainQueryRefinement(arrayMethod, slot, result);
+            var callback = VerifiedStreamUnit.verifyPredicate(arrayMethod, input);
+            var invocation = (Tree.InvocationExpression) onArray.getSpecifierExpression().getExpression().getTerm();
+            var member = (Tree.QualifiedMemberExpression) invocation.getPrimary();
+            require(member.getMemberOperator() instanceof Tree.MemberOp
+                    && member.getDeclaration() == array.declaration().getDirectMember(name, null, false)
+                    && reads(member.getPrimary(), backing.getDeclarationModel())
+                    && arguments(invocation).size() == 1 && reads(arguments(invocation).getFirst(), callback));
+            if (name.equals("findLast")) continue;
+            var onEmpty = (Tree.MethodDeclaration) body(empty, name);
+            var emptyMethod = onEmpty.getDeclarationModel();
+            verifyChainQueryRefinement(emptyMethod, slot, search ? unit.getNullType() : result);
+            VerifiedStreamUnit.verifyPredicate(emptyMethod, unit.getNothingType());
+            var constant = onEmpty.getSpecifierExpression().getExpression().getTerm();
+            require(switch (name) {
+                case "find" -> reads(constant, unit.getNullValueDeclaration());
+                case "count" -> constant instanceof Tree.NaturalLiteral literal && literal.getText().equals("0");
+                case "every" -> reads(constant, unit.getTrueValueDeclaration());
+                default -> reads(constant, unit.getFalseValueDeclaration());
+            });
+        }
+    }
+
+    private static void verifyChainQueryRefinement(Function method, Declaration slot, Type result) {
+        require(method.isActual() && method.getRefinedDeclaration() == slot
+                && method.getType().isExactly(result) && method.getTypeParameters().isEmpty()
+                && method.getParameterLists().size() == 1);
+    }
+
+    private static Tree.Statement body(VerifiedSequences.Owner owner, String name) {
+        var member = owner.declaration().getDirectMember(name, null, false);
+        return owner.bodies().stream().filter(candidate -> VerifiedSequences.declaration(candidate) == member)
+                .findFirst().orElseThrow();
+    }
+
     private static Tree.SpecifierStatement verifyPredicate(Tree.Statement statement, TypeDeclaration owner,
             Interface iterable, Value other, Type payload, String name, Type result,
             Class<? extends Tree.BinaryOperatorExpression> operator) {

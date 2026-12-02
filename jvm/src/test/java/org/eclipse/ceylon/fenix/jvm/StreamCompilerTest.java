@@ -1807,6 +1807,158 @@ shared void run(){
         }
     }
 
+    @Test void independentVirtualMethodAppliesBothCheckedTypeArguments() throws Exception {
+        var result = objects.helper.compile("""
+                interface Selector {
+                    shared formal Right choose<Left,Right>(Left left, Right right);
+                }
+                class TakeRight() satisfies Selector {
+                    shared actual Output choose<Ignored,Output>(Ignored first, Output second) {
+                        print("right");
+                        return second;
+                    }
+                }
+                class Label(shared String text) {}
+                shared void run() {
+                    Selector selector = TakeRight();
+                    print(selector.choose<Integer,String>(6,"word"));
+                    print(selector.choose<String,Integer>("ignored",7));
+                    print(selector.choose<Integer,Label>(8,Label("label")).text);
+                }
+                """);
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("right\nword\nright\n7\nright\nlabel\n", run.output());
+    }
+
+    @Test void virtualStreamResultRetainsASingleReifiedElement() throws Exception {
+        String source = """
+                interface Factory {
+                    shared formal Iterable<Item,Absent> make<Item,Absent>(Item item) given Absent satisfies Null;
+                }
+                class RetainingFactory() satisfies Factory {
+                    shared actual Iterable<Payload,Missing> make<Payload,Missing>(Payload valueToKeep) given Missing satisfies Null {
+                        return object satisfies Iterable<Payload,Missing> {
+                            shared actual Iterator<Payload> iterator() {
+                                return object satisfies Iterator<Payload> {
+                                    variable Boolean givenOnce = false;
+                                    shared actual Payload|Finished next() {
+                                        if (givenOnce) { return finished; }
+                                        givenOnce = true;
+                                        return valueToKeep;
+                                    }
+                                };
+                            }
+                        };
+                    }
+                }
+                {Integer?*} joined() { Factory source = RetainingFactory(); return source.make<Integer?,Null>(null); }
+                [Integer?*] captured() => joined().sequence();
+                shared void run(){ for(n in captured()) { print(n else -1); } }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("reified-result")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("-1\n", run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            for (var name : List.of("joined", "captured")) {
+                var value = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
+                var nullability = value.getClass().getMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
+                nullability.setAccessible(true);
+                assertEquals(true, nullability.invoke(value), name);
+            }
+        }
+    }
+
+    @Test void chainMaterializationPreservesTheCheckedAbsenceContract() throws Exception {
+        String source = """
+                class Missing(String name) satisfies {Integer+} {
+                    shared actual Iterator<Integer> iterator() {
+                        print(name);
+                        return [].iterator();
+                    }
+                }
+                void inspect({Integer*} source) {
+                    print("built");
+                    try { print(source.sequence().size); }
+                    catch (AssertionError failure) { print("checked absence"); }
+                }
+                Integer?[] nullableStorage() {
+                    {Integer?*} left = {1,null};
+                    return left.chain({null,2}).sequence();
+                }
+                Integer[] nonnullStorage() => {1}.chain({2}).sequence();
+                {Integer?*} joined({Integer?*} left, {Integer?*} right) => left.chain(right);
+                Integer cardinality({Integer?*} items) => items.size;
+                Boolean noElements({Integer?*} items) => items.empty;
+                [] canonicalEmpty() => [];
+                shared void run() {
+                    inspect(Missing("left").chain(Missing("right")));
+                    inspect(Missing("left").chain([]));
+                    inspect([].chain(Missing("right")));
+                    inspect([].chain([]));
+                }
+                """;
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("chain-storage")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("built\nleft\nright\nchecked absence\nbuilt\nleft\nchecked absence\n"
+                + "built\nright\nchecked absence\nbuilt\n0\n", run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            for (var name : List.of("nullableStorage", "nonnullStorage")) {
+                var sequence = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
+                var nullability = sequence.getClass().getMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
+                nullability.setAccessible(true);
+                assertEquals(name.equals("nullableStorage"), nullability.invoke(sequence), name);
+            }
+            var join = sourceMethod(program, ir[0], source, " joined(");
+            var size = sourceMethod(program, ir[0], source, " cardinality(");
+            var empty = sourceMethod(program, ir[0], source, " noElements(");
+            var canonical = sourceMethod(program, ir[0], source, " canonicalEmpty(").invoke(null);
+            var stream = join.getParameterTypes()[0];
+            var lookup = MethodHandles.privateLookupIn(stream, MethodHandles.lookup());
+            var trace = new ArrayList<String>();
+            var leftIsEmpty = new java.util.concurrent.atomic.AtomicBoolean();
+            var right = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                if (method.getReturnType() == boolean.class) { trace.add("right.empty"); return true; }
+                assertEquals(long.class, method.getReturnType());
+                trace.add("right.size");
+                return 7L;
+            });
+            var left = Proxy.newProxyInstance(loader, new Class<?>[]{stream}, (proxy, method, args) -> {
+                if (method.getReturnType() == stream) {
+                    assertSame(right, args[0]);
+                    assertArrayEquals(new Object[]{right, true, true}, args);
+                    return lookup.unreflectSpecial(method, stream).bindTo(proxy).invokeWithArguments(args);
+                }
+                if (method.getReturnType() == boolean.class) { trace.add("left.empty"); return leftIsEmpty.get(); }
+                assertEquals(long.class, method.getReturnType());
+                trace.add("left.size");
+                return 5L;
+            });
+            assertSame(right, join.invoke(null, canonical, right));
+            var saved = join.invoke(null, left, right);
+            assertTrue(trace.isEmpty());
+            assertEquals(false, empty.invoke(null, saved));
+            assertEquals(List.of("left.empty"), trace);
+            leftIsEmpty.set(true);
+            assertEquals(true, empty.invoke(null, saved));
+            assertEquals(12L, size.invoke(null, saved));
+            assertEquals(List.of("left.empty", "left.empty", "right.empty", "left.size", "right.size"), trace);
+        }
+    }
+
     @Test void chainCardinalityDispatchesOnEachOperand() throws Exception {
         String fixture = """
                 class Traced(String name, {Integer?*} items) satisfies {Integer?*} {

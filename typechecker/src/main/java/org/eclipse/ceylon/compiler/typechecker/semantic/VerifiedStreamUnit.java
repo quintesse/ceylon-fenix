@@ -40,8 +40,8 @@ public final class VerifiedStreamUnit {
     private final List<VerifiedStreamSlice> slices;
     private final VerifiedAdjacentPairs paired;
     private final VerifiedIndexed indexed;
-    private final VerifiedStreamChain chain;
-    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion,SequenceBody sequence,SelectBody select,CollectBody collect,List<VerifiedStreamSlice> slices, VerifiedAdjacentPairs paired, VerifiedIndexed indexed, VerifiedStreamChain chain) {
+    private final List<CheckedUnit> classSources;
+    private VerifiedStreamUnit(CheckedUnit unit,Tree.InterfaceDefinition syntax,List<Tree.Declaration> owners,Set<Node> metadata,Tree.Assertion firstAssertion,Tree.Assertion reduceAssertion,SequenceBody sequence,SelectBody select,CollectBody collect,List<VerifiedStreamSlice> slices, VerifiedAdjacentPairs paired, VerifiedIndexed indexed, List<CheckedUnit> classSources) {
         this.unit=unit;this.syntax=syntax;this.owners=List.copyOf(owners);this.metadata=Set.copyOf(metadata);
         this.firstAssertion=firstAssertion;this.reduceAssertion=reduceAssertion;
         this.sequence=sequence;
@@ -50,7 +50,7 @@ public final class VerifiedStreamUnit {
         this.slices=List.copyOf(slices);
         this.paired=paired;
         this.indexed=indexed;
-        this.chain=chain;
+        this.classSources=List.copyOf(classSources);
     }
     public static VerifiedStreamUnit verifiedExport(Resource resource, VerifiedLanguageSourceSet.Result selection) {
         var units = selection.units().stream().map(VerifiedLanguageSourceSet.UnitResult::unit).toList();
@@ -58,10 +58,14 @@ public final class VerifiedStreamUnit {
                 .findFirst().orElseThrow();
         if (!resource.sha256().equals(selection.sourceDigests().get(unit.sourceName())))
             throw new IllegalArgumentException("Unverified stream source export " + unit.sourceName());
-        return verified(resource, units, unit.compilationUnit().getUnit().getPackage().getModule());
+        return verified(resource, units, unit.compilationUnit().getUnit().getPackage().getModule(), selection.sourceDigests());
     }
 
     static VerifiedStreamUnit verified(Resource resource,List<CheckedUnit> units,Module module) {
+        return verified(resource, units, module, null);
+    }
+
+    private static VerifiedStreamUnit verified(Resource resource,List<CheckedUnit> units,Module module, Map<String, String> sourceDigests) {
         var matches=units.stream().filter(u->VerifiedLanguageSourceSet.matchesSource(u,resource.source())).toList();require(matches.size()==1);
         var unit=matches.getFirst();var ds=unit.compilationUnit().getDeclarations();
         require(ds.size()==(resource.name().equals("Iterable")?5:1) && ds.getFirst() instanceof Tree.InterfaceDefinition);
@@ -83,19 +87,17 @@ public final class VerifiedStreamUnit {
         SequenceBody sequence=null;
         SelectBody select=null;
         CollectBody collect=null;
-        VerifiedStreamChain chain=null;
         VerifiedAdjacentPairs paired=null;
         VerifiedIndexed indexed=null;
         var slices=new ArrayList<VerifiedStreamSlice>();
         for(var statement:syntax.getInterfaceBody().getStatements()) if(statement instanceof Tree.Declaration d) {
             var member=d.getDeclarationModel();
             if(!iterable || member.getName().equals("iterator") || DEFAULTS.contains(member.getName())
-                    || member.getName().equals("chain") || member.getName().equals("paired") || member.getName().equals("indexed")) {
+                    || member.getName().equals("paired") || member.getName().equals("indexed")) {
                 require(member==model.getDirectMember(member.getName(),null,false) && member.isShared() && member.getContainer()==model);
                 require(member.isFormal()==(!iterable || member.getName().equals("iterator")));
                 if(member instanceof Function f) {
                     int typeParameters=Set.of("fold","map","reduce","defaultNullElements","collect").contains(member.getName())?1:0;
-                    if (member.getName().equals("chain")) typeParameters=2;
                     require(f.getTypeParameters().size()==typeParameters && f.getParameterLists().size()==1);
                 }
                 if(iterable && member.getName().equals("fold")) {
@@ -119,8 +121,6 @@ public final class VerifiedStreamUnit {
                     select=verifySelect((Tree.MethodDeclaration)d,model);
                 } else if(iterable && member.getName().equals("collect")) {
                     collect=verifyCollect((Tree.MethodDeclaration)d,model);
-                } else if (iterable && member.getName().equals("chain")) {
-                    chain=VerifiedStreamChain.verify(unit,(Tree.MethodDeclaration)d,model,units);
                 } else if (iterable && member.getName().equals("paired")) {
                     paired=VerifiedAdjacentPairs.verify((Tree.AttributeDeclaration)d,model);
                 } else if (iterable && member.getName().equals("indexed")) {
@@ -168,7 +168,7 @@ public final class VerifiedStreamUnit {
                 owners.add(d);
             }
         }
-        require(owners.size()==(iterable?29:2) && (chain!=null)==iterable && (paired!=null)==iterable && (indexed!=null)==iterable
+        require(owners.size()==(iterable?28:2) && (paired!=null)==iterable && (indexed!=null)==iterable
             && slices.size()==(iterable?2:0) && (firstAssertion!=null)==iterable && (reduceAssertion!=null)==iterable
             && (sequence!=null)==iterable && (select!=null)==iterable && (collect!=null)==iterable);
         if (iterable) {
@@ -205,9 +205,14 @@ public final class VerifiedStreamUnit {
                 metadata.add(slice.firstSource());
             }
         }
-        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion,sequence,select,collect,slices,paired,indexed,chain);
+        var classSources = units.stream().filter(candidate -> RESOURCES.stream()
+                .anyMatch(pin -> VerifiedLanguageSourceSet.matchesSource(candidate, pin.source())
+                    && (sourceDigests == null || pin.sha256().equals(sourceDigests.get(candidate.sourceName())))))
+                .filter(candidate -> candidate.compilationUnit().getDeclarations().stream()
+                    .anyMatch(Tree.ClassDefinition.class::isInstance)).toList();
+        return new VerifiedStreamUnit(unit,syntax,owners,metadata,firstAssertion,reduceAssertion,sequence,select,collect,slices,paired,indexed,classSources);
     }
-    public VerifiedStreamChain chain() { return chain; }
+    public List<CheckedUnit> classSources() { return classSources; }
 
     /** Verifies the selected default in a checked Iterable compilation unit. */
     public static CollectBody verifyCollect(Tree.InterfaceDefinition syntax) {

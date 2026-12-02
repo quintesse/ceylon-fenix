@@ -4818,3 +4818,87 @@ fails. Stock probes verify the original source maps, exact Empty
 identity, reified Tuple positions and linked runtime ownership.
 The branch remains on hold with 121 failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-adjacent-iterable-pairs)
+
+#### Checked chained Iterable methods
+
+At 121 reported failures, the leading candidate is checked virtual
+methods with multiple type arguments and their own constructor
+dependencies. The original chain cursor and cardinality programs
+exercise acquisition order, the Empty refinement, and independent
+virtual reads. These two programs are the first target. The original
+predicate and search programs also verify callback identity and
+short-circuit order, and require additional forwarding checks. The
+smaller alternative is original Iterable projection over fixed-pair
+streams, with one expected complete case.
+
+The application compiler substitutes both checked method arguments and
+uses the actual virtual receiver. It selects the original constructor
+and cursor members from their checked declarations, while the local
+object captures the receiver and operand lazily. The cursor acquires
+the left input first and defers the right until the original body
+requests it. A failed right acquisition leaves the original state
+available for a later retry. The checked Empty refinement returns
+the original right operand. The chained cardinality and predicate
+bodies forward to the actual operands. The callback keeps its identity
+through both sides of the same original count call.
+
+The private JVM method carries the checked element and absence
+metadata for the applied method parameters. The local object captures
+these values without reading either operand's properties at construction.
+Its metadata access combines the captures with the receiver's marker.
+This preserves the original materialization assertion for a false
+nonempty claim, and the original ArraySequence retains checked
+nullability even if the observed values are all nonnull. An unrelated
+generic factory and an independently named virtual method with
+alpha-renamed parameters verify direct open element forwarding,
+checked absence and the typed call surface.
+
+The original Ceylon cardinality fixture and source maps execute. Its
+historical Java proxy accepts only a one-JVM-argument method and
+rejects the reified private slot before dispatch. The assertion stays
+unchanged. A separate observer checks the actual slot, verifies that
+the right reference arrives unchanged, and exercises canonical Empty
+identity, no effects at construction, short-circuit emptiness and
+virtual size dispatch. There is no Ceylon API change.
+
+The first frozen candidate exposed raw callbacks that were assigned
+separate physical identities and a lost application diagnostic on
+stored Span traversal. The corrected compiler interns equivalent
+callback views and admits a checked open absence only where the new
+method parameter or intersection is represented. The second freeze
+caught six checker tests that accessed the retired verifier through
+an inferred Java type. The original source-shape checks now run as
+test code over the same authenticated trees, and the original source
+files and checksums remain in the compiler. Checker assertions retain
+the original source identities and historical inventory. The compiler
+archive omits the test verifier.
+
+Two preserved rejection groups now contain supported programs. The
+comprehension group admits literal size and an unguarded comprehension
+over a checked nonempty source. Their stock executions print `2`
+and `built/4/5`. The two-parameter virtual interface in the second
+group executes `7/word`. Independent batch replay preserved all
+seven unsupported comprehension shapes, ten of twelve comprehension
+domain diagnostics, and 91 of 92 view diagnostics. All three rejection
+batches remain unpublished. The historical assertions stay in place.
+
+Ten of the twenty arms in the already-failing chaining rejection
+group now execute, including String and nullable Integer streams,
+first, bound predicates, retained chaining and cardinality. The
+other ten report located diagnostics and publish no application.
+Directional chained search still requires the checked ArraySequence
+refinement and the original native Array reverse search. A trial
+showed that using the ordinary Iterable default instead changes
+callback order, so the unsupported refinement remains a located
+diagnostic.
+
+Independent round 3 review approved frozen tree
+`487fbe4a4bc7d5210c72e39534473ad2a07fde1c`. It restores the original
+cursor and Empty case and the predicate and callback case. Three
+maintained controls pass. The cardinality and chaining admission
+cases are the only two failures whose diagnostic class changed from
+the adjacent-pair tree. Their different assertions are described
+above. Other changed diagnostic messages remain located or preserve
+their prior failure class. The branch remains on hold with 121
+failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/regression-index.md>) / [Clean suite](development-feedback.md#checked-chained-iterable-methods)
