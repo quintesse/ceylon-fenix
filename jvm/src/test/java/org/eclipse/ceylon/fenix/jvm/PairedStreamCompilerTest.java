@@ -52,6 +52,66 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void boundSingletonSelectorsAndStreamOverridesUseCheckedValues() throws Exception {
+        objects.execute("""
+                import ceylon.language { stop=finished }
+                class Parcel(shared Integer number) {}
+                Parcel|Finished pick(Boolean available) {
+                    print("select once");
+                    if (available) { return Parcel(17); }
+                    return finished;
+                }
+                class Label(Boolean present) {
+                    shared String reading => switch (selected = pick(present))
+                        case (stop) "done"
+                        else "parcel ``selected.number``";
+                }
+                void see(Boolean available) {
+                    switch (selected = pick(available))
+                    case (finished) { print("none"); }
+                    else { print(selected.number); }
+                }
+                {<Integer->String>*} substitute() {
+                    print("actual getter");
+                    return {9->"override"};
+                }
+                class Source() satisfies {String*} {
+                    shared actual Iterator<String> iterator() => {"default would pull"}.iterator();
+                    shared actual {<Integer->String>*} indexed => substitute();
+                }
+                void dump({String*} source) {
+                    for (key->text in source.indexed) { print(key); print(text); }
+                }
+                shared void run() {
+                    print(Label(true).reading);
+                    print(Label(false).reading);
+                    see(true); see(false);
+                    dump(Source());
+                }
+                """, "select once\nparcel 17\nselect once\ndone\nselect once\n17\nselect once\nnone\n"
+                        + "actual getter\n9\noverride\n");
+    }
+
+    @Test void wideningRequiresTheActualCheckedSequenceRefinement() throws Exception {
+        RejectionBatch.reject(temp.resolve("partial-sequence-widening"), List.of(
+                """
+                {Integer+} keep({Integer+} source) => source;
+                shared void run() {
+                    value range = -9223372036854775808..9223372036854775807;
+                    value widened = keep(range);
+                    print(widened.sequence().first);
+                }
+                """,
+                """
+                {Integer+} keep({Integer+} source) => source;
+                shared void run() {
+                    value widened = keep(Singleton(73));
+                    value stored = widened.sequence;
+                    print(stored().first);
+                }
+                """), diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void iterableIndexedRequiresTheAdmittedDefaultAndExactElement() throws Exception {
         RejectionBatch.reject(temp.resolve("indexed-boundaries"), List.of(
                 "void bad() { value entries = {true}.indexed; }",

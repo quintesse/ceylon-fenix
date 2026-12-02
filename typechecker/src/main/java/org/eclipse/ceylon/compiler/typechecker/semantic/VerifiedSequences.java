@@ -16,7 +16,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         IndexSearch firstIndexWhere, IndexSearch lastIndexWhere, IndexesWhere indexesWhere,
         Trim trimLeading, Trim trimTrailing, Trim trim, Sort sort, Tails tails, ViewNavigation viewNavigation, Reversal reversal,
         VerifiedListCollect collect, CollectRefinements collectRefinements, Leading leading, TupleConversion tupleConversion,
-        VerifiedSequenceJoins joins, SpanBody spanBody, Split split, VerifiedIndexedOwners indexed,
+        VerifiedSequenceJoins joins, SpanBody spanBody, Split split, Owner singleton,
         Function tupleSpan, Function tupleSpanFrom, Function tupleSpanTo, Function tupleMeasure) {
     public record Split(Function root, Function sequential, Tree.MethodDeclaration sequence, Tree.MethodDeclaration empty,
                         Tree.Tuple sequencePair) {
@@ -135,8 +135,8 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 "each","count","any","every","find","reduce","fold","filter","map","coalesced","defaultNullElements","sequence",
                 "spanFrom","spanTo","span","measure","defines","getFromLast","collect","lastIndex","initial","terminal",
                 "firstIndexWhere","lastIndexWhere","indexesWhere","trimLeading","trimTrailing","trim","sort","skip","take",
-                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","slice","paired","indexed");
-        var singleton = owner(units, pkg, "Singleton", "Singleton", "iterator", "indexed");
+                "rest","exceptLast","reversed","sublist","sublistFrom","sublistTo","withLeading","select","slice","paired");
+        var singleton = owner(units, pkg, "Singleton", "Singleton");
         var iterable = (Interface) pkg.getDirectMember("Iterable", null, false);
         var emptySelect = (Tree.MethodDeclaration) body(empty, "select");
         var selection = emptySelect.getDeclarationModel();
@@ -249,7 +249,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
                 collectRefinements(collect, list, sequence, arraySequence, empty, array, backing),
                 verifyLeading(sequential, sequence, empty), verifyTupleConversion(sequential, sequence, arraySequence, array, backing),
                 VerifiedSequenceJoins.verify(sequence, sequential, empty, arraySequence, viewNavigation.sublists().getFirst(), reversal, span, spanTo, spanFrom, measure, split),
-                spanBody, split, VerifiedIndexedOwners.verify(empty, singleton, iterable),
+                spanBody, split, singleton,
                 verifyTupleSlice(unit, span, 2), verifyTupleSlice(unit, spanFrom, 1), verifyTupleSlice(unit, spanTo, 1),
                 verifyTupleSlice(unit, measure, 2));
     }

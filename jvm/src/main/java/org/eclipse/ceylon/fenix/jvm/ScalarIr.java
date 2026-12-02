@@ -297,7 +297,12 @@ final class ScalarIr {
                           Expr receiver, List<Expr> arguments, Location location) implements Expr {
         PlatformAccess { arguments = List.copyOf(arguments); }
     }
-    record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) implements Expr {
+    record MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location,
+                      Kind storedResult) implements Expr {
+        MemberCall(Kind type, Expr receiver, String binding, List<Expr> arguments, Location location) {
+            this(type, receiver, binding, arguments, location, type);
+        }
+
         MemberCall { java.util.Objects.requireNonNull(receiver); arguments = List.copyOf(arguments); }
     }
     record RuntimeMemberCall(Kind type, Expr receiver, String method, List<Expr> arguments, Location location) implements Expr {

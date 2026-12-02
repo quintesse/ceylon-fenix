@@ -18978,3 +18978,41 @@ Stock class and JAR runs agree for the fixed-pair case and pinned
 listed Entry case. Both private and pinned Java observers pass their
 canonical Empty checks.
 [Stock compiler, artifacts and Java observers](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/stock-probes>)
+
+
+### Checked indexed Entry iteration
+
+Focused run M passed 10 cases in 23.862 seconds. It covers the
+original indexed cursor, two independently written selector forms,
+the actual getter override, ordinary Entry field callback identity,
+and both class/JAR Entry-map suites. All 55 StreamProtocolTest cases
+passed after the old indexed AST proof moved to test scope.
+Targeted run O passed 12 of 13 after the widening correction. The
+existing combined Singleton case fails only on its final historical
+diagnostic matcher.
+[Focused wrapper M](<E:/fenix-validation/bootstrap-m24-indexed-20261202/focus-m.log>) · [Focused wrapper O](<E:/fenix-validation/bootstrap-m24-indexed-20261202/focus-o.log>) · [Checker XML](<E:/fenix-validation/bootstrap-m24-indexed-20261202/focus-k/typechecker>)
+
+The clean command ran in the sibling-free copy of `01e9550d35fda4f1b62e00aea39be05dbc25b888`
+on Windows 11 Pro build 26200, Ryzen 9 5950X, and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 446.227 seconds, with 728 tests, 612 passes,
+116 failures and 0 skips. CLI passed 86 of 127,
+JVM passed 352 of 427, and the typechecker
+passed all 174. Four preserved cases recovered, both new
+cases passed and no earlier passing case regressed. The one change
+in already-failing diagnostic classes is a preserved assertion about
+source refinements that now execute. All 1,959 input digests and
+three runtime JAR pins matched.
+[Wrapper, inputs and XML](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/status-vs-private-projection.json>) · [Raw diagnostic details](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/changed-already-red-messages.json>)
+
+Separate frozen preparation of the CLI succeeded in
+1.369 seconds. Stock class and JAR runs verify
+the original indexed cursors, nullable and failing callbacks, Empty
+and Singleton identities, the independently written residual, and
+linked private Entry fields and pair positions. The pinned launches
+carry no duplicate public runtime owners.
+[Stock launches and source maps](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/stock-probes>)

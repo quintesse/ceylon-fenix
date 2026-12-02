@@ -5053,3 +5053,88 @@ preserved assertion overlaps account for the only lost passes. No
 remaining failure changes diagnostic category. The branch remains
 on hold with 120 failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-private-projection-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-private-collection-projection)
+
+### M24 demand recovery for checked selectors and nominal stream values
+
+The next candidate starts at `dd810a1f` with 120 failing cases. The
+first prediction is that a checked binding selector with a single
+singleton case and its residual can compile the original cursor step
+at `Iterable.ceylon:1262–1264`. Applying the declaration's result
+type also has to preserve the nested key and item of its generic
+nominal element, independent of the receiver's exact absence type.
+`iterableIndexedKeepsIndependentCountersAndOriginalPullOrder` is the
+first whole-case target. Exact Empty and Singleton owners,
+independent Entry callbacks, and packaged runs may require other
+checked dependencies. A structural tuple of two separately applied
+stream results is the next ranked alternative and has no immediate
+bearing on the cursor step.
+
+The checked selector binds its evaluated value once. A named singleton
+uses identity, and the checked complement supplies the residual binding
+inside the else arm. Original Iterable uses it at lines 1262–1264 to
+retain null data, increment only after a successful pull, and leave the
+counter unchanged on a failed or Finished pull. A later pull still
+executes the original cursor step. The new maintained case also runs
+an ordinary Parcel-returning getter and a switch statement, then uses a
+differently named helper from a virtual Iterable override.
+
+Private Entry values keep one JVM owner through the open receiver and
+its closed applications. Checked key and item arguments retain their
+logical callable signatures despite the shared storage. A stored
+primitive read distinguishes the private and pinned box representations.
+The original stored member remains a typed member read on the supplied
+receiver, including in an adapted callable, and Entry.pair carries the
+checked positional nullability. Tests continue to assert both the typed
+read and its original field binding.
+
+The compiler selects the checked Empty and Singleton refinements and
+the real Singleton cursor. Singleton comes from its existing source
+pin and uses ordinary applied class selection. The old production
+Indexed body and owner shape checkers were removed. The test-only
+Indexed checker preserves source provenance and the previous AST
+assertions. No original Ceylon source or runtime public API changed.
+
+The preserved Singleton owner test reaches its final historical refusal
+matcher after its positive output, original source maps and three
+canonical Empty identity assertions pass. The separate widened
+Singleton projection remains unsupported at its actual checked
+Singleton refinement, with a different diagnostic from the preserved
+matcher. The public native indexed getter and applied Tuple results
+containing separately typed stream columns remain bounded gaps.
+
+The first freeze `44a625527d8bcdafbace19d9af5c8e23b48ad3f3`
+ran 727 tests in 436.429 seconds, with 611 passes and 116 failures.
+Review of its changed diagnostics found a widened Range would select the
+default Iterable materializer and overflow at the native offset, even
+though the original Sequence refinement returns the receiver. A stock
+identity observer also found a fresh value from a widened Singleton.
+The corrected widening path checks the actual class and each
+potentially applicable checked slot, keeping the previous Range boundary.
+Both rejected programs are now covered alongside the preserved locator
+and independent original default and concrete owner cases.
+
+The matching corrected freeze `01e9550d35fda4f1b62e00aea39be05dbc25b888` recovered
+`iterableIndexedKeepsIndependentCountersAndOriginalPullOrder`,
+`originalMapProjectsEntriesLazilyThroughIndependentCursors`,
+`lazyEntryMapRetainsNullableItemsAndSharedCallbackStateInClassesAndJars`
+and `lazyEntryMapStopsAtTypedFailureAndRunsCleanupInClassesAndJars`.
+The two additional cases verify ordinary bound selectors and guard
+against wrong dispatch on widened partial owners.
+
+The existing rejection batch for source-defined indexed refinements
+now reaches its own emission hook. The two preserved sources use the
+actual computed and eager getters, return canonical Empty, and print
+the complete trace without opening the default iterator. The five
+separate shape and materialization refusals remain located. The
+older Entry map refusal batch gains executable checked nullable
+callback applications. Its original assertions remain intact.
+[Corrected comparison and regression index](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence>)
+
+Independent round 2 review approved `01e9550d35fda4f1b62e00aea39be05dbc25b888`.
+The reviewer replayed checked virtual dispatch, the widened Range and
+Singleton refusals, linked native Finished and the original source
+locations from the relocated compiler. Both existing CLI callback
+programs ran as classes and executable JARs with their embedded and
+pinned runtimes. The branch remains on hold with the preserved
+assertions and remaining cases recorded.
+[Independent stock evidence](<E:/fenix-validation/bootstrap-m24-indexed-round-2-20261202/evidence/independent-stock>)

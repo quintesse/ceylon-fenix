@@ -1166,9 +1166,18 @@ final class JavaEmitter {
             }
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case PlatformAccess x -> platformAccess(x);
-            case MemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")."
-                    + (library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding())))
-                    + "(" + arguments(x.arguments()) + ")");
+            case MemberCall x -> {
+                var binding = library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding()));
+                var call = "(" + expression(x.receiver()) + ")." + binding + "(" + arguments(x.arguments()) + ")";
+                if (x.type().equals(x.storedResult())) yield mapped(x, call);
+                if (numeric(x.type())) {
+                    var number = publicNumericBox(x.type());
+                    yield mapped(x, number.equals(x.storedResult())
+                            ? "((" + reference(number.binding()) + ")(" + call + "))." + publicNumericRead(x.type()) + "()"
+                            : "((" + boxName(x.type()) + ")(" + call + ")).$value");
+                }
+                yield mapped(x, "((" + type(x.type()) + ")(" + call + "))");
+            }
             case RuntimeMemberCall x -> mapped(x, "(" + expression(x.receiver()) + ")." + x.method()
                     + "(" + arguments(x.arguments()) + ")");
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");

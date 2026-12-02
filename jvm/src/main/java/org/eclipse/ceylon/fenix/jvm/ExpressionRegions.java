@@ -186,7 +186,7 @@ final class ExpressionRegions {
                     : sequence(prepend(x.receiver(), x.arguments()),
                             v -> new PlatformAccess(type, x.target(), v.getFirst(), v.subList(1, v.size()), location));
             case MemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
-                    v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location));
+                    v -> new MemberCall(type, v.getFirst(), x.binding(), v.subList(1, v.size()), location, x.storedResult()));
             case RuntimeMemberCall x -> sequence(prepend(x.receiver(), x.arguments()),
                     v -> new RuntimeMemberCall(type, v.getFirst(), x.method(), v.subList(1, v.size()), location));
             case SuperCall x -> sequence(x.arguments(), v -> new SuperCall(type, x.owner(), x.binding(), v, location));

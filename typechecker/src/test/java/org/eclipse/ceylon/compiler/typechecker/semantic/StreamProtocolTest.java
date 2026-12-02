@@ -824,11 +824,15 @@ class StreamProtocolTest {
             var owners = new ArrayList<>(iterable.owners());
             owners.add((Tree.Declaration) iterable.syntax().getInterfaceBody().getStatements().stream()
                     .filter(statement -> VerifiedSequences.declaration(statement) == chainMember).findFirst().orElseThrow());
+            var indexedMember = iterable.declaration().getDirectMember("indexed", null, false);
+            var indexedSyntax = (Tree.AttributeDeclaration) iterable.syntax().getInterfaceBody().getStatements().stream()
+                    .filter(statement -> VerifiedSequences.declaration(statement) == indexedMember).findFirst().orElseThrow();
+            var indexed = VerifiedIndexed.verify(indexedSyntax, iterable.declaration());
+            owners.add(indexedSyntax);
             assertEquals(29,owners.size());
             assertTrue(owners.contains(checkedChain(checked).method()));
             assertTrue(iterable.owners().contains(iterable.paired().getter()));
-            var indexed = iterable.indexed();
-            assertTrue(iterable.owners().contains(indexed.getter()));
+            assertTrue(owners.contains(indexed.getter()));
             assertSame(iterable.declaration().getDirectMember("indexed", null, false), indexed.root());
             assertInstanceOf(Tree.PostfixIncrementOp.class, indexed.yielded().getLeftTerm());
             assertSame(iterator.declaration().getDirectMember("next", null, false),
