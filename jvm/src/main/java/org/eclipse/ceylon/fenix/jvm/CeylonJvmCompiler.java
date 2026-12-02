@@ -57,7 +57,7 @@ public final class CeylonJvmCompiler {
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         dependencies.rejectBinaryCollision(MAIN_CLASS);
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        var original = originalSyntax(sources, runtime);
+        var original = originalSyntax(sources);
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
         TypecheckResult checked;
@@ -148,20 +148,6 @@ public final class CeylonJvmCompiler {
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             var classPath = new ArrayList<>(dependencies.classPath());
-            if (runtime != null && classPath.isEmpty()) {
-                var registration = runtime.registrationIndex();
-                if (registration.isPresent()) {
-                    var launcher = source.resolveSibling("RegisteredProgram.java");
-                    try (var template = CeylonJvmCompiler.class.getResourceAsStream("RegisteredProgram.java")) {
-                        if (template == null) throw new IOException("Missing registered launch source");
-                        var text = new String(template.readAllBytes(), StandardCharsets.UTF_8);
-                        var index = registration.orElseThrow();
-                        Files.writeString(launcher, text.replace("@ENTRY_INDEX_SHA256@", index.sha256())
-                                .replace("@ENTRY_INDEX_SIZE@", Integer.toString(index.size())), StandardCharsets.UTF_8);
-                    }
-                    javaSources.add(launcher);
-                }
-            }
             var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
             if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
             boolean success;
@@ -198,12 +184,9 @@ public final class CeylonJvmCompiler {
             throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
         return List.copyOf(sources);
     }
-    static List<Diagnostic> originalSyntax(List<SourceUnit> sources, LanguageRuntime runtime) {
+    static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
         try (var phase = CompilerPhase.start("admission.syntax")) {
-            return ScalarLowering.originalSyntax(sources, runtime != null && runtime.hasAppliedInterface(),
-                    runtime != null && runtime.hasAppliedClass(), runtime != null && runtime.hasIterableEnumerations(),
-                    runtime != null && runtime.hasCorrespondenceCompanion(), runtime != null && runtime.hasIterableNested(),
-                    runtime != null && runtime.hasCallableSequences());
+            return ScalarLowering.originalSyntax(sources);
         }
     }
     private static IllegalStateException internal(Path stage, DiagnosticCollector<JavaFileObject> listener,

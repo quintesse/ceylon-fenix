@@ -36,12 +36,21 @@ final class ScalarIr {
     }
 
     static Reference publicNumericBox(Kind kind) {
-        if (kind == Kind.INTEGER) return new Reference(LanguageRuntime.INTEGER);
-        return LinkedSingleton.Numeric.forPrimitive(kind).box;
+        return switch (kind) {
+            case Scalar.INTEGER -> new Reference(LanguageRuntime.INTEGER);
+            case Scalar.FLOAT -> new Reference(LanguageRuntime.FLOAT);
+            case Scalar.BYTE -> new Reference(LanguageRuntime.BYTE);
+            default -> throw new IllegalArgumentException("Expected a numeric scalar: " + kind);
+        };
     }
 
     static String publicNumericRead(Kind kind) {
-        return kind == Kind.INTEGER ? "longValue" : LinkedSingleton.Numeric.forPrimitive(kind).read;
+        return switch (kind) {
+            case Scalar.INTEGER -> "longValue";
+            case Scalar.FLOAT -> "doubleValue";
+            case Scalar.BYTE -> "byteValue";
+            default -> throw new IllegalArgumentException("Expected a numeric scalar: " + kind);
+        };
     }
 
     static boolean runtimeFloatUnion(Kind kind) {

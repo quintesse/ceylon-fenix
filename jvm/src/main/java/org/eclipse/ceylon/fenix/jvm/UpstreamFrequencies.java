@@ -22,7 +22,7 @@ final class UpstreamFrequencies {
         var arguments = type.getTypeArgumentList();
         if (arguments.size() != 2 || !arguments.getLast().isExactly(unit.getIntegerType())) return null;
         var key = arguments.getFirst();
-        var box = key.isExactly(unit.getStringType()) ? LinkedString.BOX : LinkedRuntimeIteration.elementBox(key, unit);
+        var box = key.isExactly(unit.getStringType()) ? new Reference(LanguageRuntime.STRING) : UpstreamIteration.elementBox(key, unit);
         if (box == null || box.equals(ScalarIr.OBJECT)) return null;
         return new Reference(MAP_OWNER, List.of(box, new Reference(LanguageRuntime.INTEGER)));
     }
@@ -67,7 +67,7 @@ final class UpstreamFrequencies {
         var type = call.getTypeModel().resolveAliases();
         var map = map(type, unit);
         if (map == null) return null;
-        var element = LinkedRuntimeIteration.element(member.getPrimary().getTypeModel().resolveAliases(), unit);
+        var element = UpstreamIteration.element(member.getPrimary().getTypeModel().resolveAliases(), unit);
         return element != null && element.isExactly(type.getTypeArgumentList().getFirst()) ? map : null;
     }
 }

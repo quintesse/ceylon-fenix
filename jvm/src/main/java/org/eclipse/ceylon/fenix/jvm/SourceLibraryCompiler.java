@@ -33,7 +33,7 @@ final class SourceLibraryCompiler {
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Library output overlaps an explicit dependency: " + dependency);
-        var syntax = CeylonJvmCompiler.originalSyntax(sources, runtime);
+        var syntax = CeylonJvmCompiler.originalSyntax(sources);
         if (hasErrors(syntax)) return CeylonJvmCompiler.failure(syntax);
         TypecheckResult checked;
         try (var phase = CompilerPhase.start("frontend.total")) {
@@ -42,76 +42,24 @@ final class SourceLibraryCompiler {
         }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         if (!checked.successful()) return CeylonJvmCompiler.failure(diagnostics);
-        boolean sharedTuple = runtime != null && runtime.owns(LanguageRuntime.TUPLE);
-        var iterator = LinkedIterator.from(checked, runtime != null && runtime.owns(LanguageRuntime.CHARACTER), sharedTuple,
-                runtime != null && runtime.hasStringBuilder(), LinkedSingleton.Numeric.admitted(runtime));
-        boolean sharedIteration = runtime != null && runtime.owns(LanguageRuntime.ITERATOR);
-        boolean sharedEmpty = runtime != null && runtime.owns(LanguageRuntime.EMPTY);
-        boolean sharedSingleton = runtime != null && runtime.owns(LanguageRuntime.EMPTY_OR_SINGLETON);
-        boolean publicSingleton = runtime != null && runtime.owns(LanguageRuntime.SINGLETON_CLASS);
-        boolean optionalSingleton = runtime != null && runtime.owns(LanguageRuntime.NULL_CLASS);
-        boolean sharedCallable = runtime != null && runtime.owns(LanguageRuntime.ABSTRACT_CALLABLE);
-        boolean singletonMap = runtime != null && runtime.hasSingletonMap();
-        var reifiedIterableMembers = runtime != null && runtime.hasIterableMap() ? runtime.reifiedIterableMembers() : null;
-        boolean everyPair = runtime != null && runtime.owns(LanguageRuntime.EVERY_PAIR);
-        var numericProtocols = LinkedNumericProtocols.from(runtime);
-        var floatExtrema = runtime != null && runtime.hasFloatExtrema();
-        var iterable = new LinkedIterable(checked.executableStreamUnits().getLast().declaration(),
-                numericProtocols.floating(), floatExtrema, runtime != null && runtime.hasIterableCollect(), numericProtocols.integer());
-        var slices = new LinkedArraySequenceSlices(checked, runtime != null && runtime.hasArraySequenceSlices(),
-                runtime != null && runtime.hasSequenceSpans());
-        var forwarders = CheckedStaticForwarders.select(checked, runtime);
-        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics, iterator, sharedIteration, sharedEmpty,
-                sharedTuple, sharedSingleton, publicSingleton, optionalSingleton, sharedCallable, singletonMap, iterable, reifiedIterableMembers, everyPair, slices, numericProtocols, forwarders.keySet(),
-                runtime != null && runtime.hasFloatAggregates(), runtime != null && runtime.hasFloatPair(),
-                runtime != null && runtime.hasFloatDirect(), runtime != null && runtime.hasFloatParseResult(),
-                runtime != null && runtime.hasFloatParse(), runtime != null && runtime.hasStringBuilder(),
-                runtime != null && runtime.hasFloatFormatHelpers(), runtime != null && runtime.isUpstream(),
-                runtime != null && runtime.hasFloatFormat(),
-                runtime != null && runtime.hasFloatIndexed(), runtime != null && runtime.hasFloatArrayOperations(),
-                runtime != null && runtime.hasNativeFloatAggregates(), runtime != null && runtime.hasNativeFloatExtrema(),
-                runtime != null && runtime.hasCompleteFloatOwner(), runtime != null && runtime.hasEntryTupleMetamodel(),
-                runtime != null && runtime.hasInternalMap(), runtime != null && runtime.hasSummary(), runtime != null && runtime.hasKeyViews(),
-                runtime != null && runtime.hasDeclarationContainers(), runtime != null && runtime.hasTypeParameterMaps(),
-                runtime != null && runtime.hasMapItems(), runtime != null && runtime.hasAppliedInterface(),
-                runtime != null && runtime.hasAppliedClass(), runtime != null && runtime.hasIterableLoops(), runtime != null && runtime.hasOpenNominal(),
-                runtime != null && runtime.hasIterableEnumerations(), runtime != null && runtime.hasIterableCompanion(),
-                runtime != null && runtime.hasCorrespondenceCompanion(), runtime != null && runtime.hasSearchableList(),
-                runtime != null && runtime.hasSearchableListRanges(), runtime != null && runtime.hasNativeThrowables(),
-                runtime != null && runtime.hasIterablePredicates(), runtime != null && runtime.hasIterableViews(),
-                runtime != null && runtime.hasIterableNested(), runtime != null && runtime.hasIterableAccumulators(),
-                runtime != null && runtime.hasIterableTables(), runtime != null && runtime.hasIterableMaterialization(),
-                runtime != null && runtime.hasPublicRanges(), runtime != null && runtime.hasCallableSequences(),
-                runtime != null && runtime.hasVariadicSequences());
+        var symbols = SourceLibrarySymbols.inspect(checked, diagnostics);
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var lowering = new ScalarLowering(diagnostics);
         ScalarIr.Application library;
-        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime, sharedIteration ? iterator : null, slices, forwarders.keySet()); }
+        try (var phase = CompilerPhase.start("lowering")) { library = lowering.lowerLibrary(checked, runtime); }
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()
-                || library.closures().stream().anyMatch(closure -> closure.libraryOwner() == null
-                        || !LinkedCallable.nativeSignature(closure.signature()))
-                || !library.producers().isEmpty()
-                || library.listedProducers().stream().anyMatch(producer -> producer.nativeListing() == null
-                        || producer.nativeListing().libraryOwner() == null)
+                || !library.closures().isEmpty() || !library.producers().isEmpty() || !library.listedProducers().isEmpty()
                 || !library.boxes().isEmpty()
                 || library.array() != null || library.fixedTuple() != null || library.entry() != null)
             throw new IllegalStateException("Unsupported application machinery reached library lowering");
         Map<String, JavaEmitter.Output> emitted;
         try (var phase = CompilerPhase.start("emission")) { emitted = JavaEmitter.emitLibrary(library, linkage); }
-        forwarders.values().forEach(forwarder -> emitted.put(forwarder.owner(), forwarder.emit()));
         if (library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR)))
             emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
                     JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));
         var inventory = new TreeSet<>(emitted.keySet());
-        var closureBinaries = new TreeSet<String>();
-        for (var closure : library.closures()) {
-            var owner = Objects.requireNonNull(linkage.objects().get(closure.libraryOwner()));
-            var binary = owner.binaryName() + "$" + closure.binding();
-            if (!inventory.add(binary)) throw new IllegalStateException("Duplicate generated closure binary " + binary);
-            closureBinaries.add(binary);
-        }
         boolean embeddedAssertion = library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.ASSERTION_ERROR));
         if (embeddedAssertion) inventory.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : inventory) {
@@ -167,14 +115,8 @@ final class SourceLibraryCompiler {
             if (!IsolatedJavac.compile(javaFiles, classes, classPath, listener, writer,
                     manager -> new GeneratedJavaFileManager(manager, hazards)))
                 throw new IllegalStateException("Source library javac failed: " + listener.getDiagnostics() + "\n" + writer);
-            for (var binary : closureBinaries)
-                if (!Files.isRegularFile(classes.resolve(binary.replace('.', '/') + ".class")))
-                    throw new IllegalStateException("Missing generated closure binary " + binary);
-            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion, forwarders.values()));
-            var declarations = new StringBuilder(declarationMap(linkage));
-            forwarders.values().stream().sorted(Comparator.comparing(CheckedStaticForwarders.Forwarder::owner))
-                    .forEach(forwarder -> declarations.append(forwarder.declarations()));
-            write(metadata.resolve("declarations.tsv"), declarations.toString());
+            write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory, library.usesFirstAccess(), embeddedAssertion));
+            write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
             var jar = stage.resolve("library.jar");
             LanguageLibraryBuilder.packageClasses(classes, jar);
             dependencies.recheck();
@@ -208,19 +150,14 @@ final class SourceLibraryCompiler {
         return owners;
     }
     private static String provenance(List<SourceUnit> sources, SourceLibrarySymbols.Linkage linkage, Set<String> inventory,
-            boolean firstAccess, boolean embeddedAssertion, Collection<CheckedStaticForwarders.Forwarder> forwarders) {
+            boolean firstAccess, boolean embeddedAssertion) {
         var out = new StringBuilder();
         sources.stream().sorted(Comparator.comparing(SourceUnit::sourceName)).forEach(source -> out.append("source\t")
                 .append(NativeNumbers.digest(source.source().getBytes(StandardCharsets.UTF_8))).append('\t')
                 .append(source.packageName()).append('\t').append(source.sourceName()).append('\n'));
         for (var owner : owners(linkage))
             out.append("source-owner\t").append(owner.binaryName()).append('\t').append(owner.sourceName()).append('\n');
-        forwarders.stream().sorted(Comparator.comparing(CheckedStaticForwarders.Forwarder::owner))
-                .forEach(forwarder -> out.append("source-owner\t").append(forwarder.owner()).append('\t')
-                        .append(forwarder.source()).append('\n'));
         for (var owner : inventory) out.append("emitted-owner\t").append(owner).append('\n');
-        if (linkage.sharedIteration()) out.append("runtime-protocol\t").append(LanguageRuntime.ITERATOR)
-                .append(".next\t()Ljava/lang/Object;\n");
         if (firstAccess) out.append("runtime-source\t").append(LanguageRuntime.INITIALIZATION_ERROR)
                 .append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
         if (embeddedAssertion) out.append("runtime-source\t").append(LanguageRuntime.ASSERTION_ERROR)
