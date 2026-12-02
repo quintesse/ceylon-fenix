@@ -5,7 +5,6 @@ import java.nio.file.*;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.spi.ToolProvider;
-import org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder;
 
 /** Runs independent fixture commands in an external JVM, with a deadline for each invocation. */
 final class FixtureToolWorker implements AutoCloseable {
@@ -109,10 +108,7 @@ final class FixtureToolWorker implements AutoCloseable {
                     var stderr = new PrintStream(Files.newOutputStream(Path.of(requests.readUTF())), true)) {
                 System.setOut(stdout);
                 System.setErr(stderr);
-                if (tool.equals("builder")) {
-                    LanguageLibraryBuilder.main(arguments);
-                    exit = 0;
-                } else if (tool.equals("compile")) {
+                if (tool.equals("compile")) {
                     exit = CompileCommand.run(arguments, stdout, stderr);
                 } else {
                     exit = ToolProvider.findFirst(tool).orElseThrow().run(stdout, stderr, arguments);

@@ -1,6 +1,7 @@
 package ceylon.language;
 
 import ceylon.language.impl.BaseIterator;
+import ceylon.language.impl.BaseIterable;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
@@ -9,15 +10,24 @@ public class PipelineObserver {
     private static final TypeDescriptor ARGS = TypeDescriptor.klass(Tuple.class, INTEGER, INTEGER,
             TypeDescriptor.klass(Empty.class));
 
-    public static void main(java.lang.String[] args) {
-        Iterable<Integer, Null> input = () -> new BaseIterator<Integer>(INTEGER) {
-            private int pulls;
+    public static void main(java.lang.String[] args) throws java.lang.Exception {
+        var archive = java.nio.file.Path.of(args[0]).toRealPath();
+        if (!archive.equals(java.nio.file.Path.of(
+                Iterable.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath())) {
+            throw new AssertionError("Unexpected Iterable owner");
+        }
+        Iterable<Integer, Null> input = new BaseIterable<Integer, Null>(INTEGER, TypeDescriptor.klass(Null.class)) {
+            @Override public Iterator<Integer> iterator() {
+                return new BaseIterator<Integer>(INTEGER) {
+                    private int pulls;
 
-            @Override public java.lang.Object next() {
-                return switch (++pulls) {
-                    case 1 -> Integer.instance(20);
-                    case 2 -> finished_.get_();
-                    default -> throw new AssertionError("Mapped cursor pulled an exhausted source");
+                    @Override public java.lang.Object next() {
+                        return switch (++pulls) {
+                            case 1 -> Integer.instance(20);
+                            case 2 -> finished_.get_();
+                            default -> throw new AssertionError("Mapped cursor pulled an exhausted source");
+                        };
+                    }
                 };
             }
         };
