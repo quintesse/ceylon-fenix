@@ -4184,3 +4184,59 @@ matched the frozen tree before closure. Review accepted the matched
 timing evidence, the source and native dispatch witnesses, and the
 replay of the four preserved rejection assertions. The branch remains on
 hold with 140 reported failures.
+
+### 2026-12-02 M24 nullable Iterable, Iterator and Callable transport
+
+This recovery started from inherited-default closure `e217879f` and its
+140 reported failures. The two retained mixed map programs were the
+strongest shared target because they failed on the same public and
+private carrier boundaries. Contextual public Sequential construction and
+the original collection bodies remained the next larger group. The
+separate lazy map case needs its original body source mapping in both
+embedded and linked outputs.
+
+Public parameter carriers follow the checked declaration's nullable
+Integer Iterable and compatible scalar Callable parameters. A helper
+keeps that calling convention when its body delegates, returns the
+receiver, or uses private operations. It initializes private logical
+parameter bindings before executing its body. Authenticated upstream
+slots can read the original public receiver. The bridge opens a cursor on
+demand, keeps null distinct from the Finished singleton, and retains the
+actual receiver when it returns through a compatible carrier. Checked
+source refinements and forwarded read slots preserve virtual dispatch.
+The original open element getter uses the producer's checked absence
+type when executing its assertion.
+
+The preserved source-receiver map witness verifies the exact public
+Iterable and Callable parameters, its authenticated virtual `map` slot
+and the upstream implementation owner. The mixed private/public witness
+passes its original complete execution trace. The independent fold
+witness checks the same JVM signature for a direct helper and its relay,
+the actual refined fold and element getters, a private nullable cursor,
+and the restored receiver after a round trip through the public carrier.
+The retained relay call also crosses the checked function-value boundary.
+The witness includes a listed nullable producer, private `each`, a
+filtered comprehension, constructor and property traversal, an indirect
+call, a captured lambda result, and a call that omits an inherited default.
+
+Independent review found that an early iterator-only adapter discarded
+source refinements, a global guard rejected a plain producer when an
+unrelated override existed, and a reverse wrapper discarded the private
+source after a round trip. The verified stock JDK replays now preserve
+the getter and fold overrides, accept the unrelated source declaration,
+and stop at the original open, pull or callback exception. Private
+logical bindings also preserve the outputs of the six private-context
+probes. [Twelve exact review probes](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence/reviewer-probes/summary.json>)
+
+Frozen validation reports 138 remaining failures. The two existing
+map tests are the only status changes since `e217879f`. The unchanged
+lazy map test still requires execution at original `Iterable.ceylon:409`
+in both linked and embedded applications. [All current reproducers](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#nullable-iterable-iterator-and-callable-transport)
+
+#### Independent approval of nullable stream transport
+
+The independent reviewer approved frozen tree
+`131193cd22e51a34c8ef7f781da962b5929c287e` in round 3. The compiler and
+test blobs in the closure match that frozen tree. The twelve review
+sources also passed with the frozen CLI and stock JDK verification.
+The branch remains on hold with 138 reported failures.

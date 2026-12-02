@@ -379,19 +379,25 @@ final class ScalarIr {
         static final String ITERATOR = "$iterator";
     }
     record IterableBridge(Reference source, String iteratorSlot, String nextSlot) {}
+    record IterationRead(String publicSlot, String privateSlot, Kind physicalResult) {}
+    record IterationBridge(String binding, Reference privateOwner, Reference privateCursor, String slot, String cursorBridge,
+                           boolean toPublic, boolean cursor, boolean nonempty, Kind element, List<IterationRead> reads) {
+        IterationBridge { reads = List.copyOf(reads); }
+    }
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
-                       boolean readsProcessArguments, IterableBridge stringIterableBridge) {
+                       boolean readsProcessArguments, IterableBridge stringIterableBridge, List<IterationBridge> iterationBridges,
+                       Reference privateIterationDispatch, Reference privateCursorDispatch) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
             this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, null);
+                    false, null, List.of(), null, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
             values = List.copyOf(values);
             signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers);
-            listedProducers=List.copyOf(listedProducers); }
+            listedProducers=List.copyOf(listedProducers); iterationBridges=List.copyOf(iterationBridges); }
         boolean usesFirstAccess() {
             return values.stream().anyMatch(TopLevelValue::stored)
                     || objects.stream().anyMatch(object -> object.singleton() instanceof FirstAccessObject);

@@ -595,7 +595,6 @@ final class ScalarLowering {
         return target == OBJECT
                 || value.type() instanceof Callable from && target instanceof Callable to && rangedPrefix(from, to)
                 || tupleWidening(value.type(), target)
-                || integerIterableBoundary(value.type(), target) || integerCursorBoundary(value.type(), target)
                 || target instanceof NextResult || target instanceof OptionalValue || target instanceof OptionalReference || target instanceof UnionValue
                 || value.type() == Kind.CHARACTER && target instanceof Reference
             ? boundary(value,target,site):value;
@@ -636,6 +635,7 @@ final class ScalarLowering {
         if (upstreamApplication() && (upstreamIterator(expected, n.getUnit()) || upstreamIterable(expected, n.getUnit())
                 || !sourceLibrary && openUpstreamNonemptyElement(expected, n.getUnit()) != null)
                 && sourceType.isSubtypeOf(expected)) return;
+        if (upstreamApplication() && publicIntegerWidening(sourceType, expected, n.getUnit())) return;
         if (hasEntryOwner(sourceType) || hasEntryOwner(expected)) {
             if (!sameEntryType(sourceType, expected))
                 reject(n, "Entry transport requires exactly matching checked types");
@@ -791,6 +791,10 @@ final class ScalarLowering {
                     var element = UpstreamIteration.element(input.getTypeModel(), call.getUnit());
                     if (element != null && element.isExactly(call.getUnit().getStringType())) demand[1] = true;
                 }
+                if (reifiedIterableMembers != null && call.getPrimary() instanceof Tree.QualifiedMemberExpression member
+                        && publicIterationFormals.get(parameterRead(member.getPrimary())) == UpstreamIteration.PUBLIC_ITERABLE
+                        && ReifiedIterableMembers.direct(member) && reifiedIterableMembers.resolve(member.getDeclaration()) != null)
+                    publicResultMembers.add(member);
                 super.visit(call);
             }
             @Override public void visitAny(Node n) {
@@ -1010,6 +1014,11 @@ final class ScalarLowering {
                     .filter(body -> body.getDeclarationModel().isShared()).toList();
             var demanded = declared.stream().filter(body -> body.getDeclarationModel().isFormal()
                     || selected.contains(body.getDeclarationModel())).toList();
+            for (var body : demanded) {
+                if (body instanceof Tree.AttributeGetterDefinition getter
+                        && openElementGetter(getter.getDeclarationModel(), candidate.declaration()))
+                    elementAccessRoots.add(getter.getDeclarationModel());
+            }
             streamBodies.put(candidate.declaration(), demanded);
             streamMetadata.add(candidate.syntax());
             for (var member : demanded) member.visit(new Visitor() {
@@ -1023,6 +1032,16 @@ final class ScalarLowering {
                 syntax(member,candidate.unit().compilationUnit(),candidate.unit().sourceName(),candidate.metadata(),diagnostics);
         }
         if (sequences != null) registerSequenceOwners(selected);
+    }
+
+    private boolean openElementGetter(Value getter, ClassOrInterface declaration) {
+        if (declaration != originalIterable) return false;
+        var type = getter.getType().resolveAliases();
+        var element = declaration.getTypeParameters().getFirst().getType();
+        var absence = declaration.getTypeParameters().getLast().getType();
+        return type.isUnion() && type.getCaseTypes().size() == 2
+                && type.getCaseTypes().stream().anyMatch(part -> part.isExactly(element))
+                && type.getCaseTypes().stream().anyMatch(part -> part.isExactly(absence));
     }
 
     private boolean privateStreamUse(Node use, Declaration declaration, Set<Unit> sourceUnits) {
@@ -1374,6 +1393,12 @@ final class ScalarLowering {
     private boolean upstreamRuntime;
     private boolean readsProcessArguments;
     private IterableBridge stringIterableBridge;
+    private final Map<IterationBridgeKey, IterationBridge> iterationBridges = new LinkedHashMap<>();
+    private final Map<Declaration, Kind> publicIterationFormals = new IdentityHashMap<>();
+    private final Set<Declaration> privateIterationOverrides = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<Declaration, List<Declaration>> privateIterationImplementations = new IdentityHashMap<>();
+    private Reference privateIterationDispatch;
+    private Reference privateCursorDispatch;
     private final Set<Tree.Term> linkedFloatInputs = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Tree.Term> linkedInitializerTuples = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -1718,6 +1743,8 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        var iterationCarrier = publicIterationFormals.get(p.getModel());
+        if (iterationCarrier != null) return iterationCarrier;
         if (upstreamBoundRefinement(p.getDeclaration()) != null) {
             var method = (org.eclipse.ceylon.model.typechecker.model.Function) p.getDeclaration();
             var variable = method.getTypeParameters().getFirst();
@@ -2011,7 +2038,7 @@ final class ScalarLowering {
             reject(input,"Comprehension requires an exact admitted Iterable source");
         if (array != null && sourceType.getDeclaration() == array.declaration())
             reject(input, "Array supports direct traversal");
-        var source = expr(input);
+        var source = privateIterationSource(expr(input), sourceType, input);
         if (!admittedTraversalSource(sourceType, source))
             reject(input, "Comprehension requires an exact admitted Iterable source");
         var initialization = new MemberCall(references.get(originalIterator), source,
@@ -2181,12 +2208,12 @@ final class ScalarLowering {
             orderingActual(f,member.getTarget().getTypeArgumentList(),n);
             if(!member.getTarget().getFullType().isExactly(n.getTypeModel())) reject(n,"Function value requires its exact substituted signature");
         }
-        var resultType = unit.getCallableReturnType(callableType);
         var signature = (Callable) scalar(callableType, n);
         if(elementAccess(f) && (!(n instanceof Tree.StaticMemberOrTypeExpression m)
                 || !m.getTarget().getFullType().isExactly(n.getTypeModel())))
             reject(n,"Stream method values require their exact substituted signatures");
         if(open(new Logical(signature,List.of()))) reject(n,"Function values require closed signatures");
+        var checkedParameters = unit.getCallableArgumentTypes(callableType);
         var parameters = new ArrayList<Parameter>(); var args = new ArrayList<Expr>();
         if (receiver != null) args.add(new LocalRead(receiver.type(), "$receiver", loc(n)));
         for (int i = 0; i < signature.parameters().size(); i++) {
@@ -2195,13 +2222,17 @@ final class ScalarLowering {
             var input=new LocalRead(k, "$arg" + i, loc(n));
             var physical = receiver == null ? parameterKind(f.getFirstParameterList().getParameters().get(i), n)
                     : memberParameterKind(f, i, n);
-            args.add(boundary(input, physical, n));
+            var checked = checkedParameters.get(i);
+            var transported = iterationValue(input, physical, checked, checked, n);
+            args.add(boundary(transported, physical, n));
         }
         Kind rawKind = receiver == null ? functionResult(f, 1, n) : memberResult(f,n);
         var bound = f;
         Expr value = receiver == null ? topLevelCall(f, rawKind, args, n, n)
                 : new MemberCall(rawKind, args.getFirst(), memberBinding(bound),
                         args.subList(1, args.size()), loc(n));
+        var checkedResult = unit.getCallableReturnType(callableType);
+        value = iterationValue(value, signature.result().carrier(), checkedResult, checkedResult, n);
         value = boundary(value, signature.result().carrier(), n);
         consume(value, signature.result().carrier(), n);
         return fixedClosure(signature, receiver, parameters, value, n);
@@ -2602,6 +2633,63 @@ final class ScalarLowering {
     private final Map<Declaration, Reference> linkedRuntimeObjects = new IdentityHashMap<>();
     private final Map<Declaration, String> linkedRuntimeProperties = new IdentityHashMap<>();
 
+    private static Declaration parameterRead(Tree.Term term) {
+        return ungroup(term) instanceof Tree.BaseMemberExpression member ? member.getDeclaration() : null;
+    }
+
+    private String publicIterationInput(Declaration parameter) {
+        return bind(parameter) + "$input";
+    }
+
+    private Expr publicIterationRead(Tree.Term term) {
+        var parameter = parameterRead(term);
+        if (publicIterationFormals.get(parameter) != UpstreamIteration.PUBLIC_ITERABLE) return expr(term);
+        if (frames.stream().noneMatch(frame -> frame.outer.contains(parameter)))
+            return new LocalRead(UpstreamIteration.PUBLIC_ITERABLE, publicIterationInput(parameter), loc(term));
+        var checked = term.getTypeModel();
+        return iterationValue(expr(term), UpstreamIteration.PUBLIC_ITERABLE, checked, checked, term);
+    }
+
+    private static boolean optionalInteger(Type type, Unit checking) {
+        return type != null && type.isExactly(checking.getOptionalType(checking.getIntegerType()));
+    }
+
+    private void selectPublicIterationFormals(List<CheckedUnit> units) {
+        if (reifiedIterableMembers == null) return;
+        for (var checked : units) for (var declaration : checked.compilationUnit().getDeclarations()) {
+            if (!(declaration instanceof Tree.AnyMethod syntax)) continue;
+            var method = syntax.getDeclarationModel();
+            if (!method.isToplevel() || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1) continue;
+            var formals = method.getFirstParameterList().getParameters();
+            var checking = syntax.getUnit();
+            if (formals.stream().anyMatch(formal -> formal.isDefaulted() || formal.isSequenced())) continue;
+            var streams = formals.stream().filter(formal -> {
+                var type = formal.getType().resolveAliases();
+                var application = ReifiedIterableMembers.iterable(type, checking);
+                return type.getDeclaration() == checking.getIterableDeclaration() && application != null
+                        && optionalInteger(application.getTypeArgumentList().getFirst(), checking);
+            }).toList();
+            if (streams.isEmpty()) continue;
+            boolean usesPublicCallable = false;
+            for (var formal : formals) {
+                var callable = parameterType(formal);
+                if (callable.getDeclaration() != checking.getCallableDeclaration()) continue;
+                var positions = checking.getCallableArgumentTypes(callable);
+                var result = checking.getCallableReturnType(callable);
+                if (positions.isEmpty() || !optionalInteger(positions.getLast(), checking)
+                        || ReifiedIterableMembers.scalar(result, checking) == null
+                        || positions.size() == 2 && !positions.getFirst().isExactly(result)) continue;
+                var carrier = UpstreamCallable.signature(callable, checking);
+                if (carrier != null) {
+                    publicIterationFormals.put(formal.getModel(), carrier);
+                    usesPublicCallable = true;
+                }
+            }
+            if (usesPublicCallable) for (var stream : streams)
+                publicIterationFormals.put(stream.getModel(), UpstreamIteration.PUBLIC_ITERABLE);
+        }
+    }
+
     Application lower(TypecheckResult checked, EntryPoint entry, LanguageRuntime runtime) {
         originalEntry = checked.executableEntry();
         languageRuntime = runtime;
@@ -2672,6 +2760,7 @@ final class ScalarLowering {
             if (!units.contains(libraryUnit)) units.add(libraryUnit);
             method.visit(demandVisitor);
         }
+        selectPublicIterationFormals(checked.units());
         selectStreams(checked,units);
         selectNumeric(checked, units);
         selectFinished(checked, units);
@@ -2841,7 +2930,8 @@ final class ScalarLowering {
         lowered.addAll(defaultExpressions);
         var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner(),
-                readsProcessArguments, stringIterableBridge);
+                readsProcessArguments, stringIterableBridge, List.copyOf(iterationBridges.values()),
+                privateIterationDispatch, privateCursorDispatch);
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
         try {
             return new ExpressionRegions(integerCells).lower(application);
@@ -2883,7 +2973,10 @@ final class ScalarLowering {
             var linkedName = linkedReferenceName(model);
             var ref = new Reference(linkedName == null ? "$t" + references.size() : linkedName);
             references.put(model, ref); referenceModels.put(ref, model);
-            if (!libraryUnits.contains(u)) sourceOwners.add(model);
+            if (!libraryUnits.contains(u)) {
+                sourceOwners.add(model);
+                registerPrivateIterationOverrides(model, d.getUnit());
+            }
             for (var member : model.getMembers()) {
                 if(streamProtocol(model) && streamBodies.get(model).stream().noneMatch(streamOwner->streamOwner.getDeclarationModel()==member)) continue;
                 members.add(member);
@@ -2906,6 +2999,17 @@ final class ScalarLowering {
                     if (parameter instanceof Tree.ValueParameterDeclaration value
                             && stringRefinement(value.getTypedDeclaration().getDeclarationModel(), d.getUnit()))
                         registerString(model, value.getTypedDeclaration().getDeclarationModel());
+        }
+    }
+
+    private void registerPrivateIterationOverrides(ClassOrInterface model, Unit checking) {
+        if (reifiedIterableMembers == null || !optionalInteger(UpstreamIteration.element(model.getType(), checking), checking)) return;
+        for (var member : model.getMembers()) {
+            if (!(member instanceof org.eclipse.ceylon.model.typechecker.model.Function method) || !method.isActual()
+                    || reifiedIterableMembers.resolve(method) == null && reifiedIterableMembers.resolveOrdinary(method) == null) continue;
+            var slot = method.getRefinedDeclaration();
+            privateIterationOverrides.add(slot);
+            privateIterationImplementations.computeIfAbsent(model, ignored -> new ArrayList<>()).add(slot);
         }
     }
     private String linkedReferenceName(ClassOrInterface model) {
@@ -3236,6 +3340,14 @@ final class ScalarLowering {
                         (numeric(kind) && ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()-1).getType().getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter
                             ? new NumericCastExpr(kind,new LocalRead(Kind.ERASED,erased,loc(p)),loc(p))
                             : new CastExpr(kind,new LocalRead(Kind.ERASED,erased,loc(p)),loc(p))), List.of(), List.of(), p));
+            } else if (publicIterationFormals.containsKey(pm.getModel())) {
+                var checked = parameterType(pm);
+                var logical = scalar(checked, p);
+                var input = publicIterationInput(pm.getModel());
+                parameters.add(new Parameter(kind, input));
+                bindingKinds.put(pm.getModel(), logical);
+                var value = iterationValue(new LocalRead(kind, input, loc(p)), logical, checked, checked, p);
+                recovery.add(stmt("local", bind(pm.getModel()), logical, value, List.of(), List.of(), p));
             } else parameters.add(new Parameter(kind, bind(pm.getModel())));
         }
         if (parameters.stream().mapToInt(p -> numeric(p.type()) && p.type()!=Kind.BYTE ? 2 : 1).sum() > (list == 0 && owner == null ? 255 : 254))
@@ -3276,6 +3388,7 @@ final class ScalarLowering {
                 var term = spec.getExpression().getTerm();
                 var e = result == Kind.VOID && term instanceof Tree.InvocationExpression c
                         ? call(c, true) : valueExpr(spec.getExpression(), result);
+                e = iterationValue(e, result, spec.getExpression().getTypeModel(), model.getType(), spec);
                 if (result != Kind.VOID && e.type() != NonReturning.INSTANCE) consume(e, result, spec);
                 body = List.of(stmt(result == Kind.VOID ? "eval" : "return", null, result,
                     convertMemberResult(e,result,model,term), List.of(), List.of(), term));
@@ -3323,6 +3436,8 @@ final class ScalarLowering {
         else localRead(d, n);
         exactStreams(rhs,((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType(),n);
         var value = upstreamEmptyBoundary(expr(rhs), rhs, required(bindingKinds.get(d)));
+        value = iterationValue(value, required(bindingKinds.get(d)), rhs.getTypeModel(),
+                ((TypedDeclaration) d).getType(), rhs);
         consume(value, required(bindingKinds.get(d)), n);
         value=boundary(value,bindingKinds.get(d),n);
         return stmt(field ? "store" : "assign", field ? storage.get(d) : bind(d), null, value, List.of(), List.of(), n);
@@ -3695,6 +3810,10 @@ final class ScalarLowering {
     }
 
     private Statement statement(Tree.Statement s) {
+        if (s instanceof Tree.Assertion assertion && owner == originalIterable && libraryUnits.contains(current)) {
+            var guard = streamAbsenceAssertion(assertion);
+            if (guard != null) return guard;
+        }
         if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
             return stmt("scope", null, null, null, sourceAssertion(assertion), List.of(), assertion);
         if (s instanceof Tree.Throw thr) return throwStatement(thr, false);
@@ -3748,6 +3867,7 @@ final class ScalarLowering {
             init = widenMaterialized(init, k, initializer);
             init = upstreamEmptyBoundary(init, initializer, k);
             init = upstreamIterableArgument(init, initializer, k, d.getType());
+            init = iterationValue(init, k, initializer.getTypeModel(), d.getType(), initializer);
             consume(init, k, a);
             bindingKinds.put(d, k);
             if (d.isVariable() && !d.isLate() && k == Kind.INTEGER
@@ -3766,6 +3886,7 @@ final class ScalarLowering {
             if (checkedResult != null) exactStreams(r.getExpression(), checkedResult, r);
             var value = r.getExpression() == null ? null : valueExpr(r.getExpression(), functionResult);
             if (value != null && value.type() != NonReturning.INSTANCE) {
+                value = iterationValue(value, functionResult, r.getExpression().getTypeModel(), checkedResult, r.getExpression());
                 consume(value, functionResult, r);
                 value=boundary(boundary(value,functionResult,r),resultCarrier(r.getDeclaration(),functionResult,r),r);
             }
@@ -3949,6 +4070,27 @@ final class ScalarLowering {
         }
         reject(s, "Unsupported JVM scalar statement: " + s.getNodeType());
         throw new AssertionError();
+    }
+
+    private Statement streamAbsenceAssertion(Tree.Assertion assertion) {
+        var conditions = assertion.getConditionList().getConditions();
+        if (conditions.size() != 1 || !(conditions.getFirst() instanceof Tree.IsCondition test) || test.getNot()
+                || test.getType().getTypeModel().getDeclaration() != originalIterable.getTypeParameters().getLast()
+                || !(test.getVariable() instanceof Tree.Variable variable)
+                || variable.getSpecifierExpression() == null
+                || parameterRead(variable.getSpecifierExpression().getExpression()) != unit.getNullValueDeclaration()) return null;
+        var at = loc(assertion);
+        var permitsEmpty = new MemberCall(Kind.BOOLEAN, self(assertion), STREAM_PERMITS_EMPTY, List.of(), at);
+        var failure = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, permitsEmpty, at);
+        var description = assertion.getAnnotationList().getAnonymousAnnotation();
+        var message = description == null ? string("Assertion failed", assertion) : string(description.getStringLiteral());
+        var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), at);
+        var raise = stmt("throw", null, null, error, List.of(), List.of(), assertion);
+        var check = stmt("if", null, null, failure, List.of(raise), List.of(), assertion);
+        var binding = variable.getDeclarationModel();
+        bindingKinds.put(binding, Kind.NULL);
+        return stmt("local", bind(binding), Kind.NULL,
+                region(List.of(check), new NullLiteral(at), assertion), List.of(), List.of(), assertion);
     }
     private Map<Tree.Term, LocalRead> assertionReads;
 
@@ -5127,7 +5269,7 @@ final class ScalarLowering {
     }
 
     private Expr upstreamIterableReceiver(Tree.Term input) {
-        var source = expr(input);
+        var source = publicIterationRead(input);
         if (nativeIterableReceiver(source)) return source;
         if (source.type() == Kind.STRING) return linkedStringBox(source, input);
         return upstreamStringIterable(source, input);
@@ -5178,8 +5320,13 @@ final class ScalarLowering {
         if (target instanceof OptionalValue expected && expected.present() == Kind.INTEGER
                 && value.type() instanceof OptionalValue actual && actual.present() == Kind.INTEGER
                 && actual.runtimeBox() != expected.runtimeBox()) {
-            if (expected.runtimeBox()) return new CastExpr(target, entryTupleBox(value, site), loc(site));
-            return linkedOptionalNumeric(value, Kind.INTEGER, site);
+            nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
+            var at = loc(site);
+            var prelude = new ArrayList<Statement>();
+            var saved = snapshotArgument(value, prelude);
+            var present = new NumericCastExpr(target, new NumericCastExpr(Kind.INTEGER, saved, at), at);
+            var absent = new CastExpr(target, new NullLiteral(at), at);
+            return region(prelude, new SelectExpr(target, new PresentExpr(saved, at), present, absent, at), site);
         }
         return value;
     }
@@ -5211,9 +5358,9 @@ final class ScalarLowering {
                     result = ReifiedIterableMembers.scalar(element, unit);
                     if (result == null && openUpstreamNonemptyElement(input.getTypeModel(), unit) != null)
                         result = scalar(element, t);
-                } else if (result == Kind.ERASED) result = null;
+                } else if (result == Kind.ERASED) result = optionalInteger(checkedResult, unit) ? optionalPrimitive(Kind.INTEGER) : null;
                 if (result != null) {
-                    var receiver = expr(input);
+                    var receiver = publicIterationRead(input);
                     if (nativeIterableReceiver(receiver)) {
                         var raw = new RuntimeMemberCall(binding.result(), publicIterable(receiver, input),
                                 binding.name(), List.of(), loc(t));
@@ -5663,6 +5810,10 @@ final class ScalarLowering {
         if (!declaration.isVariable() && value.type() instanceof Callable callable && callable.ranged()
                 && declaration.getType().isExactly(initializer.getTypeModel())) return callable;
         var type = declaration.getType();
+        if (!declaration.isVariable() && upstreamApplication() && type.isExactly(initializer.getTypeModel())
+                && value.type().equals(UpstreamIteration.PUBLIC_ITERABLE)
+                && type.getDeclaration() == unit.getIterableDeclaration()
+                && optionalInteger(type.getTypeArgumentList().getFirst(), unit)) return value.type();
         if (!declaration.isVariable() && runtimeNumericResult(value.type()) && type.isExactly(initializer.getTypeModel()))
             return value.type();
         if ((!sourceLibrary) && !declaration.isVariable()) {
@@ -5674,6 +5825,7 @@ final class ScalarLowering {
         return scalar(type, site);
     }
     private boolean admittedTraversalSource(Type type, Expr value) {
+        if (nativeIterableReceiver(value)) return false;
         if (listType(type, sequences)) return value.type().equals(SEQUENTIAL);
         return value.type() == FIXED_TUPLE || value.type().equals(references.get(originalIterable))
                 || references.containsKey(type.getDeclaration()) || sequenceShape(type) != null;
@@ -6072,11 +6224,72 @@ final class ScalarLowering {
         if (openUpstreamNonemptyElement(type, unit) != null)
             reject(call, "Upstream Iterable." + slot.name() + " requires a checked Character or Integer iterable");
         var iterable = ReifiedIterableMembers.iterable(type, unit);
-        if (iterable == null || ReifiedIterableMembers.scalar(iterable.getTypeArgumentList().getFirst(), unit) == null)
+        if (iterable == null || ReifiedIterableMembers.scalar(iterable.getTypeArgumentList().getFirst(), unit) == null
+                && !optionalInteger(iterable.getTypeArgumentList().getFirst(), unit))
             return null;
-        var source = expr(primary);
+        var source = publicIterationRead(primary);
         if (nativeIterableReceiver(source)) return source;
         return source.type() == Kind.STRING && exactString(type, unit) ? linkedStringBox(source, member) : null;
+    }
+
+    private String iterationOverrideBinding(Declaration slot) {
+        return memberBinding(slot) + "$privateRefinement";
+    }
+
+    private Function iterationOverrideMarker(Declaration slot, boolean refined, Node site) {
+        var result = new BooleanLiteral(refined, loc(site));
+        return new Function(iterationOverrideBinding(slot), Kind.BOOLEAN, List.of(),
+                List.of(stmt("return", null, Kind.BOOLEAN, result, List.of(), List.of(), site)), loc(site));
+    }
+
+    private Expr publicIterationCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
+            Expr receiver, java.util.function.Function<Expr, Expr> publicCall) {
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
+        var slot = method.getRefinedDeclaration();
+        var application = ReifiedIterableMembers.iterable(member.getPrimary().getTypeModel(), unit);
+        if (!privateIterationOverrides.contains(slot) || application == null
+                || !optionalInteger(application.getTypeArgumentList().getFirst(), unit)) return publicCall.apply(receiver);
+        privateIterationDispatch = required(references.get(originalIterable));
+        var prelude = new ArrayList<Statement>();
+        var publicReceiver = snapshotArgument(receiver, prelude);
+        var at = loc(call);
+        var source = snapshotArgument(new RuntimeCall(privateIterationDispatch, CeylonJvmCompiler.MAIN_CLASS,
+                "$privateIterationSource", List.of(publicReceiver), at), prelude);
+        var override = new MemberCall(Kind.BOOLEAN, source, iterationOverrideBinding(slot), List.of(), at);
+        var condition = new BinaryExpr(Kind.BOOLEAN, BinaryOperator.AND, new PresentExpr(source, at), override, at);
+        var publicValue = publicCall.apply(publicReceiver);
+        var privateValue = privateIterationInvocation(call, member, method, source);
+        privateValue = iterationValue(privateValue, publicValue.type(), call.getTypeModel(), call.getTypeModel(), call);
+        privateValue = boundary(privateValue, publicValue.type(), call);
+        return region(prelude, new SelectExpr(publicValue.type(), condition, privateValue, publicValue, at), call);
+    }
+
+    private Expr privateIterationInvocation(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function method, Expr source) {
+        var target = required(member.getTarget());
+        if (!method.getTypeParameters().isEmpty()) memberActuals(method, target.getTypeArgumentList(), call);
+        var formals = method.getFirstParameterList().getParameters();
+        var supplied = CheckedArguments.written(call, formals);
+        if (supplied == null || supplied.size() != formals.size()) reject(call, "Private Iterable refinement requires checked arguments");
+        var prelude = new ArrayList<Statement>();
+        var operands = new Expr[formals.size()];
+        for (var entry : supplied.entrySet()) {
+            var formal = entry.getKey();
+            var position = formals.indexOf(formal);
+            var argument = entry.getValue();
+            var checked = target.getTypedParameter(formal).getFullType();
+            exactStreams(argument, checked, argument);
+            var expected = scalar(checked, argument);
+            var value = ungroup(argument) instanceof Tree.FunctionArgument lambda && expected instanceof Callable context
+                    ? lambda(lambda, context, projectionResult(method)) : expr(argument);
+            if (value.type() instanceof Callable && expected instanceof Callable && argument.getTypeModel().isExactly(checked))
+                value = boundary(value, expected, argument);
+            consume(value, expected, argument);
+            value = boundary(value, memberParameterKind(method, position, argument), argument);
+            operands[position] = snapshotArgument(value, prelude);
+        }
+        var invocation = new MemberCall(memberResult(method, call), source, memberBinding(method), List.of(operands), loc(call));
+        return prelude.isEmpty() ? invocation : region(prelude, invocation, call);
     }
 
     private Expr reifiedIterableCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member,
@@ -6156,16 +6369,19 @@ final class ScalarLowering {
                 var binding = reifiedIterableMembers.resolve(member.getDeclaration());
                 if (binding != null) {
                     var source = upstreamReifiedReceiver(c, member, binding);
-                    if (source != null) return reifiedIterableCall(c, member, binding, source);
+                    if (source != null) return publicIterationCall(c, member, source,
+                            receiver -> reifiedIterableCall(c, member, binding, receiver));
                 }
             }
             if (ReifiedIterableMembers.direct(member) && !sourceOwners.contains(member.getDeclaration().getContainer())) {
                 var binding = reifiedIterableMembers.resolveOrdinary(member.getDeclaration());
                 var input = member.getPrimary();
                 var iterable = binding == null ? null : ReifiedIterableMembers.iterable(input.getTypeModel(), unit);
-                if (iterable != null && ReifiedIterableMembers.scalar(iterable.getTypeArgumentList().getFirst(), unit) != null) {
-                    var receiver = expr(input);
-                    if (nativeIterableReceiver(receiver)) return upstreamOrdinaryCall(c, member, binding, receiver);
+                if (iterable != null && (ReifiedIterableMembers.scalar(iterable.getTypeArgumentList().getFirst(), unit) != null
+                        || optionalInteger(iterable.getTypeArgumentList().getFirst(), unit))) {
+                    var receiver = publicIterationRead(input);
+                    if (nativeIterableReceiver(receiver)) return publicIterationCall(c, member, receiver,
+                            source -> upstreamOrdinaryCall(c, member, binding, source));
                     if (receiver.type() == Kind.STRING && exactString(input.getTypeModel(), unit))
                         return upstreamOrdinaryCall(c, member, binding, linkedStringBox(receiver, input));
                 }
@@ -6173,12 +6389,13 @@ final class ScalarLowering {
         }
         if (upstreamRuntime && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
                 && UpstreamIteration.iterator(member)) {
-            var source = expr(member.getPrimary());
+            var source = publicIterationRead(member.getPrimary());
             if (nativeIterableReceiver(source)) {
                 var cursor = new RuntimeMemberCall(UpstreamIteration.PUBLIC_CURSOR,
                         publicIterable(source, member), "iterator", arguments(c), loc(c));
                 var result = scalar(c.getTypeModel(), c);
-                return result.equals(cursor.type()) ? cursor : new CastExpr(result, cursor, loc(c));
+                var adapted = iterationValue(cursor, result, c.getTypeModel(), c.getTypeModel(), c);
+                return result.equals(adapted.type()) ? adapted : new CastExpr(result, adapted, loc(c));
             }
         }
         if (upstreamRuntime && c.getPrimary() instanceof Tree.QualifiedMemberExpression member
@@ -6547,6 +6764,11 @@ final class ScalarLowering {
         if (parameter == Identity.IDENTIFIABLE && !expression.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
+        if (publicIterationFormals.containsKey(formal.getModel()) && parameter instanceof Callable) {
+            if (!expression.getTypeModel().isExactly(applied))
+                reject(expression, "Public callable transport requires its exact checked signature");
+            return boundary(value, parameter, expression);
+        }
         if (!sourceLibrary && upstreamApplication()
                 && openUpstreamNonemptyElement(parameterType(formal), unit) != null) {
             if (!nativeIterableReceiver(value) || !expression.getTypeModel().isSubtypeOf(applied))
@@ -6555,9 +6777,12 @@ final class ScalarLowering {
         }
         value = upstreamEmptyBoundary(value, expression, parameter);
         value = upstreamIterableArgument(value, expression, parameter, applied);
+        value = iterationValue(value, parameter, expression.getTypeModel(), applied, expression);
         if (upstreamRuntime && UpstreamIteration.PUBLIC_ITERABLE.equals(parameter)
                 && nativeIterableReceiver(value) && expression.getTypeModel().isSubtypeOf(applied))
             return publicIterable(value, expression);
+        if (publicIterationFormals.get(formal.getModel()) == UpstreamIteration.PUBLIC_ITERABLE)
+            reject(expression, "Public Iterable arguments require a checked Integer element carrier");
         exactStreams(expression, applied, site);
         var expected = parameter == Identity.IDENTIFIABLE || parameter instanceof CaughtFailure
                 || entryConstructorParameter(formal) || entryMemberParameter(formal)
@@ -7451,14 +7676,95 @@ final class ScalarLowering {
         return new RuntimeCall(PUBLIC_STRING, LanguageRuntime.STRING, "instance", List.of(text), loc(site));
     }
 
-    private record IntegerIteration(Reference iterable, Reference iterator, String open, String next, NextResult result) {}
+    private record IterationBridgeKey(boolean toPublic, boolean cursor, boolean nonempty, Kind element) {}
 
     private boolean integerIterableBoundary(Kind source, Kind target) {
-        return false;
+        return iterationBoundary(source, target, originalIterable, UpstreamIteration.PUBLIC_ITERABLE);
     }
 
     private boolean integerCursorBoundary(Kind source, Kind target) {
-        return false;
+        return iterationBoundary(source, target, originalIterator, UpstreamIteration.PUBLIC_CURSOR);
+    }
+
+    private Expr privateIterationSource(Expr value, Type checked, Node site) {
+        if (value.type().equals(UpstreamIteration.PUBLIC_ITERABLE)
+                && optionalInteger(UpstreamIteration.element(checked, unit), unit)) {
+            return iterationValue(value, required(references.get(originalIterable)), checked, checked, site);
+        }
+        return value;
+    }
+
+    private boolean iterationBoundary(Kind source, Kind target, ClassOrInterface protocol, Reference publicOwner) {
+        if (!upstreamApplication() || protocol == null) return false;
+        var privateOwner = references.get(protocol);
+        if (privateOwner == null) return false;
+        if (publicOwner.equals(source)) return privateOwner.equals(target);
+        if (!publicOwner.equals(target) || !(source instanceof Reference reference)) return false;
+        var declaration = referenceModels.get(reference);
+        return privateOwner.equals(source) || declaration != null && ancestry(declaration).contains(protocol);
+    }
+
+    private boolean publicIntegerWidening(Type actual, Type expected, Unit checking) {
+        if (!actual.isSubtypeOf(expected)) return false;
+        var iterable = expected.resolveAliases().getDeclaration() == checking.getIterableDeclaration();
+        var iterator = expected.resolveAliases().getDeclaration() == checking.getIteratorDeclaration();
+        if (iterable && !upstreamIterable(actual, checking) || iterator && !upstreamIterator(actual, checking)) return false;
+        return (iterable || iterator) && optionalInteger(expected.resolveAliases().getTypeArgumentList().getFirst(), checking)
+                && actual.resolveAliases().getTypeArgumentList().getFirst().isExactly(checking.getIntegerType());
+    }
+
+    private Expr iterationValue(Expr value, Kind target, Type actual, Type expected, Node site) {
+        if (actual == null || expected == null || !actual.isSubtypeOf(expected)) return value;
+        if (upstreamApplication() && !value.type().equals(target) && value.type() instanceof Callable
+                && target instanceof Callable && (UpstreamCallable.accepts(value.type()) || UpstreamCallable.accepts(target))
+                && actual.isExactly(expected)) return boundary(value, target, site);
+        boolean cursor = integerCursorBoundary(value.type(), target);
+        if (!cursor && !integerIterableBoundary(value.type(), target)) return value;
+        boolean toPublic = target.equals(cursor ? UpstreamIteration.PUBLIC_CURSOR : UpstreamIteration.PUBLIC_ITERABLE);
+        var protocol = cursor ? originalIterator : originalIterable;
+        var applied = (toPublic ? actual : expected).resolveAliases().getSupertype(protocol);
+        if (applied == null || !applied.getVarianceOverrides().isEmpty()) return value;
+        var element = normalizedStreamElement(applied.getTypeArgumentList().getFirst());
+        Kind carrier;
+        if (element.isExactly(unit.getIntegerType())) carrier = Kind.INTEGER;
+        else if (optionalInteger(element, unit)) carrier = optionalPrimitive(Kind.INTEGER);
+        else return value;
+        var sourceApplication = actual.resolveAliases().getSupertype(protocol);
+        boolean nonempty = !cursor && nonemptyStream(sourceApplication);
+        if (!cursor && !nonempty && !applied.getTypeArgumentList().getLast().isExactly(unit.getNullType())) return value;
+        var key = new IterationBridgeKey(toPublic, cursor, nonempty, carrier);
+        var adapter = iterationBridge(key);
+        return new RuntimeCall(target, CeylonJvmCompiler.MAIN_CLASS, adapter.binding(), List.of(value), loc(site));
+    }
+
+    private IterationBridge iterationBridge(IterationBridgeKey key) {
+        var bridge = iterationBridges.get(key);
+        if (bridge != null) return bridge;
+        var cursor = required(references.get(originalIterator));
+        var owner = key.cursor() ? cursor : required(references.get(originalIterable));
+        String nested = null;
+        String slot;
+        if (key.cursor()) {
+            privateCursorDispatch = cursor;
+            if (key.toPublic() || !(key.element() instanceof OptionalValue optional && optional.runtimeBox()))
+                nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
+            slot = memberBinding(originalIterator.getDirectMember("next", null, false));
+        } else {
+            privateIterationDispatch = owner;
+            nested = iterationBridge(new IterationBridgeKey(key.toPublic(), true, false, key.element())).binding();
+            slot = memberBinding(originalIterable.getDirectMember("iterator", null, false));
+        }
+        var reads = new ArrayList<IterationRead>();
+        if (!key.cursor()) for (var body : streamBodies.get(originalIterable)) {
+            var model = body.getDeclarationModel();
+            if (!(model instanceof Value)) continue;
+            var read = reifiedIterableMembers.resolveRead(model);
+            if (read != null) reads.add(new IterationRead(read.name(), memberBinding(model), read.result()));
+        }
+        bridge = new IterationBridge("$iterationView" + iterationBridges.size(), owner, cursor,
+                slot, nested, key.toPublic(), key.cursor(), key.nonempty(), key.element(), reads);
+        iterationBridges.put(key, bridge);
+        return bridge;
     }
 
     private Expr privateSequenceOperand(Tree.Term operand, Node site) {
@@ -7566,11 +7872,15 @@ final class ScalarLowering {
     private Expr receiver(Tree.QualifiedMemberExpression m) {
         if (!(m.getMemberOperator() instanceof Tree.MemberOp) || m.getStaticMethodReference()
                 || m.getTypeArguments() instanceof Tree.TypeArgumentList && !(m.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function f && genericMember(f))) reject(m, "Only direct instance navigation is executable");
-        var value = privateSequenceOperand(m.getPrimary(), m);
+        var primary = m.getPrimary();
+        var type = primary.getTypeModel();
+        var value = expr(primary);
+        if (members.contains(m.getDeclaration()) && streamMember(root(m.getDeclaration())))
+            value = privateIterationSource(value, type, primary);
+        value = privateSequenceOperand(value, primary, m);
         if (value.type().equals(ARRAY) && !array.ownsMember(m.getDeclaration()))
             reject(m, "Array supports empty, size and iterator");
         if (!(value.type() instanceof Reference)) {
-            var type=m.getPrimary().getTypeModel();
             if(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p
                     && p.getSatisfiedTypes().size()==1 && numericProtocols.contains(p.getSatisfiedTypes().getFirst().getDeclaration())
                     && m.getDeclaration().getContainer() instanceof ClassOrInterface c && numericProtocols.contains(c)
@@ -7695,6 +8005,8 @@ final class ScalarLowering {
         }
         if(raw.type()==Kind.NULL && (target instanceof OptionalValue || target instanceof OptionalReference))
             return new CastExpr(target,new CastExpr(Kind.ERASED,raw,loc(n)),loc(n));
+        var adaptedOptional = fixedOptionalBoundary(raw, target, n);
+        if (adaptedOptional != raw) return adaptedOptional;
         if(target instanceof NextResult next) {
             if (next.element() instanceof OptionalValue optional && optional.runtimeBox()
                     && (raw.type() == optional.present() || raw.type() instanceof OptionalValue value
@@ -7853,6 +8165,7 @@ final class ScalarLowering {
             exactStreams(argument.getExpression(),declared,argument);
             input = upstreamEmptyBoundary(input, argument.getExpression(), k);
             input = upstreamIterableArgument(input, argument.getExpression(), k, applied);
+            input = iterationValue(input, k, argument.getExpression().getTypeModel(), applied, argument.getExpression());
             if (!declared.isExactly(applied)) {
                 exactStreams(argument.getExpression(), applied, argument, true);
                 if (primary instanceof Tree.ExtendedTypeExpression) {
@@ -7898,12 +8211,13 @@ final class ScalarLowering {
         stringReceivers.add(model);
     }
     private Function computedGetter(Value value, Tree.SpecifierOrInitializerExpression specifier, Node n, Kind kind) {
-        exactStreams(specifier.getExpression(),value.getType(),n);
-        var expression = expr(specifier.getExpression());
+        var source = specifier.getExpression();
+        exactStreams(source, value.getType(), n);
+        var expression = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
         consume(expression, kind, n);
         var result=resultCarrier(value,kind,n);
         return new Function(memberBinding(value), result, List.of(),
-                List.of(stmt("return", null, result, convertMemberResult(expression,kind,value,n), List.of(), List.of(), specifier.getExpression())),
+                List.of(stmt("return", null, result, convertMemberResult(expression,kind,value,n), List.of(), List.of(), source)),
                 loc(n), value.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(value));
     }
     private TopLevelValue topLevelValue(Tree.AttributeDeclaration attribute) {
@@ -7918,7 +8232,7 @@ final class ScalarLowering {
         Expr result;
         loweringTopLevelValue = true;
         try {
-            result = expr(source);
+            result = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
         } finally {
             loweringTopLevelValue = false;
         }
@@ -8309,8 +8623,10 @@ final class ScalarLowering {
                             lowered.add(new Function(memberBinding(value), kind, List.of(), List.of(), loc(attribute), BodyKind.ABSTRACT, bind(value)));
                         } else if (!formalOwner && specifier != null && !(specifier instanceof Tree.LazySpecifierExpression)) {
                             var stored = stored(value, kind, value.isVariable(), attribute); state.add(stored);
-                            exactStreams(specifier.getExpression(),value.getType(),attribute);
-                            var expression = expr(specifier.getExpression()); consume(expression, kind, attribute);
+                            var source = specifier.getExpression();
+                            exactStreams(source, value.getType(), attribute);
+                            var expression = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
+                            consume(expression, kind, attribute);
                             initializer.add(stmt("store", stored.field(), null, boundary(expression,kind,attribute), List.of(), List.of(), attribute));
                         } else {
                             if (value.isVariable()) reject(attribute, "Computed variable properties are unsupported");
@@ -8323,6 +8639,15 @@ final class ScalarLowering {
             }
             var receiver = required(references.get(owner));
             lowered.addAll(memberDefaultExpressions.getOrDefault(owner, List.of()));
+            if (owner == originalIterable) {
+                for (var member : streamBodies.get(originalIterable)) {
+                    var slot = member.getDeclarationModel();
+                    if (privateIterationOverrides.contains(slot)) lowered.add(iterationOverrideMarker(slot, false, syntax));
+                }
+            } else {
+                for (var slot : privateIterationImplementations.getOrDefault(owner, List.of()))
+                    lowered.add(iterationOverrideMarker(slot, true, syntax));
+            }
             if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
             SingletonOwnership ownership = ordinaryObject ? new FirstAccessObject(singleton.getDeclarationModel().getName())
                     : enumeratedCase ? SingletonHolder.INSTANCE : null;

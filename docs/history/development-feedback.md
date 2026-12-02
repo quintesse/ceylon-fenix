@@ -18285,3 +18285,50 @@ Independent review accepted the timing investigation. On 2026-12-02,
 the user directed that M24 recovery increments record timed suite totals
 and proceed without a runtime-growth investigation when the wrapper
 finishes below 600 seconds. The decision applies to the remainder of M24.
+
+### Nullable Iterable, Iterator and Callable transport
+
+The focused JVM and CLI checks executed eleven cases in 31.226 seconds
+with exit zero. The maintained cases include both prior mixed map
+failures, declaration-driven native and private dispatch, and packaged
+and embedded neighbors. Six additional exact review probes verified
+source getter and fold dispatch, an unrelated refinement, a round trip
+and failure order. The final focused wrapper ran five cases in 17.784
+seconds with exit zero. The maintained CLI test also exercises a listed
+nullable producer, the retained relay, private `each`, comprehension,
+constructor arguments, indirect calls, lambda results and omitted defaults.
+Twelve exact review sources compiled and ran on stock Java 25 with
+`--limit-modules java.base -Xverify:all` and the pinned JARs. [Initial focused wrapper](<E:/fenix-validation/bootstrap-m24-nullable-iteration-20261202/evidence>) · [Final focused wrapper](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/focused>) · [Exact probes replayed from the frozen package](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence/reviewer-probes/summary.json>)
+
+The source-only replicas used Temurin JDK 25.0.4.1 on Windows 11 Pro
+build 26200 with an AMD Ryzen 9 5950X, offline Gradle 9.2.1, four
+Gradle workers and the three pinned runtime JARs. None had a sibling
+legacy checkout. The timed suites ran serially through wrapper exit.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+First frozen tree `fea2950487a7c7e33fe0a44cb2243caf102c3942` ran 705 cases
+in 352.291 seconds and exited 1. CLI passed 78 of 122, JVM passed 315 of
+409, and the typechecker passed all 174. There were 138 failures and
+no skips. Both mixed map cases recovered. The later private context
+corrections were frozen separately. [First frozen wrapper, manifest and XML](<E:/fenix-validation/bootstrap-m24-nullable-iteration-20261202/evidence>)
+
+Second frozen tree `d840d211572e8077ac750039e09fe9b9f5dc29c3` ran 705 cases
+in 354.284 seconds and exited 1. CLI passed 77 of 122, JVM passed 315 of
+409, and the typechecker passed all 174. There were 139 failures and
+no skips. The new expanded fold witness failed at the listed producer
+conversion. Its inferred null singleton now normalizes to the checked
+nullable Integer carrier before forming the public view. [Second frozen wrapper, manifest and XML](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-2-20261202/evidence>)
+
+Final frozen tree `131193cd22e51a34c8ef7f781da962b5929c287e` ran 705 cases
+in 339.938 seconds and exited 1. CLI passed 78 of 122, JVM passed 315 of
+409, and the typechecker passed all 174. The suite recorded 138 failures
+and zero skips. Compared with `e217879f`, the two preserved map cases
+recovered and the new fold boundary case passed. Every previous passing
+case still passed. All 1,960 frozen path digests and three pinned JARs
+matched across the run. The separate `:cli:prepareCompiler` invocation
+succeeded in 1.084 seconds with the same offline and worker settings.
+The user’s 600-second M24 threshold calls for suite timing and totals
+for this run. [Final frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence>) · [Preceding closure comparison](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence/comparison-vs-inherited-defaults.json>)
