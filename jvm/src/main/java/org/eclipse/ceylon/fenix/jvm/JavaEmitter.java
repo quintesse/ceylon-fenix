@@ -403,7 +403,6 @@ final class JavaEmitter {
         for (var f : app.functions()) function(f, true, false);
         if (app.usesFirstAccess()) firstAccess(true);
         for (var value : app.values()) topLevelValue(value);
-        if (app.copiesProcessArguments()) emitProcessArgumentCopy(app.array());
         if (app.stringIterableBridge() != null) emitStringIterableBridge(app.stringIterableBridge());
         if (narrowsAppliedResult) {
             line("@java.lang.SuppressWarnings(\"unchecked\")", null);
@@ -415,18 +414,6 @@ final class JavaEmitter {
                 + storeArguments + app.entry() + "(); }", null);
         line("}", null);
         return output();
-    }
-    private void emitProcessArgumentCopy(ArrayOwner array) {
-        var sequence = array.sequence();
-        line("private static " + type(sequence.sequential()) + " " + UpstreamIteration.COPY_ARGUMENTS
-                + "(" + type(UpstreamIteration.STRINGS) + " arguments) {", null);
-        line("if (arguments.getEmpty()) return " + singleton(sequence.empty()) + ";", null);
-        var object = reference("java.lang.Object");
-        line(object + "[] elements = new " + object + "[" + reference("java.lang.Math")
-                + ".toIntExact(arguments.getSize())];", null);
-        line("for (int i = 0; i < elements.length; i++) elements[i] = arguments.getFromFirst(i).toString();", null);
-        line("return new " + type(sequence.arraySequence()) + "(new " + type(array.type()) + "(elements, false));", null);
-        line("}", null);
     }
     private void emitStringIterableBridge(IterableBridge bridge) {
         var string = reference(LanguageRuntime.STRING);
@@ -599,21 +586,9 @@ final class JavaEmitter {
         var name = type(array.type());
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
-        var sequence = array.sequence();
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        if (sequence != null) {
-            line("private final boolean admitsNull;", array.constructor());
-            line("private " + name + "(java.lang.Object[] elements, boolean admitsNull) {", sequence.location());
-            line("this.elements = elements;", sequence.location());
-            line("this.admitsNull = admitsNull;", sequence.location());
-            line("}", null);
-            line("private boolean " + ArrayOwner.ADMITS_NULL
-                    + "() { return admitsNull; }", sequence.location());
-        }
-        line("private " + name + "(" + type(array.iterable()) + " source"
-                + (sequence == null ? "" : ", boolean admitsNull") + ") {", array.constructor());
-        if (sequence != null) line("this.admitsNull = admitsNull;", array.constructor());
+        line("private " + name + "(" + type(array.iterable()) + " source) {", array.constructor());
         line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
         line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
         line("java.lang.Object elem;", array.constructor());
@@ -624,9 +599,6 @@ final class JavaEmitter {
         line("}", null);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
-        line("private java.lang.Object " + ArrayOwner.INDEX + "(long index) {", array.constructor());
-        line("return index < 0 || index >= elements.length ? null : elements[(int) index];", null);
-        line("}", null);
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
         line("private int index = 0;", array.cursor());
@@ -638,13 +610,6 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
         line("}", null);
-        if (sequence != null) {
-            var at = sequence.location();
-            line("public " + type(sequence.sequential()) + " " + sequence.sequenceSlot() + "(boolean elementAdmitsNull) {", at);
-            line("if (" + ArrayOwner.EMPTY + "()) return " + singleton(sequence.empty()) + ";", at);
-            line("return new " + type(sequence.arraySequence()) + "(new " + name + "(elements.clone(), admitsNull));", at);
-            line("}", null);
-        }
         line("}", null);
     }
     private void checkedInt(String result, String expression, Location at) {
@@ -669,24 +634,12 @@ final class JavaEmitter {
         line("return new $cursor("+initialization+");",p.initialization().location());
         line("}",null);
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
-        boolean ownedIndexes = p.source() == ProducerSource.OWNED_INDEXES;
-        if (ownedIndexes) {
-            line("private final long $limit;",p.location());
-            line("private long $position;",p.location());
-            line("private $cursor(long size) { $limit=size; }",p.location());
-        } else {
-            line("private final "+type(p.iterator())+" $source;",p.location());
-            line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
-        }
+        line("private final "+type(p.iterator())+" $source;",p.location());
+        line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
         line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
         line("while (true) {",p.location());
-        if (ownedIndexes) {
-            line("if ($position >= $limit) return "+singleton(p.finished())+";",p.location());
-            line("final long $pulled = $position++;",p.location());
-        } else {
-            line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
-            line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
-        }
+        line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
+        line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
         instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
         var recovered=expression(p.recovery());
         line("final "+type(p.element().type())+" "+p.element().binding()+" = "+recovered+";",p.recovery().location());

@@ -369,28 +369,23 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
-    record ArraySequenceBridge(Reference sequential, Reference arraySequence, Reference empty, String sequenceSlot,
-                               Location location) {}
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      ArraySequenceBridge sequence, Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput) {
+                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput) {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
-        static final String INDEX = "$index";
         static final String ITERATOR = "$iterator";
-        static final String ADMITS_NULL = "$admitsNull";
-        static final String COPY_VIEW = "$copyView";
     }
     record IterableBridge(Reference source, String iteratorSlot, String nextSlot) {}
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
-                       boolean readsProcessArguments, boolean copiesProcessArguments, IterableBridge stringIterableBridge) {
+                       boolean readsProcessArguments, IterableBridge stringIterableBridge) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
             this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, false, null);
+                    false, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
