@@ -2152,6 +2152,13 @@ final class ScalarLowering {
             return signature(new Logical(Kind.VOID,List.of()),unit.getCallableArgumentTypes(type).stream().map(t->closed(t,site)).toList(),site);
         return scalar(type,site);
     }
+    private Kind appliedFunctionParameter(org.eclipse.ceylon.model.typechecker.model.Parameter parameter, Type type, Node site) {
+        var checked = specializedType(type).resolveAliases();
+        if (checked.getDeclaration() == unit.getCallableDeclaration()
+                && hasEntryOwner(unit.getCallableReturnType(checked)))
+            return callable(checked, site, true);
+        return appliedParameter(parameter, checked, site);
+    }
     private boolean identityValue(Expr value) {
         return value.type() == Identity.IDENTIFIABLE
                 || value.type() instanceof Reference r
@@ -2236,6 +2243,9 @@ final class ScalarLowering {
             || n instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function callback && callback.isDeclaredVoid();
     }
     private Callable callable(Type t, Node n) {
+        return callable(t, n, false);
+    }
+    private Callable callable(Type t, Node n, boolean applied) {
         if (sourceLibrary) {
             reject(n, "JVM callable publication requires a supported public calling convention");
         }
@@ -2249,7 +2259,9 @@ final class ScalarLowering {
         var parameters = types.stream().map(a -> closed(a, n)).toList();
         var resultType=unit.getCallableReturnType(t);
         var result = resultType.isExactly(unit.getAnythingType()) && voidCallableSite(n)
-            ? new Logical(Kind.VOID,List.of()) : closed(resultType, n);
+            ? new Logical(Kind.VOID,List.of())
+            : applied && hasEntryOwner(resultType) ? new Logical(entryKind(resultType, n), List.of())
+            : closed(resultType, n);
         return signature(result, parameters, n);
     }
     private boolean emptyPredicateType(Type type) {
@@ -2312,7 +2324,8 @@ final class ScalarLowering {
                     ? parameterType(f.getInitializerParameter())
                     : ((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType();
             var k = required(bindingKinds.get(d));
-            if (!(k instanceof CallbackPack) && !(k instanceof Callable callable && callable.ranged())
+            if (!(k instanceof CallbackPack) && !(k instanceof Callable callable && (callable.ranged()
+                    || d.isParameter() && appliedFunctionBodies.containsKey(d.getContainer())))
                     && !k.equals(frame.listedEntryPayload)
                     && !provenListCarrier(capturedType, k))
                 closed(capturedType, n);
@@ -3839,7 +3852,8 @@ final class ScalarLowering {
             var physicalSequenceParameter = selectedSequenceBody()
                     && (streamDispatch(model)) && root(model) != model
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
-            var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
+            var kind = applied ? appliedFunctionParameter(pm, parameterType(pm), p)
+                    : parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
             if (pm.isDefaulted() && ordinaryApplicationFunctions.contains(model))
                 defaultExpressions.add(lowerDefault(p, td, kind, parameters, List.of()));
             if (pm.isDefaulted() && defaults == model)
@@ -5322,23 +5336,8 @@ final class ScalarLowering {
     }
 
     private Expr checkedCallableReference(Tree.Term site) {
-        if (site instanceof Tree.BaseTypeExpression type
-                && type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class constructor
-                && type.getTarget() != null && type.getTarget().getFullType().isExactly(type.getTypeModel())) {
-            if (concreteNongenericSourceClass(constructor) && constructor.getParameterList() != null) {
-                var parameters = constructor.getParameterList().getParameters();
-                if (parameters.stream().anyMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()))
-                    reject(site, "Constructor values require fixed required parameters");
-                var signature = callable(type.getTypeModel(), type);
-                var carrier = required(references.get(constructor));
-                return fixedClosure(signature, null, inputs -> {
-                    var arguments = new ArrayList<Expr>();
-                    for (int index = 0; index < inputs.size(); index++)
-                        arguments.add(boundary(inputs.get(index), parameterKind(parameters.get(index), type), type));
-                    return new ConstructExpr(carrier, carrier.binding(), arguments, loc(type));
-                }, type);
-            }
-        }
+        var constructor = constructorReference(site, null, null);
+        if (constructor != null) return constructor;
         if (site instanceof Tree.QualifiedMemberExpression member) {
             var qualifier = unboundCallableOwner(member);
             if (qualifier != null) {
@@ -5356,6 +5355,37 @@ final class ScalarLowering {
                         return reference(method, receiver, applied, qualifier.getType(), member);
                     return property(declaration, receiver, member, applied);
                 }, member);
+            }
+        }
+        return null;
+    }
+
+    private Expr constructorReference(Tree.Term site, Type expected, Callable contextual) {
+        if (site instanceof Tree.BaseTypeExpression type
+                && type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class constructor
+                && type.getTarget() instanceof Type application && constructor.getParameterList() != null) {
+            var applied = specializedType(application);
+            var actual = specializedType(type.getTypeModel());
+            boolean checkedEntry = contextual != null && hasEntryOwner(applied);
+            if (specializedType(application.getFullType()).isExactly(actual)
+                    && (expected == null || actual.isExactly(expected))
+                    && (checkedEntry || concreteNongenericSourceClass(constructor)
+                        || contextual != null && ordinarySourceClass(constructor) && !constructor.isAbstract())) {
+                var parameters = constructor.getParameterList().getParameters();
+                if (parameters.stream().anyMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()))
+                    reject(site, "Constructor values require fixed required parameters");
+                var signature = contextual == null ? callable(actual, type) : contextual;
+                var carrier = checkedEntry ? entryKind(applied, type) : required(references.get(constructor));
+                return fixedClosure(signature, null, inputs -> {
+                    var arguments = new ArrayList<Expr>();
+                    for (int index = 0; index < inputs.size(); index++) {
+                        var parameter = parameters.get(index);
+                        var kind = checkedEntry ? scalar(applied.getTypedParameter(parameter).getType(), type)
+                                : parameterKind(parameter, type);
+                        arguments.add(boundary(inputs.get(index), kind, type));
+                    }
+                    return new ConstructExpr(carrier, carrier.binding(), arguments, loc(type));
+                }, type);
             }
         }
         return null;
@@ -7308,8 +7338,9 @@ final class ScalarLowering {
             var expected = specializedType(target.getTypedParameter(formal).getFullType());
             var actual = specializedType(expression.getTypeModel());
             exactStreams(expression, expected, expression);
-            var kind = appliedParameter(formal, expected, expression);
-            var value = ungroup(expression) instanceof Tree.FunctionArgument lambda && kind instanceof Callable callback
+            var kind = appliedFunctionParameter(formal, expected, expression);
+            var value = kind instanceof Callable callback ? constructorReference(ungroup(expression), expected, callback) : null;
+            if (value == null) value = ungroup(expression) instanceof Tree.FunctionArgument lambda && kind instanceof Callable callback
                     && unit.getCallableReturnType(actual).isSubtypeOf(unit.getNullType())
                     ? lambda(lambda, callback, true) : valueExpr(expression, kind);
             value = upstreamEmptyBoundary(value, expression, kind);
@@ -7335,6 +7366,13 @@ final class ScalarLowering {
             return entryConstructorArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
         if (formal != null && entryMemberParameter(formal))
             return entryMemberArgument(expression, member.getTarget().getTypedParameter(formal).getFullType());
+        if (formal != null && ungroup(expression) instanceof Tree.BaseTypeExpression) {
+            var expected = specializedType(member.getTarget().getTypedParameter(formal).getFullType());
+            if (expected.resolveAliases().getDeclaration() == unit.getCallableDeclaration()) {
+                var constructor = constructorReference(ungroup(expression), expected, callable(expected.resolveAliases(), expression));
+                if (constructor != null) return constructor;
+            }
+        }
         return expr(expression);
     }
     private Expr integerVariadicCall(Tree.InvocationExpression call, Tree.BaseMemberExpression member,
@@ -7757,25 +7795,7 @@ final class ScalarLowering {
                 || !specializedType(application.getFullType()).isExactly(expected))
             reject(term, "Entry callback requires the directly supplied original Entry<String,Integer> constructor");
 
-        var constructor = (Tree.BaseTypeExpression)term;
-        var application = specializedType((Type)constructor.getTarget());
-        var callback = entryConstructorSignature(expected, term);
-        var carrier = entryKind(application, term);
-        var parameters = new ArrayList<Parameter>();
-        var arguments = new ArrayList<Expr>();
-        for (var parameter : originalEntry.declaration().getParameterList().getParameters()) {
-            var kind = scalar(application.getTypedParameter(parameter).getType(), term);
-            var name = bind(parameter.getModel());
-            parameters.add(new Parameter(kind, name));
-            arguments.add(new LocalRead(kind, name, loc(term)));
-        }
-        var result = new ConstructExpr(carrier, carrier.binding(), arguments, loc(term));
-        var adapter = "$closure" + nextClosure++;
-        closures.add(new Closure(adapter, callback, List.of(),
-                new Function("$invoke", carrier, parameters,
-                        List.of(stmt("return", null, carrier, result, List.of(), List.of(), term)), loc(term)),
-                false, loc(term)));
-        return new ConstructExpr(callback, adapter, List.of(), loc(term));
+        return required(constructorReference(term, expected, entryConstructorSignature(expected, term)));
     }
 
     private Expr entryMemberArgument(Tree.Term argument, Type expected) {
@@ -9303,7 +9323,7 @@ final class ScalarLowering {
             for (var satisfied : streamProtocol(model) || upstreamBase != null ? List.<Type>of() : model.getSatisfiedTypes()) {
                 var type = specializedType(satisfied).resolveAliases();
                 if (pairStreamType(type, unit) && local == null) reject(syntax, "Fixed-pair producers require a listed stream");
-                if (entryStreamType(type)) reject(syntax, "Entry producers require a listed stream");
+                if (entryStreamType(type) && local == null) reject(syntax, "Entry producers require a listed stream");
                 var ref = references.get(type.getDeclaration());
                 if (ref == null || !(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface)
                         ) reject(syntax, "Satisfaction requires admitted source interfaces");

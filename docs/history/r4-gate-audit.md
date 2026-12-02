@@ -4582,3 +4582,34 @@ test blobs match the reviewed tree. It recovered the original `zipPairs`
 case and passed the added independent fixture. All
 earlier passing cases still pass. The branch remains on hold with 127
 reported failures. [Current reproducers](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#fixed-tuple-callable-transport)
+
+#### Contextual checked constructor references
+
+At 127 reported failures, the original `zipEntries` case is the leading
+candidate. It reports eight refusals on Entry callable signatures in
+the checked `mapPairs` body, then six dependent diagnostics. The
+predicted gain is one existing test, with original
+`zip.ceylon:32` and `pairs.ceylon:50` execution, fresh allocation per
+pull and independent replay. An application-defined generic class
+passed to a separately named typed helper will check the same
+constructor value path. Existing rejections of constructor expressions
+without an expected callable type serve as controls. Public Sequential
+literals are the runner-up with one independent CLI case, whose first
+blocked statement assigns `[]` to an explicit public String sequence.
+
+Constructor arguments use the checked class application and exact
+expected callable type. The existing closure path gives each invocation
+the constructor's required operands in declaration order and converts
+them to the same carriers as direct construction. The original Entry
+constructor uses the existing checked private owner. An applied function
+binds the closed callback signature before a nested cursor captures it.
+
+Independent round 1 review approved frozen tree
+`6a4cee33dd56623420e8c17d6fdbcaf0dd377a0e`. The maintained
+`zipEntries` case now executes the original `zip.ceylon` body through
+the original `mapPairs` cursor. It observes distinct Entry objects on
+separate pulls, stable carrier identity and ordered independent replay.
+The added generic constructor witness and existing constructor callback
+controls pass. All earlier passing cases still pass, and the branch
+remains on hold with 126 reported failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#contextual-constructor-references)

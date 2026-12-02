@@ -18579,3 +18579,42 @@ the already-failing cases retain their diagnostic classifications.
 All 1,960 frozen path digests and three pinned JAR hashes matched. A
 separate `:cli:prepareCompiler` invocation succeeded in 1.104 seconds.
 [Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/status-vs-local-objects.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-tuple-callables-20261202/evidence/diagnostic-class-changes.json>)
+
+### Contextual constructor references
+
+The final focused wrapper passed six cases in 12.510 seconds. They
+cover the original Entry constructor callback and its retained
+rejections, original `zipEntries` and `zipPairs`, independent `mapPairs`
+replay, and an application-defined generic constructor passed to
+positional and named calls.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/focus-final.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/focus-final>)
+
+The sibling-free replica of `6a4cee33dd56623420e8c17d6fdbcaf0dd377a0e`
+used Temurin JDK 25.0.4.1 on Windows 11 Pro build 26200 and the three
+pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 after 414.648 seconds. It ran 713 cases, with 587
+passes, 126 failures and zero skips. CLI passed 79 of 124, JVM passed
+334 of 415, and the typechecker passed all 174. The existing original
+`zipEntries` case recovered and the added constructor case passed.
+Every previous passing case still passes. The previously failing cases
+retain their diagnostic classifications. All 1,960 frozen path digests
+and three pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/status-vs-tuple-callables.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/diagnostic-class-changes.json>)
+
+A separate `:cli:prepareCompiler` succeeded in 1.190 seconds. Stock
+JDK 25 verified the original program in classes and an executable JAR.
+The source map includes `zip.ceylon:32:34`, `pairs.ceylon:50` and
+`Entry.ceylon:20`. Disassembly shows the closure's constructor call
+targets the packaged application-private Entry class. The independent
+generic constructor ran in classes and JARs with embedded and pinned
+runtimes and observed both operand order and distinct allocation.
+The original program with pinned inputs still reports located carrier
+diagnostics and publishes no artifact, as did its predecessor. The
+standalone generic constructor expression without an expected callable
+type also exited 1 with a located diagnostic.
+[Stock CLI, JDK and disassembly checks](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/stock-probes>)

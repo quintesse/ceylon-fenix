@@ -291,6 +291,34 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Entry.ceylon\t20\t31")));
     }
 
+    @Test void typedHelpersInvokeOrdinaryGenericConstructorsInSourceOrder() throws Exception {
+        objects.execute("""
+                class Box<T>(shared T item) {
+                    print("construct");
+                }
+                String mark(String text) {
+                    print(text);
+                    return text;
+                }
+                void replay(Box<String>(String) create, String seed) {
+                    print("helper");
+                    value first = create(mark(seed + " first"));
+                    value second = (create)(mark(seed + " second"));
+                    print(first.item);
+                    print(second.item);
+                }
+                shared void run() {
+                    replay(Box<String>, mark("positional"));
+                    replay {
+                        seed = mark("named");
+                        create = Box<String>;
+                    };
+                }
+                """, "positional\nhelper\npositional first\nconstruct\npositional second\nconstruct\n"
+                + "positional first\npositional second\nnamed\nhelper\nnamed first\nconstruct\n"
+                + "named second\nconstruct\nnamed first\nnamed second\n");
+    }
+
     @Test void originalEntryConstructorCallbackRequiresDirectOriginationAndUse() throws Exception {
         String helper = "String->Integer apply(String->Integer make(String k,Integer n), String k,Integer n) => make(k,n); ";
         RejectionBatch.reject(temp.resolve("entry-callback-boundaries"), List.of(
