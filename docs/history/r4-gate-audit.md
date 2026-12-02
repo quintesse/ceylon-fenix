@@ -3669,6 +3669,27 @@ checked original Iterable.map witnesses all passed. Both split map
 applications stopped in lowering at qualified member expressions, leaving
 their packaged execution and class-origin assertions unreached.
 
+### M24 candidate 2 comparison
+
+The clean run at `f7b3eafc46bd4df9b00bda0ce4b701c3d8c783a9` exited 1
+in 321.038 seconds. All 702 cases ran with 553 passes, 149 failures, and
+zero skips. CLI had 46 failures, JVM had 103, and typechecker retained all
+174 baseline IDs with no failures. The same two profile authentication
+cases are absent, with a passing native archive replacement. The renamed
+upstream archive guard now passes. No case is unaccounted for.
+
+Nine cases recovered compared with candidate 1. Three previously passing
+cases failed. The packaged upstream ballot tally reached a carrier
+conversion error passing `Sequential<String>` to a checked helper.
+The grouped generic and recursive-protocol rejection tests did not
+produce a located diagnostic for their `noop` and `increasingKey` import
+probes, respectively.
+
+The [candidate 2 regression index](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/regression-index.md>)
+and [case and class comparison](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/regression-index.json>)
+record the selectors, exact JUnit report identities, and changed outcomes.
+[Wrapper timing and command](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/completion.json>)
+
 ### M24 frozen candidate and retired tooling
 
 Candidate `5f68b58c` removes the 78 Product and 46 Linked production files present at `6fa6c4d6`. No original language-library Ceylon source changed. The builder retains one native archive and the application linker accepts the pinned upstream distribution as explicit local input. The M23 builder accepted the following historical profiles. Each flag and the registered launcher are retired tooling. The behavioral losses from their former implementations are tracked independently in the witness ledger.
