@@ -4134,6 +4134,31 @@ class CompileCommandTest {
         assertTrue(conflict.err.contains("Util collides with language runtime binary"), conflict.err);
         assertFalse(Files.exists(dir.resolve("rejected")));
 
+        fixture("""
+                void probe(Integer? number) { print(className(number)); }
+                shared void run() {
+                    print(className(1.5));
+                    print(className(Byte(1)));
+                    print(className(true));
+                    print(className("text"));
+                    probe(null);
+                    probe(42);
+                }
+                """);
+        var linked = command(withUpstreamRuntime(runtime, "--out", "names", "--entry", "run", "test.ceylon"));
+        assertEquals(0, linked.exit, linked.err);
+        assertBatchExit("", packFixture("names.jar", "names/classes"));
+        assertBatchExit("""
+                ceylon.language.Float
+                ceylon.language.Byte
+                ceylon.language.true_
+                ceylon.language.String
+                ceylon.language.null_
+                ceylon.language.Integer
+                """, process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                "names.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime),
+                "org.eclipse.ceylon.fenix.generated.Program")));
+
         assertGroupedApplicationRejections("unsupported-boxed-names", List.of("1.5", "Byte(1)", "true", "\"text\"", "number").stream()
                 .map(expression -> new Refusal("void probe(Integer? number) { print(className(" + expression + ")); }\nshared void run() {}",
                         "No public boxed representation for")).toList(),
