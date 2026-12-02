@@ -3629,6 +3629,46 @@ Their expected runtime and reflection oracles were therefore unexecuted.
 | `SequenceCompilerTest#joinedSplitPreservesSeamAndRedispatchesThroughTheOriginalDefault` | Original delegated split, shared seam halves and left-only size demand with failure propagation | Split returning a tuple and the joined append producing its receiver |
 | `SequenceCompilerTest#sequencePairsPreservePositionsAndOwnersThroughHelpers` | Retained pair positions, nullable owner identity and left-to-right argument effects | Checked split/pair helpers mixed with original sequence operations |
 
+### M24 candidate 1 regression index
+
+The sibling-free clean run of `5f68b58c7900641586c8671e931768afa85e5921`
+completed all three test tasks. The wrapper exited 1 in 329.527 seconds.
+The [regression index](<E:/fenix-validation/bootstrap-m24-candidate-1-20261202/evidence/regression-index.md>)
+groups all 155 failed cases by capability and gives the observed diagnostic,
+baseline behavior or fixture oracle, and a Gradle selector for each.
+The [case and class comparison](<E:/fenix-validation/bootstrap-m24-candidate-1-20261202/evidence/regression-index.json>)
+contains exact test IDs, complete failure text, and the SHA-256 of every
+input XML. The [comparison script](<E:/fenix-validation/bootstrap-m24-candidate-1-20261202/evidence/compare-regressions.py>)
+used the archived M23 and frozen M24 reports without supplemental XML.
+[Wrapper timing and command](<E:/fenix-validation/bootstrap-m24-candidate-1-20261202/evidence/completion.json>)
+
+| Project | M23 cases | M24 cases | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CLI | 115 | 120 | 73 | 47 | 0 |
+| JVM | 407 | 408 | 300 | 108 | 0 |
+| Typechecker | 174 | 174 | 174 | 0 | 0 |
+| Total | 696 | 702 | 547 | 155 | 0 |
+
+All three absent M23 IDs match the frozen source diff. The two
+`LanguageLibraryBuilderTest` cases `rejectsUnverifiedComparisonRuntimeBeforeEmission`
+and `rejectsUnverifiedOrderingRuntimeBeforeEmission` tested malformed archives
+and class collisions for retired packaging profiles. The native-archive
+replacement `rejectsModifiedNativeBindingsBeforeEmission` passed, including
+modified, missing, extra and duplicate entries and a dependency collision.
+The real comparison and ordering program witnesses remain executable tests.
+The CLI renamed `rejectsBoxedSliceChangesCollisionsAndUnsupportedArguments`
+to `rejectsUpstreamArchiveChangesCollisionsAndUnsupportedArguments`.
+The renamed case reached its Ceylon argument checks after the mutation and
+collision probes. It failed when a batch application compiled where the
+fixture expected a located rejection. There are no unaccounted absent IDs.
+
+Of the 155 failures, 152 retain exact M23 IDs. The other three are the
+renamed archive guard and the split source-only and private/public map
+reproducers. The public native `className`, checked Pipeline 42/40 and
+checked original Iterable.map witnesses all passed. Both split map
+applications stopped in lowering at qualified member expressions, leaving
+their packaged execution and class-origin assertions unreached.
+
 ### M24 frozen candidate and retired tooling
 
 Candidate `5f68b58c` removes the 78 Product and 46 Linked production files present at `6fa6c4d6`. No original language-library Ceylon source changed. The builder retains one native archive and the application linker accepts the pinned upstream distribution as explicit local input. The M23 builder accepted the following historical profiles. Each flag and the registered launcher are retired tooling. The behavioral losses from their former implementations are tracked independently in the witness ledger.
