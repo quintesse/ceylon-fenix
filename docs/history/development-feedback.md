@@ -18409,3 +18409,75 @@ the three pinned runtime hashes matched across the run. A separate
 `:cli:prepareCompiler` invocation succeeded in 1.071 seconds. The stock
 CLI and JVM probes matched all expected outcomes. The forwarding
 program also verified as an executable JAR. [Final frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/status-vs-materialization.json>) · [Stock launches](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/stock-probes/summary.json>)
+
+### Inherited List position queries
+
+The first focused wrapper ran eight cases in 20.556 seconds and exited
+zero. The cases included the two List position query tests and the
+previous materialization, saved variadic tail, paired stream and
+nullable transport witnesses. [Focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-20261202/focused>)
+
+Both frozen replicas used Temurin JDK 25.0.4.1 on Windows 11 Pro build
+26200 with an AMD Ryzen 9 5950X and the three pinned runtime JARs.
+Gradle 9.2.1 ran offline through wrapper exit, with four workers and
+without the sibling checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first frozen tree `963aa2f8e66c9851500db9347ef5db32a91e02b1`
+ran 708 cases in 412.768 seconds and exited 1. CLI passed 78 of 122,
+JVM passed 328 of 412, and the typechecker passed all 174. There were
+128 failures and zero skips. One original JVM case recovered, the
+added position-query witness passed, and all prior passing cases
+remained passing. All frozen inputs and pinned JAR hashes matched
+across the run. [First frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-list-position-queries-20261202/evidence/status-vs-applied-generic-functions.json>)
+
+The follow-up focused wrapper ran four cases in 15.146 seconds and
+exited zero. The new packaged test verified the direct and bound
+scalar conversions under the pinned runtime. The final change ordered
+the scalar cases deterministically before freezing. [Follow-up focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-2-20261202/focused>)
+
+Eight stock CLI and JDK probes on the second staged compiler matched
+their expected outputs and exits with full verification under
+`java.base`. They cover membership, exact Empty, nonempty last index,
+retained source dispatch, standalone native Array indexing, mixed
+pinned and private traversal, and a nullable mixed-scalar union. The
+retained source-dispatch application also ran as an executable JAR.
+[Stock CLI and JVM probe outputs](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-2-20261202/evidence/stock-probes/summary.json>)
+
+The second frozen tree `01da97b9d4e9420dd2fb87be7dca1b00a08df66d`
+ran 709 cases in 407.906 seconds and exited 1. CLI passed 79 of 123,
+JVM passed 328 of 412, and the typechecker passed all 174. There were
+128 failures and zero skips. The added CLI witness passed and the
+other outcomes matched the first freeze. Frozen paths and pinned JAR
+hashes matched across the run. Review found a misplaced inherited
+default on exact Empty. The follow-up placed inherited bodies according
+to the checked receiver and retained virtual refinements for occupied
+slots. [Second frozen wrapper and status comparison](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-2-20261202/evidence>)
+
+The third frozen tree `331b220e7a6a5e68c5a5f84c9ab594999c9c060b`
+ran 709 cases in 383.634 seconds and exited 1. Its test outcomes
+matched the second freeze, including 128 failures and zero skips.
+The reviewer found that assigning an inherited body by slot also
+assigned it to Empty when Empty already supplied a different checked
+override. The final implementation assigns each resolved declaration
+to the receiver surfaces that use it. It also narrows the physical
+optional getter result to Null for an exact Empty receiver. Seven final
+focused cases passed in 20.367 seconds. [Third frozen wrapper and status comparison](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-3-20261202/evidence>) · [Final focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/focused>)
+
+Eleven stock launches on frozen tree `6f7059f94af3a190195836658b7197d733bd75ae`
+matched their expected exits and output. Seven source-map checks covered
+the distinct Empty and nonempty refinements, the original List and
+ArraySequence delegates, and standalone native Array indexing. The
+Empty-only programs with unrelated materialized storage omitted the
+native Array indexed read. [Final stock launches](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/stock-probes/summary.json>) · [Source-map checks](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/stock-probes/source-map-checks.json>)
+
+The final clean wrapper ran 709 cases in 421.742 seconds and exited 1.
+CLI passed 79 of 123, JVM passed 328 of 412, and the typechecker passed
+all 174. There were 128 failures and zero skips. One original JVM case
+recovered and both added tests passed. Every previous passing case
+still passes. All 1,960 frozen path digests and three pinned JAR hashes
+matched across the run. A separate `:cli:prepareCompiler` invocation
+succeeded in 1.117 seconds. [Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence>) · [Final status comparison](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/status-vs-applied-generic-functions.json>)

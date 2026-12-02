@@ -90,7 +90,7 @@ final class ScalarIr {
     static final Reference OBJECT = new Reference("java.lang.Object");
     static final Reference FIXED_TUPLE_CURSOR = new Reference("$fixedTupleCursor");
     record FixedTupleOwner(Reference sequence, Reference sequential, Reference empty, Reference iterator,
-                           String index, String open, String next, String admitsNull) {}
+                           String index, String open, String next, String admitsNull, String cardinality) {}
     // Logical applications are retained independently of their erased carriers.
     enum Projection { INVARIANT, IN, OUT }
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.

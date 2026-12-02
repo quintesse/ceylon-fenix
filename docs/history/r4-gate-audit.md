@@ -4400,3 +4400,70 @@ verified nominal growth rejection, recursive and forwarded applications,
 named argument order, executable packaging, and embedded and pinned
 runtime execution. The branch remains on hold with 129 reported failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/regression-index.md>) · [Stock probes](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/stock-probes>) · [Clean suite](development-feedback.md#applied-generic-function-calls)
+
+### 2026-12-02 M24 inherited List position queries
+
+This recovery starts from `796bbfc5`. The strongest bounded target in
+the 129 remaining cases is `positionQueriesDemandTheirOriginalDelegates`.
+It compiles two independent applications to distinguish an existing null
+element from an absent position and to verify the original backwards
+lookup of `9`. Broader stream and CLI witnesses also require additional
+sequence operations such as slicing. Stored Span and Measure values are
+the runner-up because they also depend on generic superclass support
+and escaping anonymous cursor bodies.
+
+The predicted path follows each checked query declaration and resolves
+its virtual requirements against the executable sequence owners. The
+correspondence key is Integer after List inheritance. The size and last
+index requirements resolve through the concrete owners. The backwards
+lookup reaches the checked Array read, while the position membership
+query needs no indexed read. An independent retained receiver will
+exercise binding, virtual dispatch, evaluation order and null data.
+
+The compiler derives each admitted slot from the checked List member
+and its refinement. It resolves the receiver's concrete requirements
+before lowering the checked bodies. The private ArraySequence owner
+supplies its original size, iterator and indexed delegates. An exact
+Empty read selects only Empty's body even with an unrelated materialized
+sequence in the same application. A definitely nonempty receiver uses
+the nonempty interface and can reach Sequence's original last index.
+The existing fixed Tuple emits a cardinality implementation when the
+private interface requires that method.
+
+The preserved delegate witness now passes both independent compiles.
+Its source maps retain `List.ceylon:126` and `List.ceylon:100` in their
+respective programs and `ArraySequence.ceylon:35` in both. The reverse
+lookup also maps the native delegate to `Array.ceylon:95`. The membership
+program omits that indexed delegate. An independent user source override
+and retained references verify one receiver evaluation per reference,
+then operands in written order, null membership, absent positions,
+extreme indexes, and an unrelated same-named source method.
+
+Review found that a private materialized sequence can retain upstream
+scalar boxes when pinned libraries are present. Direct and retained
+calls now share a result conversion that checks the actual box and
+preserves null and source references. The packaged CLI witness combines
+public String traversal with private Integer, String and Boolean
+position results and a heterogeneous nullable union. Independent
+probes also verified Float and Byte unions. The pinned String bracket
+read on `process.arguments` alone produced the same backend failure on
+the approved predecessor and the initial List candidate. The packaged
+control uses public size and iteration, which both compile and execute.
+
+Further review exercised an inherited forward lookup on exact Empty.
+That checked List body calls the Empty indexed refinement. The compiler
+now records the receiver surfaces of each resolved checked body. The
+same inherited body can serve both exact receiver surfaces. A separate
+actual override still owns its receiver's method. The witness verifies
+both combinations with an unrelated ArraySequence and fixed Tuple in
+the respective programs. An exact Empty forward lookup maps to
+`List.ceylon:82` and `Empty.ceylon:32` without reaching `Array.ceylon:95`.
+
+#### Independent approval of inherited List position queries
+
+Independent round 4 review approved frozen tree
+`6f7059f94af3a190195836658b7197d733bd75ae`. The closure's compiler and
+test blobs match the reviewed tree. The candidate recovered the
+preserved position-query case and passed both added regressions. All
+earlier passing cases still pass. The branch remains on hold with 128
+reported failures. [Current reproducers](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#inherited-list-position-queries)

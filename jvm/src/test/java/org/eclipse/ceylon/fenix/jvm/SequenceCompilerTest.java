@@ -1411,6 +1411,93 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void positionQueriesRetainBoundReceiversAndKeepEmptyDemandLocal() throws Exception {
+        objects.execute("""
+                class UnusedCursor() satisfies Iterator<Integer?> {
+                    shared actual Integer?|Finished next() { print("unused pull"); return finished; }
+                }
+                class Source() satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("unused open"); return UnusedCursor(); }
+                    shared actual [Integer?+]|[] sequence() { print("override"); return {4,null,9}.sequence(); }
+                }
+                class LocalQuery() {
+                    shared Boolean defines(Integer index) => index == 9;
+                    shared Integer getFromLast(Integer index) => 70 + index;
+                }
+                Integer?[] make() {
+                    print("receiver");
+                    {Integer?*} source = Source();
+                    return source.sequence();
+                }
+                Integer at(String label, Integer index) { print(label); return index; }
+                shared void run() {
+                    value tag = [1,"mixed Tuple"];
+                    print(tag[1]);
+                    value backwards = make().getFromLast;
+                    value contains = make().defines;
+                    print(contains(at("null position", 1)));
+                    print(backwards(at("null read", 1)) else -1);
+                    print(contains(at("absent position", 8)));
+                    print(backwards(at("last", 0)) else -1);
+                    print(backwards(-1) else -2);
+                    print(backwards(-9223372036854775808) else -3);
+                    print(contains(9223372036854775807));
+                    print(LocalQuery().defines(9));
+                    print(LocalQuery().getFromLast(2));
+                }
+                """, "mixed Tuple\nreceiver\noverride\nreceiver\noverride\nnull position\ntrue\nnull read\n-1\n"
+                        + "absent position\nfalse\nlast\n9\n-2\n-3\nfalse\ntrue\n72\n");
+
+        var narrow = objects.execute("""
+                shared void run() {
+                    Integer?[] values = {4, null, 9}.sequence();
+                    [] absent = [];
+                    print(values.size);
+                    print(absent.getFromLast(0) else -1);
+                    value lookup = absent.get;
+                    print(lookup(0) else -2);
+                }
+                """, "3\n-1\n-2\n");
+        var narrowMap = Files.readString(objects.helper.classes(narrow).getParent().resolve("source-map.tsv"));
+        assertTrue(narrowMap.contains("/Empty.ceylon\t29\t"), narrowMap);
+        assertTrue(narrowMap.contains("/Empty.ceylon\t32\t"), narrowMap);
+        assertTrue(narrowMap.contains("/List.ceylon\t82\t"), narrowMap);
+        assertFalse(narrowMap.contains("/List.ceylon\t100\t"), narrowMap);
+        assertFalse(narrowMap.contains("/Array.ceylon\t95\t"), narrowMap);
+
+        var known = objects.execute("""
+                shared void run() {
+                    [Integer?+] values = {4, null, 9}.sequence();
+                    print(values.defines(1));
+                    print(values.getFromLast(0) else -1);
+                    print(values.lastIndex);
+                    [] absent = [];
+                    print(absent.get(0) else -2);
+                    print(values.get(0) else -3);
+                }
+                """, "true\n9\n2\n-2\n4\n");
+        var knownMap = Files.readString(objects.helper.classes(known).getParent().resolve("source-map.tsv"));
+        assertTrue(knownMap.contains("/Sequence.ceylon\t68\t"), knownMap);
+        assertFalse(knownMap.contains("/Empty.ceylon\t29\t"), knownMap);
+        assertFalse(knownMap.contains("/Empty.ceylon\t38\t"), knownMap);
+
+        objects.execute("""
+                Integer? reverse([Integer?+] values) => values.getFromLast(0);
+                shared void run() {
+                    value pair = [7, 8];
+                    print(pair[1]);
+                    Integer?[] maybe = {4, null, 9}.sequence();
+                    if (nonempty maybe) {
+                        print(reverse(maybe) else -2);
+                        print(maybe.lastIndex);
+                    }
+                    [] absent = [];
+                    print(absent.getFromLast(0) else -3);
+                    print(absent.lastIndex else -4);
+                }
+                """, "8\n9\n2\n-3\n-4\n");
+    }
+
     @Test void unsupportedPositionQueriesAndChainedComparisonsPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("position-receivers"), List.of(
                 "Boolean unused(List<Integer> xs) => xs.defines(0);",

@@ -683,6 +683,9 @@ final class JavaEmitter {
         line("return index < 0 ? null : index < prefix.length ? prefix[(int) index] : terminal."
                 + tuple.index() + "(index - prefix.length);", null);
         line("}", null);
+        if (tuple.cardinality() != null)
+            line("public long " + tuple.cardinality() + "() { return prefix.length + (terminal == " + empty
+                    + " ? 0 : ((" + nonempty + ") terminal)." + tuple.cardinality() + "()); }", null);
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
         line("public boolean " + tuple.admitsNull() + "() {", null);
         line("for (boolean position : nullable) if (position) return true;", null);
