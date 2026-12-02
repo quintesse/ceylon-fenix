@@ -3482,3 +3482,94 @@ RuntimeObjectsObserver checks live JVM environment and object storage. Operating
 4. **Preserve native behavior while generalizing the caller.** A verified Java counterpart can remain the implementation of a native declaration. Select its slot from declaration identity and actual classfile data. Test against the Fenix-built artifact and against upstream only when both support the call. For signed/unsigned scalars, nullable boxing, Throwable identity and defining-loader identity, retain a cross-artifact witness for the distinction that actually matters.
 
 A promising first cut is the shared Iterable default/loop/callback convention. Six methods in `IterableLoopsProduct` already feed checked syntax to `CheckedStreamBody.lowerDefault`. The builder still supplies method-specific result/descriptor selection, and `LinkedIterableLoops` reads a closed method list and authenticates its named slots. A replacement needs the source-selected JVM result and callback calling convention, checked/default and receiver-explicit entry points, and the original native forwards. The existing packaged predicate-count and mapped-override cases can exercise callback order and virtual dispatch. A separately named or independently varied body provides the missing proof of generality. This is a dependency observation, with the full inventory available for other retirement choices.
+
+### M24 CLI witness ledger
+
+The CLI harness no longer invokes a retired builder profile.
+Historical linked programs that require Fenix-owned bindings consume a copy of the archive built by
+`LanguageLibraryBuilder.build(Path)`. That archive owns native `className`
+and its metadata. Other former profile owners and the generated
+registered launcher are absent from this archive. The packaged stream
+fixtures use all three authenticated upstream JARs as explicit runtime
+and Java dependencies. Old selected-build
+receipt checks were removed from the mixed witnesses. Their runtime
+oracles, package or class ownership checks at the surviving invocation
+sites, and separately compiled source and Java inputs remain in
+[CompileCommandTest](../../cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java).
+
+The following rows describe the expected results and the candidate
+capabilities each witness depends on. They are source inspection at
+handoff. A missing capability in this table does not establish a
+first failing assertion. An early compilation or linkage failure can
+leave the later assertions in the same row unexecuted.
+
+| CLI test or compound witness | Preserved execution oracle | Candidate dependency to investigate for a failure |
+| --- | --- | --- |
+| `invokesOriginalExtremaWithSeparateJavaConsumer` | `smallest`, `largest`, with right-hand override, observed comparison order, original thrown instance and owner checked by the Java consumer | Public Comparable/Comparison and original extrema functions |
+| `linksStandaloneLanguageSliceAcrossProcessesAndApplicationLoaders` | The 15-line language-slice output, unlinked `finished / true / 8`, and the same Finished instance across separately loaded programs | Linked Finished and `finished_`, embedded scalar owners, authenticated native className |
+| `linksBoxedFloatWithoutDuplicatingItsRuntimeOwner` | `boxed.out` in normal and registered execution, Float nominal type and native numeric equality in BoxedFloatObserver | Public boxed Float and reified descriptors, independent of embedded Byte and registered launch |
+| `transportsFloatThroughIndependentlyCompiledSingletonConsumers` | `float-singleton` output files for boxing, aggregates, extrema, direct and checked Float calls, callable and stream capture, reified absence, Array, formatter, StringBuilder, Float parser and parse result, native aggregate and extrema. FloatSingletonObserver and FloatWitness retain payload, descriptor, failure and Finished checks | Independent producer and consumer ABI for Float, Singleton, Iterator and Callable, public array and number bindings, native formatter/parser/builder and registered launch |
+| `transportsByteThroughIndependentlyCompiledSingletonConsumers` | `boxed.out`, `byte.out` and `numeric.out` through classes, packaged runtime and the Java observer, plus bounded numeric protocol dispatch and executable Float replay combinations | Public Byte and Float with checked number protocols, Singleton/callable ABI and registered launch |
+| `linksOriginalAdditiveDefaultsAcrossIndependentArtifacts` | Java-verified default dispatch, side-effect order and the matching result from an overridden producer across artifacts | Original Summable and Invertible defaults, common numeric/bridge ABI |
+| `linksOriginalBinaryDefaultsAcrossIndependentArtifacts` | Java-verified default and explicit shifts and bridge behavior, including the native Byte result | Original Binary declaration defaults and independent native Byte bridge |
+| `linksOriginalByteOwnerAndPreservesPrivateScalarCarriers` | `boxed.out` and `boxed-byte/edges.out` in linked and embedded forms, plus native Byte verification across all 256 carriers | External Byte owner alongside private scalar carriers, and registered launch |
+| `linksBoxedIntegerWithMixedNumbersAndStreamsInSeparateProcesses` | `boxed.out`, with external Integer className boxing and embedded Float/Byte provenance while private array/stream carriers stay application-owned | Public Integer plus embedded Float and Byte split, authenticated className |
+| `linksBoxedComparisonAcrossProcessesAndApplicationLoaders` | Comparison oracle plus six true lines and sorted 1, 2, 3. Separately loaded apps share the runtime comparison instance | Public Comparison cases, Comparable resolution, ordering call and callback bridges |
+| `linksCheckedComparableAcrossProcessesAndApplicationLoaders` | Checked extrema and comparable output with shared comparison owners, refinement and defining-loader assertions | Public checked Comparable defaults and original ordering calls |
+| `linkedAssertedRankingRunsInClassesAndJars` | The `ordering/asserted-ranking.txt` oracle under both linked and embedded launch | Public ordering comparisons with semantically embedded assertions |
+| `linkedComparisonBatchExitRunsInClassesAndJars` | Portable comparison output plus `comparison/linked-batch-exit.txt` in linked class directories, ordinary JARs and executable JARs | Comparison reversal and className on linked Comparison cases |
+| `streamProjectionFixedTupleAndChainRunInClassesAndJars`, `sequenceViewsRangesAndJoinsRunInClassesAndJars`, `collectionCompositionBatchExitRunsInClassesAndJars` | The exact fixture traces for batch exit, fixed tuple, chaining, views, ranges, joining and collection composition in embedded and upstream-linked launches | Private producer and sequence lowering within an application using the complete upstream archive |
+| `lazyMapRetainsCallbackEffectsBeforeTypedFailureInClassesAndJars`, `lazyEntryMapRetainsNullableItemsAndSharedCallbackStateInClassesAndJars`, `lazyEntryMapStopsAtTypedFailureAndRunsCleanupInClassesAndJars` | Exact callback, null, failure and unwind traces and original Iterable/Entry source positions in embedded and linked outputs | Private lazy map callbacks, checked Entry construction and source mapping in programs with upstream dependencies |
+| `sequenceTupleAndCallArgumentsRunInClassesAndExecutableJars`, `pairedStreamBatchExitRunsInClassesAndExecutableJars`, `entryRecordStageExitRunsInClassesAndExecutableJars`, `originalEntryProducersRunInClassesAndExecutableJars` | Direct call arguments, sequence and tuple cleanup, paired stream pull/callback order and original checked Entry/source mappings under classes and executable JARs | Private producer lowering, original source positions and correct upstream Integer/Finished ownership in a packaged application |
+| `orderedBooleanAssertionsCutOffEffectsAndKeepTheOriginalError`, `mixedAssertionReportsEachFailureAndSkipsTheRemainingConditions` | Failed assertions report the exact conditions, stop later side effects and preserve original error and source claims | Explicit boxed Integer/Finished linkage where the witness needs those owners, plus ordinary assertion lowering |
+| `typedOverflowCatchRunsWithEmbeddedAndLinkedOwners`, `exactAssertionErrorCatchRunsWithEmbeddedAndLinkedOwners` | Located overflow catch and ordered cleanup, plus exact `message / true / done` for the asserted throwable with linked and embedded owners | Public throwable identity and ABI when controls are linked |
+| `originalNothingGetterRunsInEmbeddedClassesAndOrderingLinkedJar` | `ok / cleanup / false` in embedded classes and linked JAR | Checked Nothing getter, public ordering hookup and matching throwable owners |
+| `resourceProtocolsKeepThrowableIdentityWithEmbeddedAndExplicitOwners`, `r3ResourceWitnessRunsInFiveFormsWithVerifiedOwners` | Exact protocol traces with side-effect order, suppressed failures and throwable identity across class and JAR launches | Original resource types and throwable ABI with explicit runtime ownership |
+| `linkedJvmLeavesCallVerifiedRuntimeOwnersFromCeylonAndJava` | Language-slice JVM leaves output and JvmLeafObserver `true / true` | Original selected JVM leaves, native forwarding and authenticated owners in independently compiled Java |
+| `linksSelectedContextualAndRunsRelocatedJavaObserver` | `contextual`, with relocated Java consumer, nested context and resource behavior | Original checked Contextual body and runtime types |
+| `linksNativeStringToSelectedCategoryAndRelocatedCallers` | CategoryObserver boolean trace for `containsEvery` and `containsAny`; NullableArrayObserver, PrimitiveArrayObserver, IterableCollectObserver, ArraySequenceSliceObserver, SequenceSpanObserver and BooleanStreamObserver verify null/data storage, live arrays, collection and sequence/slice traversal; WrapperIterableObserver and OperatingSystemObserver check wrapper and live environment; CheckedOrderingObserver, CheckedNumericObserver, MixedFloatObserver, CompleteIntegerObserver and IntegerParserObserver check native owners and checked operations. Integer parser output includes `128`, the exact unexpected-character message for 😀, and numeric format boundaries | Public String/Category bindings, native scalar and array carriers, checked Iterable/Sequence methods, environment objects, checked/static ordering and numeric bindings and relocated caller ABI |
+| Same Category test, separate serialization JAR | SerializationHelpersObserver checks reference helpers, checked emission, native helpers, generic interfaces, annotation protocols and metadata, including original relocated owners | Serialization reference lifecycle, native/checked owners and shared interface/annotation metadata |
+| `linksOriginalBooleanCasesAndNativeIteratorHelpersWithClosedDescriptors` | `invalid / null` and NominalRuntimeObserver `nominal`, with case, native iterator and descriptor identity | Public Boolean cases, nominal descriptors and native iterator interface/helpers |
+| `linksCharacterAcrossIndependentCursorLibrariesAndGenericProtocols` | Unicode code point 128512 and other exact scalar output, plus CharacterObserver `128512 null finished finished` | Public Character boxing, Iterator dispatch and generic Ordinal/Enumerable protocols |
+| `sharesCanonicalEmptyAcrossIndependentLibrariesAndNativeCallable` | Empty size, null, canonical identity and stable Finished across outputs, independent Java and mixed source callers | Public Empty/Sequential, native Callable, Iterator and cross-artifact identity |
+| `linksNativeOneElementTupleAcrossIndependentLibraries` | One-element and optional Tuple observers, covariant source consumers, null/empty/Finished identity and single operand evaluations | Reified Tuple, Sequence and `emptyOrSingleton` public carriers |
+| `linksSourceSingletonAcrossIndependentLibrariesAndPreservesPrivateSequences` | Original Singleton box identity, null/bounds/Empty, independent cursors and mixed public/private sequence output | Checked Singleton body, original interface refinements, source boundary and private sequence coexistence |
+| `retainsOptionalSingletonDescriptorsAndCursorNullAcrossArtifacts` | Original box and nullable nominal descriptor, null then Finished, eager branch evaluation and private sequence trace | Reified union descriptor and original Singleton/public cursor ABI |
+| `invokesCapturedFixedUnaryCallablesAcrossIndependentLibraries` | `42 through native Callable`, shared capture cells, isolated factories, original failure identity and forwarding | Public Callable fixed unary ABI and independent closure/callback linkage |
+| `invokesLinkedNativeStringThroughCheckedCalls` | Exact Unicode construction, index/overflow and pad effect order. StringObserver checks native String, List, Character, Singleton and canonical traversal | Native String constructor/checked members and public iterable-to-text ABI |
+| `invokesOriginalEveryPairAcrossIndependentLibraries` | Java observer verifies binary descriptors, pull order, null as data and thrown-object identity, plus three true lines from the packaged application | Original everyPair implementation, binary Callable and iterable adapters |
+| `invokesOriginalMapsAcrossIndependentLibraries` | Exact original eager/lazy fixture trace, owner and slot checks, callback identity and boxing observed by SingletonMapObserver | Independent source ABI, eager Singleton and virtual Iterable dispatch, original absence descriptors |
+| Same map test, `verifyPackagedListPrefix` | `combined.out` from normal and registered JAR/directory launches. TextListObserver, RegisteredLanguageObserver and RegisteredModelObserver retain native text, List prefix, paired pull order and model/loader observations | Registered launch, source-backed List prefix and bound methods, common map/callback carriers, registration storage and defining owners |
+| Same map test, `verifyRegisteredTypeMetamodel` | Exact Nothing, type/metamodel, maps/entries, nullable and virtual-slot traces under registered JAR and expanded runtime. TypeMetamodelObserver verifies registered original Nothing and checked slots | Registered launch and descriptor/model ABI across independently compiled declaration/map/iterable libraries |
+| `linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment` | Environment-specific JVM values on application launches and RuntimeObjectsObserver `linked` | Original runtime singleton storage and current environment access through authenticated owners |
+| `linksIndependentIteratorLibrariesAndJavaProducer` | `42 / null / finished / finished` with producer, application, separately compiled consumer and native Java observer | Public Iterator, element descriptors and original Finished owner |
+| `topLevelFirstAccessAcrossFilesAndDefiningLoaders`, `ordinaryObjectFirstAccessSharesValueFailureAndLoaderOwnership` | Exact per-loader initialization/failure traces and original identity across racing or recursive accesses | Existing first-access runtime with explicit Finished, boxed Integer or throwable ownership when the probe requires them |
+
+#### Independent candidate witness execution
+
+- `checkedPipelinePreservesNestedAndDirectCallbackTraces` was replayed
+  with stock JDK 25 `javac` and a JVM using `-Xverify:all` and the three
+  pinned upstream JARs. It printed `cursors ready`, `first 20`,
+  `second 21`, `42`, `second 20`, `40`. The Java observer checks
+  the loaded Iterable owner and repeated exhaustion.
+- `checkedOriginalMapBodyRunsBesideUpstreamRefinements` was replayed
+  with the same JDK and artifacts. The checker verified the pinned
+  Iterable source and the candidate body compiler emitted its original
+  map comprehension. The Java observer checked delayed null boxing,
+  callback count, independent cursors and sticky exhaustion. It
+  independently verified Singleton's eager override and Empty's
+  canonical result through the real upstream classes. The owner
+  checks distinguish generated application helper classes from
+  upstream Iterable, Singleton, Empty and Finished owners.
+- These two replays compiled the candidate `JavaEmitter.java`,
+  `ScalarIr.java`, and `UpstreamIteration.java` into a temporary directory
+  against the available compiler/typechecker dependencies, then generated
+  and compiled the Java fixture classes. They do not establish that the
+  whole candidate distribution compiles.
+- `nativeClassNameArchiveLinksThroughPublicCliWithVerifiedOwner`,
+  `upstreamMapUsesTheOriginalDefaultForSourceReceivers` and
+  `upstreamMapKeepsPublicAndPrivateStreamBoundaries` are independent JUnit
+  cases pending execution on the rebuilt candidate distribution. Their
+  expected results are respectively the native `ceylon.language.null_`
+  and load origin, the nullable source-only trace with virtual map
+  invocation, and the complete 24-line private/public boundary trace.

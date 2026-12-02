@@ -4254,7 +4254,7 @@ class CompileCommandTest {
     }
 
     private void assertLinkedExecutableJar(String expected) throws Exception {
-        assertLinkedExecutableJar(expected, "boxed.jar");
+        assertLinkedExecutableJar(expected, String.join(" ", upstreamRuntimeEntries()));
     }
 
     private void assertLinkedExecutableJar(String expected, String runtime) throws Exception {
@@ -4307,8 +4307,15 @@ class CompileCommandTest {
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", mainClass)));
         assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
 
-        copyRuntimeFixture(dir.resolve("boxed.jar"));
-        var linked = command("--out", "linked", "--entry", "run", "--language-runtime", "boxed.jar", "test.ceylon");
+        var runtime = upstreamRuntimeEntries();
+        Files.createDirectory(dir.resolve("runtime"));
+        var bootstrap = upstreamBootstrap();
+        for (var entry : runtime) {
+            var path = dir.resolve(entry);
+            Files.copy(bootstrap.resolve(path.getFileName()), path);
+        }
+        var linked = command("--out", "linked", "--entry", "run", "--language-runtime", runtime.getFirst(),
+                "--java-dependency", runtime.get(1), "--java-dependency", runtime.getLast(), "test.ceylon");
         assertEquals(0, linked.exit, linked.err);
         assertEquals("", linked.err);
         assertFalse(Files.exists(dir.resolve("linked/classes/ceylon/language/Integer.class")));
@@ -4316,8 +4323,14 @@ class CompileCommandTest {
         assertEquals(0, linkedJar.exit, linkedJar.err);
         for (String application : List.of("linked/classes", "linked.jar"))
             assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
-                    application + File.pathSeparator + "boxed.jar", mainClass)));
+                    application + File.pathSeparator + String.join(File.pathSeparator, runtime), mainClass)));
         return expected;
+    }
+
+    private static List<String> upstreamRuntimeEntries() {
+        return List.of("runtime/ceylon.language-1.3.4-SNAPSHOT.jar",
+                "runtime/org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar",
+                "runtime/org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
     }
 
     private static void assertBatchExit(String expected, Run run) {
