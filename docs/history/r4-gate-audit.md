@@ -4114,3 +4114,73 @@ transport, Finished identity, and the timing comparison. The validated
 compiler and test inputs matched the working tree before closure. This
 approval closes the private default recovery. The remaining 142 failures
 keep M24 open and the branch on hold.
+
+### 2026-12-02 M24 inherited defaults and bound callable arities
+
+The next recovery started from `fa14e118`. The frozen index showed six
+failures led by defaulted parameter or retained callable diagnostics.
+Most use the original `Binary.set` declaration or source implementations
+of its slot. A larger group of roughly 34 sequence diagnostics still
+depends on several distinct capabilities, including representation, native
+copying and checked slice bodies. Inherited defaults were selected first
+because the existing positional defaults, written-argument ordering and
+finite callable lowering provided a shared path that could recover the
+six cases without reintroducing a retired builder.
+
+The compiler emits each original default expression with its formal or
+overridable method. A call maps its selected parameter to the root slot by
+position. It evaluates the receiver once, evaluates explicit arguments in
+written order, evaluates omitted defaults in formal order using the earlier
+values, then invokes the method virtually. Retained methods capture the
+receiver once and use the exact finite arities of the checked callable.
+Native numeric references use their existing authenticated slots for the
+same checked arities.
+
+The public CLI witness independently exercises a source interface with
+three finite arities, two defaults that depend on earlier arguments, a
+refinement with renamed parameters, a named call written out of formal
+order, and an omitted-argument call on the concrete refinement. It runs
+alongside the two authenticated Byte arities against the upstream JARs.
+The preserved Binary witnesses independently run the original default
+and `clear` delegation, observe the source override, and check original
+source mappings. The first implementation tried to place a private boxed
+Integer in an erased slot whose existing implementation expects Java
+boxing. Reusing the protocol's primitive carrier preserved the existing
+dispatch and the test that requires no unrelated numeric boxes.
+
+The final focused run passed the six previously failing cases, the new
+CLI witness, and both selected top-level default controls. Existing
+rejections of defaulted constructors and nonvirtual member declarations
+remain covered. [Focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/focused-round-2>)
+
+Frozen tree `c715e90e3fa97e33b7e1f80483b9531cae53b1c8` recovered all six
+prior failures in the clean suite. It also exposed four preserved tests
+that require rejection of the new valid inherited default calls.
+
+| Recovered case | Scope |
+| --- | --- |
+| `GenericReferenceCompilerTest.binaryRetainedDefaultsAndNativeViewsExecute` | Bound Binary and native scalar callables |
+| `GenericReferenceCompilerTest.integralBodiesRenderOnlyTheirErrorPathAndKeepOrigins` | Original integral behavior and source origins |
+| `GenericReferenceCompilerTest.numericalProtocolsAcceptanceExecutes` | Original numeric protocols and dispatch |
+| `GenericReferenceCompilerTest.sourceBinaryDefaultSlotsAndEnumerableOverridesExecute` | Private source override, retained arities and explicit bypass |
+| `JvmCompilerTest.protocolDemandOmitsDocumentationEdgesAndNativeInputs` | Original Binary slots and source positions without unrelated boxes |
+| `CompileCommandTest.isolatedComparableUnitAndRejectedPublication` | Isolated CLI source execution and existing publication rejections |
+
+The conflicting cases are `ReferenceObjectCompilerTest.omittedDefaultFormalInterfaceArgumentIsUnsupported`,
+`InterfaceImplementationCompilerTest.defaultedInheritedTargetsDiagnoseBothReceiverKinds`,
+`CompileCommandTest.omittedDefaultFormalInterfaceArgumentIsExitOne`, and
+`CompileCommandTest.omittedDefaultInheritedImplementationIsExitOne`.
+The frozen standalone CLI compiled the same formal declaration in both
+source orders and stock Java verified and printed `x` for each. The same
+inherited implementation produced `x` through both interface and concrete
+receivers. Each compile and launch exited zero. All four original
+assertions and all tracked Ceylon sources remain intact. [Exact case reports](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/regression-index.md>) · [Replay results](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/legacy-assertion-replay.json>)
+
+#### Independent approval of inherited defaults
+
+The independent reviewer approved the checked inherited defaults and
+finite bound callable arities. The approved compiler and test inputs
+matched the frozen tree before closure. Review accepted the matched
+timing evidence, the source and native dispatch witnesses, and the
+replay of the four preserved rejection assertions. The branch remains on
+hold with 140 reported failures.

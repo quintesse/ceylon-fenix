@@ -1362,6 +1362,7 @@ final class ScalarLowering {
     private final Set<Declaration> nonReturningFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Declaration, Integer> integerVariadicFunctions = new IdentityHashMap<>();
     private final List<Function> defaultExpressions = new ArrayList<>();
+    private final Map<Declaration, List<Function>> memberDefaultExpressions = new IdentityHashMap<>();
     private final Set<Declaration> topLevelValues = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> nonReturningGetters = Collections.newSetFromMap(new IdentityHashMap<>());
     private VerifiedNothingGetter originalNothing;
@@ -2150,6 +2151,9 @@ final class ScalarLowering {
                 && f.getFirstParameterList().getParameters().stream().anyMatch(org.eclipse.ceylon.model.typechecker.model.Parameter::isDefaulted)
                 && n instanceof Tree.StaticMemberOrTypeExpression member)
             return defaultedReference(member, f);
+        if (receiver != null && memberDefaultRoot(f) != null && n instanceof Tree.StaticMemberOrTypeExpression member
+                && ReifiedIterableMembers.direct(member))
+            return defaultedMemberReference(member, f, receiver);
         if (f.isDeclaredVoid() && !f.getTypeParameters().isEmpty() || !f.getTypeParameters().isEmpty() && !genericMember(f) && (receiver!=null || !f.isToplevel())
                 || receiver != null && f.getParameterLists().size() != 1)
             reject(n, "Function references require non-generic non-void required signatures");
@@ -3165,6 +3169,7 @@ final class ScalarLowering {
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
         var recovery = new ArrayList<Statement>();
+        var defaults = owner == null ? null : memberDefaultRoot(model);
         for (var p : m.getParameterLists().get(list).getParameters()) {
             var pm = required(p.getParameterModel());
             boolean entryConstructor = entryConstructorParameter(pm);
@@ -3173,7 +3178,7 @@ final class ScalarLowering {
                     && (entryConstructor || entryMember || upstreamOrdinaryRefinement(model) != null
                             || projected(model) && list == 0 || streamDispatch(model) || genericMember(model) || voidParameter(p, model))))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
-            if (pm.isDefaulted() && !ordinaryApplicationFunctions.contains(model)
+            if (pm.isDefaulted() && !ordinaryApplicationFunctions.contains(model) && defaults == null
                     && !(model.isFormal() && libraryUnits.contains(current))
                     || pm.isSequenced() && !(list == 0 && (comparing(model) || integerVariadicFunctions.containsKey(model))))
                 reject(p, "Defaulted and sequenced parameters are unsupported");
@@ -3200,7 +3205,10 @@ final class ScalarLowering {
                     ? ((org.eclipse.ceylon.model.typechecker.model.Function)root(model)).getFirstParameterList().getParameters().get(parameters.size()) : null;
             var kind = parameterKind(physicalSequenceParameter == null ? pm : physicalSequenceParameter, p);
             if (pm.isDefaulted() && ordinaryApplicationFunctions.contains(model))
-                defaultExpressions.add(lowerDefault(p, td, kind, parameters));
+                defaultExpressions.add(lowerDefault(p, td, kind, parameters, List.of()));
+            if (pm.isDefaulted() && defaults == model)
+                memberDefaultExpressions.computeIfAbsent(owner, ignored -> new ArrayList<>())
+                        .add(lowerDefault(p, td, kind, parameters, recovery));
             bindingKinds.put(pm.getModel(), kind);
             if (entryConstructor) entryConstructorParameters.add(pm.getModel());
             if (entryMember) entryMemberParameters.add(pm.getModel());
@@ -3279,7 +3287,7 @@ final class ScalarLowering {
                 model.isDefault() ? BodyKind.OVERRIDABLE : BodyKind.IMPLEMENTED, bind(model));
     }
     private Function lowerDefault(Tree.Parameter parameter, Tree.TypedDeclaration declaration, Kind kind,
-            List<Parameter> earlier) {
+            List<Parameter> earlier, List<Statement> recovery) {
         var specifier = declaration instanceof Tree.AttributeDeclaration attribute
                 ? attribute.getSpecifierOrInitializerExpression() : null;
         if (!(specifier instanceof Tree.SpecifierExpression)
@@ -3288,9 +3296,10 @@ final class ScalarLowering {
             reject(parameter, "Positional defaults require ordinary non-null scalar value parameters");
         var value = expr(specifier.getExpression());
         consume(value, kind, specifier);
+        var body = new ArrayList<>(recovery);
+        body.add(stmt("return", null, kind, boundary(value, kind, specifier), List.of(), List.of(), specifier));
         return new Function(defaultBinding(parameter.getParameterModel()), kind, List.copyOf(earlier),
-                List.of(stmt("return", null, kind, boundary(value, kind, specifier), List.of(), List.of(), specifier)),
-                loc(specifier));
+                body, loc(specifier));
     }
     private String defaultBinding(org.eclipse.ceylon.model.typechecker.model.Parameter parameter) {
         return bind(parameter.getModel()) + "$default";
@@ -4540,23 +4549,12 @@ final class ScalarLowering {
     private Expr nativeProperty(Tree.QualifiedMemberExpression member) {
         var declaration = checkedNumericMember(member);
         var receiver = expr(member.getPrimary());
-        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function) {
-            var signature = callable(member.getTypeModel(), member);
-            var at = loc(member);
-            var parameters = new ArrayList<Parameter>();
-            var arguments = new ArrayList<Expr>();
-            for (var parameter : signature.parameters()) {
-                var kind = parameter.carrier();
-                var binding = "$arg" + parameters.size();
-                parameters.add(new Parameter(kind, binding));
-                arguments.add(new LocalRead(kind, binding, at));
-            }
-            var call = nativeMethod(member, new LocalRead(receiver.type(), "$receiver", at), arguments, member);
-            var name = "$closure" + nextClosure++;
-            closures.add(new Closure(name, signature, List.of(new Parameter(receiver.type(), "$receiver")),
-                    new Function("$invoke", signature.result().carrier(), parameters,
-                            List.of(stmt("return", null, null, call, List.of(), List.of(), member)), at), false, at));
-            return new ConstructExpr(signature, name, List.of(receiver), at);
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function method) {
+            var root = (org.eclipse.ceylon.model.typechecker.model.Function) method.getRefinedDeclaration();
+            var formals = root.getFirstParameterList().getParameters();
+            var signature = formals.stream().anyMatch(p -> p.isDefaulted())
+                    ? defaultedSignature(member, method, formals) : callable(member.getTypeModel(), member);
+            return finiteClosure(signature, receiver, (captured, arguments) -> nativeMethod(member, captured, arguments, member), member);
         }
         if (!(declaration instanceof Value value)) throw unsupportedNumericMember(member);
         return lowerNumericRead(value, member.getTarget().getType(), receiver, member);
@@ -6204,6 +6202,13 @@ final class ScalarLowering {
             var function = (org.eclipse.ceylon.model.typechecker.model.Function)member.getDeclaration();
             return integerVariadicCall(c, member, function, prefixSize, spread, statement);
         }
+        if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
+                && ReifiedIterableMembers.direct(member)
+                && member.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
+                && memberDefaultRoot(method) != null) {
+            var receiver = member instanceof Tree.QualifiedMemberExpression qualified ? receiver(qualified) : self(member);
+            return defaultedMemberCall(c, member, method, receiver, statement);
+        }
         if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
             return namedApplicationCall(c, statement);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
@@ -6592,6 +6597,21 @@ final class ScalarLowering {
 
     private Expr defaultedReference(Tree.StaticMemberOrTypeExpression member,
             org.eclipse.ceylon.model.typechecker.model.Function target) {
+        var formals = target.getFirstParameterList().getParameters();
+        var signature = defaultedSignature(member, target, formals);
+        return finiteClosure(signature, null, (receiver, inputs) -> {
+            var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+            for (int i = 0; i < inputs.size(); i++) {
+                var formal = formals.get(i);
+                supplied.put(formal, boundary(inputs.get(i), parameterKind(formal, member), member));
+            }
+            return completeCall(member, functionResult(target, 1, member), target, formals, supplied);
+        }, member);
+    }
+
+    private Callable defaultedSignature(Tree.StaticMemberOrTypeExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function target,
+            List<org.eclipse.ceylon.model.typechecker.model.Parameter> defaults) {
         var type = member.getTypeModel();
         var tuple = unit.getCallableTuple(type);
         var inputs = unit.getCallableArgumentTypes(type);
@@ -6600,36 +6620,112 @@ final class ScalarLowering {
         if (member.getTarget() == null || member.getTarget().getDeclaration() != target
                 || !member.getTarget().getFullType().isExactly(type) || tuple == null || unit.isCallableVariadic(type)
                 || minimum >= inputs.size() || unit.getTupleMaximumLength(tuple) != inputs.size()
-                || inputs.size() != formals.size()) reject(member, "Defaulted references require their exact checked finite signature");
+                || inputs.size() != formals.size() || inputs.size() != defaults.size())
+            reject(member, "Defaulted references require their exact checked finite signature");
         for (int i = 0; i < inputs.size(); i++) {
             var formal = formals.get(i);
-            if (formal.isSequenced() || formal.isDefaulted() != (i >= minimum) || !formal.getType().isExactly(inputs.get(i)))
+            var applied = member.getTarget().getTypedParameter(formal).getFullType();
+            if (formal.isSequenced() || defaults.get(i).isDefaulted() != (i >= minimum) || !applied.isExactly(inputs.get(i)))
                 reject(member, "Defaulted references require a required prefix and checked trailing defaults");
         }
         var result = target.isDeclaredVoid() ? new Logical(Kind.VOID, List.of()) : closed(unit.getCallableReturnType(type), member);
         var parameters = inputs.stream().map(input -> closed(input, member)).toList();
-        var signature = signature(result, parameters, minimum, member);
+        return signature(result, parameters, minimum, member);
+    }
+
+    private Expr finiteClosure(Callable signature, Expr receiver,
+            java.util.function.BiFunction<Expr, List<Expr>, Expr> invoke, Tree.Term site) {
         var bodies = new ArrayList<Function>();
-        for (int arity = signature.requiredArity(); arity <= parameters.size(); arity++) {
+        var at = loc(site);
+        var captured = receiver == null ? null : new LocalRead(receiver.type(), "$receiver", at);
+        var result = signature.result().carrier();
+        for (int arity = signature.requiredArity(); arity <= signature.parameters().size(); arity++) {
             var args = new ArrayList<Parameter>();
-            var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+            var inputs = new ArrayList<Expr>();
             for (int i = 0; i < arity; i++) {
                 var name = "$arg" + i;
-                var kind = parameters.get(i).carrier();
-                var formal = formals.get(i);
-                var physical = parameterKind(formal, member);
+                var kind = signature.parameters().get(i).carrier();
                 args.add(new Parameter(kind, name));
-                supplied.put(formal, boundary(new LocalRead(kind, name, loc(member)), physical, member));
+                inputs.add(new LocalRead(kind, name, at));
             }
-            var value = completeCall(member, functionResult(target, 1, member), target, formals, supplied);
-            var returnValue = boundary(value, result.carrier(), member);
-            var statement = stmt(result.carrier() == Kind.VOID ? "eval" : "return", null, null, returnValue, List.of(), List.of(), member);
-            bodies.add(new Function("$invoke", result.carrier(), args, List.of(statement), loc(member)));
+            var value = boundary(invoke.apply(captured, inputs), result, site);
+            var statement = stmt(result == Kind.VOID ? "eval" : "return", null, null, value, List.of(), List.of(), site);
+            bodies.add(new Function("$invoke", result, args, List.of(statement), at));
         }
         var name = "$closure" + nextClosure++;
         var full = bodies.removeLast();
-        closures.add(new Closure(name, signature, List.of(), full, false, loc(member), null, bodies));
-        return new ConstructExpr(signature, name, List.of(), loc(member));
+        var captures = receiver == null ? List.<Parameter>of() : List.of(new Parameter(receiver.type(), "$receiver"));
+        closures.add(new Closure(name, signature, captures, full, false, at, null, bodies));
+        return new ConstructExpr(signature, name, receiver == null ? List.of() : List.of(receiver), at);
+    }
+
+    private org.eclipse.ceylon.model.typechecker.model.Function memberDefaultRoot(
+            org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (sourceLibrary || !members.contains(method) || !method.isShared()
+                || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                || !(root(method) instanceof org.eclipse.ceylon.model.typechecker.model.Function original)) return null;
+        if (!original.isFormal() && !original.isDefault()) return null;
+        var formals = original.getFirstParameterList().getParameters();
+        return formals.stream().anyMatch(p -> p.isDefaulted()) && formals.stream().noneMatch(p -> p.isSequenced())
+                ? original : null;
+    }
+
+    private Expr defaultedMemberCall(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function method, Expr receiver, boolean statement) {
+        var defaultRoot = required(memberDefaultRoot(method));
+        var formals = method.getFirstParameterList().getParameters();
+        var defaults = defaultRoot.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, formals);
+        if (written == null) reject(call, "Defaulted methods require checked specified or listed arguments");
+        var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+        for (var argument : written.entrySet()) {
+            var formal = argument.getKey();
+            var source = argument.getValue();
+            var applied = member.getTarget().getTypedParameter(formal).getFullType();
+            exactStreams(source, applied, source);
+            var value = expr(source);
+            consume(value, appliedParameter(formal, applied, source), source);
+            var original = defaults.get(formals.indexOf(formal));
+            supplied.put(original, defaultedMemberOperand(value, defaultRoot, original, source));
+        }
+        var result = memberResult(method, call);
+        if (result == Kind.VOID && !statement) reject(call, "Void call is only supported as a statement");
+        var value = completeMemberCall(call, method, defaultRoot, receiver, supplied);
+        return statement ? value : adapt(value, call.getTypeModel(), call);
+    }
+
+    private Expr defaultedMemberReference(Tree.StaticMemberOrTypeExpression member,
+            org.eclipse.ceylon.model.typechecker.model.Function method, Expr receiver) {
+        var defaultRoot = required(memberDefaultRoot(method));
+        var defaults = defaultRoot.getFirstParameterList().getParameters();
+        var signature = defaultedSignature(member, method, defaults);
+        return finiteClosure(signature, receiver, (captured, inputs) -> {
+            var supplied = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr>();
+            for (int i = 0; i < inputs.size(); i++) {
+                var formal = defaults.get(i);
+                supplied.put(formal, defaultedMemberOperand(inputs.get(i), defaultRoot, formal, member));
+            }
+            return completeMemberCall(member, method, defaultRoot, captured, supplied);
+        }, member);
+    }
+
+    private Expr defaultedMemberOperand(Expr value, org.eclipse.ceylon.model.typechecker.model.Function root,
+            org.eclipse.ceylon.model.typechecker.model.Parameter formal, Node site) {
+        if (!protocolMember(root)) return boundary(value, parameterKind(formal, site), site);
+        if (nativeType(formal.getType())) return new CastExpr(Kind.ERASED, value, loc(site));
+        return boundary(value, Kind.ERASED, site);
+    }
+
+    private Expr completeMemberCall(Tree.Term site, org.eclipse.ceylon.model.typechecker.model.Function method,
+            org.eclipse.ceylon.model.typechecker.model.Function defaultRoot, Expr receiver,
+            LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied) {
+        var prelude = new ArrayList<Statement>();
+        var captured = snapshotArgument(receiver, prelude);
+        var formals = defaultRoot.getFirstParameterList().getParameters();
+        return completeCall(site, formals, supplied, (formal, prior) -> {
+            var value = new MemberCall(parameterKind(formal, site), captured, defaultBinding(formal), prior, loc(site));
+            return defaultedMemberOperand(value, defaultRoot, formal, site);
+        }, args -> new MemberCall(memberResult(method, site), captured, memberBinding(method), args, loc(site)), prelude);
     }
 
     private Expr completeCall(Tree.Term call, Kind result, Declaration target,
@@ -6644,7 +6740,13 @@ final class ScalarLowering {
             LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied,
             java.util.function.BiFunction<org.eclipse.ceylon.model.typechecker.model.Parameter, List<Expr>, Expr> defaultCall,
             java.util.function.Function<List<Expr>, Expr> invocation) {
-        var prelude = new ArrayList<Statement>();
+        return completeCall(call, formals, supplied, defaultCall, invocation, new ArrayList<>());
+    }
+
+    private Expr completeCall(Tree.Term call, List<org.eclipse.ceylon.model.typechecker.model.Parameter> formals,
+            LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Parameter, Expr> supplied,
+            java.util.function.BiFunction<org.eclipse.ceylon.model.typechecker.model.Parameter, List<Expr>, Expr> defaultCall,
+            java.util.function.Function<List<Expr>, Expr> invocation, List<Statement> prelude) {
         // Insertion order follows the written arguments. Formal order governs only the defaults and final call.
         supplied.replaceAll((formal, value) -> snapshotArgument(value, prelude));
         var arguments = new ArrayList<Expr>();
@@ -8220,6 +8322,7 @@ final class ScalarLowering {
                 finally { loops.clear(); }
             }
             var receiver = required(references.get(owner));
+            lowered.addAll(memberDefaultExpressions.getOrDefault(owner, List.of()));
             if(owner==arithmeticOwners.get("Integral")) lowered.add(new Function(bind(objectString),Kind.STRING,List.of(),List.of(),loc(syntax),BodyKind.ABSTRACT,bind(objectString)));
             SingletonOwnership ownership = ordinaryObject ? new FirstAccessObject(singleton.getDeclarationModel().getName())
                     : enumeratedCase ? SingletonHolder.INSTANCE : null;

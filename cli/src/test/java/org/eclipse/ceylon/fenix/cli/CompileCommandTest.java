@@ -212,6 +212,79 @@ class CompileCommandTest {
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
     private Run compileWithCache() throws Exception { return launchWithCache("--out", "app", "--entry", "run", "test.ceylon"); }
 
+    @Test void retainedRefinementsUseCheckedDefaultsAndVirtualDispatch() throws Exception {
+        Files.writeString(dir.resolve("test.ceylon"), """
+                Integer mark(String label, Integer number) { print(label); return number; }
+                interface Combine {
+                    shared formal Integer combine(Integer first,
+                        Integer second = mark("default second", first + 1),
+                        Integer third = mark("default third", second + 1));
+                }
+                class Actual() satisfies Combine {
+                    shared actual Integer combine(Integer left, Integer middle, Integer right) {
+                        print("override");
+                        return left * 100 + middle * 10 + right;
+                    }
+                }
+                Combine receiver() { print("receiver"); return Actual(); }
+                shared void run() {
+                    print(receiver().combine {
+                        third = mark("supplied third", 9);
+                        first = mark("supplied first", 3);
+                    });
+                    value retained = receiver().combine;
+                    print(retained(mark("one argument", 1)));
+                    print(retained(2, 5));
+                    print(retained(3, 5, 8));
+                    print(Actual().combine(4));
+                    value bit = 0.byte.set;
+                    print(bit(7).unsigned);
+                    print(bit(7, false).unsigned);
+                }
+                """);
+        var runtime = upstreamLanguageJar();
+        var bootstrap = runtime.getParent();
+        var compiled = launchWithCache("--out", "app", "--entry", "run", "--language-runtime", runtime.toString(),
+                "--java-dependency", bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar").toString(),
+                "--java-dependency", bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toString(),
+                "test.ceylon");
+        assertEquals(0, compiled.exit(), compiled.err());
+        var classes = dir.resolve("app/classes");
+        assertBatchExit("""
+                receiver
+                supplied third
+                supplied first
+                default second
+                override
+                349
+                receiver
+                one argument
+                default second
+                default third
+                override
+                123
+                default third
+                override
+                256
+                override
+                358
+                default second
+                default third
+                override
+                456
+                128
+                0
+                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                upstreamRuntimeClassPath() + File.pathSeparator + classes, UPSTREAM_PROGRAM.replace('/', '.'))));
+        try (var nested = Files.list(classes.resolve("org/eclipse/ceylon/fenix/generated"))) {
+            var bindings = new HashSet<String>();
+            for (var file : nested.filter(path -> path.toString().endsWith(".class")).toList())
+                invocations(Files.readAllBytes(file)).forEach(call -> bindings.add(memberKey(call)));
+            assertTrue(bindings.contains("ceylon/language/Byte.set(BJ)B"), bindings.toString());
+            assertTrue(bindings.contains("ceylon/language/Byte.set(BJZ)B"), bindings.toString());
+        }
+    }
+
     @Test void localApplicationDescriptorIsValidatedBeforeCheckingItsBody() throws Exception {
         var demo = Files.createDirectories(dir.resolve("sources/demo"));
         var descriptor = demo.resolve("module.ceylon");

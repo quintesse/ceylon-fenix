@@ -18183,3 +18183,105 @@ The expanded packaged literal case took 1.293 seconds, compared with
 witness took 1.138 seconds. Its six recovered stream compilation and
 stock JVM execution peers took 0.959–1.494 seconds with a 1.178-second
 median. Neither witness reached the review threshold. [Candidate 3 comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-candidate-3.json>) · [M23 comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-m23.json>) · [Batch-start comparison](<E:/fenix-validation/bootstrap-m24-private-defaults-round-2-20261202/evidence/comparison-vs-batch-start.json>)
+
+### Inherited defaults and bound callable arities
+
+The focused command exited 0 in 22.460 seconds with nine passing cases.
+It ran six prior failures, two controls for top-level defaults and their
+rejected forms, and the new public CLI case for renamed refinements and
+the two Byte arities. [Focused wrapper and XML](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence>)
+
+The source-only replica used JDK 25.0.4.1 and Gradle 9.2.1 on Windows 11
+Pro build 26200 with an AMD Ryzen 9 5950X, four Gradle workers and the three
+pinned upstream JARs. The replica had no legacy sibling. The wrapper was
+timed through exit with the same clean command as the preceding recovery.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Frozen tree `c715e90e3fa97e33b7e1f80483b9531cae53b1c8` finished in
+**335.818095 seconds** and exited 1. CLI passed 75 of 121, JVM passed
+315 of 409, and the typechecker passed all 174. All 704 cases executed
+with 140 failures, no errors and no skips. All six expected recoveries
+passed. The new CLI case passed, and four formerly passing tests failed
+because they preserve rejection assertions for the new inherited calls.
+The checker finished at 208.040 seconds, JVM tests at 314.839 seconds,
+and the last task, `:cli:test`, at 335.740 seconds. The separate
+`:cli:prepareCompiler` invocation succeeded in 1.066 seconds. All 1,960
+tracked inputs and the three pinned runtime JARs matched before and after.
+The tracked-file manifest SHA-256 was
+`67347dffb575c2cef30130ab65d14b6cf8275c555c32fd423d9d06add6c49963`.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence>)
+
+The wrapper grew by 21.552 seconds (6.86%) over the preceding recovery
+and 19.646 seconds (6.21%) over candidate 3. It remained 237.153 seconds
+shorter than the accepted M23 run and 272.709 seconds shorter than batch
+start. The shorter M24 runs still fail many witnesses before execution.
+No common passing case crossed the five-second and 25% threshold. The
+new CLI witness took 4.089 seconds against a 4.647-second median of
+other packaged compilation and separate-launch cases.
+
+The recovered `isolatedComparableUnitAndRejectedPublication` case took
+9.055 seconds, up 5.856 seconds from its earlier failed run and 1.969
+seconds from M23. It now executes its isolated runtime and rejection
+oracles. The last CLI task stayed active for 20.901 seconds after JVM
+tests, compared with 10.400 seconds previously. The recovered CLI case
+and new witness account for 9.945 summed case seconds in the same CLI
+fork. The new witness combines both native arities and the source
+refinement cases in one compiler invocation and one verified program
+launch. Unchanged common passing controls increased by 7.217 summed CLI
+seconds, 17.808 JVM seconds, and 4.056 checker seconds. The checker
+finished 7.597 seconds later and does not execute the changed JVM
+backend. [Comparison with preceding recovery](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/comparison-vs-private-defaults.json>) · [Candidate 3 comparison](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/comparison-vs-candidate-3.json>) · [M23 comparison](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/comparison-vs-m23.json>) · [Batch-start comparison](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/comparison-vs-batch-start.json>)
+
+#### Matched timing investigation
+
+The staged compiler was ready at 15.542 seconds in the prior clean run
+and at 15.640 seconds in the current run. The measured difference begins
+in the test workload. The comparison used the two exact frozen replicas
+in the order shown, with four global workers, fresh test tasks, and
+the same CLI, JVM, and checker selections apart from the new witness.
+An initial diagnostic run reused some JVM reports and was excluded. The
+repeated diagnostic passed `--rerun` separately to every test task and
+checked the wrapper logs for fresh execution.
+
+| Replica and selection | Wrapper seconds | Recovered comparable CLI case | New CLI witness |
+| --- | ---: | ---: | ---: |
+| Prior, first | 19.491 | 6.926, failure | — |
+| Current, first | 26.650 | 14.683 | 2.324 |
+| Current, common selections | 23.680 | 14.260 | — |
+| Current, second | 25.977 | 14.323 | 2.325 |
+| Prior, second | 19.482 | 6.272, failure | — |
+
+The restored comparable case builds and executes the original fixtures
+from both classes and an executable JAR, checks `jdeps`, and verifies
+that rejected requests leave published output intact. Those checks account
+for the extra work after the earlier compile stopped. The new witness
+adds about 2.63 seconds to the matched wrapper on average. Its single
+compile and single program launch cover the renamed override, all three
+source arities, argument/default order, and both native slot descriptors.
+Combining those checks in the existing witness avoids another packaged
+program launch.
+
+The matched packaged controls covered ballot tally, String frequency maps
+and command-line word counting. Their summed durations fell from
+10.445–10.693 seconds on the prior replica to 7.481–7.722 seconds on the
+current one. Checker controls for paired-stream and sequence-index types
+stayed within the prior range or ran faster. The mixed JVM selection
+showed a repeatable shift in one unchanged stream control, while the
+clean runs put that case near one second on both trees. Isolating its
+selection gave case times of 2.751 and 2.794 seconds on the prior tree
+and 2.761 and 2.765 seconds on the current tree. The mixed run's shift
+did not survive the isolated comparison.
+
+The restored execution and added witness explain the extra work in
+the last CLI phase. The remaining wrapper difference coincides with
+slower unchanged work and overlapping test phases in the clean run.
+The matched controls give no evidence of an added compiler cost in their
+unchanged paths. [Fresh matched run comparison](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/fresh-matched-timing/comparison.json>) · [Isolated stream control logs](<E:/fenix-validation/bootstrap-m24-inherited-defaults-20261202/evidence/isolated-timing-control>)
+
+Independent review accepted the timing investigation. On 2026-12-02,
+the user directed that M24 recovery increments record timed suite totals
+and proceed without a runtime-growth investigation when the wrapper
+finishes below 600 seconds. The decision applies to the remainder of M24.
