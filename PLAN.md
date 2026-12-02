@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-The [baseline dependency and witness inventory](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) accounts for all 78 product classes and 46 linked classes at M23 commit `6fa6c4d6`. It identifies the builder and compiler callers, existing runtime witnesses and shared capabilities needed to retire each group. Implementation and candidate validation are pending.
+The [baseline dependency and witness inventory](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) accounts for all 78 product classes and 46 linked classes at M23 commit `6fa6c4d6`. It identifies the builder and compiler callers, existing runtime witnesses and shared capabilities needed to retire each group. The unmerged cutover removes all 124 files and replaces historical packaging profiles with a native archive. Pinned upstream application linkage and Fenix-built implementation coverage are tracked separately in the [witness ledger](docs/history/r4-gate-audit.md#m24-cli-witness-ledger). The original successful tuple and sequence assertions remain active and currently fail during lowering. M24 remains open pending frozen validation, independent review and a merge decision.
 
 ## Bootstrap M23 — compile the original map implementations
 
