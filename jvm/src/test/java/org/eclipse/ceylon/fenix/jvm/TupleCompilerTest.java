@@ -65,7 +65,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
-            var type = privateClass(program, app.fixedTuple().sequential());
+            var type = privateClass(program, fixedTupleSlots(app).sequential());
             var left = Proxy.newProxyInstance(loader, new Class<?>[]{type}, (p, method, args) -> { throw new AssertionError(method); });
             var right = Proxy.newProxyInstance(loader, new Class<?>[]{type}, (p, method, args) -> { throw new AssertionError(method); });
             var pair = sourceMethod(program, app, fixture, " pair(").invoke(null, left, right);
@@ -251,21 +251,24 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertSame(left, before.invoke(null, joinedPair));
             assertSame(right, after.invoke(null, joinedPair));
 
-            var slots = app.fixedTuple();
-            var span = slots.terminalSpan();
+            var slots = fixedTupleSlots(app);
+            var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
+            var emptyRead = sequenceOperation(sequence, boolean.class, "empty query");
+            var span = sequenceCapability(program, sequence, "terminal span", long.class, long.class);
             var trace = new ArrayList<String>();
             var terminalFailure = new IllegalStateException("prefix terminal");
             var failSpan = new java.util.concurrent.atomic.AtomicBoolean();
-            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, span.capability())}, (p, method, args) -> {
-                if (method.getName().equals(slots.size())) {
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{span.getDeclaringClass()}, (p, method, args) -> {
+                if (method.getName().equals(sizeSlot)) {
                     trace.add("size");
                     return 4L;
                 }
-                if (method.getName().equals(slots.emptyRead())) {
+                if (method.equals(emptyRead)) {
                     trace.add("empty");
                     return false;
                 }
-                if (method.getName().equals(span.span())) {
+                if (method.equals(span)) {
                     trace.add(args[0] + ".." + args[1]);
                     if (failSpan.get()) throw terminalFailure;
                     return joined;
@@ -396,18 +399,20 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertNotSame(backing.get(left), backing.get(partial));
             assertNotSame(fieldValue(backing.get(left), "elements"), fieldValue(backing.get(partial), "elements"));
 
-            var slots = app.fixedTuple();
+            var sequence = privateClass(program, fixedTupleSlots(app).sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
+            var measure = sequenceOperation(sequence, sequence, "terminal measure", long.class, long.class);
             var trace = new ArrayList<String>();
             var failure = new IllegalStateException("original terminal failure");
             var failSize = new java.util.concurrent.atomic.AtomicBoolean();
             var failMeasure = new java.util.concurrent.atomic.AtomicBoolean();
-            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, slots.sequential())}, (p, method, args) -> {
-                if (method.getName().equals(slots.size())) {
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (p, method, args) -> {
+                if (method.getName().equals(sizeSlot)) {
                     trace.add("size");
                     if (failSize.get()) throw failure;
                     return 4L;
                 }
-                if (method.getName().equals(slots.terminalMeasure())) {
+                if (method.equals(measure)) {
                     trace.add(args[0] + ":" + args[1]);
                     if (failMeasure.get()) throw failure;
                     return (long) args[1] == 0L ? empty : left;
@@ -571,22 +576,25 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertArrayEquals((Object[]) fieldValue(ascending, "prefix"), (Object[]) fieldValue(outer, "prefix"));
             assertNotSame(fieldValue(ascending, "prefix"), fieldValue(outer, "prefix"));
 
-            var slots = app.fixedTuple();
-            var span = slots.terminalSpan();
+            var slots = fixedTupleSlots(app);
+            var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
+            var emptyRead = sequenceOperation(sequence, boolean.class, "empty query");
+            var span = sequenceCapability(program, sequence, "terminal span", long.class, long.class);
             var trace = new ArrayList<String>();
             var failure = new IllegalStateException("terminal size failed");
             var failSize = new java.util.concurrent.atomic.AtomicBoolean();
-            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, span.capability())}, (p, method, args) -> {
-                if (method.getName().equals(slots.size())) {
+            var proxy = Proxy.newProxyInstance(loader, new Class<?>[]{span.getDeclaringClass()}, (p, method, args) -> {
+                if (method.getName().equals(sizeSlot)) {
                     trace.add("size");
                     if (failSize.get()) throw failure;
                     return 4L;
                 }
-                if (method.getName().equals(slots.emptyRead())) {
+                if (method.equals(emptyRead)) {
                     trace.add("empty");
                     return false;
                 }
-                if (method.getName().equals(span.span())) {
+                if (method.equals(span)) {
                     trace.add(args[0] + ".." + args[1]);
                     return left;
                 }
@@ -674,14 +682,16 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var open = sourceMethod(program, app, fixture, " openView(");
             var pull = sourceMethod(program, app, fixture, " pullView(");
             var trace = new ArrayList<String>();
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
+            var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
             var integer = loader.loadClass(compiled.mainClass() + "$$integerBox").getDeclaredConstructor(long.class);
             integer.setAccessible(true);
             var seven = integer.newInstance(7L);
             var failure = new IllegalStateException("terminal size");
             var throwsOnSize = new java.util.concurrent.atomic.AtomicBoolean();
             var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, slots.sequence())}, (proxy, method, args) -> {
-                if (method.getName().equals(slots.size())) {
+                if (method.getName().equals(sizeSlot)) {
                     trace.add("size");
                     if (throwsOnSize.get()) throw failure;
                     return 2L;
@@ -691,7 +701,8 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                     return (long) args[0] == 1 ? seven : null;
                 }
                 if (method.getName().equals(slots.admitsNull())) return true;
-                if (method.getName().equals(slots.emptyRead())) return false;
+                if (method.getDeclaringClass() == sequence && method.getReturnType() == boolean.class
+                        && method.getParameterCount() == 0) return false;
                 throw new AssertionError(method);
             });
             var tuple = pack.invoke(null, terminal);
@@ -896,7 +907,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var point = sourceMethod(program, app, fixture, " point(").invoke(null);
             var items = sourceMethod(program, app, fixture, " references(").invoke(null, point);
             var tuple = sourceMethod(program, app, fixture, " withReference(").invoke(null, items);
-            var index = tuple.getClass().getDeclaredMethod(app.fixedTuple().index(), long.class);
+            var index = tuple.getClass().getDeclaredMethod(fixedTupleSlots(app).index(), long.class);
             index.setAccessible(true);
             assertSame(items, terminal.get(tuple));
             assertSame(point, index.invoke(tuple, 1L));
@@ -909,9 +920,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertEquals("ceylon.language.OverflowException", failure.getCause().getClass().getName());
             assertEquals("size of range", failure.getCause().getMessage());
 
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
+            var sizeSlot = sequenceSizeSlot(privateClass(program, slots.sequential()));
             var zeroTotal = java.lang.reflect.Proxy.newProxyInstance(loader, spread.getParameterTypes(), (proxy, method, args) -> {
-                assertEquals(slots.size(), method.getName());
+                assertEquals(sizeSlot, method.getName());
                 return -1L;
             });
             var zero = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> spread.invoke(null, zeroTotal));
@@ -920,16 +932,16 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var trace = new ArrayList<String>();
             var deferred = java.lang.reflect.Proxy.newProxyInstance(loader, spread.getParameterTypes(), (proxy, method, args) -> {
                 trace.add(method.getName());
-                if (method.getName().equals(slots.size())) return 1L;
+                if (method.getName().equals(sizeSlot)) return 1L;
                 if (method.getName().equals(slots.open())) throw new IllegalStateException("deferred cursor");
                 throw new AssertionError(method.getName());
             });
             var deferredTuple = spread.invoke(null, deferred);
-            assertEquals(List.of(slots.size()), trace);
+            assertEquals(List.of(sizeSlot), trace);
             var open = sourceMethod(program, app, fixture, " open(");
             var cursorFailure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> open.invoke(null, deferredTuple));
             assertEquals("deferred cursor", cursorFailure.getCause().getMessage());
-            assertEquals(List.of(slots.size(), slots.open()), trace);
+            assertEquals(List.of(sizeSlot, slots.open()), trace);
         }
     }
 
@@ -1026,7 +1038,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
             var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
             var ordinary = sourceMethod(program, app, fixture, " ordinary(").invoke(null);
             var converted = sourceMethod(program, app, fixture, " converted(").invoke(null);
@@ -1081,8 +1093,9 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                         };
                     });
             var sequence = terminal.getType();
+            var sizeSlot = sequenceSizeSlot(sequence);
             var values = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
-                if (method.getName().equals(slots.size())) { events.add("size"); return 2L; }
+                if (method.getName().equals(sizeSlot)) { events.add("size"); return 2L; }
                 if (method.getName().equals(slots.open())) { events.add("open"); return iterator; }
                 throw new AssertionError(method.getName());
             });
@@ -1100,7 +1113,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 events.clear();
                 var huge = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
                     events.add(method.getName());
-                    assertEquals(slots.size(), method.getName());
+                    assertEquals(sizeSlot, method.getName());
                     return count;
                 });
                 var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> addTagged.invoke(null, closed, huge));
@@ -1108,19 +1121,20 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                     assertEquals("ceylon.language.OverflowException", failure.getCause().getClass().getName());
                     assertEquals(count + " cannot be safely converted into a 32-bit integer", failure.getCause().getMessage());
                 } else assertInstanceOf(NegativeArraySizeException.class, failure.getCause());
-                assertEquals(List.of(slots.size()), events);
+                assertEquals(List.of(sizeSlot), events);
             }
 
-            var capability = loader.loadClass(program.getName() + "$" + slots.append().capability().binding());
+            var append = sequenceCapability(program, sequence, "terminal append", sequence, boolean.class);
+            var emptyRead = sequenceOperation(sequence, boolean.class, "empty query");
             var newTerminal = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
-                assertEquals(slots.size(), method.getName());
+                assertEquals(sizeSlot, method.getName());
                 events.add("new size");
                 return 2L;
             });
-            var oldTerminal = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{capability}, (proxy, method, args) -> {
-                if (method.getName().equals(slots.size())) { events.add("old size"); return 1L; }
-                if (method.getName().equals(slots.emptyRead())) { events.add("empty"); return false; }
-                assertEquals(slots.append().binding(), method.getName());
+            var oldTerminal = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{append.getDeclaringClass()}, (proxy, method, args) -> {
+                if (method.getName().equals(sizeSlot)) { events.add("old size"); return 1L; }
+                if (method.equals(emptyRead)) { events.add("empty"); return false; }
+                assertEquals(append, method);
                 assertSame(values, args[0]);
                 assertEquals(true, args[1]);
                 events.add("append");
@@ -1287,8 +1301,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                     assertThrows(java.lang.reflect.InvocationTargetException.class,
                             () -> open.invoke(null, 0L, 4294967295L)).getCause());
 
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
             var owner = snapshot.getClass().getInterfaces()[0];
+            var sizeSlot = sequenceSizeSlot(owner);
+            var conversion = tupleConversionMethod(program, app, owner);
             var lookup = java.lang.invoke.MethodHandles.privateLookupIn(owner, java.lang.invoke.MethodHandles.lookup());
             var iteratorType = owner.getMethod(slots.open()).getReturnType();
             var trace = new ArrayList<String>();
@@ -1303,10 +1319,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                         });
                 var source = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{owner},
                         (proxy, method, args) -> {
-                            if (method.getName().equals(slots.conversion()))
+                            if (method.equals(conversion))
                                 return lookup.unreflectSpecial(method, owner).bindTo(proxy).invokeWithArguments();
                             if (method.getName().equals(slots.admitsNull())) return true;
-                            if (method.getName().equals(slots.size())) {
+                            if (method.getName().equals(sizeSlot)) {
                                 trace.add("size");
                                 return (long) size;
                             }
@@ -1392,12 +1408,12 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var first = open.invoke(null, pair);
             var second = open.invoke(null, pair);
             assertNotSame(first, second);
-            var next = first.getClass().getDeclaredMethod(app.fixedTuple().next());
+            var next = first.getClass().getDeclaredMethod(fixedTupleSlots(app).next());
             next.setAccessible(true);
             assertSame(next.invoke(first), next.invoke(second));
             assertNull(next.invoke(first));
             var emptyCursor = sourceMethod(program, app, fixture, " emptyCursor(").invoke(null);
-            var pullEmpty = emptyCursor.getClass().getDeclaredMethod(app.fixedTuple().next());
+            var pullEmpty = emptyCursor.getClass().getDeclaredMethod(fixedTupleSlots(app).next());
             pullEmpty.setAccessible(true);
             var finished = pullEmpty.invoke(emptyCursor);
             assertSame(finished, next.invoke(first));
@@ -1488,8 +1504,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 assertSame(vacant, method.invoke(null, input, Long.MAX_VALUE, 2L));
             }
 
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
             var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
+            var measure = sequenceOperation(sequence, sequence, "terminal measure", long.class, long.class);
             var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
             constructor.setAccessible(true);
             var calls = new ArrayList<String>();
@@ -1498,12 +1516,12 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var sizeFailure = new IllegalStateException("size failed");
             var measureFailure = new IllegalStateException("terminal measure failed");
             var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
-                if (slots.size().equals(method.getName())) {
+                if (sizeSlot.equals(method.getName())) {
                     calls.add("size");
                     if (failSize.get()) throw sizeFailure;
                     return 0L;
                 }
-                assertEquals(slots.terminalMeasure(), method.getName());
+                assertEquals(measure, method);
                 assertArrayEquals(new Object[]{0L, 0L}, args);
                 calls.add("measure");
                 if (failMeasure.get()) throw measureFailure;
@@ -1606,15 +1624,16 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var app = ir[0];
             var input = sourceMethod(program, app, fixture, " tagged(").invoke(null);
             var vacant = sourceMethod(program, app, fixture, " vacant(").invoke(null);
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
             var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
             var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
             constructor.setAccessible(true);
             var calls = new ArrayList<String>();
             var failSize = new java.util.concurrent.atomic.AtomicBoolean();
             var sizeFailure = new IllegalStateException("size was read");
             var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
-                assertEquals(slots.size(), method.getName());
+                assertEquals(sizeSlot, method.getName());
                 calls.add(method.getName());
                 if (failSize.get()) throw sizeFailure;
                 return 0L;
@@ -1628,20 +1647,20 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 assertTrue(calls.isEmpty());
                 var failed = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> prefix.invoke(null, probed, 1L));
                 assertSame(sizeFailure, failed.getCause());
-                assertEquals(List.of(slots.size()), calls);
+                assertEquals(List.of(sizeSlot), calls);
                 calls.clear();
             }
             failSize.set(false);
             for (var marker : List.of(" suffixBracket(", " suffixMethod(")) {
                 var suffix = sourceMethod(program, app, fixture, marker);
                 assertSame(vacant, suffix.invoke(null, probed, 2147483648L));
-                assertEquals(List.of(slots.size()), calls);
+                assertEquals(List.of(sizeSlot), calls);
                 calls.clear();
                 var failed = assertThrows(java.lang.reflect.InvocationTargetException.class,
                         () -> suffix.invoke(null, probed, -2147483649L)).getCause();
                 assertEquals("ceylon.language.OverflowException", failed.getClass().getName());
                 assertEquals("-2147483649 cannot be safely converted into a 32-bit integer", failed.getMessage());
-                assertEquals(List.of(slots.size()), calls);
+                assertEquals(List.of(sizeSlot), calls);
                 calls.clear();
             }
             var zero = sourceMethod(program, app, fixture, " zeroSuffix(").invoke(null, input);
@@ -1751,15 +1770,16 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertArrayEquals(new boolean[]{false, false, true}, (boolean[]) fieldValue(reversed, "nullable"));
 
             // Inject a terminal that exposes the ordering of the native guards.
-            var slots = app.fixedTuple();
+            var slots = fixedTupleSlots(app);
             var sequence = privateClass(program, slots.sequential());
+            var sizeSlot = sequenceSizeSlot(sequence);
             var constructor = input.getClass().getDeclaredConstructor(Object[].class, boolean[].class, sequence);
             constructor.setAccessible(true);
             var calls = new ArrayList<String>();
             var failSize = new java.util.concurrent.atomic.AtomicBoolean();
             var sizeFailure = new IllegalStateException("size was read");
             var probe = Proxy.newProxyInstance(loader, new Class<?>[]{sequence}, (proxy, method, args) -> {
-                assertEquals(slots.size(), method.getName());
+                assertEquals(sizeSlot, method.getName());
                 calls.add(method.getName());
                 if (failSize.get()) throw sizeFailure;
                 return 0L;
@@ -1776,7 +1796,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var sized = assertThrows(java.lang.reflect.InvocationTargetException.class,
                     () -> bracket.invoke(null, probed, 0L, 2147483648L)).getCause();
             assertSame(sizeFailure, sized);
-            assertEquals(List.of(slots.size()), calls);
+            assertEquals(List.of(sizeSlot), calls);
         }
     }
 
@@ -1789,5 +1809,46 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 "void unused() { variable Integer[] xs = [1,2][0..1]; print(xs.size); }",
                 "void unused() { value pair = [{1}.sequence(),[]]; value sliced = pair[0..1]; }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Tuple"));
+    }
+
+    private static ScalarIr.FixedTupleOwner fixedTupleSlots(ScalarIr.Application app) {
+        var tuple = app.fixedTuple();
+        assertNotNull(tuple, "Expected an emitted private fixed-tuple owner");
+        return tuple;
+    }
+
+    private static java.lang.reflect.Method sequenceOperation(Class<?> sequence, Class<?> result,
+            String operation, Class<?>... parameters) {
+        var methods = Arrays.stream(sequence.getMethods())
+                .filter(method -> method.getReturnType() == result && Arrays.equals(method.getParameterTypes(), parameters))
+                .toList();
+        assertEquals(1, methods.size(), () -> "Expected one emitted " + operation + " on " + sequence.getName() + ": " + methods);
+        return methods.getFirst();
+    }
+
+    private static java.lang.reflect.Method sequenceCapability(Class<?> program, Class<?> sequence,
+            String operation, Class<?>... parameters) {
+        var methods = Arrays.stream(program.getDeclaredClasses())
+                .filter(owner -> owner != sequence && owner.isInterface() && sequence.isAssignableFrom(owner))
+                .flatMap(owner -> Arrays.stream(owner.getDeclaredMethods()))
+                .filter(method -> java.lang.reflect.Modifier.isAbstract(method.getModifiers())
+                        && method.getReturnType() == sequence && Arrays.equals(method.getParameterTypes(), parameters))
+                .toList();
+        assertEquals(1, methods.size(), () -> "Expected one emitted " + operation + " capability for " + sequence.getName() + ": " + methods);
+        return methods.getFirst();
+    }
+
+    private static java.lang.reflect.Method tupleConversionMethod(Class<?> program, ScalarIr.Application app, Class<?> owner)
+            throws NoSuchMethodException {
+        var conversions = app.objects().stream()
+                .filter(type -> owner.getName().equals(program.getName() + "$" + type.type().binding()))
+                .flatMap(type -> type.members().stream())
+                .filter(method -> method.location().source().endsWith("/Sequence.ceylon") && method.location().line() == 84)
+                .toList();
+        assertEquals(1, conversions.size(), () -> "Expected one emitted tuple conversion from Sequence.ceylon:84 on "
+                + owner.getName() + ": " + conversions);
+        var conversion = owner.getDeclaredMethod(conversions.getFirst().binding());
+        assertTrue(conversion.isDefault(), conversion::toString);
+        return conversion;
     }
 }

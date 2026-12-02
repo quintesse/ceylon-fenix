@@ -3593,3 +3593,38 @@ leave the later assertions in the same row unexecuted.
   ordinary dependency class to reach the intended check. The single-case
   replay passed in 4.803 s, including the archive mutations, collision
   diagnostic and unsupported className arguments.
+
+### M24 JVM tuple and sequence witnesses
+
+The [tuple](../../jvm/src/test/java/org/eclipse/ceylon/fenix/jvm/TupleCompilerTest.java)
+and [sequence](../../jvm/src/test/java/org/eclipse/ceylon/fenix/jvm/SequenceCompilerTest.java)
+probes obtain the emitted size, empty query, terminal measure, span and
+append slots by inspecting the classfiles through Java reflection. The
+tuple conversion probe matches the emitted method to its checked
+`Sequence.ceylon:84` source location and verifies that the interface method
+has a default body. A slot lookup fails with its expected owner and
+operation when the signature is absent or ambiguous. The Ceylon inputs,
+observable traces, identity assertions, and source-mapping assertions
+remain in the suite.
+
+Stock JDK 25 `javac` compiled all JVM test Java sources with the candidate
+archives from `cli/build/parser/lib` and the provisioned JUnit dependencies.
+A focused direct JUnit Launcher run on those artifacts used the following
+12 method selectors. It took 16.180 s, exited 1, and ran every selected
+test with zero skips. Each failed at its Ceylon compilation assertion.
+Their expected runtime and reflection oracles were therefore unexecuted.
+
+| Test | Expected runtime or provenance witness | First Ceylon operation to lose coverage |
+| --- | --- | --- |
+| `TupleCompilerTest#tupleSplitUsesOriginalPairOrderAndPreservesPhysicalHalves` | Physical prefix/suffix identities and original split order, including overflow before publication | `xs.slice(cut)` in the wide and exact tuple helpers |
+| `TupleCompilerTest#openTupleMeasureDispatchesAtAndAcrossThePrefixBoundary` | Original boundary dispatch, size and measure order, terminal failure identity | Bracket measurement and direct `xs.measure` |
+| `TupleCompilerTest#openTupleSpansDispatchToTheTerminalAndReverseAfterCrossing` | Original virtual span arguments, reversal after crossing, precise identities and no extra terminal demand | Inclusive bracket span, direct span and directional slices |
+| `TupleCompilerTest#tupleReversalUsesOriginalViewAndDefersTerminalReads` | Identity on reversal restoration and delayed terminal demand and failure | Fixed-tuple `reversed` |
+| `TupleCompilerTest#fixedTupleSpreadRetainsPhysicalSequenceAndNativeFailureTiming` | Retained physical tail, exact construction/open/pull sequence and original failures | Range terminal slicing, callable masks and tuple operations around spread |
+| `TupleCompilerTest#nativeTupleAppendCopiesOrDelegatesThroughTheCheckedSlot` | Defensively copied or shared prefix as appropriate, ordered terminal append or copying, null and Finished identity, size-bound failures | Fixed and widened tuple `append` |
+| `TupleCompilerTest#tupleConversionUsesCheckedOwnerAndNativeCopyRules` | Checked Sequence and ArraySequence source mappings, zero-copy native backing where permitted, ordered pulls and failure on empty conversion | Sequence `reversed`, `tuple()` and `rest` in the mixed input |
+| `TupleCompilerTest#closedTupleMeasurePreservesNativeWraparoundAndTerminalEffects` | Native Tuple source mapping, wraparound, copy and empty identity, ordered terminal measure and thrown-object identity | Closed bracket measurement and direct `measure` |
+| `TupleCompilerTest#closedTupleDirectionalSpansPreserveTypedSuffixAndGuardOrder` | Precise directional suffix/prefix types, canonical empties and guarded terminal reads | Closed directional bracket or method forms |
+| `TupleCompilerTest#closedTupleInclusiveSpansPreserveNativeCopyAndFailureOrder` | Native inclusive span source mapping, fresh backing and original size-check/failure ordering | Closed inclusive bracket and direct span |
+| `SequenceCompilerTest#joinedSplitPreservesSeamAndRedispatchesThroughTheOriginalDefault` | Original delegated split, shared seam halves and left-only size demand with failure propagation | Split returning a tuple and the joined append producing its receiver |
+| `SequenceCompilerTest#sequencePairsPreservePositionsAndOwnersThroughHelpers` | Retained pair positions, nullable owner identity and left-to-right argument effects | Checked split/pair helpers mixed with original sequence operations |

@@ -924,7 +924,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             var constructor = privateClass(program, joinedType.type()).getDeclaredConstructor(capture, capture);
             constructor.setAccessible(true);
             var calls = new ArrayList<String>();
-            var sizeSlot = app.fixedTuple().size();
+            var sizeSlot = sequenceSizeSlot(capture);
             var leftProbe = spanOperand(loader, capture, sizeSlot, "left", calls, null);
             var failure = new IllegalStateException("unexpected size read");
             var rightProbe = spanOperand(loader, capture, sizeSlot, "right", calls, failure);
@@ -1208,7 +1208,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             assertSame(inaccessible, tail.invoke(null, pair));
 
             var trace = new ArrayList<String>();
-            var size = app.fixedTuple().size();
+            var size = sequenceSizeSlot(sequence);
             var left = spanOperand(loader, sequence, size, "left", trace, null);
             var right = spanOperand(loader, sequence, size, "right", trace, null);
             var ordered = sourceMethod(program, app, fixture, " orderedPair(");

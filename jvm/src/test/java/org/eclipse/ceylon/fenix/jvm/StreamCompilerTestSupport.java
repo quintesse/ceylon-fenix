@@ -26,6 +26,14 @@ abstract class StreamCompilerTestSupport {
         return method;
     }
 
+    static String sequenceSizeSlot(Class<?> sequence) {
+        var methods = Arrays.stream(sequence.getMethods())
+                .filter(method -> method.getParameterCount() == 0 && method.getReturnType() == long.class)
+                .toList();
+        assertEquals(1, methods.size(), () -> "Expected one emitted size slot on " + sequence.getName() + ": " + methods);
+        return methods.getFirst().getName();
+    }
+
     static Object fieldValue(Object owner, String name) throws ReflectiveOperationException {
         var field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);
