@@ -1038,6 +1038,47 @@ class CompileCommandTest {
     }
 
     @Test
+    void upstreamIteratorBoundaryKeepsLocalObjectInstancesPrivate() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-ballot-tally");
+        Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                {Integer*} build(Integer seed) {
+                    object source satisfies {Integer*} {
+                        shared actual Iterator<Integer> iterator() => object satisfies Iterator<Integer> {
+                            variable Integer item = seed;
+                            shared actual Integer|Finished next() {
+                                if (item > seed + 1) { return finished; }
+                                value result = item;
+                                item = item + 1;
+                                return result;
+                            }
+                        };
+                    }
+                    return source;
+                }
+                shared void run() {
+                    value values = build(20);
+                    value first = values.iterator();
+                    value second = values.iterator();
+                    if (!is Finished a = first.next()) { print(a); }
+                    if (!is Finished b = first.next()) { print(b); }
+                    if (!is Finished c = second.next()) { print(c); }
+                    print(first.next() is Finished);
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        var program = UPSTREAM_PROGRAM.replace('/', '.');
+        var artifact = dir.resolve("cursors.jar");
+        var packaged = process("jar", List.of("--create", "--file", artifact.toString(), "-C", "app/classes", "."));
+        assertEquals(0, packaged.exit(), packaged.err());
+        var run = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                artifact + File.pathSeparator + fixture.runtimeClassPath(), program));
+        assertEquals(0, run.exit(), run.err());
+        assertEquals("20\n21\n20\ntrue\n", run.out());
+        assertEquals("", run.err());
+    }
+
+    @Test
     void upstreamIntegerFrequencyEntriesKeepTheirTypesThroughHelpers() throws Exception {
         var fixture = prepareUpstreamApplication("upstream-character-histogram");
         Files.writeString(dir.resolve("sources/demo/run.ceylon"), """

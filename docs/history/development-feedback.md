@@ -18481,3 +18481,70 @@ recovered and both added tests passed. Every previous passing case
 still passes. All 1,960 frozen path digests and three pinned JAR hashes
 matched across the run. A separate `:cli:prepareCompiler` invocation
 succeeded in 1.117 seconds. [Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence>) · [Final status comparison](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/status-vs-applied-generic-functions.json>)
+
+### Checked local and anonymous objects
+
+The final focused wrapper ran 15 cases in 28.819 seconds and exited
+zero. The original paired and independent local-object witnesses,
+the packaged pinned runtime cursor, and adjacent applied-function,
+ordered-cursor, materialization, List and nullable transport cases
+all passed. [Focused wrapper](<E:/fenix-validation/bootstrap-m24-local-objects-20261202/focus-i.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-local-objects-20261202/focused>)
+
+The first sibling-free clean run of `9448f9e8833795108047fadb5ac6882c6d69740b`
+used Temurin 25.0.4.1 on Windows 11 Pro build 26200, the pinned runtime
+JARs and four Gradle workers.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper ran 711 cases in 419.768
+seconds and exited 1. CLI passed 79 of 124, JVM passed 328 of 413, and
+the typechecker passed all 174. There were 130 failures and zero skips.
+Two original cases recovered and both added tests passed. Two previous
+tests lost the early rejection for direct object members of a class
+body. The follow-up restores that syntax boundary for class and
+interface bodies. Two other previous tests demand rejection of ordinary
+local object statements and retain their original assertions.
+[Initial frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-local-objects-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-local-objects-20261202/evidence/status-vs-list-position-queries.json>)
+
+The corrected focused wrapper passed all 17 selected cases in 30.323
+seconds. The separate singleton rejection passed in 6.552 seconds.
+Independent review also replayed the corruption cases. Direct member
+syntax still returns exit 1 before bootstrap. Missing Number, changed
+`nothing` and changed native Float produced their existing exit 3
+diagnostics and no output artifact. [Corrected focused reports](<E:/fenix-validation/bootstrap-m24-local-objects-round-2-20261202/focused>)
+
+The second frozen tree `4a94ca64afbde6f013c7a5b65991db67f719c9b0`
+ran 711 cases in 409.460 seconds and exited 1. CLI passed 79 of 124,
+JVM passed 330 of 413, and the typechecker passed all 174. There were
+128 failures and zero skips. The two syntax cases recovered. A separate
+comparison of already-failing tests found four located diagnostics
+replaced by internal failures when the demand scan compared synthetic
+union receiver declarations. The follow-up records checked declarations
+and nominal receiver models by identity. The corrected overlay restored
+the located Measure, reverse-view and original stream fixture diagnostics.
+The independent witness now also reads `last` on two union-typed
+receivers. [Second frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-local-objects-round-2-20261202/evidence>) · [Preceding diagnostic comparison](<E:/fenix-validation/bootstrap-m24-local-objects-round-2-20261202/evidence/diagnostic-class-changes.json>) · [Before and after stock diagnostics](<E:/fenix-validation/bootstrap-m24-local-objects-round-2-20261202/diagnostic-probes/summary.json>)
+
+The final focused wrapper ran 22 cases in 28.076 seconds and exited 1.
+All 18 passing cases succeeded, including the new union receiver
+witness and both preserved object-member syntax tests. The four
+baseline failures again report located diagnostics. [Final focused wrapper](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/focused.log>) · [Final focused XML](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/focused>)
+
+Eleven stock probes on frozen tree `216362ead1657b27a0bc2b32f5747ea0be6ebc5a`
+matched their expected exits and output. The original lazy replay
+matched all 49 lines, and the original source map contains the two
+acquisitions, the pull guards, mapper invocation and Finished branch.
+The absence witness also ran as an executable JAR with full
+verification under `java.base`. [Stock CLI and JVM probes](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/stock-probes/summary.json>) · [Exact replay and source-map checks](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/stock-probes/source-map-checks.json>)
+
+The final clean wrapper ran 711 cases in 415.989 seconds and exited 1.
+CLI passed 79 of 124, JVM passed 330 of 413, and the typechecker passed
+all 174. There were 128 failures and zero skips. Both original paired
+cases recovered and the two added tests passed. The two preserved
+local-object rejection expectations account for the only lost passes.
+The already-failing tests retain their diagnostic classifications.
+All 1,960 frozen path digests and three pinned JAR hashes matched across
+the run. A separate `:cli:prepareCompiler` succeeded in 1.086 seconds.
+[Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/status-vs-list-position-queries.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/diagnostic-class-changes.json>)

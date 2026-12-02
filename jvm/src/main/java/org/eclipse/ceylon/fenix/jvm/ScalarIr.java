@@ -236,7 +236,9 @@ final class ScalarIr {
         public Kind type() { return Kind.INTEGER; }
     }
     record ThisExpr(Kind type, Location location) implements Expr {}
-    record FieldRead(Kind type, String binding, Location location) implements Expr {}
+    record FieldRead(Kind type, String binding, Expr receiver, Location location) implements Expr {
+        FieldRead(Kind type, String binding, Location location) { this(type, binding, null, location); }
+    }
     record SingletonRead(Reference singleton, Location location) implements Expr {
         public Kind type() { return singleton; }
     }

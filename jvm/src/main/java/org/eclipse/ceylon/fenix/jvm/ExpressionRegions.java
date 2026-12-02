@@ -136,7 +136,8 @@ final class ExpressionRegions {
                     ? new IntegerCellRead(x.binding(), location) : x);
             case IntegerCellRead x -> new Region(List.of(), x);
             case ThisExpr x -> new Region(List.of(), x);
-            case FieldRead x -> new Region(List.of(), x);
+            case FieldRead x -> x.receiver() == null ? new Region(List.of(), x)
+                    : sequence(List.of(x.receiver()), operands -> new FieldRead(type, x.binding(), operands.getFirst(), location));
             case SingletonRead x -> new Region(List.of(), x);
             case NominalDescriptor x -> new Region(List.of(), x);
             case RuntimeField x -> new Region(List.of(), x);

@@ -4467,3 +4467,73 @@ test blobs match the reviewed tree. The candidate recovered the
 preserved position-query case and passed both added regressions. All
 earlier passing cases still pass. The branch remains on hold with 128
 reported failures. [Current reproducers](<E:/fenix-validation/bootstrap-m24-list-position-queries-round-4-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#inherited-list-position-queries)
+
+### 2026-12-02 M24 checked local and anonymous objects
+
+This recovery starts from `e1d7cc81`. Of the 128 remaining cases, the
+strongest shared target is the original lazy `mapPairs` implementation.
+Two preserved cases exercise separate checked absence applications and
+the retained producer's open, pull, mapping and failure order. Public
+contextual Sequential construction is the runner-up with one directly
+affected CLI case.
+
+The paired implementation's closed `Absent` type arguments first need
+to pass the existing applied function path. The original local iterable
+and its nested cursor should then lower through ordinary checked object
+state and methods. Each construction needs stable captured inputs and
+fresh fields. The original body controls the two acquisitions, short
+circuit and later pulls after exhaustion. An independent source example
+will exercise both a named local object per declaration execution and
+an escaping anonymous expression with mutable state and nested captures.
+
+Named local definitions and anonymous expressions now use the same
+checked state, method and initialization lowering as other objects.
+Each evaluated construction allocates its own state. The constructor
+stores resolved captures before it evaluates the source initializer
+in order. References to the local name from within its body resolve to
+the current instance. Nested bodies read captured enclosing instances
+for private state, getters and virtual calls, including from lambdas.
+Only executable interface obligations and transitively used member
+bodies need emission for the private class.
+
+Both preserved paired cases pass. Four checked absence applications
+retain distinct generated owners and keep construction separate from
+opening inputs. The original source replays independent cursors,
+short-circuits the paired pulls, and preserves later pulls and the
+original staged failures. Source positions for acquisitions, cursor
+guards, mapper invocation and Finished still come from `pairs.ceylon`.
+The independent source test verifies lexical self identity, capture
+through two enclosing objects, mutable cursor state and an initializer
+failure before its following eager field initializer.
+
+The pinned-runtime packaged witness uses the checked private Iterable
+override's Iterator result carrier. The existing public boundary then
+adapts its new cursor lazily, preserving independent opens and Finished.
+Pinned original `mapPairs` still diagnoses its return boundary. That
+case additionally needs to preserve the concrete payload boxing
+convention when reversing a public cursor view inside an original
+library body.
+
+The early syntax pass still rejects a named object declared directly
+inside a class or interface body. The follow-up restores the two
+preserved presemantic diagnostics for that shape. Two other preserved
+cases expect local block syntax to fail. The callable barrier test
+contains an untaken lambda branch with `object bad {}`. The corrupt
+bootstrap test expects `object box {}` inside `run` to fail before the
+deliberately damaged bootstrap is read. That local declaration now
+reaches bootstrap initialization and the CLI returns the corruption
+diagnostic. The unrelated generic/opaque cases still reject. Independent
+corruption probes retained the syntax refusal for direct object members
+and verified the expected missing, changed bootstrap and changed native
+resource errors without publishing an application. Both tests retain
+their original assertions.
+
+#### Independent approval of checked local and anonymous objects
+
+Independent round 3 review approved frozen tree
+`216362ead1657b27a0bc2b32f5747ea0be6ebc5a`. The closure's compiler and
+test blobs match the reviewed tree. It recovered both original paired
+cases and passed both added tests. The two differing
+rejection expectations account for the only prior cases that stopped
+passing. The branch remains on hold with 128 reported failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-local-objects-round-3-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-local-and-anonymous-objects)

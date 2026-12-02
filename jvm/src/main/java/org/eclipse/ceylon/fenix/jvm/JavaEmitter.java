@@ -1133,7 +1133,7 @@ final class JavaEmitter {
             case LocalRead x -> x.binding();
             case IntegerCellRead x -> x.binding() + "[0]";
             case ThisExpr x -> instance;
-            case FieldRead x -> instance + "." + x.binding();
+            case FieldRead x -> (x.receiver() == null ? instance : "(" + expression(x.receiver()) + ")") + "." + x.binding();
             case SingletonRead x -> x.singleton().binding().equals(LanguageRuntime.SINGLETON)
                     ? "((" + type(x.singleton()) + ") " + singleton(x.singleton()) + ")" : singleton(x.singleton());
             case UnaryExpr x -> "(" + x.operator().symbol + "(" + expression(x.operand()) + "))";

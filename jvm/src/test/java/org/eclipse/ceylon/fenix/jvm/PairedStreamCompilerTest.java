@@ -543,6 +543,108 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                         && diagnostic.message().startsWith("findPair requires"));
     }
 
+    @Test void localObjectsConstructFreshCursorsWithLexicalCaptures() throws Exception {
+        objects.execute("""
+                {Integer*} make(Integer start, Integer(Integer) step) {
+                    object source satisfies {Integer*} {
+                        print("source built");
+                        shared Integer origin => start;
+                        shared actual Iterator<Integer> iterator() {
+                            print("open");
+                            Integer seed = origin;
+                            return object satisfies Iterator<Integer> {
+                                variable Integer current = seed;
+                                shared actual Integer|Finished next() {
+                                    print(outer.origin);
+                                    if (current > seed + 2) { return finished; }
+                                    value result = current;
+                                    current = step(current);
+                                    return result;
+                                }
+                            };
+                        }
+                    }
+                    return source;
+                }
+                void pull(Iterator<Integer> cursor) {
+                    value item = cursor.next();
+                    if (!is Finished item) { print(item); }
+                    else { print("finished"); }
+                }
+                shared void run() {
+                    value left = make(4, (Integer n) => n + 2);
+                    value right = make(10, (Integer n) => n + 1);
+                    value first = left.iterator();
+                    value second = left.iterator();
+                    value third = right.iterator();
+                    pull(first);
+                    pull(first);
+                    pull(second);
+                    pull(third);
+                    pull(first);
+                }
+                """, "source built\nsource built\nopen\nopen\nopen\n4\n4\n4\n6\n4\n4\n10\n10\n4\nfinished\n");
+
+        objects.execute("""
+                class Box(Integer seed) {
+                    shared Integer offset => seed + 1;
+                    shared Integer add(Integer number) => seed + number;
+                    shared Iterator<Integer> cursor() {
+                        object middle {
+                            shared Integer saved => seed;
+                            shared Iterator<Integer> open() => object satisfies Iterator<Integer> {
+                                shared actual Integer|Finished next() {
+                                    value read = () => add(offset) + saved;
+                                    return read();
+                                }
+                            };
+                        }
+                        return middle.open();
+                    }
+                }
+                Integer mark(Integer number) { print(number); return number; }
+                interface Counter {
+                    shared formal Counter same;
+                    shared formal Integer increment();
+                }
+                Counter counter(Integer start) {
+                    object item satisfies Counter {
+                        variable Integer current = start;
+                        shared actual Counter same => item;
+                        shared actual Integer increment() {
+                            current = current + 1;
+                            return current;
+                        }
+                    }
+                    return item;
+                }
+                Integer initialize(Integer(Integer) read, Boolean fail) {
+                    object local {
+                        value first = read(1);
+                        assert (!fail);
+                        value last = read(2);
+                        shared Integer result => first + last;
+                    }
+                    return local.result;
+                }
+                [Integer+]|[] firstSequence() => {1,2}.sequence();
+                [Integer+]|[] secondSequence() => {3,4}.sequence();
+                shared void run() {
+                    value item = Box(5).cursor().next();
+                    if (!is Finished item) { print(item); }
+                    try { print(initialize(mark, true)); }
+                    catch (AssertionError failure) { print("initialization failed"); }
+                    print(initialize(mark, false));
+                    value original = counter(9);
+                    value retained = original.same;
+                    print(original.increment());
+                    print(retained.increment());
+                    print(firstSequence().last else -1);
+                    print(secondSequence().last else -1);
+                }
+                """, "16\n1\ninitialization failed\n1\n2\n3\n10\n11\n2\n4\n");
+    }
+
     @Test void mapPairsTransportsCheckedAbsenceWithoutOpeningEitherInput() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
         var ir = new ScalarIr.Application[1];
