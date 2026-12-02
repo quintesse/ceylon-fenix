@@ -4,6 +4,7 @@ import ceylon.language.impl.BaseIterable;
 import ceylon.language.impl.BaseIterator;
 import java.nio.file.Path;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
+import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
 public final class OriginalMapObserver {
@@ -44,6 +45,8 @@ public final class OriginalMapObserver {
             }
         };
         var mapped = CheckedOriginalMap.map(input, integer, collecting);
+        require(((ReifiedType) mapped).$getType$().equals(
+                TypeDescriptor.klass(Iterable.class, integer, TypeDescriptor.klass(Null.class))), "reified result and absence");
         var first = mapped.iterator();
         var second = mapped.iterator();
         require(callbacks[0] == 0, "lazy construction and cursor acquisition");
@@ -51,6 +54,19 @@ public final class OriginalMapObserver {
                 "original comprehension maps both nullable and nonnull items");
         require(first.next() == finished_.get_() && first.next() == finished_.get_(), "sticky exhaustion");
         require(((Integer) second.next()).longValue() == 42 && callbacks[0] == 3, "independent cursors");
+        var failure = new IllegalStateException("callback failure");
+        var raising = new AbstractCallable<Integer>(integer, descriptor, "raising", (short) -1) {
+            @Override public Integer $call$(java.lang.Object item) {
+                throw failure;
+            }
+        };
+        var failingCursor = CheckedOriginalMap.map(input, integer, raising).iterator();
+        try {
+            failingCursor.next();
+            throw new java.lang.AssertionError("Expected callback failure on first pull");
+        } catch (IllegalStateException actual) {
+            require(actual == failure, "delayed callback failure identity");
+        }
         var one = new Singleton<Integer>(nullable, null);
         Iterable<Integer, ?> widened = one;
         var eager = widened.map(integer, collecting);

@@ -3491,10 +3491,10 @@ Historical linked programs that require Fenix-owned bindings consume a copy of t
 and its metadata. Other former profile owners and the generated
 registered launcher are absent from this archive. The packaged stream
 fixtures use all three authenticated upstream JARs as explicit runtime
-and Java dependencies. Old selected-build
-receipt checks were removed from the mixed witnesses. Their runtime
-oracles, package or class ownership checks at the surviving invocation
-sites, and separately compiled source and Java inputs remain in
+and Java dependencies. The mixed witnesses run their classfile and source
+provenance checks against application files and the actual runtime archive,
+without reading the retired selected-build receipt. Their runtime oracles,
+package or class ownership checks, and separately compiled source and Java inputs remain in
 [CompileCommandTest](../../cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java).
 
 The following rows describe the expected results and the candidate
@@ -3566,10 +3566,30 @@ leave the later assertions in the same row unexecuted.
   against the available compiler/typechecker dependencies, then generated
   and compiled the Java fixture classes. They do not establish that the
   whole candidate distribution compiles.
-- `nativeClassNameArchiveLinksThroughPublicCliWithVerifiedOwner`,
+- The first candidate CLI feedback run passed these two checked-body
+  observers and `nativeClassNameArchiveLinksThroughPublicCliWithVerifiedOwner`.
+  The className witness proved the pinned native source digest, recorded a
+  classfile call to `className_`, and loaded the implementation from the
+  separately built native archive. It printed `ceylon.language.null_`.
+- That same run reached application lowering in
   `upstreamMapUsesTheOriginalDefaultForSourceReceivers` and
-  `upstreamMapKeepsPublicAndPrivateStreamBoundaries` are independent JUnit
-  cases pending execution on the rebuilt candidate distribution. Their
-  expected results are respectively the native `ceylon.language.null_`
-  and load origin, the nullable source-only trace with virtual map
-  invocation, and the complete 24-line private/public boundary trace.
+  `upstreamMapKeepsPublicAndPrivateStreamBoundaries`. Both failed during
+  conversion from a private source iterable carrier to the external
+  `ceylon.language.Iterable` carrier. Their expected nullable source-only
+  trace, virtual map invocation and private/public boundary trace
+  therefore remain unobserved on those inputs.
+- Follow-up focused JUnit runs used the staged first candidate compiler
+  and separately recompiled CLI tests. The 13-case run took 58.548 s
+  and passed the independent source/owner witnesses, ordered and mixed
+  assertion effects, typed overflow and exact assertion catches, the
+  Nothing getter, five-form resource execution, and ordinary object first
+  access. After correcting the expected Throwable constructor and
+  defining-loader differences with the pinned upstream artifact, the
+  resource protocol and top-level first-access witnesses also passed
+  in the 16.563 s three-case run. The third, negative archive witness
+  reached the binary-collision probe. The supplied upstream class bytes
+  carried Ceylon metadata and were refused before collision checking.
+  The revised collision fixture declares the same binary name in an
+  ordinary dependency class to reach the intended check. The single-case
+  replay passed in 4.803 s, including the archive mutations, collision
+  diagnostic and unsupported className arguments.
