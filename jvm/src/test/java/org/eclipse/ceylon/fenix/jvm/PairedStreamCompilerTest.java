@@ -634,7 +634,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
     @Test void nullablePairedInputsKeepTheirExactSignaturesAndTreatNullAsData() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/nullable-pairs.ceylon"));
         var runtime = temp.resolve("language.jar");
-        LanguageLibraryBuilder.buildWithBoxedInteger(runtime);
+        LanguageLibraryBuilder.build(runtime);
         var expected = List.of("true", "-1", "10", "true", "false", "10", "-2", "20", "2", "true",
                 "left open", "right open", "left pull", "right pull", "-3", "-4",
                 "left pull", "right pull", "2", "2", "left pull", "false",
