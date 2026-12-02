@@ -93,11 +93,13 @@ final class LanguageRuntime {
     private final byte[] archive;
     private final Set<String> classEntries;
     private final JvmInstanceMembers members;
+    final RuntimeTopLevels topLevels;
 
-    private LanguageRuntime(byte[] archive, Set<String> classEntries, JvmInstanceMembers members) {
+    private LanguageRuntime(byte[] archive, Set<String> classEntries, JvmInstanceMembers members, Map<String, byte[]> holders) {
         this.archive = archive;
         this.classEntries = classEntries;
         this.members = members;
+        this.topLevels = new RuntimeTopLevels(holders);
     }
 
     static LanguageRuntime prepare(Path supplied, PreparedJavaDependencies dependencies) throws IOException {
@@ -159,7 +161,12 @@ final class LanguageRuntime {
                 output.closeEntry();
             }
         }
-        return new LanguageRuntime(snapshot.toByteArray(), Set.copyOf(owners), null);
+        var holders = new TreeMap<String, byte[]>();
+        for (var entry : owners) {
+            var owner = binaryName(entry);
+            if (RuntimeTopLevels.holder(owner)) holders.put(owner, entries.get(entry));
+        }
+        return new LanguageRuntime(snapshot.toByteArray(), Set.copyOf(owners), null, holders);
     }
 
     // Whole-archive pins for the reviewed upstream bootstrap build at 060c4faecb.
@@ -172,8 +179,10 @@ final class LanguageRuntime {
         if (!expected.isEmpty())
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
-        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER);
+        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
+                BYTE, FLOAT, INTEGER);
         var memberFiles = new TreeMap<String, byte[]>();
+        var holders = new TreeMap<String, byte[]>();
         // Index the same bytes that were verified, independent of subsequent path changes.
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
@@ -184,10 +193,11 @@ final class LanguageRuntime {
                 owners.add(name);
                 var owner = binaryName(name);
                 if (memberOwners.contains(owner)) memberFiles.put(owner, zip.readAllBytes());
+                else if (RuntimeTopLevels.holder(owner)) holders.put(owner, zip.readAllBytes());
             }
         }
         if (!memberFiles.keySet().equals(memberOwners)) throw invalid(supplied, "missing upstream JVM member metadata");
-        return new LanguageRuntime(archive, Set.copyOf(owners), new JvmInstanceMembers(memberFiles));
+        return new LanguageRuntime(archive, Set.copyOf(owners), new JvmInstanceMembers(memberFiles), holders);
     }
 
     private static DependencyInputException invalid(Path supplied, String reason) {
