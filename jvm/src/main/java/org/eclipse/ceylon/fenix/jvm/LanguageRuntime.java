@@ -180,7 +180,7 @@ final class LanguageRuntime {
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
         var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
-                BYTE, FLOAT, INTEGER);
+                BYTE, FLOAT, INTEGER, STRING, LIST, TUPLE, EMPTY_SINGLETON);
         var memberFiles = new TreeMap<String, byte[]>();
         var holders = new TreeMap<String, byte[]>();
         // Index the same bytes that were verified, independent of subsequent path changes.

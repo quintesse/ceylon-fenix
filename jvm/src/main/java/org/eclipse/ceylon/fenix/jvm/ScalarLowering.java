@@ -805,6 +805,7 @@ final class ScalarLowering {
         var entryPairReads = new ArrayList<Tree.Term>();
         var projectedPairs = new ArrayList<Tree.Term>();
         var projectedFixedPairs = new ArrayList<Tree.Term>();
+        var publicSequenceLiterals = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
         var terminalReceiverCalls = Collections.newSetFromMap(new IdentityHashMap<Tree.InvocationExpression, Boolean>());
         var arrayCandidate = checked.executableArray();
         if (arrayCandidate != null) sequenceCardinality = arrayCandidate.size().getDeclarationModel().getRefinedDeclaration();
@@ -822,6 +823,7 @@ final class ScalarLowering {
             private final Set<Tree.SequenceType> pairStreamLengths = Collections.newSetFromMap(new IdentityHashMap<>());
             private final Set<Tree.Type> initializerModelTuples = Collections.newSetFromMap(new IdentityHashMap<>());
             private final Set<Tree.QualifiedMemberExpression> publicResultMembers = Collections.newSetFromMap(new IdentityHashMap<>());
+            private final boolean publicSequences = upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u);
             @Override public void visit(Tree.AnnotationList n) {}
             @Override public void visit(Tree.InvocationExpression call) {
                 var binding = upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u)
@@ -856,13 +858,34 @@ final class ScalarLowering {
                     if (term instanceof Tree.InvocationExpression call && hasPackedVariadicTail(call))
                         fixedTuples = true;
                 }
+                if (publicSequences) {
+                    switch (n) {
+                        case Tree.AttributeDeclaration attribute when attribute.getSpecifierOrInitializerExpression() != null ->
+                                publicLiteral(attribute.getSpecifierOrInitializerExpression().getExpression(), attribute.getDeclarationModel().getType());
+                        case Tree.MethodDeclaration method when method.getSpecifierExpression() != null ->
+                                publicLiteral(method.getSpecifierExpression().getExpression(), method.getDeclarationModel().getType());
+                        case Tree.Return returned when returned.getDeclaration() instanceof TypedDeclaration typed ->
+                                publicLiteral(returned.getExpression(), typed.getType());
+                        case Tree.AssignOp assignment when assignmentDeclaration(assignment.getLeftTerm()) instanceof Value value ->
+                                publicLiteral(assignment.getRightTerm(), value.getType());
+                        case Tree.SpecifierStatement assignment when !assignment.getRefinement()
+                                && assignmentDeclaration(assignment.getBaseMemberExpression()) instanceof Value value ->
+                                publicLiteral(assignment.getSpecifierExpression().getExpression(), value.getType());
+                        case Tree.ListedArgument argument when argument.getParameter() != null ->
+                                publicLiteral(argument.getExpression(), parameterType(argument.getParameter()));
+                        case Tree.SpecifiedArgument argument when argument.getParameter() != null ->
+                                publicLiteral(argument.getSpecifierExpression().getExpression(), parameterType(argument.getParameter()));
+                        default -> {}
+                    }
+                }
                 var tupleType = n instanceof Tree.Term term ? term.getTypeModel()
                         : n instanceof Tree.Type type ? type.getTypeModel() : null;
                 if (hasTupleOwner(tupleType, n.getUnit())) {
                     if (originalEntry != null && n instanceof Tree.QualifiedMemberExpression member
                             && member.getDeclaration() == originalEntry.pair().getDeclarationModel())
                         entryPairReads.add(member);
-                    fixedTuples = true;
+                    if (!(n instanceof Tree.Term term && publicSequenceLiterals.contains(ungroup(term))))
+                        fixedTuples = true;
                 } else if (optionalFixedPair(optionalTuplePresent(tupleType, n.getUnit()), n.getUnit())) {
                     fixedTuples = true;
                 }
@@ -902,6 +925,12 @@ final class ScalarLowering {
                     }
                 }
                 super.visitAny(n);
+            }
+            private void publicLiteral(Tree.Term term, Type expected) {
+                if (term != null && stringSequenceType(expected, term.getUnit())) {
+                    var literal = sequenceLiteral(term);
+                    if (literal != null) publicSequenceLiterals.add(literal);
+                }
             }
             @Override public void visit(Tree.BaseType n) {
                 if (n.getDeclarationModel() == originalIterator
@@ -951,7 +980,7 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.Tuple n) {
                 if (upstreamRuntime && upstreamEmptyInputs.contains(n)) return;
-                if (!hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
+                if (!publicSequenceLiterals.contains(n) && !hasTupleOwner(n.getTypeModel(), n.getUnit())) sequences = sequenceCandidate;
                 super.visit(n);
             }
             @Override public void visit(Tree.ListedArgument n) {
@@ -973,7 +1002,7 @@ final class ScalarLowering {
             }
             @Override public void visit(Tree.IndexExpression n) {
                 if (upstreamRuntime && !sourceLibrary && !libraryUnits.contains(u) && upstreamIndexKey(n) != null
-                        || linkedIndexed(n) || upstreamInclusiveBounds(n) != null) {
+                        || linkedIndexed(n) || publicSequences && publicStringSequenceIndex(n) || upstreamInclusiveBounds(n) != null) {
                     super.visit(n);
                     return;
                 }
@@ -1038,6 +1067,7 @@ final class ScalarLowering {
                 materialized.addAll(linkedFloatInputs);
                 materialized.addAll(linkedInitializerTuples);
                 materialized.addAll(nativePredicateTuples);
+                materialized.addAll(publicSequenceLiterals);
                 proof.allowMaterializedTuples(materialized);
                 proof.check(checked.units(), entryPairReads);
                 selected.add(originalIterable.getDirectMember("getFromFirst", null, false));
@@ -3967,11 +3997,14 @@ final class ScalarLowering {
         if(e!=null && type instanceof Reference && (numeric(e.type()) || e.type() == Kind.CHARACTER)) e=boundary(e,type,n);
         return new Statement(op, name, type, e, body, alt, loc(n));
     }
+    private static Declaration assignmentDeclaration(Tree.Term target) {
+        if (target instanceof Tree.BaseMemberExpression member) return member.getDeclaration();
+        if (target instanceof Tree.QualifiedMemberExpression member && member.getPrimary() instanceof Tree.This)
+            return member.getDeclaration();
+        return null;
+    }
     private Statement assignment(Tree.Term target, Tree.Term rhs, Node n) {
-        Declaration d = null;
-        if (target instanceof Tree.BaseMemberExpression m) d = m.getDeclaration();
-        else if (target instanceof Tree.QualifiedMemberExpression m && m.getPrimary() instanceof Tree.This)
-            d = m.getDeclaration();
+        var d = assignmentDeclaration(target);
         if (!(d instanceof Value v) || !v.isVariable())
             reject(n, "Assignment requires a mutable local or private owning-instance field");
         boolean field = storage.containsKey(d);
@@ -3981,7 +4014,7 @@ final class ScalarLowering {
         if (field) self(n);
         else localRead(d, n);
         exactStreams(rhs,((org.eclipse.ceylon.model.typechecker.model.TypedDeclaration)d).getType(),n);
-        var value = upstreamEmptyBoundary(expr(rhs), rhs, required(bindingKinds.get(d)));
+        var value = upstreamEmptyBoundary(lowerValue(rhs, required(bindingKinds.get(d))), rhs, required(bindingKinds.get(d)));
         value = iterationValue(value, required(bindingKinds.get(d)), rhs.getTypeModel(),
                 ((TypedDeclaration) d).getType(), rhs);
         consume(value, required(bindingKinds.get(d)), n);
@@ -4412,8 +4445,7 @@ final class ScalarLowering {
                 reject(a, "Entry storage requires an immutable local");
             if (fixedTupleTransportType(d.getType(), unit) && d.isVariable())
                 reject(a, "Fixed Tuple storage requires an immutable local");
-            Expr init;
-            init = expr(initializer);
+            var init = lowerValue(initializer, publicStringSequence(d.getType(), unit) ? UpstreamIteration.STRING_SEQUENCE : null);
             Kind k = localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
@@ -5523,7 +5555,7 @@ final class ScalarLowering {
                 || expected instanceof Reference reference && concreteNongenericSourceClass(referenceModels.get(reference));
     }
     private Expr valueExpr(Tree.Term term, Kind expected) {
-        if (!nonReturningValue(term)) return upstreamEmptyBoundary(widenMaterialized(expr(term), expected, term), term, expected);
+        if (!nonReturningValue(term)) return upstreamEmptyBoundary(widenMaterialized(lowerValue(term, expected), expected, term), term, expected);
         if (!nonReturningContext(expected))
             reject(term, "Nothing expression requires a String, Integer, Boolean or concrete source-class value position");
         var shape = ungroup(term);
@@ -5893,6 +5925,57 @@ final class ScalarLowering {
                 && UpstreamIteration.integerRange(index.getPrimary().getTypeModel(), unit);
     }
 
+    private boolean stringSequenceType(Type type, Unit checking) {
+        return type != null && UpstreamIteration.stringSequence(specializedType(type).resolveAliases(), checking);
+    }
+
+    private boolean publicStringSequence(Type type, Unit checking) {
+        return upstreamApplication() && !sourceLibrary && stringSequenceType(type, checking);
+    }
+
+    private boolean publicStringSequenceIndex(Tree.IndexExpression index) {
+        return !index.getAssigned() && index.getElementOrRange() instanceof Tree.Element key
+                && key.getExpression().getTypeModel().isExactly(index.getUnit().getIntegerType())
+                && stringSequenceType(index.getPrimary().getTypeModel(), index.getUnit());
+    }
+
+    private Tree.Term sequenceLiteral(Tree.Term source) {
+        var term = ungroup(source);
+        var checking = term.getUnit();
+        return (term instanceof Tree.Tuple || directEmpty(term))
+                && specializedType(term.getTypeModel()).isSubtypeOf(checking.getSequentialType(checking.getStringType()))
+                ? term : null;
+    }
+
+    private Expr lowerValue(Tree.Term source, Kind expected) {
+        var term = UpstreamIteration.STRING_SEQUENCE.equals(expected) ? sequenceLiteral(source) : null;
+        if (term == null) return expr(source);
+        var at = loc(term);
+        Expr value;
+        if (directEmpty(term)) {
+            if (!upstreamScalarMembers.containsStatic(LanguageRuntime.EMPTY_SINGLETON, "get_", "()Lceylon/language/empty_;"))
+                reject(term, "Public empty sequence requires the verified runtime singleton");
+            value = new RuntimeCall(Kind.ERASED, LanguageRuntime.EMPTY_SINGLETON, "get_", List.of(), at);
+        } else {
+            var tuple = (Tree.Tuple) term;
+            if (!upstreamScalarMembers.containsStatic(LanguageRuntime.TUPLE, "instance",
+                    "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;[Ljava/lang/Object;)Lceylon/language/Tuple;")
+                    || !upstreamScalarMembers.containsStatic(LanguageRuntime.STRING, "instance", "(Ljava/lang/String;)Lceylon/language/String;"))
+                reject(tuple, "Public sequence construction requires the verified tuple and element factories");
+            var elements = new ArrayList<Expr>();
+            for (var argument : tuple.getSequencedArgument().getPositionalArguments()) {
+                if (!(argument instanceof Tree.ListedArgument listed) || !exactString(listed.getExpression().getTypeModel(), unit))
+                    reject(argument, "Public String sequence literals require listed String elements");
+                var input = ((Tree.ListedArgument) argument).getExpression();
+                elements.add(linkedStringBox(expr(input), input));
+            }
+            value = new RuntimeCall(Kind.ERASED, LanguageRuntime.TUPLE, "instance",
+                    List.of(new NominalDescriptor(LanguageRuntime.STRING, at), new ObjectArray(elements, at)), at);
+        }
+        // The JVM factories expose erased type arguments. The checked literal fixes Element to String.
+        return new CastExpr(expected, new CastExpr(Kind.ERASED, value, at), at);
+    }
+
     private boolean processArguments(Tree.Term term) {
         return upstreamRuntime && !sourceLibrary && term instanceof Tree.QualifiedMemberExpression member
                 && member.getMemberOperator() instanceof Tree.MemberOp
@@ -5930,6 +6013,12 @@ final class ScalarLowering {
         if (!sourceLibrary && upstreamApplication() && t instanceof Tree.IndexExpression index) {
             var key = upstreamIndexKey(index);
             if (key != null) return upstreamMapLookup(index.getPrimary(), key, index.getTypeModel(), index, "get");
+            if (publicStringSequenceIndex(index)) {
+                var receiver = expr(index.getPrimary());
+                if (UpstreamIteration.STRING_SEQUENCE.equals(receiver.type()))
+                    return publicStringIndex(index, receiver);
+                return sequenceIndex(index, receiver);
+            }
         }
         if (!sourceLibrary && upstreamApplication() && t instanceof Tree.QualifiedMemberExpression member
                 && ReifiedIterableMembers.direct(member)) {
@@ -6751,6 +6840,18 @@ final class ScalarLowering {
                 scalar(checkedResult, site), site);
     }
 
+    private Expr publicStringIndex(Tree.IndexExpression index, Expr receiver) {
+        var key = ((Tree.Element) index.getElementOrRange()).getExpression();
+        var list = unit.getLanguageModuleDeclaration("List");
+        var slot = list.getDirectMember("getFromFirst", null, false);
+        if (!reifiedIterableMembers.binds(LanguageRuntime.LIST, slot, "getFromFirst", "(J)Ljava/lang/Object;"))
+            reject(index, "Public indexed reads require the verified List slot");
+        var operand = expr(key);
+        consume(operand, Kind.INTEGER, key);
+        return linkedIndexedRead(new CastExpr(new Reference(LanguageRuntime.LIST), receiver, loc(index)), operand,
+                index.getTypeModel(), index);
+    }
+
     private Expr widenMaterialized(Expr value, Kind target, Tree.Term source) {
         return value;
     }
@@ -7373,7 +7474,12 @@ final class ScalarLowering {
                 if (constructor != null) return constructor;
             }
         }
-        return expr(expression);
+        return valueForParameter(expression, formal);
+    }
+
+    private Expr valueForParameter(Tree.Expression expression, org.eclipse.ceylon.model.typechecker.model.Parameter formal) {
+        return lowerValue(expression, upstreamApplication() && formal != null && publicStringSequence(parameterType(formal), unit)
+                ? UpstreamIteration.STRING_SEQUENCE : null);
     }
     private Expr integerVariadicCall(Tree.InvocationExpression call, Tree.BaseMemberExpression member,
             org.eclipse.ceylon.model.typechecker.model.Function function, int prefixSize,
@@ -7571,7 +7677,7 @@ final class ScalarLowering {
             var source = argument.getValue();
             var applied = member.getTarget().getTypedParameter(formal).getFullType();
             exactStreams(source, applied, source);
-            var value = expr(source);
+            var value = valueForParameter(source, formal);
             consume(value, appliedParameter(formal, applied, source), source);
             var original = defaults.get(formals.indexOf(formal));
             supplied.put(original, defaultedMemberOperand(value, defaultRoot, original, source));
@@ -8923,7 +9029,7 @@ final class ScalarLowering {
             var expression=((Tree.ListedArgument)a).getExpression();
             var formal = a.getParameter();
             args.add(streamCallback!=null && ungroup(expression) instanceof Tree.FunctionArgument lambda
-                    ? lambda(lambda,streamCallback,true) : expr(expression));
+                    ? lambda(lambda,streamCallback,true) : valueForParameter(expression, formal));
         }
         return args;
     }
@@ -8996,7 +9102,7 @@ final class ScalarLowering {
     private Function computedGetter(Value value, Tree.SpecifierOrInitializerExpression specifier, Node n, Kind kind) {
         var source = specifier.getExpression();
         exactStreams(source, value.getType(), n);
-        var expression = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
+        var expression = iterationValue(lowerValue(source, kind), kind, source.getTypeModel(), value.getType(), source);
         consume(expression, kind, n);
         var result=resultCarrier(value,kind,n);
         return new Function(memberBinding(value), result, List.of(),
@@ -9015,7 +9121,7 @@ final class ScalarLowering {
         Expr result;
         loweringTopLevelValue = true;
         try {
-            result = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
+            result = iterationValue(lowerValue(source, kind), kind, source.getTypeModel(), value.getType(), source);
         } finally {
             loweringTopLevelValue = false;
         }
@@ -9487,7 +9593,7 @@ final class ScalarLowering {
                             var stored = stored(value, kind, value.isVariable(), attribute); state.add(stored);
                             var source = specifier.getExpression();
                             exactStreams(source, value.getType(), attribute);
-                            var expression = iterationValue(expr(source), kind, source.getTypeModel(), value.getType(), source);
+                            var expression = iterationValue(lowerValue(source, kind), kind, source.getTypeModel(), value.getType(), source);
                             consume(expression, kind, attribute);
                             initializer.add(stmt("store", stored.field(), null, boundary(expression,kind,attribute), List.of(), List.of(), attribute));
                         } else {

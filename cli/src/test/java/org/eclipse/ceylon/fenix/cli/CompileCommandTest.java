@@ -713,6 +713,94 @@ class CompileCommandTest {
     }
 
     @Test
+    void publicStringSequenceLiteralsKeepRuntimeCarrierAndEvaluationOrder() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-word-count/argument-boundaries");
+        Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                String marked(String stage, String text) { print(stage); return text; }
+                Integer index(Integer position) { print("index"); return position; }
+                String[] receiver(String[] text, String stage) { print(stage); return text; }
+                String[] blank() => [];
+                String[] arguments() => process.arguments;
+                String[] relay(String[] text) => text;
+                String[] build(String text) => [marked("first", ""), marked("second", text)];
+                String[] block(String text) { return [text]; }
+                void show(String[] text, Integer position) {
+                    print("[" + (receiver(text, "receiver")[index(position)] else "missing") + "]");
+                }
+                shared void run() {
+                    String[] listed = [marked("local", "plain")];
+                    show(listed, 0);
+                    String[] returned = build("😀");
+                    show(returned, 0);
+                    show(returned, 1);
+                    show { position = index(-1); text = [marked("named", "unused")]; };
+                    show(block("return"), 0);
+                    show(relay(arguments()), 1);
+                    value privateTuple = ["private", "other"];
+                    print(privateTuple[0]);
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var classes = dir.resolve("app/classes");
+        var calls = invocations(Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class")));
+        assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
+                && memberKey(call).equals("ceylon/language/empty_.get_()Lceylon/language/empty_;")));
+        assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
+                && memberKey(call).equals("ceylon/language/Tuple.instance("
+                        + "Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;[Ljava/lang/Object;)"
+                        + "Lceylon/language/Tuple;")));
+        assertEquals(1, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals("ceylon/language/List.getFromFirst(J)Ljava/lang/Object;")).count());
+        assertTrue(Files.exists(classes.resolve(UPSTREAM_PROGRAM + "$$fixedTuple.class")));
+
+        assertBatchExit("", packFixture("public-string-sequences.jar", classes.toString()));
+        var artifact = dir.resolve("public-string-sequences.jar");
+        var owners = jarClassDigests(artifact).keySet();
+        for (var owner : List.of("List", "Tuple", "empty_"))
+            assertFalse(owners.contains("ceylon/language/" + owner + ".class"));
+        var classPath = artifact + File.pathSeparator + fixture.runtimeClassPath();
+        Files.writeString(dir.resolve("PublicSequenceObserver.java"), """
+                import ceylon.language.Sequential;
+                import ceylon.language.empty_;
+                import ceylon.language.process_;
+                import org.eclipse.ceylon.fenix.generated.Program;
+                public class PublicSequenceObserver {
+                    public static void main(java.lang.String[] args) throws Exception {
+                        Program.main(args);
+                        var processArgumentsClass = process_.get_().getArguments().getClass();
+                        boolean canonicalEmpty = false;
+                        Object suppliedArguments = null;
+                        java.lang.reflect.Method relay = null;
+                        for (var method : Program.class.getDeclaredMethods()) {
+                            if (method.getReturnType() != Sequential.class) continue;
+                            if (method.getParameterCount() == 0) {
+                                method.setAccessible(true);
+                                var result = method.invoke(null);
+                                canonicalEmpty |= result == empty_.get_();
+                                if (result.getClass() == processArgumentsClass) suppliedArguments = result;
+                            } else if (method.getParameterCount() == 1
+                                    && method.getParameterTypes()[0] == Sequential.class) {
+                                if (relay != null) throw new AssertionError("Expected one sequence relay");
+                                method.setAccessible(true);
+                                relay = method;
+                            }
+                        }
+                        if (!canonicalEmpty || suppliedArguments == null || relay == null
+                                || relay.invoke(null, suppliedArguments) != suppliedArguments) throw new AssertionError();
+                    }
+                }
+                """);
+        assertBatchExit("", compileObserver(classPath, "PublicSequenceObserver.java"));
+        assertBatchExit("local\nreceiver\nindex\n[plain]\nfirst\nsecond\nreceiver\nindex\n[]\n"
+                        + "receiver\nindex\n[😀]\nindex\nnamed\nreceiver\nindex\n[missing]\n"
+                        + "receiver\nindex\n[return]\nreceiver\nindex\n[actual]\nprivate\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        "observer" + File.pathSeparator + classPath, "PublicSequenceObserver", "ignored", "actual")));
+    }
+
+    @Test
     void upstreamCharacterExcerptSlicesEachArgumentByCodePoint() throws Exception {
         var app = packageUpstreamApplication("upstream-character-excerpt");
         var main = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));

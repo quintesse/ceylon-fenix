@@ -4613,3 +4613,33 @@ The added generic constructor witness and existing constructor callback
 controls pass. All earlier passing cases still pass, and the branch
 remains on hold with 126 reported failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#contextual-constructor-references)
+
+#### Contextual public Sequential literals and indexing
+
+At 126 reported failures, the leading candidate is
+`upstreamArgumentsKeepBoundariesAndOrderThroughCheckedHelpers`. Its
+first failing statement initializes an explicitly typed `String[]`
+with `[]`. The two later listed arguments and public indexed read use
+the same checked sequence boundary. The predicted gain is one existing
+CLI case, plus independent coverage of empty identity, source order,
+nullable indexed results and mixed carriers. The runner-up is original
+Iterable projection over pair streams. That route still needs executable
+receiver and nonempty transport through its checked interfaces.
+
+A checked String sequence boundary lowers empty syntax to the runtime's
+Empty singleton and listed syntax to its Tuple factory. The compiler
+authenticates both factories and the String boxing method in the pinned
+classfiles. The private Tuple use proof recognizes these materializations
+at the same checked boundaries. Bracket reads on the public sequence
+invoke the authenticated List slot with a long index and unbox present
+String data. The process argument path supplies its existing public
+object to the same helpers.
+
+Independent round 2 review approved frozen tree
+`8f3ace9bff56b6c93a4b03a60d878efbfd42249e`. The maintained argument
+boundary case now passes. The added packaged test verifies the runtime
+Empty identity, the unchanged public argument object through a relay,
+ordered element evaluation and a private Tuple in the same application.
+Every earlier passing case still passes. The branch remains on hold
+with 125 reported failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#contextual-public-sequential-literals-and-indexing)

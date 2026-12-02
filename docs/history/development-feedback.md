@@ -18618,3 +18618,48 @@ diagnostics and publishes no artifact, as did its predecessor. The
 standalone generic constructor expression without an expected callable
 type also exited 1 with a located diagnostic.
 [Stock CLI, JDK and disassembly checks](<E:/fenix-validation/bootstrap-m24-contextual-constructors-20261202/evidence/stock-probes>)
+
+### Contextual public Sequential literals and indexing
+
+The first sibling-free clean run of `29051766b908d41370317eca17a86c026b86fa83`
+ran 714 cases in 412.255 seconds and exited 1. CLI passed 80 of 125,
+JVM passed 334 of 415, and the typechecker passed all 174. There were
+126 failures and zero skips. The original process argument boundary
+case recovered. The added packaged test selected the logging receiver
+instead of the relay through Java's unspecified reflection order,
+adding one extra line to the program trace. The corrected test gives
+the logging receiver a second parameter and asserts a unique relay.
+The compiler inputs are identical in both rounds.
+[Superseded wrapper, manifest and XML](<E:/fenix-validation/bootstrap-m24-public-sequential-20261202/evidence>)
+
+The corrected four-case focus run passed in 18.914 seconds. It included
+the original argument boundary example, the packaged mixed-carrier
+witness, the packaged word counter and mixed public/private mapping.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/focus-final.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/focus-final>)
+
+The sibling-free replica of `8f3ace9bff56b6c93a4b03a60d878efbfd42249e`
+used Temurin JDK 25.0.4.1 on Windows 11 Pro build 26200 and the three
+pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 after 401.656 seconds. It ran 714 cases, with 589
+passes, 125 failures and zero skips. CLI passed 81 of 125, JVM passed
+334 of 415, and the typechecker passed all 174. The existing argument
+boundary case recovered and the corrected packaged witness passed.
+Every previous passing case still passes. The previously failing cases
+retain their diagnostic classifications. All 1,960 frozen path digests
+and three pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/status-vs-contextual-constructors.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/diagnostic-class-changes.json>)
+
+A separate `:cli:prepareCompiler` succeeded in 1.296 seconds. Stock
+JDK 25 verified identical classes and executable JAR output for the
+original and mixed-carrier programs. Disassembly identifies the pinned
+Empty and Tuple factories and the public long List lookup. The outputs
+cover extreme indexes, Unicode and present empty strings. Separate
+programs verify the receiver and key failure order, mutation through a
+checked String sequence local, and bare private tuple traversal. A
+wrong element type gives a located diagnostic and publishes no output.
+[Stock CLI, JDK and disassembly checks](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/stock-probes>)
