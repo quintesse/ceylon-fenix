@@ -18080,3 +18080,46 @@ The four common builder compilation and rejection cases had a
 [Comparison with M23](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-m23.json>)
 [Comparison with batch start](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-batch-start.json>)
 [Comparison with candidate 1](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-candidate-1.json>)
+
+### Candidate 3 clean run
+
+Candidate 3 (`1c37cdae`) uses the checked public Iterable and
+Sequential carriers for String arguments. `process.arguments` can
+flow through a typed Iterable helper without copying through the
+former private Array representation. The same bridge still accepts
+private listed String streams. The targeted 29.318-second run
+passed ballot tally, literal ballot frequencies, String traversal,
+M21 map/fold/scan and both M23 witnesses. Three tests still fail
+at concrete Sequential or private map boundaries. The compiler
+cannot yet transport private literals into an exact public
+Sequential or bridge all checked private stream bodies.
+
+The prescribed clean wrapper exited 1 in **316.172534 seconds**.
+CLI passed 75 of 120, JVM passed 305 of 408, and the typechecker
+passed all 174 cases. There were 148 failures, zero errors and zero
+skips. Ballot tally was the only test whose status changed since
+candidate 2. It passed in 3.711 seconds, compared with 3.197 in M23.
+The 148 failing witnesses remain executable. Their failures block a
+merge. The checker finished at 198.548 seconds, JVM tests at 301.848
+seconds and the last task, `:cli:test`, at 315.848 seconds.
+The separately invoked `:cli:prepareCompiler` succeeded in 1.231
+seconds using the files staged during CLI testing. The 1,960 tracked
+paths and three pinned JARs matched before and after the clean run.
+The tracked-file manifest SHA-256 was
+`4d0a6c31d21f568c9c4c2470f730143575eb33cef6d434d70228aebfafa0fd71`.
+
+The failed wrapper took 256.799 seconds less than M23, 292.354
+less than batch start and 4.866 less than candidate 2. Against
+M23, 71 common passing CLI cases used 198.688 summed seconds
+against 164.476, 302 JVM cases used 538.242 against 519.531, and
+174 checker cases used 111.646 against 106.579. Against batch
+start these project deltas were 3.218, -24.700 and 0.275 seconds
+across the matching passing cases. No common case crossed the
+runtime-growth threshold. The package-and-launch CLI control
+median was 4.782 seconds. The checked map and Pipeline witnesses
+ran in 1.390 and 1.130 seconds and the native className archive
+witness took 6.083. None of the new cases crossed the review screen.
+[Candidate 3 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence>)
+[Comparison with M23](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-m23.json>)
+[Comparison with batch start](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-batch-start.json>)
+[Comparison with candidate 2](<E:/fenix-validation/bootstrap-m24-candidate-3-20261202/evidence/comparison-vs-candidate-2.json>)
