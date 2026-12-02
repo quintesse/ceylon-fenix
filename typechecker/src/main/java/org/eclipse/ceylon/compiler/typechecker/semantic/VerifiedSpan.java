@@ -10,7 +10,8 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 
 /** Checked source sites and dispatch identities for the pinned integer Span specialization. */
-public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition span, Tree.MethodDeclaration factory,
+public record VerifiedSpan(CheckedUnit unit, CheckedUnit rangeUnit, Class range, Tree.ClassDefinition rangeSyntax,
+                           Tree.ClassDefinition span, Tree.MethodDeclaration factory,
                            Declaration first, Declaration last, Declaration iterator,
                            Tree.SpecifierStatement increasing, Tree.AttributeDeclaration recursive,
                            Tree.MethodDeclaration step, Tree.MethodDeclaration open, Tree.ObjectExpression cursor,
@@ -110,6 +111,9 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
         var factory = (Tree.MethodDeclaration) declarations.getLast();
         var unit = span.getUnit();
         var range = unit.getRangeDeclaration();
+        var rangeUnit = units.stream().filter(u -> u.compilationUnit().getUnit() == range.getUnit()).findFirst().orElseThrow();
+        var rangeSyntax = (Tree.ClassDefinition) rangeUnit.compilationUnit().getDeclarations().stream()
+                .filter(d -> d.getDeclarationModel() == range).findFirst().orElseThrow();
         var model = span.getDeclarationModel();
         var elementType = model.getTypeParameters().getFirst().getType();
         require(range.isSealed() && model.isFinal() && model.getExtendedType().isExactly(unit.getSpanType(elementType)));
@@ -164,7 +168,7 @@ public record VerifiedSpan(CheckedUnit unit, Class range, Tree.ClassDefinition s
             var nativeMember = numbers.integer().getDirectMember(slot.getName(), null, false);
             require(nativeMember.isNative() && refines(nativeMember, slot));
         }
-        return new VerifiedSpan(source, range, span, factory, first, last, iterator,
+        return new VerifiedSpan(source, rangeUnit, range, rangeSyntax, span, factory, first, last, iterator,
                 increasing, recursive, step, open, cursor, firstTime, element, pull, offsetCheck,
                 VerifiedMeasure.verified(units, numbers, first, last, iterator));
     }

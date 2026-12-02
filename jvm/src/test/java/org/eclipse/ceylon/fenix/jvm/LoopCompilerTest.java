@@ -190,6 +190,38 @@ class LoopCompilerTest {
         }
     }
 
+    @Test void storedSpanAndIndexedSequenceShareIterationWithoutSharingIndexSlots() throws Exception {
+        var result = helper.compile("""
+                Integer invalidFirst() { print("left"); throw AssertionError("left"); }
+                Integer last() { print("right"); return 3; }
+                shared void run() {
+                    try {
+                        value unavailable = invalidFirst()..last();
+                        print(unavailable.first);
+                    } catch (AssertionError failure) {
+                        print("caught");
+                    }
+                    value saved = 1..3;
+                    Integer?[] results = {4, null, 9}.sequence();
+                    print(results.size);
+                    print(results.getFromLast(0) else -1);
+                    print(saved.first);
+                    for (item in saved) { print(item); }
+                }
+                """);
+        var classes = helper.classes(result);
+        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("left\ncaught\n3\n9\n1\n1\n2\n3\n", run.output());
+        String wide = "shared void run() { value wide = -9223372036854775808..9223372036854775807; ";
+        RejectionBatch.reject(temp.resolve("partial-range-members"), List.of(
+                wide + "value view = wide.sequence(); print(\"ready\"); }",
+                wide + "value materialize = wide.sequence; value view = materialize(); print(\"ready\"); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.message().contains("Applied class member requires its checked executable refinement"));
+    }
+
     @Test void integerSpansRejectWideningAndUnsupportedUses() throws Exception {
         RejectionBatch.reject(temp.resolve("span-escapes"), List.of(
                 "shared void run() { variable Range<Integer> mutable = 1..2; }",

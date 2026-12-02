@@ -58,6 +58,46 @@ class ReferenceObjectCompilerTest {
             """, "receiver\ngetter\nwest\nfalse\ngetter\nwest\ngetter\nwest\ngetter\nwest\n");
     }
 
+    @Test void genericChildrenForwardAppliedOperandsAndOverrideInheritedSlots() throws Exception {
+        execute("""
+                class Named(shared String text) {}
+                class Holder<T>(T seed) {
+                    print("parent");
+                    shared default T chosen => seed;
+                    shared T original => seed;
+                    shared default T choose(T fallback) => seed;
+                }
+                class Replacement<Item>(Item seed, Item update) extends Holder<Item>(seed) {
+                    print("child");
+                    shared actual Item chosen => update;
+                    shared actual Item choose(Item fallback) => fallback;
+                }
+                shared void run() {
+                    value words = Replacement<String>("before", "after");
+                    Holder<String> text = words;
+                    print(words.original);
+                    print(text.chosen);
+                    print(text.choose("fallback"));
+                    value items = Replacement<Named>(Named("left"), Named("right"));
+                    Holder<Named> box = items;
+                    print(items.original.text);
+                    print(box.chosen.text);
+                    print(box.choose(Named("third")).text);
+                    value integers = Replacement<Integer>(2, 4);
+                    Holder<Integer> numbers = integers;
+                    print(integers.original);
+                    print(numbers.chosen);
+                    print(numbers.choose(8));
+                    value fractions = Replacement<Float>(1.5, 2.5);
+                    Holder<Float> decimals = fractions;
+                    print(fractions.original);
+                    print(decimals.chosen);
+                    print(decimals.choose(3.5));
+                }
+                """, "parent\nchild\nbefore\nafter\nfallback\nparent\nchild\nleft\nright\nthird\n"
+                + "parent\nchild\n2\n4\n8\nparent\nchild\n1.5\n2.5\n3.5\n");
+    }
+
     @Test void originalComparisonExecutesIntactUnit() throws Exception {
         Application[] lowered = {null};
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("left.ceylon", "app", """

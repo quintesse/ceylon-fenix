@@ -18663,3 +18663,73 @@ programs verify the receiver and key failure order, mutation through a
 checked String sequence local, and bare private tuple traversal. A
 wrong element type gives a located diagnostic and publishes no output.
 [Stock CLI, JDK and disassembly checks](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/stock-probes>)
+
+### Stored Integer Span compilation
+
+Seven focused cases passed in 17.833 seconds. The selection covers both
+original saved-span programs, unrelated generic class instantiations,
+mixed span and indexed sequence ownership, and literal range and
+abstract superclass controls.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/focus-o.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/focus-o>)
+
+The sibling-free replica of `ce00a1c8945b764e1d50d940c99e1904d4ac0c0d`
+used Temurin JDK 25.0.4.1 on Windows 11 Pro build 26200 and the three
+pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 after 399.741 seconds. It ran 716 cases, with 591
+passes, 125 failures and zero skips. CLI passed 80 of 125, JVM passed
+337 of 417, and the typechecker passed all 174. The two maintained
+Span cases recovered and the two added tests passed. Two previously
+passing cases fail at preserved assertions requiring rejection of
+generic inheritance. The previously failing cases retain their
+diagnostic classifications. All 1,960 frozen path digests and three
+pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/evidence/status-vs-public-sequential.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/evidence/diagnostic-class-changes.json>)
+
+A separate `:cli:prepareCompiler` succeeded in 1.147 seconds. Stock
+JDK 25 verified identical classes and executable JAR output for the
+named and operator span calls and the independent scalar hierarchy.
+The source map includes the original Range class, the Span factory at
+`Span.ceylon:411` and the cursor at `Span.ceylon:141`. The unhandled
+wide-span probe prints its cursor-created marker and then throws from
+`ceylon.language.Integer.offset` on first pull. A pinned-runtime
+control loads Span from the upstream JAR and produces the same
+classes and JAR traces. A pure direct literal loop emits only the main
+class and has no Range or Span source mappings.
+[Stock CLI, JDK and native owner checks](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/evidence/stock-probes>)
+
+The first frozen run is superseded. Review reproduced an eager
+overflow when `range.sequence()` selected the Iterable
+materializer. The checked Sequence implementation would return the
+range itself. The corrected candidate validates the effective slot
+against the applied class representation and diagnoses unrepresented
+Sequence refinements before code generation.
+
+The corrected seven-case focused run passed in 16.810 seconds. Its
+mixed-carrier test also checks direct and retained calls that would
+require the unrepresented Sequence identity refinement.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/focus-round-2-final.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-stored-span-20261202/focus-round-2-final>)
+
+The sibling-free replica of `630b4eb092b464830303b8594d93317dc356e1b8`
+ran the same clean wrapper on the same host and pinned JARs. It exited
+1 after 413.428 seconds with 716 cases, 591 passes, 125 failures and
+zero skips. CLI passed 80 of 125, JVM passed 337 of 417, and the
+typechecker passed all 174. The two recovered Span cases and two added
+tests still pass. The two preserved generic inheritance rejection
+assertions account for the two previously passing IDs that now fail.
+The previously failing cases retain their diagnostic classifications.
+All 1,960 frozen path digests and three pinned JAR hashes matched.
+[Round 2 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/status-vs-public-sequential.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/diagnostic-class-changes.json>)
+
+The Round 2 stock JDK probes repeated the emitted class and JAR traces
+with the corrected compiler. They confirmed pinned Span ownership,
+the original embedded source maps, the native first-pull overflow,
+independent cursor state, and an endpoint failure that suppresses the
+second operand. Direct and retained calls requiring the inherited
+Sequence identity refinement both exit 1 with a located diagnostic and
+leave the output path absent.
+[Round 2 stock CLI and JVM probes](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/stock-probes>)

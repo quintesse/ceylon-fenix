@@ -4643,3 +4643,64 @@ ordered element evaluation and a private Tuple in the same application.
 Every earlier passing case still passes. The branch remains on hold
 with 125 reported failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-public-sequential-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#contextual-public-sequential-literals-and-indexing)
+
+#### Stored Integer spans from checked generic classes
+
+At 125 reported failures, two independent saved-span cases give the
+strongest bounded target. One loses the checked `Range<Integer>`
+carrier at a function boundary. The other rejects the operator before
+the original cursor can perform its first native offset check. The
+prediction is that the checked factory and applied class hierarchy can
+recover both cases while a standalone literal range loop keeps its
+existing scalar lowering. An unrelated generic parent and child will
+exercise the same inheritance machinery. The runner-up is original
+Iterable projection over pair streams.
+
+The checked operator calls the original `span` declaration with the
+type argument from its frontend Range type. The same application
+worklist lowers the named factory. The closed Range and Span class
+bodies use the normal constructor and superclass path, including
+eager field initialization. Checked native refinements resolve to
+the substituted Integer receiver. The original anonymous Iterator
+captures its enclosing instance and performs the native offset
+test on pull.
+
+The same class application worklist specializes an unrelated generic
+hierarchy at Integer and Float. The same hierarchy also runs its
+erased String and source-reference applications. A stored span and
+an indexed private sequence can share the Iterable interface. The
+partially selected span hierarchy exposes its checked Iterable
+surface while the private sequence owns its indexed slots.
+
+Three preserved rejection checks overlap the expanded capability.
+The previously passing singleton and object group expects a generic
+child with an applied generic superclass to be refused. An exhaustive
+individual replay finds that arm executable and the other 19 arms
+still report their expected located diagnostics. The CLI abstract
+superclass test still executes its original successful program. Its
+second compile now accepts a concrete child of `Parent<Integer>`,
+which the prior assertion expects to fail. The already-failing
+integer span rejection group includes mutable storage, retention of a
+factory function and binding of a cursor factory. Each now runs
+successfully when exercised. The other four arms still diagnose
+unsupported transport or member use. The original assertions remain.
+
+The first frozen candidate exposed the Iterable materializer for a
+stored span. Independent review traced the inherited checked
+`Sequence.sequence()` body, which returns its receiver. The
+materializer instead pulled the cursor and overflowed before a
+wide-span caller could proceed. The corrected candidate checks the
+effective refinement on each available concrete applied receiver
+before selecting a dispatch path. The current representation
+supports the actual Span endpoint and iterator refinements. A use
+that needs the inherited Sequence identity body receives a located
+diagnostic in both direct and retained forms.
+
+Independent round 2 review approved frozen tree
+`630b4eb092b464830303b8594d93317dc356e1b8`. Both maintained saved
+Span programs pass, including original-source maps and the native
+first-pull overflow. The two added cases pass. The only two earlier
+passing cases that fail do so at preserved assertions for the old
+generic inheritance boundary. The branch remains on hold with
+125 reported failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#stored-integer-span-compilation)
