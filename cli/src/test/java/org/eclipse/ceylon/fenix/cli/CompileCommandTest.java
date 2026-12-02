@@ -4136,8 +4136,8 @@ class CompileCommandTest {
 
         assertGroupedApplicationRejections("unsupported-boxed-names", List.of("1.5", "Byte(1)", "true", "\"text\"", "number").stream()
                 .map(expression -> new Refusal("void probe(Integer? number) { print(className(" + expression + ")); }\nshared void run() {}",
-                        "className supports Null, the linked Finished sentinel, and Integer with the boxed Integer language runtime JAR")).toList(),
-                upstreamRuntimeOptions(runtime).toArray(String[]::new));
+                        "No public boxed representation for")).toList(),
+                "--language-runtime", nativeArchive.toString());
     }
 
     private record RuntimeEntry(String name, byte[] contents) {}
