@@ -17988,3 +17988,95 @@ includes the range coverage added and reviewed in M22.
 [Replay wrapper timings](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-comparison.json>)
 [M22 test report](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-m22.xml>)
 [M23 test report](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-m23.xml>)
+
+## 2026-12-02 Bootstrap M24 bulk retirement
+
+Both frozen candidates ran from sibling-free Git archives on Windows 11 Pro
+build 26200, Ryzen 9 5950X, Temurin JDK 25.0.4.1+1 LTS, and Gradle 9.2.1
+using four workers and the provisioned dependency cache.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+Candidate 1 (`5f68b58c`) exited 1 in **329.527259 seconds**. All three
+project suites ran freshly. CLI ran 120 cases with 47 failures, JVM ran
+408 with 108 failures, and the typechecker passed all 174 cases. There
+were no errors or skips. The last failing task was `:cli:test`. The two
+failing test tasks prevented `:cli:prepareCompiler` from running in that
+invocation. SHA-256 checks matched all 1,960 archived tracked files before
+and after execution. The wrapper took 243.444 fewer seconds than
+accepted M23 and 278.999 fewer than batch start. The earlier assertions
+in failed tests and the absent final staging task make those deltas
+unsuitable for claiming a performance improvement.
+
+The review of candidate 1 found the private `Array.sequence()`
+materialization, selection of an inherited sequence body by declaration,
+and per-operation collection view checks. Candidate 2 removes those
+paths while retaining tuple storage/indexing and iterator protocols.
+A 43.634-second targeted run during that edit passed the seven CLI
+witnesses, including M21 map/fold/scan, both M23 map witnesses, native
+`className`, Character count and filter, and the no-carrier and artifact
+rejection cases. JVM ran 25 focused cases with 12 failures in historical
+stored range and measure scenarios. A direct JDK 25 replay preserved
+private tuple indexing and the literal span loop and confirmed an
+authenticated upstream bracket range slice. With no upstream carrier,
+`{1,2}.sequence()` produced a located lowering diagnostic and exit 1
+with no output directory.
+[Candidate 1 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-candidate-1-20261202/evidence>)
+[Candidate 2 focused records](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/focused.log>)
+[Direct JDK 25 replay](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/direct-sequence>)
+
+### Candidate 2 clean run
+
+Candidate 2 (`f7b3eafc`) exited 1 in **321.038471 seconds**. CLI
+passed 74 of 120, JVM passed 305 of 408, and the typechecker
+passed all 174 cases. There were 149 failures, no errors and no
+skips. All seven focused CLI witnesses also passed in the full run.
+The two tests of checked source receiver maps at the public/private
+carrier boundary failed. The maintained mixed-map integration test
+still reaches a retired artifact and fails before its later assertions.
+The failures keep this candidate open and block merge readiness.
+
+The last task was `:cli:test` at 320.767 seconds. The checker finished
+at 203.966 seconds and JVM tests at 310.366 seconds. The failing check
+ended before the requested staging task. A separate
+`.gradlew.bat :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4`
+succeeded in 1.073 seconds with already staged files. All 1,960 archived
+tracked files and three pinned JARs matched before and after the
+completion invocation. The SHA-256 of the tracked-file manifest was
+`cdbb36667c3263db906c4bfb3525d717577adcd1d5807220fc27ad45bdc50f75`.
+
+| Measure, seconds | Batch start | Accepted M23 | M24 candidate 1 | M24 candidate 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 572.971 | 329.527 | 321.038 |
+| Checker check | 242.998 | 234.635 | 205.489 | 203.966 |
+| M21 packaged map/fold/scan | | 3.447 | 4.812 | 4.499 |
+| Checked original map body | | | 1.398 | 1.459 |
+| Checked Pipeline callbacks | | | 1.126 | 1.130 |
+| Native `className` archive and application | | | 6.149 | 5.892 |
+
+The candidate 2 wrapper ran 251.933 seconds (43.97%) shorter than
+M23, 287.488 seconds (47.24%) shorter than batch start and 8.489
+seconds (2.58%) shorter than candidate 1. These runs differ in the
+work done before assertions fail. The same 70 passing CLI controls
+used 197.422 summed seconds against 161.279 on M23. The 302 JVM
+controls used 549.406 against 519.531, and the 174 checker cases
+used 113.293 against 106.579. Against batch start, the matching
+controls used 5.000 more CLI seconds, 13.536 fewer JVM seconds
+and 1.922 more checker seconds. Summed case durations describe
+work across overlapping forks.
+
+No common passing case crossed the five-second and 25% growth
+thresholds against M23, batch start or candidate 1. New passing
+CLI cases ranged from 1.130 to 5.892 seconds against a 5.324-second
+median for six cases doing compilation and separate JVM launches.
+The six controls cover explicit external dependencies, packaged M21
+map/fold, Character count and filter, object first access and caught
+assertions. New builder cases ranged from 1.039 to 2.522 seconds.
+The four common builder compilation and rejection cases had a
+2.298-second median. Neither group crossed the new-case threshold.
+[Candidate 2 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence>)
+[Comparison with M23](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-m23.json>)
+[Comparison with batch start](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-batch-start.json>)
+[Comparison with candidate 1](<E:/fenix-validation/bootstrap-m24-candidate-2-20261202/evidence/comparison-vs-candidate-1.json>)
