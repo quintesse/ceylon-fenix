@@ -17587,3 +17587,159 @@ cumulative cost reviewed in earlier milestones. The reviewer reported
 no new timing findings.
 [Independent verdict](<E:/fenix-validation/generic-first-candidate-1-20261201/review-round-1/verdict.md>)
 [Approval and closure](r4-gate-audit.md#generic-first-round-1-approval-and-closure)
+
+## 2026-12-01 Bootstrap M21 reified Iterable candidate 1
+
+The source-only replica ran the standard clean command on Windows 11 Pro
+build 26200 with Temurin JDK 25.0.4.1+1 LTS, Gradle 9.2.1 and the three
+pinned upstream JARs. The replica has no sibling legacy checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **568.6983791 seconds**, **61.3016209 seconds**
+below the budget. It freshly passed **695** tests with 114 CLI, 407 JVM,
+174 frontend and zero failures, errors or skips. All M20 test cases
+remain. The squares case adds named `scan` on empty and nonempty input
+and checks its reified interface invocation within the existing package
+and launch.
+
+| Measure, seconds | Batch-start range | Accepted M20 | M21 candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 547.407 | 568.698 |
+| CLI check finished last among project checks | 608.487 | 547.330 | 568.628 |
+| JVM check finished | 345.498 | 314.436 | 329.649 |
+| Frontend check finished | 242.998 | 228.134 | 235.849 |
+| Packaged range case | 5.479 | 10.647 | 11.212 |
+| Expanded squares package | | 3.229 | 3.440 |
+
+`:cli:prepareCompiler` was the final task at 568.634 seconds. The
+wrapper took 21.291 seconds (3.889%) longer than M20 and
+39.828 seconds (6.545%) less than batch start. The M20 wrapper
+comparison opens a timing investigation. No case crosses the M20
+case threshold. The expanded squares package added 0.211 seconds
+and the range case added 0.565 seconds. The batch comparison flags
+the previously reviewed range coverage. Its 5.733-second increase
+from batch start remains within the 5.826-second cumulative
+increase reviewed in M17.
+
+The unchanged CLI cases used 22.094 more summed seconds than M20
+with 98 of 113 running slower. JVM used 34.016 more seconds with
+341 of 407 slower. Frontend used 3.710 more seconds with 99 of
+174 slower. JVM cases were outside the upstream application change,
+and frontend compiler sources were identical. Against batch start,
+common unchanged cases used 77.297 fewer seconds in CLI, 36.909
+fewer in JVM and 4.485 fewer in frontend. The overlapping test forks
+make these sums measures of work. The CLI project still determines
+wrapper time.
+
+[Wrapper log](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/timeline.tsv>)
+[JUnit XML and manifest](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence>)
+[Comparison with M20](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/comparison-vs-m20.json>)
+[Comparison with batch start](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/comparison-vs-range.json>)
+[Implementation and CLI evidence](r4-gate-audit.md#2026-12-01-bootstrap-m21-reified-iterable-calls)
+
+### Reified Iterable candidate 1 matched timing investigation
+
+The timing replay ran the same eight CLI tests from the accepted M20
+and frozen M21 replicas in A1, B1, B2, A2 order. The selected tests
+reran through the real compiler launcher, stock-tool packaging and
+process execution. String traversal and word count were controls
+with the same upstream archive preparation and no calls to the new
+reified boundary. The affected group included the range, squares,
+generic first, map, fold and UTF-8 packages. Each invocation passed
+all eight tests.
+
+| Measure, seconds | M20 A1 | M21 B1 | M21 B2 | M20 A2 | Median delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused wrapper | 38.050 | 38.755 | 36.236 | 36.683 | +0.129 |
+| Six affected cases, summed | 30.535 | 32.185 | 29.853 | 30.271 | +0.616 |
+| String traversal and word-count controls, summed | 4.711 | 4.569 | 4.576 | 4.647 | −0.107 |
+| Expanded squares package | 3.247 | 3.255 | 3.282 | 3.417 | −0.063 |
+| Range package | 11.116 | 10.749 | 10.528 | 10.827 | −0.333 |
+| UTF-8 package | 6.574 | 8.792 | 6.741 | 6.632 | +1.163 |
+
+The paired wrapper deltas were +0.705 and −0.447 seconds. The
+first UTF-8 case includes compiler startup-cache recording and
+assembly. It varied by 2.051 seconds between the identical M21
+runs. The other five affected cases each had a nonpositive median
+delta. Range timing in both M21 replays was below both M20 replays.
+The common upstream controls also showed no persistent increase.
+
+The CLI replay localizes the larger focused difference to one run
+of the first case. Later cases using the same binding had similar
+or lower timings than M20. The wider clean-run increase includes
+frontend and JVM tests outside this upstream link and was absent
+from the matched CLI envelopes. The measured result supports
+run-to-run variation as the explanation for the wrapper finding.
+Candidate 1 is ready for independent review of the timing evidence.
+[Timing replay procedure](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/timing-replay.ps1>)
+[Timing comparison](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/timing-replay.json>)
+
+## 2026-12-01 Bootstrap M21 reified Iterable candidate 2
+
+The source-only replica ran the same clean offline command on Windows
+11 Pro build 26200, Temurin JDK 25.0.4.1+1 LTS and Gradle 9.2.1, with
+the three pinned upstream JARs and no sibling legacy checkout.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **552.094676 seconds**, **77.905324 seconds**
+below budget. All **696** tests ran freshly and passed, with 115 CLI,
+407 JVM and 174 frontend tests, and zero failures, errors or skips.
+Coverage adds the packaged listed Entry regression and extends the
+squares package with a source override returning upstream Empty.
+
+| Measure, seconds | Batch-start range | Accepted M20 | M21 candidate 1 | M21 candidate 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 547.407 | 568.698 | 552.095 |
+| CLI check finished last among project checks | 608.487 | 547.330 | 568.628 | 552.024 |
+| JVM check finished | 345.498 | 314.436 | 329.649 | 316.828 |
+| Frontend check finished | 242.998 | 228.134 | 235.849 | 227.921 |
+| Packaged range case | 5.479 | 10.647 | 11.212 | 10.577 |
+| Expanded squares package | | 3.229 | 3.440 | 3.388 |
+| Listed Entry regression | | | | 2.576 |
+
+`:cli:prepareCompiler` was the final task at 552.031 seconds. The
+wrapper took 4.688 seconds (0.856%) longer than accepted M20,
+16.604 seconds (2.920%) less than candidate 1, and 56.432 seconds
+(9.274%) less than batch start. No case crosses a growth threshold
+against M20 or candidate 1. The squares expansion added 0.159
+seconds against M20. The new Entry package took 2.576 seconds
+against the 2.631-second median of six upstream packages covering
+String traversal, word count, ballot tally, Character map, fold and
+filter. All of these cases perform separate compilation and a
+verified packaged launch.
+
+The batch-start comparison again flags the expanded range case.
+Its 5.098-second cumulative growth is 0.070 seconds below M20's
+growth and below the 5.826-second cumulative cost reviewed in M17.
+Against M20, common unchanged cases used 2.993 more summed JUnit
+seconds in CLI, 8.987 more in JVM and 1.435 fewer in frontend.
+Against candidate 1 they used 19.101, 25.029 and 5.145 fewer
+seconds, respectively. Against batch start they used 94.746, 61.938
+and 9.630 fewer seconds. Overlapping forks make these sums measures
+of work. The CLI project still determines wrapper time.
+
+[Wrapper log](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/completion.log>)
+[Task timeline](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/timeline.tsv>)
+[JUnit XML and manifest](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence>)
+[Comparison with M20](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/comparison-vs-m20.json>)
+[Comparison with candidate 1](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/comparison-vs-candidate-1.json>)
+[Comparison with batch start](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/comparison-vs-range.json>)
+[Candidate 2 review handoff](r4-gate-audit.md#reified-iterable-candidate-2-handoff)
+
+### Reified Iterable candidate 2 round 2 timing approval
+
+The independent reviewer approved candidate 2 on 2026-12-01 and
+accepted the verified clean run of 696 tests in 552.094676 seconds,
+77.905324 seconds below budget. The new Entry package took 2.576
+seconds against a 2.631-second peer median. The packaged range case
+took 10.577 seconds, within the cumulative cost reviewed in earlier
+milestones. The reviewer raised no new timing findings.
+[Independent stock JDK results](<E:/fenix-validation/reified-iterable-candidate-2-20261201/review-round-2/stock-replay/commands.json>)
+[Round 2 approval](r4-gate-audit.md#reified-iterable-candidate-2-round-2-approval)

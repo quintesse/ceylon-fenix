@@ -177,7 +177,7 @@ final class LanguageRuntime {
 
     private final Map<String, byte[]> entries;
     private final UpstreamArchive upstreamArchive;
-    private record UpstreamArchive(byte[] bytes, Set<String> classEntries) {}
+    private record UpstreamArchive(byte[] bytes, Set<String> classEntries, byte[] iterable) {}
 
     private LanguageRuntime(Map<String, byte[]> entries) {
         this(entries, null);
@@ -2034,6 +2034,7 @@ final class LanguageRuntime {
         if (!expected.isEmpty())
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
+        byte[] iterable = null;
         // Index the same bytes that were verified, independent of subsequent path changes.
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
@@ -2042,9 +2043,11 @@ final class LanguageRuntime {
                 dependencies.rejectBinaryCollision(name.substring(0, name.length() - 6).replace('/', '.'),
                         "language runtime binary");
                 owners.add(name);
+                if (name.equals(classEntry(ITERABLE))) iterable = zip.readAllBytes();
             }
         }
-        return new LanguageRuntime(Map.of(), new UpstreamArchive(archive, Set.copyOf(owners)));
+        if (iterable == null) throw invalid(supplied, "missing upstream Iterable JVM metadata");
+        return new LanguageRuntime(Map.of(), new UpstreamArchive(archive, Set.copyOf(owners), iterable));
     }
 
     private static DependencyInputException invalid(Path supplied, String reason) {
@@ -2078,6 +2081,8 @@ final class LanguageRuntime {
     }
 
     boolean isUpstream() { return upstreamArchive != null; }
+
+    ReifiedIterableMembers reifiedIterableMembers() { return new ReifiedIterableMembers(upstreamArchive.iterable()); }
 
     record RegistrationIndex(int size, String sha256) {}
 

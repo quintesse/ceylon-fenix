@@ -49,8 +49,7 @@ final class LinkedCallable {
     static boolean nativeSignature(ScalarIr.Kind kind) {
         return LinkedArgumentSequences.registered(kind) || SIGNATURE.equals(kind) || OPTIONAL_SIGNATURE.equals(kind) || optionalResult(kind) || binary(kind)
                 || LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableNested.callback(kind)
-                || LinkedIterableAccumulators.callback(kind) || LinkedUpstreamMap.collecting(kind)
-                || LinkedUpstreamMap.refinementCollecting(kind) || LinkedUpstreamFold.refinementCallback(kind);
+                || LinkedIterableAccumulators.callback(kind) || ReifiedIterableMembers.refinementCallback(kind);
     }
 
     static ScalarIr.Callable binarySignature(Type input, Unit unit) {
@@ -83,8 +82,7 @@ final class LinkedCallable {
         if (LinkedArgumentSequences.registered(kind))
             return LinkedArgumentSequences.box(((ScalarIr.Callable) kind).result().carrier());
         if (LinkedIterableNested.callback(kind)) return LanguageRuntime.ITERABLE;
-        if (LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableAccumulators.callback(kind)
-                || LinkedUpstreamMap.collecting(kind))
+        if (LinkedSummary.callback(kind) || LinkedIterableLoops.callback(kind) || LinkedIterableAccumulators.callback(kind))
             return LinkedSummary.box(((ScalarIr.Callable) kind).result().carrier());
         return binary(kind) ? NominalRuntimeProduct.BOOLEAN : LanguageRuntime.INTEGER;
     }

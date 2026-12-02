@@ -16,7 +16,6 @@ import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 final class LinkedIterableLoops {
     static final Reference STREAM = new Reference(LanguageRuntime.ITERABLE);
     static final Reference ARRAY = LinkedSummary.INTEGER_ARRAY;
-    static final Reference PREDICATE_RECEIVER = new Reference(LanguageRuntime.ITERABLE, List.of(Kind.ERASED, Kind.ERASED));
     private static final String CALLBACK = "$iterableLoopCallback";
     private static final String UPSTREAM_PREDICATE = "$upstreamIterablePredicate";
 

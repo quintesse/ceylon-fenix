@@ -1,5 +1,53 @@
 # Ceylon Fenix: current implementation plan
 
+## Bootstrap M21 — compile map, fold and a third method from their declarations
+
+**Closed on 2026-12-02 after independent round 2 approval.** The priority after bootstrap M20 is to eliminate per-operation
+`*Product` and `Linked*` helpers for ordinary library declarations. Use checked
+definitions, JVM binding metadata and shared calling conventions to compile
+library implementations and their callers. Start with application calls to
+upstream `Iterable.map` and `Iterable.fold`. Use later milestones to retire
+the remaining special cases and source-built product helpers as their callers migrate.
+
+- Trace one call to each method from the checked target through
+  `ScalarLowering` to the emitted JVM invocation. Identify where the declared
+  parameters, substituted types and JVM binding supply each argument, including
+  the reified result descriptor. Record any missing binding information.
+- Implement one call path that derives the target, callback parameter and
+  result types, boxing and result conversion from that information. Preserve
+  named-argument evaluation order and virtual dispatch to source overrides.
+  Remove the dedicated map and fold call branches and their superseded helper
+  code. Moving method names into a compiler-owned table would retain the same
+  per-operation dependency.
+- Prove generality with a third, independently named method that uses the same
+  calling convention and has no backend special case. With the compiler fixed,
+  compile and run its caller through the public CLI and stock JDK 25. Verify
+  the expected result and the emitted invocation of the third method through
+  the same path. A test-local library declaration and its normal binding
+  metadata are suitable if an upstream method cannot isolate this proof.
+- Reuse the packaged map and fold witnesses for laziness, empty and nonempty
+  inputs, callback and seed evaluation, and overrides. Follow the
+  [development validation and runtime growth review](docs/usage/development-feedback.md).
+  At handoff, identify deleted branches and files, explain any surviving
+  map/fold-specific code by its concrete caller, and record the third-method evidence.
+
+The candidate binds checked upstream `map`, `fold` and `scan` through the
+authenticated public Iterable classfile. The expanded squares package uses
+`scan` through the public CLI and stock JDK 25. The named call prints the
+seed for empty input and the seed followed by the running totals for
+nonempty input. It emits the reified `Iterable.scan` interface call.
+
+Candidate 2 restores direct upstream Empty lowering for a source override
+and keeps listed Entry projections on their private path. Focused and
+stock JDK checks passed. The clean offline suite passed all 696 tests in
+552.095 seconds, 77.905 seconds below budget. Support for open method
+type arguments and source-built product migrations remains pending.
+[Implementation, stock JDK checks and handoff](docs/history/r4-gate-audit.md#2026-12-01-bootstrap-m21-reified-iterable-calls)
+[Round 1 corrections](docs/history/r4-gate-audit.md#reified-iterable-round-1-corrections)
+[Candidate 2 clean run and runtime growth review](docs/history/development-feedback.md#2026-12-01-bootstrap-m21-reified-iterable-candidate-2)
+[Round 2 approval](docs/history/r4-gate-audit.md#reified-iterable-candidate-2-round-2-approval)
+[Closure](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m21-closure)
+
 ## Twentieth milestone — read the first item through one generic helper
 
 **Closed after independent round 1 approval.** Frozen candidate 1

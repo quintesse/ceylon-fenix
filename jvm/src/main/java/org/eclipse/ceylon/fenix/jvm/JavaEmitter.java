@@ -501,8 +501,7 @@ final class JavaEmitter {
     }
     private void nativeClosure(Closure closure) {
         if (LinkedArgumentSequences.registered(closure.signature()) || LinkedSummary.callback(closure.signature()) || LinkedIterableLoops.callback(closure.signature())
-                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())
-                || LinkedUpstreamMap.collecting(closure.signature())) {
+                || LinkedIterableNested.callback(closure.signature()) || LinkedIterableAccumulators.callback(closure.signature())) {
             summaryClosure(closure);
             return;
         }
@@ -1653,7 +1652,7 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
-            if (LinkedUpstreamMap.refinementCollecting(c) || LinkedUpstreamFold.refinementCallback(c))
+            if (ReifiedIterableMembers.refinementCallback(c))
                 return reference(LanguageRuntime.CALLABLE) + "<?>";
             if (LinkedCallable.nativeSignature(c))
                 return reference(LanguageRuntime.CALLABLE) + "<" + (LinkedIterableLoops.upstreamPredicate(c) ? "? extends " : "")
@@ -1668,7 +1667,7 @@ final class JavaEmitter {
             return reference(LanguageRuntime.SEQUENTIAL) + "<" + reference("java.lang.Throwable") + ">";
         if (LinkedRuntimeIteration.STRINGS.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
-        if (LinkedIterableLoops.PREDICATE_RECEIVER.equals(k))
+        if (LinkedRuntimeIteration.ERASED_ITERABLE.equals(k))
             return reference(LanguageRuntime.ITERABLE) + "<?, ?>";
         if (UpstreamFrequencies.map(k)) {
             var applied = (Reference) k;
@@ -1987,15 +1986,15 @@ final class JavaEmitter {
                     var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
                     yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ").booleanValue()");
                 }
-                if (LinkedUpstreamMap.refinementCollecting(x.callable().type())) {
-                    var parameter = ((Callable) x.callable().type()).parameters().getFirst().carrier();
-                    yield mapped(x, callee + ".$call$(" + summaryBox(parameter, expression(x.arguments().getFirst())) + ")");
-                }
-                if (LinkedUpstreamFold.refinementCallback(x.callable().type())) {
-                    var element = ((Callable) x.callable().type()).parameters().getLast().carrier();
-                    var partial = expression(x.arguments().getFirst());
-                    yield mapped(x, callee + ".$call$(" + partial + ", "
-                            + summaryBox(element, expression(x.arguments().getLast())) + ")");
+                if (ReifiedIterableMembers.refinementCallback(x.callable().type())) {
+                    var parameters = ((Callable) x.callable().type()).parameters();
+                    var operands = new ArrayList<String>();
+                    for (int i = 0; i < parameters.size(); i++) {
+                        var carrier = parameters.get(i).carrier();
+                        var argument = expression(x.arguments().get(i));
+                        operands.add(carrier instanceof Variable ? argument : summaryBox(carrier, argument));
+                    }
+                    yield mapped(x, callee + ".$call$(" + String.join(", ", operands) + ")");
                 }
                 if (LinkedCallable.binary(x.callable().type()))
                     yield mapped(x, callee + ".$call$(" + arguments(x.arguments()) + ").booleanValue()");

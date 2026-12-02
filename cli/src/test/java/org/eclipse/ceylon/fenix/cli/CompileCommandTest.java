@@ -737,14 +737,18 @@ class CompileCommandTest {
 
     @Test
     void upstreamNonemptyMapKeepsFirstAndFoldAcrossTypedHelpers() throws Exception {
-        var app = packageUpstreamApplication("upstream-nonempty-map-fold");
+        var app = packageUpstreamApplication("upstream-nonempty-map-fold", true);
         var program = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));
-        assertUpstreamIterableMap(program, Map.of("Integer", 1));
+        assertUpstreamIterableMap(program, Map.of("Integer", 2));
         assertUpstreamIterableFold(program, Map.of("Integer", 1));
+        assertReifiedIterableCalls(program, "scan", "Ljava/lang/Object;Lceylon/language/Callable;",
+                "Lceylon/language/Iterable;", Map.of("Integer", 1));
         var first = "ceylon/language/Iterable.getFirst()Ljava/lang/Object;";
         assertEquals(1, invocations(program).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
                 && memberKey(call).equals(first)).count(), first);
-        assertBatchExit("4\n29\n16\n29\n9\n9\n", launchUpstreamApplication(app));
+        assertFalse(Files.exists(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + "$$sequential.class")),
+                "The empty override should return upstream Empty without emitting a private sequence runtime");
+        assertBatchExit("4\n29\n16\n29\n9\n9\n10\n10\n11\n13\n16\n25\n", launchUpstreamApplication(app));
 
         var bootstrap = upstreamBootstrap();
         assertGroupedApplicationRejections("upstream-possibly-empty-map", List.of(new Refusal(
@@ -753,6 +757,12 @@ class CompileCommandTest {
                 bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
                 bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar").toString(), "--java-dependency",
                 bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toString());
+    }
+
+    @Test
+    void upstreamRuntimePreservesPrivateListedEntryMap() throws Exception {
+        var app = packageUpstreamApplication("upstream-listed-entry-map");
+        assertBatchExit("one\ntwo\n", launchUpstreamApplication(app));
     }
 
     @Test
@@ -1042,14 +1052,25 @@ class CompileCommandTest {
     }
 
     private UpstreamApplication packageUpstreamApplication(String name) throws Exception {
+        return packageUpstreamApplication(name, false);
+    }
+
+    private UpstreamApplication packageUpstreamApplication(String name, boolean hasSourceIterableRefinement) throws Exception {
         var fixture = prepareUpstreamApplication(name);
+        var emitted = dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java");
         var compiled = launchWithCache(fixture.compileArguments());
         assertEquals(0, compiled.exit(), compiled.err());
-        assertEquals("", compiled.err());
+        var unchecked = "Note: " + emitted + " uses unchecked or unsafe operations.\n"
+                + "Note: Recompile with -Xlint:unchecked for details.\n";
+        assertTrue(compiled.err().isEmpty() || hasSourceIterableRefinement && compiled.err().replace("\r\n", "\n").equals(unchecked),
+                compiled::err);
 
-        var emitted = dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java");
         var classes = Files.createDirectory(dir.resolve("stock-classes"));
-        assertBatchExit("", compileFixtureSources(classes, fixture.runtimeClassPath(), emitted.toString()));
+        var stock = compileFixtureSources(classes, fixture.runtimeClassPath(), emitted.toString());
+        assertEquals(0, stock.exit(), stock.err());
+        assertEquals("", stock.out());
+        assertTrue(stock.err().isEmpty() || hasSourceIterableRefinement && stock.err().replace("\r\n", "\n").equals(unchecked),
+                stock::err);
         var artifact = dir.resolve("app.jar");
         assertBatchExit("", packFixture(artifact.toString(), classes.toString()));
         return new UpstreamApplication(Files.readString(emitted),

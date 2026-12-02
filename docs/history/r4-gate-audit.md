@@ -2852,3 +2852,211 @@ the two canonical module files and has no deletions. The two draft
 specs retain their recorded hashes and remain untracked.
 [Independent verdict](<E:/fenix-validation/generic-first-candidate-1-20261201/review-round-1/verdict.md>)
 [Approved timing and coverage](development-feedback.md#generic-first-candidate-1-round-1-timing-approval)
+
+## 2026-12-01 Bootstrap M21 reified Iterable calls
+
+### Original call traces
+
+The [range squares witness](../../cli/src/test/resources/programs/upstream-nonempty-map-fold/demo/run.ceylon)
+provides a concrete call to each declaration. The checker resolves
+`values.map(square)` in `squares` to upstream `Iterable.map<Result>`.
+The applied receiver supplies `Element=Integer` and `Absent=Nothing`.
+The checked method application supplies `Result=Integer`, so the
+formal `collecting` has type `Integer(Integer)` and the result is
+`{Integer+}`. The former `upstreamMapCall` reconstructed the callback
+signature from the receiver and result, built an Integer descriptor
+and spelled the JVM method name directly. The emitted interface call
+was `Iterable.map(TypeDescriptor,Callable):Iterable`.
+
+The checker resolves `values.fold(0, add)` in `report` to upstream
+`Iterable.fold<Result>` on the same applied receiver. Its checked
+formals are `initial: Integer` and
+`accumulating: Integer(Integer,Integer)`. The former
+`upstreamFoldCall` validated that shape independently, staged the
+receiver and arguments, boxed the seed and built the Integer
+descriptor. The emitted interface call was
+`Iterable.fold(TypeDescriptor,Object,Callable):Object`, followed by
+an Integer unbox. Both paths could use the checker's applied
+reference, but the upstream archive preparation exposed only a
+binary-name index. Its member slots were unavailable to lowering.
+
+### Shared application and refinement lowering
+
+`LanguageRuntime` now reads the upstream `Iterable.class` from the
+same bytes it authenticates and stages. `ReifiedIterableMembers`
+matches the checked canonical root declaration to the public virtual
+slot by checking its erased descriptor against the classfile. The
+supported convention has one method type parameter and required
+parameters with erased value or exact fixed-arity Callable slots.
+The checked result denotes the method type parameter or an Iterable
+over it. The compiler reads formal types from the applied reference
+and the reified type from its method type argument. The same callable
+adapter, public boxes and erased-result conversion serve both
+applications. Named expressions are staged after the receiver in
+written order and loaded into the invocation in formal order.
+The same binding supplies the entry points for source refinements;
+ordinary interface dispatch selects the actual body at runtime.
+
+The implementation deletes `upstreamMapCall`, `upstreamFoldCall`,
+their dispatch branches and method-specific source refinement and
+callback adapters, including `LinkedUpstreamMap.java` and
+`LinkedUpstreamFold.java`. Open generic reified arguments remain
+outside the supported Character/Integer transport.
+
+- `IterableMapRuntimeProduct` is still used by `LanguageLibraryBuilder`
+  to produce the source-built Iterable projection. `LinkedIterable`
+  still links its checked `collect` body, which calls inherited
+  `map`. `SingletonMapRuntimeProduct` and `EmptySequenceRuntimeProduct`
+  still supply the source-built Singleton and Empty refinements.
+  `SelectedSequenceRuntimeProduct` records the projected map slot
+  for selected sequence and collect bodies. `IterableLoopsProduct`
+  and `IterableCompanionProduct` verify and package this family's
+  lazy mapped cursor and native forwarding calls.
+- In the source-built scalar path, the `originalMap` branches still
+  serve Entry stream and paired stream callers. The replacement
+  body still invokes map with its checked symbolic callback result.
+  `CheckedNestedIterableBody` lowers the map invocation in
+  `flatMap`, and `CheckedMappedItemsBody` links the invocation
+  in the mapped Map cursor. `MapItemsRuntimeProduct` and
+  `KeyViewsRuntimeProduct` still serve mapped items and key view
+  cursors in their respective source-built products.
+- `IterableAccumulatorProduct` still emits and verifies Fold, Scan
+  and Max for the source-built Iterable companion and native Array,
+  String and Tuple forwards. `LinkedIterableAccumulators` still
+  connects checked source-built callers to that product's verified
+  boundary. Upstream applications use the reified virtual path.
+  `CheckedAccumulatorSignature` is used by `CheckedStreamBody`
+  when lowering the source-built accumulator implementation.
+
+### Third method on the public CLI
+
+The expanded squares package calls the upstream `Iterable.scan`
+declaration with named `accumulating` and `initial` arguments, in
+that written order. The result is checked as `{Integer+}` on a
+possibly empty receiver. The public CLI compiles it with the fixed
+candidate and three pinned upstream JARs. Stock JDK 25 `javac` and
+`jar` build the package from the emitted Java. Stock `javap`
+finds one `invokeinterface` to
+`ceylon/language/Iterable.scan:(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Ljava/lang/Object;Lceylon/language/Callable;)Lceylon/language/Iterable;`.
+The packaged test also checks the Integer TypeDescriptor at that
+invocation.
+
+The verified launch uses `--limit-modules java.base -Xverify:all`,
+exits 0 and writes empty stderr. After the squares report, it prints
+`10` for the empty input and `10`, `11`, `13`, `16` for the
+nonempty input, one number per line. The unchanged M20 compiler
+refuses this same named call at its generic named-call boundary.
+[Stock JDK commands and streams](<E:/fenix-validation/reified-iterable-candidate-1-20261201/stock-replay/commands.json>)
+[Disassembly](<E:/fenix-validation/reified-iterable-candidate-1-20261201/stock-replay/Program.javap.txt>)
+
+The six focused CLI cases passed, covering lazy map iteration, empty
+and nonempty fold, callback and seed evaluation, direct and inherited
+source overrides, the nonempty type boundary and the third method.
+[Focused JUnit results](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/focused-cli.xml>)
+
+### Reified Iterable candidate 1 handoff
+
+Candidate 1 is based on `6933d281`. Its 1,289 computation inputs and
+three pinned JARs match manifest SHA-256
+`4d19dc78f91db968b78548d3802ff3c84bc12d7487db4bf2c3342db79594806c`.
+The source-only replica matched before and after the clean run. The
+working tree matched after the run. Both draft specs retain their
+recorded hashes and remain untracked.
+
+The candidate passed all 695 tests in 568.698 seconds, 61.302 seconds
+below budget. The clean wrapper grew 21.291 seconds against M20.
+The matched timing replay measured a 0.129-second median wrapper
+increase and a 0.063-second median improvement in the expanded
+package. The replay preserved real applications and stock launch
+coverage and supports run-to-run variation as the explanation for
+the wrapper finding. Implementation and evidence are ready for
+independent review.
+[Clean result and timing investigation](development-feedback.md#2026-12-01-bootstrap-m21-reified-iterable-candidate-1)
+[Frozen inputs](<E:/fenix-validation/reified-iterable-candidate-1-20261201/evidence/expected-inputs.json>)
+
+### Reified Iterable round 1 corrections
+
+#### Empty return from a source override
+
+The first review found that an actual map returning `[]` emitted
+eight extra classes for private sequence support. Stream selection
+visits returns before source owners and JVM bases are registered.
+Candidate 2 classifies the return using the checked actual method,
+its receiver element and result types, and the authenticated root
+slot. The resolved source owner and upstream base still govern
+bridge emission. The expanded squares package checks that the
+override returns an empty view and emits no private sequence
+interface. The isolated review witness prints `25` and emits 13
+classes with M20 and candidate 2. Candidate 1 emitted 21 classes.
+
+#### Listed Entry map with the upstream runtime
+
+The review also found that the new dispatcher intercepted the
+private listed Entry projection. Candidate 2 takes the public
+reified path after establishing the admitted checked element and
+public receiver carrier. Other receivers reach the existing
+lowering. An open generic nonempty receiver still receives the
+located diagnostic. The new packaged listed Entry witness prints
+`one` and `two` with the pinned runtime and stock JDK 25.
+
+The stock replay also verifies the canonical `scan` invocation and
+its empty and nonempty output on candidate 2. Bootstrap JAR signatures
+on the source override produce the stock javac unchecked-operation
+note. The test allows that exact diagnostic from the CLI or stock
+compilation and requires clean stderr from the shipped program.
+[Round 1 empty override reproduction](<E:/fenix-validation/reified-iterable-candidate-1-20261201/review-round-1/empty-map-override.txt>)
+[Round 1 listed Entry reproduction](<E:/fenix-validation/reified-iterable-candidate-1-20261201/review-round-1/listed-entry-map.txt>)
+[Candidate 2 stock JDK commands and streams](<E:/fenix-validation/reified-iterable-candidate-2-20261201/stock-replay/commands.json>)
+[Candidate 2 scan disassembly](<E:/fenix-validation/reified-iterable-candidate-2-20261201/stock-replay/Program.javap.txt>)
+[Candidate 2 focused regression results](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/focused-cli.xml>)
+
+### Reified Iterable candidate 2 handoff
+
+Candidate 2 is based on `6933d281`. Its 1,291 computation inputs and
+three pinned JARs match manifest SHA-256
+`306f5d103af060a8e73f55cf5d9d295f26508b6715b1e65c7f7ab78adfd1b88d`.
+The source-only replica matched before and after the clean run. The
+working tree matched after the run. Both draft specs retained the
+recorded hashes.
+
+The candidate passed all 696 tests in 552.095 seconds, 77.905 seconds
+below budget. The wrapper took 4.688 seconds longer than accepted M20.
+The expanded squares package added 0.159 seconds and the listed Entry
+case finished within its peer median. The batch comparison's range
+case remains within its previously reviewed cost. The compiler fixes,
+stock JDK results and timing evidence are ready for independent review.
+[Clean result and timing comparison](development-feedback.md#2026-12-01-bootstrap-m21-reified-iterable-candidate-2)
+[Frozen inputs](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/expected-inputs.json>)
+
+### Reified Iterable candidate 2 round 2 approval
+
+The independent reviewer approved candidate 2 on 2026-12-01 at
+manifest SHA-256
+`306f5d103af060a8e73f55cf5d9d295f26508b6715b1e65c7f7ab78adfd1b88d`.
+The reviewer replayed both round 1 regression witnesses through the public
+CLI and stock JDK 25. The source override printed `25` and emitted
+13 classes, and the listed Entry projection printed `one` and `two`.
+The reviewer confirmed the canonical `scan` output and the reified
+`Iterable.scan` interface invocation, and accepted the clean suite
+and runtime-growth evidence for the frozen inputs.
+
+[Independent stock JDK commands and streams](<E:/fenix-validation/reified-iterable-candidate-2-20261201/review-round-2/stock-replay/commands.json>)
+[Independent class counts](<E:/fenix-validation/reified-iterable-candidate-2-20261201/review-round-2/stock-replay/class-counts.json>)
+[Independent disassembly](<E:/fenix-validation/reified-iterable-candidate-2-20261201/review-round-2/stock-replay/Program.javap.txt>)
+[Approved timing and coverage](development-feedback.md#reified-iterable-candidate-2-round-2-timing-approval)
+
+### 2026-12-02 Bootstrap M21 closure
+
+The user authorized closure of approved candidate 2. The working tree
+and staged computation inputs matched the approved manifest's 1,291
+file hashes, three pinned archives, three additions and two deletions.
+The commit includes the approved compiler and test changes and the
+milestone records. Both unrelated draft specs retain their recorded
+hashes and remain untracked.
+
+Closure uses the approved clean offline run of 696 tests in 552.095
+seconds and the round 2 stock JDK 25 replay. The accepted sources,
+build and fixtures match the staged inputs byte for byte.
+[Approved clean run and growth comparison](development-feedback.md#2026-12-01-bootstrap-m21-reified-iterable-candidate-2)
+[Working tree verification](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/closure-working.json>)
+[Staged input verification](<E:/fenix-validation/reified-iterable-candidate-2-20261201/evidence/closure-staged.json>)
