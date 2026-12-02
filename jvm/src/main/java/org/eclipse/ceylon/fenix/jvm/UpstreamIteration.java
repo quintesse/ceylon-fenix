@@ -16,7 +16,7 @@ final class UpstreamIteration {
     static final ScalarIr.Reference PUBLIC_CURSOR = new ScalarIr.Reference(LanguageRuntime.ITERATOR);
     static final ScalarIr.Reference ERASED_ITERABLE = new ScalarIr.Reference(LanguageRuntime.ITERABLE,
             java.util.List.of(ScalarIr.Kind.ERASED, ScalarIr.Kind.ERASED));
-    static final ScalarIr.Reference STRINGS = new ScalarIr.Reference(LanguageRuntime.SEQUENTIAL,
+    static final ScalarIr.Reference STRING_SEQUENCE = new ScalarIr.Reference(LanguageRuntime.SEQUENTIAL,
             java.util.List.of(new ScalarIr.Reference(LanguageRuntime.STRING)));
     static final String STRING_VIEW = "$upstreamStringIterable";
     static final ScalarIr.Reference CHARACTER_RANGE = new ScalarIr.Reference(RANGE_OWNER,
@@ -29,9 +29,15 @@ final class UpstreamIteration {
     }
 
     static ScalarIr.Reference elementBox(Type element, Unit unit) {
+        if (element.isExactly(unit.getStringType())) return new ScalarIr.Reference(LanguageRuntime.STRING);
         if (element.isExactly(unit.getIntegerType())) return new ScalarIr.Reference(LanguageRuntime.INTEGER);
         if (element.isExactly(unit.getCharacterType())) return new ScalarIr.Reference(LanguageRuntime.CHARACTER);
         return element.isExactly(unit.getObjectType()) ? ScalarIr.OBJECT : null;
+    }
+
+    static boolean stringSequence(Type type, Unit unit) {
+        return type.getDeclaration() == unit.getSequentialDeclaration() && type.getVarianceOverrides().isEmpty()
+                && type.getTypeArgumentList().getFirst().isExactly(unit.getStringType());
     }
 
     static boolean characterRange(Type type, Unit unit) {

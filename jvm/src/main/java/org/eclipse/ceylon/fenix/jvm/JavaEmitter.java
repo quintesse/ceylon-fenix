@@ -756,7 +756,7 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
-        if (UpstreamIteration.STRINGS.equals(k))
+        if (UpstreamIteration.STRING_SEQUENCE.equals(k))
             return reference(LanguageRuntime.SEQUENTIAL) + "<? extends " + reference(LanguageRuntime.STRING) + ">";
         if (UpstreamIteration.ERASED_ITERABLE.equals(k))
             return reference(LanguageRuntime.ITERABLE) + "<?, ?>";

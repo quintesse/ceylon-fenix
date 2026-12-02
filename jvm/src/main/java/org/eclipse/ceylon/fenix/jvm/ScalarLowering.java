@@ -785,7 +785,7 @@ final class ScalarLowering {
                     terminalReceiverCalls.add(call);
                     var input = ungroup(((Tree.QualifiedMemberExpression) call.getPrimary()).getPrimary());
                     var element = UpstreamIteration.element(input.getTypeModel(), call.getUnit());
-                    if (!processArguments(input) && element != null && element.isExactly(call.getUnit().getStringType())) demand[1] = true;
+                    if (element != null && element.isExactly(call.getUnit().getStringType())) demand[1] = true;
                 }
                 super.visit(call);
             }
@@ -1493,6 +1493,8 @@ final class ScalarLowering {
         if (upstreamRuntime) {
             if (upstreamApplication() && UpstreamIteration.integerRange(t, unit))
                 return UpstreamIteration.RANGE;
+            if (!sourceLibrary && upstreamApplication() && UpstreamIteration.stringSequence(t, unit))
+                return UpstreamIteration.STRING_SEQUENCE;
             if (!sourceLibrary && upstreamApplication()) {
                 var map = PublicAppliedTypes.map(t, unit);
                 if (map != null) return map;
@@ -3658,6 +3660,7 @@ final class ScalarLowering {
                 k = Kind.NULLABLE_STRING;
             init = widenMaterialized(init, k, initializer);
             init = upstreamEmptyBoundary(init, initializer, k);
+            init = upstreamIterableArgument(init, initializer, k, d.getType());
             consume(init, k, a);
             bindingKinds.put(d, k);
             if (d.isVariable() && !d.isLate() && k == Kind.INTEGER
@@ -3766,7 +3769,7 @@ final class ScalarLowering {
             if (!(input instanceof Tree.RangeOp) || upstreamRuntime) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
                 var source = expr(input);
-                if (PublicAppliedTypes.map(source.type()) || UpstreamIteration.STRINGS.equals(source.type()))
+                if (PublicAppliedTypes.map(source.type()))
                     return linkedRuntimeTraversal(f, single, input, source, required(UpstreamIteration.element(sourceType, unit)));
                 if (nativeIterableReceiver(source)) {
                     var element = UpstreamIteration.element(sourceType, unit);
@@ -4889,11 +4892,18 @@ final class ScalarLowering {
         return region(List.of(stmt("discard", null, null, input, List.of(), List.of(), source)), upstreamEmpty(source), source);
     }
 
-    private Expr upstreamStringArgument(Expr input, Tree.Term source, Kind target, Type expected) {
-        if (input.type() != Kind.STRING || !UpstreamIteration.PUBLIC_ITERABLE.equals(target) || !upstreamApplication()) return input;
+    private Expr upstreamIterableArgument(Expr input, Tree.Term source, Kind target, Type expected) {
+        if (!upstreamApplication() || !UpstreamIteration.PUBLIC_ITERABLE.equals(target)
+                || !source.getTypeModel().isSubtypeOf(expected)) return input;
+        if (nativeIterableReceiver(input)) return publicIterable(input, source);
         var actual = source.getTypeModel();
-        if (exactString(actual, unit) && upstreamIterable(expected, unit) && actual.isSubtypeOf(expected))
+        if (input.type() == Kind.STRING && exactString(actual, unit))
             return publicIterable(linkedStringBox(input, source), source);
+        var stream = ReifiedIterableMembers.iterable(expected, unit);
+        if (stream != null && stream.getTypeArgumentList().getLast().isExactly(unit.getNullType())
+                && stream.getTypeArgumentList().getFirst().isExactly(unit.getStringType())
+                && admittedTraversalSource(actual, input))
+            return upstreamStringIterable(input, source);
         return input;
     }
 
@@ -5017,7 +5027,8 @@ final class ScalarLowering {
         if (!upstreamRuntime || !(from instanceof Reference reference)
                 || !target.equals(UpstreamIteration.PUBLIC_ITERABLE) && !target.equals(UpstreamIteration.PUBLIC_CURSOR)) return false;
         if (target.equals(UpstreamIteration.PUBLIC_ITERABLE)
-                && (UpstreamIteration.RANGE.equals(from) || UpstreamIteration.CHARACTER_RANGE.equals(from))) return true;
+                && (UpstreamIteration.RANGE.equals(from) || UpstreamIteration.CHARACTER_RANGE.equals(from)
+                    || UpstreamIteration.STRING_SEQUENCE.equals(from))) return true;
         var model = referenceModels.get(reference);
         if (!(model instanceof ClassOrInterface owner)) return false;
         var base = upstreamLinkedIterationBase(owner, unit);
@@ -5037,7 +5048,7 @@ final class ScalarLowering {
 
     private Expr upstreamIterableReceiver(Tree.Term input) {
         var source = expr(input);
-        if (nativeIterableReceiver(source) || UpstreamIteration.STRINGS.equals(source.type())) return source;
+        if (nativeIterableReceiver(source)) return source;
         if (source.type() == Kind.STRING) return linkedStringBox(source, input);
         return upstreamStringIterable(source, input);
     }
@@ -5046,7 +5057,7 @@ final class ScalarLowering {
         var iterable = references.get(originalIterable);
         var element = UpstreamIteration.element(input.getTypeModel().resolveAliases(), unit);
         if (iterable == null || element == null || !element.isExactly(unit.getStringType()))
-            reject(input, "Upstream frequencies requires a supported checked Iterable receiver");
+            reject(input, "The public Iterable boundary requires a supported checked receiver");
         consume(source, iterable, input);
         stringIterableBridge = new IterableBridge(iterable,
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
@@ -5100,7 +5111,7 @@ final class ScalarLowering {
             var owner = new Reference("ceylon.language.process_");
             var at = loc(t);
             var singleton = new RuntimeCall(owner, owner.binding(), "get_", List.of(), at);
-            return new RuntimeMemberCall(UpstreamIteration.STRINGS, singleton, "getArguments", List.of(), at);
+            return new RuntimeMemberCall(UpstreamIteration.STRING_SEQUENCE, singleton, "getArguments", List.of(), at);
         }
         if (!sourceLibrary && upstreamApplication() && t instanceof Tree.IndexExpression index) {
             var key = upstreamIndexKey(index);
@@ -6456,7 +6467,7 @@ final class ScalarLowering {
             return publicIterable(value, expression);
         }
         value = upstreamEmptyBoundary(value, expression, parameter);
-        value = upstreamStringArgument(value, expression, parameter, applied);
+        value = upstreamIterableArgument(value, expression, parameter, applied);
         if (upstreamRuntime && UpstreamIteration.PUBLIC_ITERABLE.equals(parameter)
                 && nativeIterableReceiver(value) && expression.getTypeModel().isSubtypeOf(applied))
             return publicIterable(value, expression);
@@ -7657,7 +7668,7 @@ final class ScalarLowering {
             var k=parameterKind(parameter,call);
             exactStreams(argument.getExpression(),declared,argument);
             input = upstreamEmptyBoundary(input, argument.getExpression(), k);
-            input = upstreamStringArgument(input, argument.getExpression(), k, applied);
+            input = upstreamIterableArgument(input, argument.getExpression(), k, applied);
             if (!declared.isExactly(applied)) {
                 exactStreams(argument.getExpression(), applied, argument, true);
                 if (primary instanceof Tree.ExtendedTypeExpression) {
