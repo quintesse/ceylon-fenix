@@ -136,6 +136,17 @@ final class ReifiedIterableMembers {
                 ? new Binding(name, List.of(), result) : null;
     }
 
+    Binding iterableRead(Declaration target) {
+        if (!(target instanceof Value value) || !(value.getRefinedDeclaration() instanceof Value root)) return null;
+        var owner = value.getUnit().getIterableDeclaration();
+        if (root.getContainer() != owner || root != owner.getDirectMember(root.getName(), null, false)
+                || root.getType().resolveAliases().getDeclaration() != owner) return null;
+        var name = SourceLibrarySymbols.getter(root.getName());
+        var result = UpstreamIteration.PUBLIC_ITERABLE;
+        return members.contains(LanguageRuntime.ITERABLE, name, "()" + descriptor(result))
+                ? new Binding(name, List.of(), result) : null;
+    }
+
     static Kind resultCarrier(Type raw, TypeParameter variable, Unit unit) {
         var type = raw.resolveAliases();
         if (type.isExactly(variable.getType())) return Kind.ERASED;

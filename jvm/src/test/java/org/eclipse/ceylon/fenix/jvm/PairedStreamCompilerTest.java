@@ -233,6 +233,60 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void genericLocalCursorBuildsTuplePositionsInAnOrdinaryShortcut() throws Exception {
+        var result = objects.helper.compile("""
+                {[Item,Item]*} duplicate<Item>({Item*} input) => object satisfies {[Item,Item]*} {
+                    iterator() => let (source = input.iterator()) object satisfies Iterator<[Item,Item]> {
+                        shared actual [Item,Item]|Finished next() {
+                            if (!is Finished item = source.next()) {
+                                return [item,item];
+                            }
+                            return finished;
+                        }
+                    };
+                };
+                shared void run() {
+                    for ([left,right] in duplicate<Integer>({3,5})) {
+                        print(left);
+                        print(right);
+                    }
+                    for ([left,right] in duplicate<Integer?>({null,7})) {
+                        print(left else -1);
+                        print(right else -2);
+                    }
+                }
+                """);
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("3\n3\n5\n5\n-1\n-2\n7\n7\n", run.output());
+    }
+
+    @Test void adjacentTupleNullabilityFollowsTheCheckedProducer() throws Exception {
+        var source = """
+                [Integer,Integer]|Finished present() => {1,2}.paired.iterator().next();
+                [Integer?,Integer?]|Finished nullable() {
+                    {Integer?*} input = {null,22};
+                    return input.paired.iterator().next();
+                }
+                shared void run() {}
+                """;
+        var ir = new ScalarIr.Application[1];
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("adjacent-nullability")),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(result.mainClass());
+            for (var name : List.of("present", "nullable")) {
+                var pair = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
+                var nullability = pair.getClass().getMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
+                nullability.setAccessible(true);
+                assertEquals(name.equals("nullable"), nullability.invoke(pair), name);
+            }
+        }
+    }
+
     @Test void iterablePairedRequiresControlledElementsOwnersAndTraversal() throws Exception {
         RejectionBatch.reject(temp.resolve("adjacent-rejections"), List.of(
                 "void bad() { value ignored = {\"a\",\"b\"}.paired; }",

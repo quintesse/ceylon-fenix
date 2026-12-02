@@ -345,7 +345,9 @@ final class JavaEmitter {
             for(var member:box.members()) function(member,false,false);
             line("}",null);
         }
-        var elementNullability = app.array() != null && app.array().retainsElementNullability();
+        var elementNullability = app.objects().stream().filter(ObjectType::formal)
+                .flatMap(object -> object.members().stream())
+                .anyMatch(member -> member.binding().equals(SEQUENCE_ADMITS_NULL) && member.bodyKind() != BodyKind.ABSTRACT);
         if (app.closures().stream().anyMatch(closure -> closure.resultNullability() != null)
                 || app.producers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)) {
             line("private interface $ReifiedCallback { boolean " + CALLABLE_RESULT_ADMITS_NULL + "(); }", null);

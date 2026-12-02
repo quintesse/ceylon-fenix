@@ -34,9 +34,9 @@ final class SequenceViewUses {
     }
     record BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next,
                              Predicate<Tree.QualifiedMemberExpression> terminal, Set<Declaration> terminalMethods,
-                             Set<Declaration> terminalFunctions, String diagnostic) {
+                             Set<Declaration> terminalFunctions, Predicate<Value> getter, String diagnostic) {
         BoundedStreamUses(Predicate<Type> transport, Set<Declaration> iterators, Declaration next, String subject) {
-            this(transport, iterators, next, member -> false, Set.of(), Set.of(),
+            this(transport, iterators, next, member -> false, Set.of(), Set.of(), value -> false,
                     subject + " requires ordinary traversal, direct iteration, an immutable local or a direct typed helper");
         }
     }
@@ -234,6 +234,10 @@ final class SequenceViewUses {
         switch (use) {
             case Tree.ForIterator iterator when !flow.isPair() && iterator.getSpecifierExpression() == specifier
                     && parents.get(iterator) instanceof Tree.ForClause -> {}
+            case Tree.AttributeDeclaration attribute when boundedStream != null && !flow.isPair()
+                    && specifier instanceof Tree.LazySpecifierExpression
+                    && boundedStream.getter().test(attribute.getDeclarationModel())
+                    && specifier.getExpression().getTypeModel().isSubtypeOf(attribute.getDeclarationModel().getType()) -> {}
             case Tree.AttributeDeclaration attribute
                     when !(specifier instanceof Tree.LazySpecifierExpression) && local(attribute.getDeclarationModel(), flow)
                         && exactStreamTransport(specifier.getExpression(), attribute.getDeclarationModel().getType(), flow) ->

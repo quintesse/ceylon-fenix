@@ -801,6 +801,50 @@ class CompileCommandTest {
     }
 
     @Test
+    void publicAndPrivateTupleStreamsKeepTheirCarriers() throws Exception {
+        var fixture = prepareUpstreamApplication("upstream-word-count/argument-boundaries");
+        Files.writeString(dir.resolve("sources/demo/run.ceylon"), """
+                shared void run() {
+                    String[] arguments = process.arguments;
+                    value words = arguments.paired;
+                    value cursor = words.iterator();
+                    value pulled = cursor.next();
+                    if (!is Finished pulled) { print(pulled[1]); }
+                    for (word in words) {
+                        let ([first,second] = word);
+                        print("[" + first + "][" + second + "]");
+                    } else { print("arguments exhausted"); }
+                    {Integer?*} numbers = {1,null,3};
+                    for ([head,tip] in numbers.paired) {
+                        print(head else -1);
+                        print(tip else -2);
+                    }
+                }
+                """);
+        var compiled = command(fixture.compileArguments());
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var classes = dir.resolve("app/classes");
+        var calls = invocations(Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class")));
+        assertEquals(1, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals("ceylon/language/Iterable.getPaired()Lceylon/language/Iterable;")).count());
+        assertEquals(3, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                && memberKey(call).equals("ceylon/language/List.getFromFirst(J)Ljava/lang/Object;")).count());
+        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        assertTrue(mappings.contains("/Iterable.ceylon\t1313\t"), mappings);
+        assertBatchExit("", packFixture("public-and-private-tuples.jar", classes.toString()));
+        var jar = dir.resolve("public-and-private-tuples.jar");
+        assertFalse(jarClassDigests(jar).containsKey("ceylon/language/Iterable.class"));
+        var main = UPSTREAM_PROGRAM.replace('/', '.');
+        var classPath = classes + File.pathSeparator + fixture.runtimeClassPath();
+        var jarPath = jar + File.pathSeparator + fixture.runtimeClassPath();
+        assertBatchExit("arguments exhausted\n1\n-2\n-1\n3\n",
+                process("java", List.of("--limit-modules", "java.base,java.logging", "-Xverify:all", "-cp", classPath, main)));
+        assertBatchExit("é\n[][é]\n[é][😀]\narguments exhausted\n1\n-2\n-1\n3\n",
+                process("java", List.of("--limit-modules", "java.base,java.logging", "-Xverify:all", "-cp", jarPath, main, "", "é", "😀")));
+    }
+
+    @Test
     void upstreamCharacterExcerptSlicesEachArgumentByCodePoint() throws Exception {
         var app = packageUpstreamApplication("upstream-character-excerpt");
         var main = Files.readAllBytes(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + ".class"));

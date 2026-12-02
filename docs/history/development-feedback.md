@@ -18789,3 +18789,44 @@ retained factory and iterator calls, and rebinding all run on the
 staged compiler. A pinned Span control still loads from the upstream
 archive, and a direct literal Span loop emits only the main class.
 [Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/stock-probes>)
+
+### Checked adjacent Iterable pairs
+
+The focused selection passed all eleven cases in 17.782 seconds.
+It covers the two original adjacent-pair cases, an unrelated generic
+cursor shortcut, checked nullability and ordered guard boundaries,
+the public/private packaged witness, and stored ranges, List
+positions and public Sequential controls.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/focus-l.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/focus-l>)
+
+The sibling-free replica of `5c5d60274ad8d1cc78155db89b15fc43a9458988`
+ran the clean command on the Windows 11 Pro and Temurin JDK 25.0.4.1
+host with the three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 413.518 seconds with 721 tests run, 600 passes, 121
+failures and zero skips. CLI passed 81 of 126, JVM passed 345 of 421,
+and the typechecker passed all 174. Both targeted cases recovered and
+three added cases passed. No earlier pass failed. The remaining
+failures retained their diagnostic classifications, and the raw
+message comparison reported no new internal errors. All 1,960 frozen
+path digests and three pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/status-vs-stored-measure.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/changed-already-red-messages.json>)
+
+A separate frozen `:cli:prepareCompiler` succeeded in 1.026 seconds.
+Stock classes and executable JARs produce the same output for the
+original adjacent cursor and the embedded paired batch. Source maps
+include `Iterable.ceylon:1306`, lines 1308 and 1310–1313, and
+`Empty.ceylon:98`. A Java observer confirms canonical Empty across
+three routes, failure at cursor acquisition and at seed pull, and
+per-position checked nullability for both nullable and nonnullable
+sources. Independent execution verifies lazy size dispatch without
+opening the cursor. Stock pinned runs verify the public virtual
+getter and List index signatures, retained public cursors, Unicode
+String pairs and neighboring private nullable Integer pairs. The
+pinned version of the larger paired batch publishes no artifact
+because it still requires applied producer transport.
+[Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/stock-probes>)

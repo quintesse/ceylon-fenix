@@ -4761,3 +4761,60 @@ corrected compiler reports located diagnostics for the rejected arms.
 All tracked Ceylon source and the public language API are preserved.
 The branch remains on hold with 123 failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#stored-integer-measure-compilation)
+
+#### Checked adjacent Iterable pairs
+
+At 123 reported failures, the leading candidate is the original
+adjacent-pair Iterable getter. Two maintained JVM cases independently
+exercise acquisition and repeated cursor pulls, and ordinary
+destructuring with loop control. Both stop at the open fixed Tuple
+positions in the checked Iterable declaration. The CLI paired stream
+batch also needs correct ownership under the pinned runtime and has
+other feature checks, so it remains a conditional candidate. The
+runner-up is original Iterable projection over fixed-pair streams.
+
+The compiler lowers the original Iterable getter and its local
+iterator shortcut. A checked open Tuple records its ordered element
+positions and reads nullability from the actual source stream
+application. The cursor constructor captures the underlying iterator
+and seeds its stored view. Ordered guards capture both values
+separately, and the second pull runs only when the stored value is
+present. The original source controls whether a later pull after
+Finished can still yield another pair. The checked Empty override
+returns the canonical singleton. Cardinality and emptiness demand
+the corresponding virtual reads without opening the iterator.
+
+The separate generic duplicate helper executes an ordinary source
+shortcut with a local cursor and a different two-position producer.
+The linked witness uses the authenticated public virtual Iterable
+read and List index slots for upstream values. Named loop elements,
+retained cursors and checked indexing keep the public Tuple carrier.
+Private nullable pairs continue through the embedded owner and
+normalize the actual stored scalar boxes at their checked read
+boundary. The complete historical paired CLI fixture runs in
+embedded classes and executable JARs. Its pinned version still
+diagnoses private producer transport in the checked applied generic
+`mapPairs` and `zipPairs` bodies. A source-owned getter refinement
+compiles in embedded mode. Its linked declaration still receives a
+located inherited-runtime refinement diagnostic.
+
+Four of five tests in the preserved grouped rejection now describe
+genuine supported programs. Independent fixtures execute String
+pairs, paired cardinality, exact Empty identity, and a distinct
+source override selected through an Iterable-typed receiver. The
+standalone Singleton case still reports a located diagnostic and
+publishes nothing. The grouped rejection stays unchanged.
+
+The preserved already-failing zipPairs rejection also expects
+Integer/String positions in that order to be refused. The generalized
+checked positions now execute a two-pair example as `1/a/2/b`.
+Its remaining unsupported argument forms still produce located
+diagnostics.
+
+Independent review approved frozen tree
+`5c5d60274ad8d1cc78155db89b15fc43a9458988`. Both tracked adjacent-pair
+cases recover. Three maintained controls pass, and no earlier pass
+fails. Stock probes verify the original source maps, exact Empty
+identity, reified Tuple positions and linked runtime ownership.
+The branch remains on hold with 121 failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-adjacent-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#checked-adjacent-iterable-pairs)
