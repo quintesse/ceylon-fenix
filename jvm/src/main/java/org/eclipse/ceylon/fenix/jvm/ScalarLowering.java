@@ -2274,7 +2274,6 @@ final class ScalarLowering {
     private final Set<Tree.Term> nativePredicateTuples = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean upstreamRuntime;
     private boolean readsProcessArguments;
-    private IterableBridge stringIterableBridge;
     private final Map<IterationBridgeKey, IterationBridge> iterationBridges = new LinkedHashMap<>();
     private final Map<Declaration, Kind> publicIterationFormals = new IdentityHashMap<>();
     private final Set<Declaration> privateIterationOverrides = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -3941,7 +3940,7 @@ final class ScalarLowering {
         lowered.addAll(defaultExpressions);
         var application = new Application(lowered, entryBinding, objects, values, signatures, closures,
                 nativeBoxes(), producers, listedProducers, arrayOwner(), fixedTupleOwner(),
-                readsProcessArguments, stringIterableBridge, List.copyOf(iterationBridges.values()),
+                readsProcessArguments, List.copyOf(iterationBridges.values()),
                 privateIterationDispatch, privateCursorDispatch);
         if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return application;
         try {
@@ -4427,7 +4426,7 @@ final class ScalarLowering {
         Kind result = functionResult(model, list + 1, m);
         if (slot != null && slot != model && streamDispatch(model) && upstreamIterationSlot(model) == null) {
             var inherited = memberResult(model, m);
-            if (integerCursorBoundary(inherited, result) || integerIterableBoundary(inherited, result)) result = inherited;
+            if (cursorBoundary(inherited, result) || iterableBoundary(inherited, result)) result = inherited;
         }
         functionResult = result;
         var parameters = new ArrayList<Parameter>();
@@ -6386,11 +6385,6 @@ final class ScalarLowering {
         var actual = source.getTypeModel();
         if (input.type() == Kind.STRING && exactString(actual, unit))
             return publicIterable(linkedStringBox(input, source), source);
-        var stream = ReifiedIterableMembers.iterable(expected, unit);
-        if (stream != null && stream.getTypeArgumentList().getLast().isExactly(unit.getNullType())
-                && stream.getTypeArgumentList().getFirst().isExactly(unit.getStringType())
-                && admittedTraversalSource(actual, input))
-            return upstreamStringIterable(input, source);
         return input;
     }
 
@@ -6541,20 +6535,11 @@ final class ScalarLowering {
         var source = publicIterationRead(input);
         if (nativeIterableReceiver(source)) return source;
         if (source.type() == Kind.STRING) return linkedStringBox(source, input);
-        return upstreamStringIterable(source, input);
-    }
-
-    private Expr upstreamStringIterable(Expr source, Tree.Term input) {
-        var iterable = references.get(originalIterable);
-        var element = UpstreamIteration.element(input.getTypeModel().resolveAliases(), unit);
-        if (iterable == null || element == null || !element.isExactly(unit.getStringType()))
+        var view = iterationValue(source, UpstreamIteration.PUBLIC_ITERABLE,
+                input.getTypeModel(), input.getTypeModel(), input);
+        if (!UpstreamIteration.PUBLIC_ITERABLE.equals(view.type()))
             reject(input, "The public Iterable boundary requires a supported checked receiver");
-        consume(source, iterable, input);
-        stringIterableBridge = new IterableBridge(iterable,
-                memberBinding(originalIterable.getDirectMember("iterator", null, false)),
-                memberBinding(originalIterator.getDirectMember("next", null, false)));
-        return new RuntimeCall(UpstreamIteration.PUBLIC_ITERABLE, CeylonJvmCompiler.MAIN_CLASS, UpstreamIteration.STRING_VIEW,
-                List.of(boundary(source, iterable, input)), loc(input));
+        return view;
     }
 
     private Tree.ElementRange upstreamInclusiveBounds(Tree.IndexExpression index) {
@@ -7816,7 +7801,17 @@ final class ScalarLowering {
             if (source.type().equals(UpstreamIteration.PUBLIC_CURSOR)
                     || upstreamIterationTransport(source.type(), UpstreamIteration.PUBLIC_CURSOR)) {
                 var result = fixedTupleCursorElement(c.getTypeModel(), unit) != null ? nextResult(PUBLIC_LIST) : scalar(c.getTypeModel(), c);
-                return new RuntimeMemberCall(result, source, "next", arguments(c), loc(c));
+                if (result instanceof NextResult next && numeric(next.element()))
+                    result = new NextResult(next.element(), true);
+                var raw = new RuntimeMemberCall(result, source, "next", arguments(c), loc(c));
+                if (result instanceof NextResult next && next.element() == Kind.STRING) {
+                    var prelude = new ArrayList<Statement>();
+                    var saved = snapshotArgument(raw, prelude);
+                    var finished = new FinishedTest(saved, finishedSingleton(c), false, loc(c));
+                    var text = linkedBoxedRead(saved, Kind.STRING, c);
+                    return region(prelude, new SelectExpr(result, finished, saved, new CastExpr(result, text, loc(c)), loc(c)), c);
+                }
+                return raw;
             }
         }
         if (c.getPrimary() instanceof Tree.BaseMemberExpression member && RuntimeTopLevels.header(member.getDeclaration()))
@@ -9201,11 +9196,11 @@ final class ScalarLowering {
 
     private record IterationBridgeKey(boolean toPublic, boolean cursor, boolean nonempty, Kind element) {}
 
-    private boolean integerIterableBoundary(Kind source, Kind target) {
+    private boolean iterableBoundary(Kind source, Kind target) {
         return iterationBoundary(source, target, originalIterable, UpstreamIteration.PUBLIC_ITERABLE);
     }
 
-    private boolean integerCursorBoundary(Kind source, Kind target) {
+    private boolean cursorBoundary(Kind source, Kind target) {
         return iterationBoundary(source, target, originalIterator, UpstreamIteration.PUBLIC_CURSOR);
     }
 
@@ -9218,13 +9213,14 @@ final class ScalarLowering {
     }
 
     private boolean iterationBoundary(Kind source, Kind target, ClassOrInterface protocol, Reference publicOwner) {
-        if (!upstreamApplication() || protocol == null) return false;
+        if (!upstreamRuntime || reifiedIterableMembers == null || protocol == null) return false;
         var privateOwner = references.get(protocol);
         if (privateOwner == null) return false;
-        if (publicOwner.equals(source)) return privateOwner.equals(target);
+        if (publicOwner.equals(source) || upstreamIterationTransport(source, publicOwner)) return privateOwner.equals(target);
         if (!publicOwner.equals(target) || !(source instanceof Reference reference)) return false;
         var declaration = referenceModels.get(reference);
-        return privateOwner.equals(source) || declaration != null && ancestry(declaration).contains(protocol);
+        return privateOwner.equals(source) || tupleWidening(source, privateOwner)
+                || declaration != null && ancestry(declaration).contains(protocol);
     }
 
     private boolean publicIntegerWidening(Type actual, Type expected, Unit checking) {
@@ -9245,8 +9241,8 @@ final class ScalarLowering {
         if (upstreamApplication() && !value.type().equals(target) && value.type() instanceof Callable
                 && target instanceof Callable && (UpstreamCallable.accepts(value.type()) || UpstreamCallable.accepts(target))
                 && actual.isExactly(expected)) return boundary(value, target, site);
-        boolean cursor = integerCursorBoundary(value.type(), target);
-        if (!cursor && !integerIterableBoundary(value.type(), target)) return value;
+        boolean cursor = cursorBoundary(value.type(), target);
+        if (!cursor && !iterableBoundary(value.type(), target)) return value;
         boolean toPublic = target.equals(cursor ? UpstreamIteration.PUBLIC_CURSOR : UpstreamIteration.PUBLIC_ITERABLE);
         var protocol = cursor ? originalIterator : originalIterable;
         var applied = specializedType((toPublic ? actual : expected).resolveAliases().getSupertype(protocol));
@@ -9254,6 +9250,7 @@ final class ScalarLowering {
         var element = normalizedStreamElement(applied.getTypeArgumentList().getFirst());
         Kind carrier;
         if (element.isExactly(unit.getIntegerType())) carrier = Kind.INTEGER;
+        else if (element.isExactly(unit.getStringType())) carrier = Kind.STRING;
         else if (optionalInteger(element, unit)) carrier = optionalPrimitive(Kind.INTEGER);
         else return value;
         var sourceApplication = specializedType(actual.resolveAliases().getSupertype(protocol));
@@ -9273,7 +9270,7 @@ final class ScalarLowering {
         String slot;
         if (key.cursor()) {
             privateCursorDispatch = cursor;
-            if (key.toPublic() || !(key.element() instanceof OptionalValue optional && optional.runtimeBox()))
+            if (key.element() != Kind.STRING && (key.toPublic() || !(key.element() instanceof OptionalValue optional && optional.runtimeBox())))
                 nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
             slot = memberBinding(originalIterator.getDirectMember("next", null, false));
         } else {
@@ -9681,7 +9678,8 @@ final class ScalarLowering {
     private Expr boundary(Expr raw,Kind target,Node n,boolean streamRefinement,Expr resultNullability) {
         if (raw.type().equals(target) && resultNullability == null) return raw;
         if (upstreamIterationTransport(raw.type(), target)) return new CastExpr(target, raw, loc(n));
-        if (upstreamApplication() && target instanceof NextResult && objectTransport(raw.type()))
+        if (upstreamApplication() && target instanceof NextResult next && objectTransport(raw.type())
+                && !(next.element() instanceof OptionalValue optional && !optional.runtimeBox()))
             return new CastExpr(target, upstreamBoxedObject(raw, n), loc(n));
         if (target == OBJECT) {
             consume(raw, target, n);

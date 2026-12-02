@@ -4582,6 +4582,117 @@ class CompileCommandTest {
             assertTrue(mappings.contains("/" + original), mappings);
     }
 
+    @Test void linkedGenericProducersKeepTheirCheckedPayloadsAndAbsence() throws Exception {
+        fixture("""
+                Iterable<Output, Null> relay<Input, Output>({Input*} seed, Output(Input) transform) {
+                    return object satisfies Iterable<Output, Null> {
+                        shared actual Iterator<Output> iterator() {
+                            print("open");
+                            value upstream = seed.iterator();
+                            return object satisfies Iterator<Output> {
+                                shared actual Output|Finished next() {
+                                    if (!is Finished item = upstream.next()) { return transform(item); }
+                                    return finished;
+                                }
+                            };
+                        }
+                    };
+                }
+                {String+} exported(Integer stamp) => {"", "Ω", "😀"};
+                Integer[] stored() => {1}.sequence();
+                void observe({Integer?*} items, Integer(Integer,Integer?) combine) {
+                    items.each((Integer? item) { print(item else -1); });
+                }
+                shared void run() {
+                    value texts = exported(0);
+                    value transformed = relay(texts, (String word) { print("text"); return "[" + word + "]"; });
+                    print("built");
+                    for (word in transformed) { print(word); }
+                    for (word in transformed) { print(word); }
+                    value copied = relay({4, null}, (Integer? item) { print("number"); return item; });
+                    observe(copied, (Integer sum, Integer? item) => sum);
+                    print(stored().size);
+                }
+                """);
+        var runtime = stageUpstreamRuntime();
+        var compiled = command(withUpstreamRuntime(runtime, "--out", "transport", "--entry", "run", "test.ceylon"));
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        assertBatchExit("", packFixture("transport.jar", "transport/classes"));
+        assertFalse(jarClassDigests(dir.resolve("transport.jar")).containsKey("ceylon/language/Iterator.class"));
+
+        var expected = """
+                built
+                open
+                text
+                []
+                text
+                [Ω]
+                text
+                [😀]
+                open
+                text
+                []
+                text
+                [Ω]
+                text
+                [😀]
+                open
+                number
+                4
+                number
+                -1
+                1
+                """;
+        var main = UPSTREAM_PROGRAM.replace('/', '.');
+        for (String application : List.of("transport/classes", "transport.jar")) {
+            var classpath = application + File.pathSeparator + upstreamRuntimeClassPath(runtime);
+            assertBatchExit(expected, process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+                    "-cp", classpath, main)));
+        }
+
+        Files.writeString(dir.resolve("ObserveProducer.java"), """
+                import java.util.Arrays;
+                import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
+                public class ObserveProducer {
+                    public static void main(String[] args) throws Exception {
+                        var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        var factories = Arrays.stream(program.getDeclaredMethods())
+                                .filter(method -> method.getReturnType() == ceylon.language.Iterable.class
+                                        && Arrays.equals(method.getParameterTypes(), new Class<?>[]{long.class})).toList();
+                        if (factories.size() != 1) throw new AssertionError(factories);
+                        var factory = factories.getFirst();
+                        factory.setAccessible(true);
+                        var stream = (ceylon.language.Iterable<?,?>) factory.invoke(null, 0L);
+                        System.out.println(((ReifiedType) stream).$getType$());
+                        for (Class<?> protocol : new Class<?>[]{ceylon.language.Iterable.class, ceylon.language.Iterator.class})
+                            if (!protocol.getProtectionDomain().getCodeSource().getLocation().getPath().endsWith(args[0]))
+                                throw new AssertionError(protocol);
+                        var left = stream.iterator();
+                        var right = stream.iterator();
+                        if (left == right) throw new AssertionError("cursor reuse");
+                        for (String expected : java.util.List.of("", "Ω", "😀")) {
+                            for (var cursor : java.util.List.of(left, right)) {
+                                if (!(cursor.next() instanceof ceylon.language.String actual) || !actual.toString().equals(expected))
+                                    throw new AssertionError(expected);
+                            }
+                        }
+                        var end = ceylon.language.finished_.get_();
+                        if (left.next() != end || left.next() != end || right.next() != end)
+                            throw new AssertionError("Finished identity");
+                        System.out.println("public boxes, independent cursors and Finished identity");
+                    }
+                }
+                """);
+        var classpath = "transport.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime);
+        assertBatchExit("", process("javac", List.of("-encoding", "UTF-8", "-cp", classpath, "ObserveProducer.java")));
+        assertBatchExit("""
+                ceylon.language.impl.BaseIterable<ceylon.language.String,ceylon.language.Nothing>
+                public boxes, independent cursors and Finished identity
+                """, process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                "." + File.pathSeparator + classpath, "ObserveProducer", runtime.getFileName().toString())));
+    }
+
     @Test void entryRecordStageExitRunsInClassesAndExecutableJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-record-stage-exit"));
         var mappings = Files.readString(dir.resolve("app/source-map.tsv"));

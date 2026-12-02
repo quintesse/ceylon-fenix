@@ -386,7 +386,6 @@ final class ScalarIr {
     }
     static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
     static final String CALLABLE_RESULT_ADMITS_NULL = "$callableResultAdmitsNull";
-    record IterableBridge(Reference source, String iteratorSlot, String nextSlot) {}
     record IterationRead(String publicSlot, String privateSlot, Kind physicalResult) {}
     record IterationBridge(String binding, Reference privateOwner, Reference privateCursor, String slot, String cursorBridge,
                            boolean toPublic, boolean cursor, boolean nonempty, Kind element, List<IterationRead> reads) {
@@ -395,11 +394,11 @@ final class ScalarIr {
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
                        List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
                        List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
-                       boolean readsProcessArguments, IterableBridge stringIterableBridge, List<IterationBridge> iterationBridges,
+                       boolean readsProcessArguments, List<IterationBridge> iterationBridges,
                        Reference privateIterationDispatch, Reference privateCursorDispatch) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
             this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, null, List.of(), null, null);
+                    false, List.of(), null, null);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);

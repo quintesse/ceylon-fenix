@@ -18880,3 +18880,56 @@ both reach the original absence assertion for two physically empty
 inputs claiming nonempty types. A packaged independent generic
 factory retains the checked nullable marker with a nonnull value.
 [Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/independent-stock>) / [Pinned absence oracle](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/pinned-oracle/output.txt>) / [Packaged single-element metadata](<E:/fenix-validation/bootstrap-m24-chain-round-3-20261202/evidence/open-marker-stock/observer.txt>)
+
+
+### Checked linked producer transport
+
+The focused selection passed all fourteen cases in 36.125 seconds.
+It verifies the complete paired-stream batch, checked absence and
+element carriers on an independent generic producer, the restored
+fixed-Tuple ballot boundary, existing public and private map calls,
+and prior chaining and adjacent-pair cases.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-linked-producers-20261202/focus-e.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-linked-producers-20261202/focus-e>)
+
+The sibling-free replica of `e709d66e20a082c3c3babba15b48c4e7dde964b0`
+ran the clean command using Windows 11 Pro build 26200, Ryzen 9 5950X,
+Temurin JDK 25.0.4.1 and the three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 418.647 seconds with 725 tests run, 605 passes, 120
+failures and no skips. CLI passed 83 of 127, JVM passed 348 of 424,
+and the typechecker passed all 174. The paired-stream case recovered
+and the added generic control passed. All previously passing cases
+still pass. The diagnostic comparison found no category shifts
+among the remaining failures. All 1,960 frozen path digests and
+three pinned JAR hashes matched.
+[Frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/status-vs-chain.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/changed-already-red-messages.json>)
+
+The first frozen run took 422.344 seconds and exited 1 with 725
+cases, 604 passes, 121 failures and no skips. Its only lost pass
+was the fixed-Tuple ballot boundary, which the second run restores.
+[First frozen run](<E:/fenix-validation/bootstrap-m24-linked-producers-20261202/evidence/completion.json>)
+
+Independent stock JDK verification launched the relocated compiler
+from a directory containing spaces. Both embedded and pinned
+compilation produce the original ten-line output in class directories
+and executable JARs. Their source maps retain the checked pair
+functions. The pinned artifact uses the original public Iterable,
+Iterator, String, Integer and Finished classes. Further stock
+checks cover a genuine native source's virtual reads and identity,
+left and right acquisition failures, two-way private traversal and
+the real absence assertion for a private String producer that
+claims nonempty and yields no items. The ballot retains its three
+checked public frequencies invocations.
+[Relocated CLI and source maps](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/independent-stock>)
+
+
+A separate frozen `:cli:prepareCompiler` succeeded in 1.339 seconds.
+Class and packaged executions agree for the linked paired batch,
+the independent generic producer and the deferred right acquisition
+failure. The observer verifies real String payload boxes, independent
+cursors, canonical Finished and the checked Nothing descriptor.
+[Stock CLI, classes, JARs and observer](<E:/fenix-validation/bootstrap-m24-linked-producers-round-2-20261202/evidence/stock-probes>)

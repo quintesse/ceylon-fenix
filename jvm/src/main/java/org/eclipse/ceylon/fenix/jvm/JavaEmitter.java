@@ -416,7 +416,6 @@ final class JavaEmitter {
         for (var f : app.functions()) function(f, true, false);
         if (app.usesFirstAccess()) firstAccess(true);
         for (var value : app.values()) topLevelValue(value);
-        if (app.stringIterableBridge() != null) emitStringIterableBridge(app.stringIterableBridge());
         if (app.privateIterationDispatch() != null) emitIterationSources(app.privateIterationDispatch(), false);
         if (app.privateCursorDispatch() != null) emitIterationSources(app.privateCursorDispatch(), true);
         for (var bridge : app.iterationBridges()) emitIterationBridge(bridge, elementNullability);
@@ -431,44 +430,15 @@ final class JavaEmitter {
         line("}", null);
         return output();
     }
-    private void emitStringIterableBridge(IterableBridge bridge) {
-        var string = reference(LanguageRuntime.STRING);
-        var absent = reference(LanguageRuntime.NULL);
-        var object = reference("java.lang.Object");
-        // The upstream BaseIterable inherits legacy methods with erased return signatures.
-        line("@java.lang.SuppressWarnings(\"unchecked\")", null);
-        line("private static " + reference(LanguageRuntime.ITERABLE) + "<? extends " + string + ", ?> "
-                + UpstreamIteration.STRING_VIEW
-                + "(" + type(bridge.source()) + " source) {", null);
-        line("return new " + reference(UpstreamIteration.BASE_ITERABLE) + "<" + string + ", " + absent + ">("
-                + descriptor(LanguageRuntime.STRING) + ", " + descriptor(LanguageRuntime.NULL) + ") {", null);
-        line("public " + reference(LanguageRuntime.ITERATOR) + "<" + string + "> iterator() {", null);
-        line("var cursor = source." + bridge.iteratorSlot() + "();", null);
-        line("return new " + reference(UpstreamIteration.BASE_ITERATOR) + "<" + string + ">("
-                + descriptor(LanguageRuntime.STRING) + ") {", null);
-        line("public " + object + " next() {", null);
-        line(object + " element = cursor." + bridge.nextSlot() + "();", null);
-        // A private cursor can already carry the Ceylon box in an upstream application.
-        line("if (element == " + reference(LanguageRuntime.SINGLETON) + ".get_() || element instanceof " + string
-                + ") return element;", null);
-        line("return " + string + ".instance((" + reference("java.lang.String") + ") element);", null);
-        line("}", null);
-        line("};", null);
-        line("}", null);
-        line("};", null);
-        line("}", null);
-    }
-
     private void emitIterationSources(Reference privateOwner, boolean cursor) {
-        var integer = reference(LanguageRuntime.INTEGER);
         var absence = reference(LanguageRuntime.NULL);
         var descriptorType = reference(LanguageRuntime.TYPE_DESCRIPTOR);
         var owner = type(privateOwner);
         var suffix = cursor ? "CursorView" : "IterationView";
         var publicOwner = reference(cursor ? LanguageRuntime.ITERATOR : LanguageRuntime.ITERABLE);
         var publicBase = reference(cursor ? UpstreamIteration.BASE_ITERATOR : UpstreamIteration.BASE_ITERABLE);
-        var typeArguments = cursor ? integer : integer + ", " + absence;
-        line("private abstract static class $Public" + suffix + " extends " + publicBase + "<" + typeArguments + "> {", null);
+        var typeArguments = cursor ? "Element" : "Element, " + absence;
+        line("private abstract static class $Public" + suffix + "<Element> extends " + publicBase + "<" + typeArguments + "> {", null);
         line("private final " + owner + " $source;", null);
         line("private final int $elementCarrier;", null);
         var absenceParameter = cursor ? "" : descriptorType + " absence, ";
@@ -494,37 +464,34 @@ final class JavaEmitter {
     }
 
     private void emitIterationBridge(IterationBridge bridge, boolean elementNullability) {
-        var integer = reference(LanguageRuntime.INTEGER);
         var object = reference("java.lang.Object");
         var publicOwner = reference(bridge.cursor() ? LanguageRuntime.ITERATOR : LanguageRuntime.ITERABLE);
         var privateOwner = type(bridge.privateOwner());
         var result = bridge.toPublic() ? publicOwner : privateOwner;
         var input = bridge.toPublic() ? privateOwner : publicOwner;
         var element = erasedDescriptor(bridge.element());
+        var publicElement = reference(UpstreamCallable.box(bridge.element()));
         var suffix = bridge.cursor() ? "CursorView" : "IterationView";
-        int elementCarrier = bridge.element() instanceof OptionalValue optional ? (optional.runtimeBox() ? 2 : 1) : 0;
+        int elementCarrier = bridge.element() instanceof OptionalValue optional ? (optional.runtimeBox() ? 2 : 1)
+                : bridge.element() == Kind.STRING ? 3 : 0;
         line("private static " + result + " " + bridge.binding() + "(" + input + " source) {", null);
-        line("if (source instanceof $" + (bridge.toPublic() ? "Private" : "Public") + suffix
-                + " view && view.$elementCarrier == " + elementCarrier + ") return view.$source;", null);
+        // A public cursor view can wrap a private slot whose erased payload uses runtime boxes.
+        // Pull through the reverse cursor when a private caller requests its own physical carrier.
+        if (bridge.toPublic() || !bridge.cursor())
+            line("if (source instanceof $" + (bridge.toPublic() ? "Private" : "Public") + suffix
+                    + " view && view.$elementCarrier == " + elementCarrier + ") return view.$source;", null);
         if (bridge.cursor()) {
-            if (bridge.toPublic()) line("return new $PublicCursorView(" + element + ", source, " + elementCarrier + ") {", null);
+            if (bridge.toPublic()) line("return new $PublicCursorView<" + publicElement + ">(" + element + ", source, " + elementCarrier + ") {", null);
             else line("return new $PrivateCursorView(source, " + elementCarrier + ") {", null);
             line("public " + object + " " + (bridge.toPublic() ? "next" : bridge.slot()) + "() {", null);
             var next = bridge.toPublic() ? bridge.slot() : "next";
             line(object + " item = source." + next + "();", null);
             line("if (item == null || item == " + reference(LanguageRuntime.SINGLETON) + ".get_()) return item;", null);
-            if (bridge.toPublic()) {
-                line("if (item instanceof " + integer + ") return item;", null);
-                line("return " + integer + ".instance(((" + boxName(Kind.INTEGER) + ") item).$value);", null);
-            } else if (bridge.element() instanceof OptionalValue optional && optional.runtimeBox()) {
-                line("return item;", null);
-            } else {
-                line("return new " + boxName(Kind.INTEGER) + "(((" + integer + ") item).longValue());", null);
-            }
+            emitIterationElement(bridge, publicElement);
             line("}", null);
         } else if (bridge.toPublic()) {
             var absent = bridge.nonempty() ? reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".NothingType" : descriptor(LanguageRuntime.NULL);
-            line("return new $PublicIterationView(" + element + ", " + absent + ", source, " + elementCarrier + ") {", null);
+            line("return new $PublicIterationView<" + publicElement + ">(" + element + ", " + absent + ", source, " + elementCarrier + ") {", null);
             line("public " + reference(LanguageRuntime.ITERATOR) + " iterator() { return "
                     + bridge.cursorBridge() + "(source." + bridge.slot() + "()); }", null);
         } else {
@@ -535,30 +502,38 @@ final class JavaEmitter {
             if (elementNullability && bridge.element() instanceof OptionalValue)
                 line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return true; }", null);
         }
-        for (var read : bridge.reads()) emitIterationRead(bridge, read, integer, object);
+        for (var read : bridge.reads()) emitIterationRead(bridge, read, publicElement, object);
         line("};", null);
         line("}", null);
     }
 
-    private void emitIterationRead(IterationBridge bridge, IterationRead read, String integer, String object) {
+    private void emitIterationRead(IterationBridge bridge, IterationRead read, String publicElement, String object) {
         var binding = bridge.toPublic() ? read.publicSlot() : read.privateSlot();
         var delegate = bridge.toPublic() ? read.privateSlot() : read.publicSlot();
         if (read.physicalResult() != Kind.ERASED) {
             line("public " + type(read.physicalResult()) + " " + binding + "() { return source." + delegate + "(); }", null);
             return;
         }
-        line("public " + (bridge.toPublic() ? integer : object) + " " + binding + "() {", null);
+        line("public " + (bridge.toPublic() ? publicElement : object) + " " + binding + "() {", null);
         line(object + " item = source." + delegate + "();", null);
         line("if (item == null) return null;", null);
-        if (bridge.toPublic()) {
-            line("if (item instanceof " + integer + " boxed) return boxed;", null);
-            line("return " + integer + ".instance(((" + boxName(Kind.INTEGER) + ") item).$value);", null);
-        } else if (bridge.element() instanceof OptionalValue optional && optional.runtimeBox()) {
-            line("return item;", null);
-        } else {
-            line("return new " + boxName(Kind.INTEGER) + "(((" + integer + ") item).longValue());", null);
-        }
+        emitIterationElement(bridge, publicElement);
         line("}", null);
+    }
+
+    private void emitIterationElement(IterationBridge bridge, String publicElement) {
+        if (bridge.toPublic()) {
+            line("if (item instanceof " + publicElement + " boxed) return boxed;", null);
+            var unbox = bridge.element() == Kind.STRING ? "(" + reference("java.lang.String") + ") item"
+                    : "((" + boxName(Kind.INTEGER) + ") item).$value";
+            line("return " + publicElement + ".instance(" + unbox + ");", null);
+        } else if (bridge.element() == Kind.STRING) {
+            line("return ((" + publicElement + ") item).toString();", null);
+        } else if (bridge.element() instanceof OptionalValue optional && optional.runtimeBox()) {
+            line("return (" + publicElement + ") item;", null);
+        } else {
+            line("return new " + boxName(Kind.INTEGER) + "(((" + publicElement + ") item).longValue());", null);
+        }
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
