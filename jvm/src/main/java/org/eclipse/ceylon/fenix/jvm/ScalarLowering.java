@@ -1140,6 +1140,8 @@ final class ScalarLowering {
         if (use instanceof Tree.QualifiedMemberExpression member) {
             if (!ReifiedIterableMembers.direct(member)) return false;
             var receiver = ungroup(member.getPrimary());
+            if (storedSpan != null && checkedRange(storedSpan, receiver.getTypeModel()))
+                return hasAppliedClassDispatch(storedSpan.range(), declaration);
             if (receiver.getTypeModel() != null
                     && receiver.getTypeModel().resolveAliases().getDeclaration() instanceof ClassOrInterface model
                     && !hasAppliedClassDispatch(model, declaration)) return false;
@@ -1508,6 +1510,7 @@ final class ScalarLowering {
     private final Map<ClassOrInterface, List<Tree.Statement>> appliedClassMembers = new IdentityHashMap<>();
     private AppliedClass currentClass;
     private VerifiedSpan storedSpan;
+    private final Set<Declaration> rangeMemberUses = Collections.newSetFromMap(new IdentityHashMap<>());
     private Map<TypeParameter, Type> typeActuals = Map.of();
     private Type specializedType(Type type) {
         return type == null || typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
@@ -1731,55 +1734,65 @@ final class ScalarLowering {
         } else unit.compilationUnit().visit(visitor);
     }
 
-    private void selectStoredSpans(VerifiedSpan span, List<CheckedUnit> units) {
+    private void selectStoredRanges(VerifiedSpan span, List<CheckedUnit> units) {
         if (span == null || upstreamRuntime || sourceLibrary) return;
-        var factory = span.factory().getDeclarationModel();
+        var measure = span.measure();
+        var spanFactory = span.factory().getDeclarationModel();
+        var measureFactory = measure.factory().getDeclarationModel();
         var slots = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
         var directLoops = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
-        boolean[] demanded = {false};
+        var factories = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
         for (var source : List.copyOf(units)) visitDemand(source, new Visitor() {
             @Override public void visit(Tree.AnnotationList node) {}
             @Override public void visit(Tree.ForStatement loop) {
                 var input = ungroup(loop.getForClause().getForIterator().getSpecifierExpression().getExpression());
                 if (input instanceof Tree.RangeOp) directLoops.add(input);
-                else if (span.integerRange(input.getTypeModel())) slots.add(span.iterator().getRefinedDeclaration());
+                else if (checkedRange(span, input.getTypeModel())) slots.add(span.iterator().getRefinedDeclaration());
                 super.visit(loop);
             }
             @Override public void visit(Tree.RangeOp operator) {
-                if (!directLoops.contains(operator) && span.integerRange(operator.getTypeModel())) demanded[0] = true;
+                if (!directLoops.contains(operator) && span.integerRange(operator.getTypeModel())) factories.add(spanFactory);
+                super.visit(operator);
+            }
+            @Override public void visit(Tree.SegmentOp operator) {
+                if (span.integerRangeOrEmpty(operator.getTypeModel())) factories.add(measureFactory);
                 super.visit(operator);
             }
             @Override public void visit(Tree.InvocationExpression call) {
-                if (call.getPrimary() instanceof Tree.BaseMemberExpression member && member.getDeclaration() == factory
-                        && span.integerRange(call.getTypeModel())) demanded[0] = true;
+                if (call.getPrimary() instanceof Tree.BaseMemberExpression member) {
+                    if (member.getDeclaration() == spanFactory && span.integerRange(call.getTypeModel())) factories.add(spanFactory);
+                    if (member.getDeclaration() == measureFactory && span.integerRangeOrEmpty(call.getTypeModel())) factories.add(measureFactory);
+                }
                 super.visit(call);
             }
             @Override public void visit(Tree.QualifiedMemberExpression read) {
-                if (span.integerRange(read.getPrimary().getTypeModel()) && read.getDeclaration() != null)
+                if (checkedRange(span, read.getPrimary().getTypeModel()) && read.getDeclaration() != null) {
                     slots.add(read.getDeclaration().getRefinedDeclaration());
+                    rangeMemberUses.add(read.getDeclaration());
+                }
                 super.visit(read);
             }
         });
-        if (!demanded[0]) return;
+        if (factories.isEmpty()) return;
         storedSpan = span;
         // The applied superclass implements the checked Iterable interface.
         // Its concrete instances provide the required cursor slot even for endpoint-only callers.
         slots.add(span.iterator().getRefinedDeclaration());
-        selectAppliedClass(span.unit(), span.span(), units);
         selectAppliedClass(span.rangeUnit(), span.rangeSyntax(), units);
-        selectedOwners.get(span.unit()).add(span.factory());
-        metadataSites.add(span.factory());
+        if (factories.contains(spanFactory)) selectRangeFactory(span.unit(), span.span(), span.factory(), units);
+        if (factories.contains(measureFactory)) selectRangeFactory(measure.unit(), measure.owner(), measure.factory(), units);
         for (var body : appliedClassBodies.values()) body.syntax().visit(new Visitor() {
             @Override public void visit(Tree.Declaration site) {
                 metadataSites.add(site);
                 super.visit(site);
             }
         });
+        var exactDependencies = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
         var dependency = new Visitor() {
             @Override public void visit(Tree.AnnotationList node) {}
             @Override public void visitAny(Node node) {
                 if (node instanceof Tree.StaticMemberOrTypeExpression member && member.getDeclaration() != null)
-                    slots.add(member.getDeclaration().getRefinedDeclaration());
+                    exactDependencies.add(member.getDeclaration());
                 super.visitAny(node);
             }
         };
@@ -1797,13 +1810,25 @@ final class ScalarLowering {
                                 && !(attribute.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression))
                             || statement instanceof Tree.SpecifierStatement specification
                                 && specification.getSpecifierExpression() instanceof Tree.LazySpecifierExpression;
-                    if (deferred && !(member != null && slots.contains(member.getRefinedDeclaration()))) continue;
+                    if (deferred && !(member != null && (slots.contains(member.getRefinedDeclaration())
+                            || exactDependencies.contains(member)))) continue;
                     chosen.add(statement);
                     statement.visit(dependency);
                     changed = true;
                 }
             }
         } while (changed);
+    }
+
+    private boolean checkedRange(VerifiedSpan span, Type type) {
+        return span.integerRange(type) || span.integerRangeOrEmpty(type) || span.expandedIntegerRange(type);
+    }
+
+    private void selectRangeFactory(CheckedUnit source, Tree.ClassDefinition syntax,
+            Tree.MethodDeclaration factory, List<CheckedUnit> units) {
+        selectAppliedClass(source, syntax, units);
+        selectedOwners.get(source).add(factory);
+        metadataSites.add(factory);
     }
 
     private void selectAppliedClass(CheckedUnit source, Tree.ClassDefinition syntax, List<CheckedUnit> units) {
@@ -2143,6 +2168,8 @@ final class ScalarLowering {
         return type.isSubtypeOf(unit.getNullType())?Kind.NULL:scalar(type,site);
     }
     private Kind guardViewKind(Type narrowed, Expr test, Node site) {
+        if (test instanceof CaseTest branch && nominalUnion(branch.operand().type())
+                && narrowed.isSubtypeOf(unit.getEmptyType())) return EMPTY_SEQUENCE;
         var kind = caseKind(narrowed, site);
         return kind;
     }
@@ -2168,7 +2195,7 @@ final class ScalarLowering {
                 || value.type() instanceof OptionalReference || value.type()==Kind.NULLABLE_STRING;
         if(!closedUnion || !shape.isUnion() || unionCases(shape).stream().noneMatch(part->part.isExactly(tested)))
             reject(site,"Type tests require an exact admitted union case");
-        var kind=caseKind(tested,site);
+        var kind = testedSequence != null && testedSequence.element().isNothing() ? EMPTY_SEQUENCE : caseKind(tested,site);
         if(numeric(kind) && runtimeUnionBox(value.type()) != kind)
             nativeViews.computeIfAbsent(kind,k->Collections.newSetFromMap(new IdentityHashMap<>()));
         return new CaseTest(value,kind,negative,loc(site));
@@ -2315,11 +2342,41 @@ final class ScalarLowering {
         if (nullableString(t, unit)) return Kind.NULLABLE_STRING;
         if (booleanType(t)) return Kind.BOOLEAN;
         if(t.isUnion()) {
+            var nominal = appliedNominalUnion(t, n);
+            if (nominal != null) return nominal;
             var union=heterogeneous(unionCases(t),n);
             if(union!=null)return union;
         }
         reject(n, "Unsupported JVM scalar type: " + t.asString());
         throw new AssertionError();
+    }
+
+    private Kind appliedNominalUnion(Type type, Node site) {
+        if (appliedClassBodies.isEmpty()) return null;
+        var alternatives = unionCases(type).stream().map(Type::resolveAliases).toList();
+        if (alternatives.stream().anyMatch(t -> !(t.getDeclaration() instanceof ClassOrInterface))) return null;
+        Type common = null;
+        for (var owner : appliedClassBodies.keySet()) {
+            var projected = alternatives.getFirst().getSupertype(owner);
+            if (usesAppliedClass(projected) && alternatives.stream().allMatch(t -> exactProjection(t, owner, projected))
+                    && (common == null || projected.isSubtypeOf(common))) common = projected;
+        }
+        if (common != null) return classApplication(common, site);
+        if (alternatives.size() != 2 || alternatives.stream().noneMatch(this::usesAppliedClass)) return null;
+        var first = scalar(alternatives.getFirst(), site);
+        var second = scalar(alternatives.getLast(), site);
+        return first instanceof Reference && second instanceof Reference && !first.equals(second)
+                ? new UnionValue(Set.of(first, second), false, false) : null;
+    }
+
+    private static boolean nominalUnion(Kind kind) {
+        return kind instanceof UnionValue union && !union.nullable()
+                && union.cases().stream().allMatch(Reference.class::isInstance);
+    }
+
+    private static boolean exactProjection(Type actual, ClassOrInterface owner, Type expected) {
+        var projected = actual.getSupertype(owner);
+        return projected != null && projected.isExactly(expected);
     }
     private static boolean nullableString(Type type, Unit unit) {
         return type.isExactly(unit.getOptionalType(unit.getStringType()))
@@ -3444,7 +3501,7 @@ final class ScalarLowering {
             if (!units.contains(libraryUnit)) units.add(libraryUnit);
             method.visit(demandVisitor);
         }
-        selectStoredSpans(checked.executableSpan(), units);
+        selectStoredRanges(checked.executableSpan(), units);
         selectSourceAppliedHierarchies(checked.units());
         selectPublicIterationFormals(checked.units());
         selectStreams(checked,units);
@@ -3510,7 +3567,8 @@ final class ScalarLowering {
         for (var u : units) for (var d : declarations(u))
             if (d instanceof Tree.AnyMethod m) {
                 var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
-                if (requiresAppliedFunction(model) || storedSpan != null && storedSpan.factory().getDeclarationModel() == model)
+                if (requiresAppliedFunction(model) || storedSpan != null && (storedSpan.factory().getDeclarationModel() == model
+                        || storedSpan.measure().factory().getDeclarationModel() == model))
                     appliedFunctionBodies.put(model, new FunctionBody(u, m, bind(model)));
                 if (!sourceLibrary && !libraryUnits.contains(u) && model.isToplevel()
                         && model.getTypeParameters().isEmpty() && model.getParameterLists().size() == 1) {
@@ -3859,6 +3917,13 @@ final class ScalarLowering {
     }
 
     private void registerReferenceRefinements() {
+        for (var member : rangeMemberUses) {
+            var slot = member.getRefinedDeclaration();
+            if (members.contains(slot) && hasAppliedClassDispatch(storedSpan.range(), member)) {
+                members.add(member);
+                memberRoots.putIfAbsent(member, slot);
+            }
+        }
         for (var member : members) registerReferenceRefinement(member);
     }
 
@@ -4661,7 +4726,7 @@ final class ScalarLowering {
         }
         if (s instanceof Tree.Assertion assertion && !sourceLibrary && !libraryUnits.contains(current))
             return stmt("scope", null, null, null, sourceAssertion(assertion), List.of(), assertion);
-        if (s instanceof Tree.Assertion assertion && initializerContext && selectedSequenceBody())
+        if (s instanceof Tree.Assertion assertion && initializerContext && (selectedSequenceBody() || currentClass != null))
             return stmt("scope", null, null, null, sourceAssertion(assertion), List.of(), assertion);
         if (s instanceof Tree.Throw thr) return throwStatement(thr, false);
         if (s instanceof Tree.TryCatchStatement attempt) return tryStatement(attempt);
@@ -4827,7 +4892,7 @@ final class ScalarLowering {
             }
             if (!(input instanceof Tree.RangeOp) || upstreamRuntime) {
                 var sourceType=input.getTypeModel().resolveAliases();var applied=originalIterable==null?null:sourceType.getSupertype(originalIterable);
-                var source = expr(input);
+                var source = nominalIterationReceiver(expr(input), sourceType, input);
                 if (PublicAppliedTypes.map(source.type()))
                     return linkedRuntimeTraversal(f, single, input, source, required(UpstreamIteration.element(sourceType, unit)));
                 if (nativeIterableReceiver(source)) {
@@ -5125,7 +5190,11 @@ final class ScalarLowering {
         var d = required(variable.getDeclarationModel());
         if (capture.test() instanceof CaseTest test) {
             var type = d.getType();
-            boolean checked = guardViewKind(type, test, variable).equals(kind);
+            var checkedKind = guardViewKind(type, test, variable);
+            boolean checked = checkedKind.equals(kind)
+                    || variable.getType() instanceof Tree.SyntheticVariable && d.getOriginalDeclaration() != null
+                        && nominalUnion(test.operand().type())
+                        && checkedKind.equals(test.operand().type());
             if (!checked) reject(variable, "Type guard binding requires the checked exact case or complement");
         }
         if (kind == Kind.STRING && (scalar(d.getType(), variable) != Kind.STRING || d.hasUncheckedNullType()))
@@ -5152,8 +5221,21 @@ final class ScalarLowering {
                 throw new AssertionError();
             }
             var expression = required(variable.getSpecifierExpression()).getExpression();
-            if (sequenceShape(expression.getTypeModel()) == null) reject(nonempty,"Nonempty requires an exact sequence");
             var value = expr(expression);
+            var present = nonemptyNominalCase(expression.getTypeModel(), value.type());
+            if (present != null) {
+                var at = loc(nonempty);
+                var name = "$s" + nextSnapshot++;
+                var snapshot = new LocalRead(value.type(), name, at);
+                var test = new CaseTest(snapshot, EMPTY_SEQUENCE, !nonempty.getNot(), at);
+                var range = scalar(present, nonempty);
+                var result = new Capture(name, value, nonempty.getNot() ? EMPTY_SEQUENCE : range,
+                        nonempty.getNot() ? range : EMPTY_SEQUENCE, test);
+                view(variable, result, result.view());
+                captures.put(list, result);
+                return result;
+            }
+            if (sequenceShape(expression.getTypeModel()) == null) reject(nonempty,"Nonempty requires an exact sequence");
             rejectPrivateIterableDispatch(value, expression, nonempty);
             var name = "$s" + nextSnapshot++;
             var test = new CaseTest(new LocalRead(SEQUENTIAL,name,loc(nonempty)), NONEMPTY_SEQUENCE,nonempty.getNot(),loc(nonempty));
@@ -5273,10 +5355,19 @@ final class ScalarLowering {
     }
     private boolean unionContains(UnionValue union, Kind input) {
         if(input instanceof UnionValue other)
-            return union.cases().containsAll(other.cases()) && (!other.nullable() || union.nullable());
+            return (!other.nullable() || union.nullable())
+                    && other.cases().stream().allMatch(kind -> unionContains(union, kind));
         if(input==Kind.NULLABLE_STRING)return union.nullable() && union.cases().contains(Kind.STRING);
         if(input instanceof OptionalReference optional)return union.nullable() && union.cases().contains(optional.element());
         if(input instanceof OptionalValue optional)return union.nullable() && union.cases().contains(optional.present());
+        if (input instanceof Reference ref && nominalUnion(union)) {
+            var application = classRepresentations.get(ref);
+            if (application != null)
+                return union.cases().stream().anyMatch(kind -> kind.equals(ref)
+                        || kind instanceof Reference target && classRepresentations.containsKey(target)
+                            && exactProjection(appliedReceiver(application), (ClassOrInterface) referenceModels.get(target),
+                                appliedReceiver(classRepresentations.get(target))));
+        }
         return input==Kind.NULL?union.nullable():union.cases().contains(input);
     }
     private void consume(Expr value, Kind expected, Node n) {
@@ -5482,6 +5573,7 @@ final class ScalarLowering {
     }
 
     private Expr nativeMethod(Tree.QualifiedMemberExpression member, Expr receiver, List<Expr> arguments, Node site) {
+        requireNativeReceiver(member, receiver);
         if (!(checkedNumericMember(member) instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
                 || !method.isNative() || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1)
             throw unsupportedNumericMember(site);
@@ -5564,9 +5656,16 @@ final class ScalarLowering {
         throw new AssertionError();
     }
 
+    private void requireNativeReceiver(Tree.QualifiedMemberExpression member, Expr receiver) {
+        var type = member.getPrimary().getTypeModel();
+        if (!nativeType(type) || receiver.type() != nativeKind(type))
+            reject(member, "Numeric member requires the checked primitive receiver carrier");
+    }
+
     private Expr nativeProperty(Tree.QualifiedMemberExpression member) {
         var declaration = checkedNumericMember(member);
         var receiver = expr(member.getPrimary());
+        requireNativeReceiver(member, receiver);
         if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function method) {
             var root = (org.eclipse.ceylon.model.typechecker.model.Function) method.getRefinedDeclaration();
             var formals = root.getFirstParameterList().getParameters();
@@ -6422,16 +6521,15 @@ final class ScalarLowering {
             if (storedSpan == null || !storedSpan.integerRange(specializedType(range.getTypeModel())))
                 reject(t, "Stored range values require an admitted checked range application");
             var applied = specializedType(range.getTypeModel());
-            var factory = storedSpan.factory().getDeclarationModel();
-            var application = functionApplication(factory, applied.getTypeArgumentList(), range);
-            var operands = List.of(expr(range.getLeftTerm()), expr(range.getRightTerm()));
-            for (var operand : operands) consume(operand, Kind.INTEGER, range);
-            application.uses().add(new AppliedFunctionUse(current, range, currentApplication));
-            nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
-            return new DirectCall(scalar(applied, range), application.binding(), operands, loc(range));
+            return appliedRangeOperator(range, storedSpan.factory().getDeclarationModel(), applied, applied);
         }
-        if (t instanceof Tree.SegmentOp)
-            reject(t, "Stored measure values require supported JVM range and Empty transport");
+        if (t instanceof Tree.SegmentOp measure) {
+            var result = specializedType(measure.getTypeModel());
+            if (storedSpan == null || !storedSpan.integerRangeOrEmpty(result))
+                reject(t, "Stored measure values require supported JVM range and Empty transport");
+            var range = result.getCaseTypes().stream().filter(storedSpan::integerRange).findFirst().orElseThrow();
+            return appliedRangeOperator(measure, storedSpan.measure().factory().getDeclarationModel(), range, result);
+        }
         if (array != null && t instanceof Tree.QualifiedMemberExpression member
                 && member.getPrimary().getTypeModel() != null
                 && member.getPrimary().getTypeModel().resolveAliases().getDeclaration() == array.declaration()) {
@@ -6803,6 +6901,33 @@ final class ScalarLowering {
         return value.type() == FIXED_TUPLE || value.type().equals(references.get(originalIterable))
                 || references.containsKey(type.getDeclaration()) || sequenceShape(type) != null;
     }
+
+    private Type nonemptyNominalCase(Type type, Kind carrier) {
+        if (!nominalUnion(carrier) || !type.isUnion()
+                || unionCases(type).stream().noneMatch(t -> t.isExactly(unit.getEmptyType()))) return null;
+        var present = type.minus(unit.getEmptyType());
+        return present.isSubtypeOf(unit.getSequenceType(unit.getAnythingType())) ? present : null;
+    }
+
+    private Expr nominalIterationReceiver(Expr receiver, Type checked, Node site) {
+        if (!nominalUnion(receiver.type()) || originalIterable == null) return receiver;
+        var cases = unionCases(checked);
+        if (cases.stream().allMatch(t -> t.isExactly(unit.getEmptyType())
+                || usesAppliedClass(t) && t.getSupertype(originalIterable) != null
+                    && !upstreamIterationTransport(classApplication(t, site), UpstreamIteration.PUBLIC_ITERABLE)))
+            return new CastExpr(required(references.get(originalIterable)), receiver, loc(site));
+        return receiver;
+    }
+
+    private Expr appliedRangeOperator(Tree.BinaryOperatorExpression operator,
+            org.eclipse.ceylon.model.typechecker.model.Function factory, Type range, Type result) {
+        var application = functionApplication(factory, range.getTypeArgumentList(), operator);
+        var operands = List.of(expr(operator.getLeftTerm()), expr(operator.getRightTerm()));
+        for (var operand : operands) consume(operand, Kind.INTEGER, operator);
+        application.uses().add(new AppliedFunctionUse(current, operator, currentApplication));
+        nativeViews.computeIfAbsent(Kind.INTEGER, ignored -> Collections.newSetFromMap(new IdentityHashMap<>()));
+        return new DirectCall(scalar(result, operator), application.binding(), operands, loc(operator));
+    }
     private boolean openArithmetic(Type argument) {
         if(!(argument.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter p)) return false;
         return frames.isEmpty() && (p==arithmeticVariable
@@ -6959,7 +7084,8 @@ final class ScalarLowering {
             return new SelectExpr(semantic, test, boundary(yes, semantic, n), boundary(no, semantic, n), loc(n));
         }
         Kind kind;
-        if(transientCarrier!=null || n instanceof Tree.IfExpression && semantic instanceof UnionValue) {
+        if(transientCarrier!=null || n instanceof Tree.IfExpression && semantic instanceof UnionValue
+                || n instanceof Tree.DefaultOp && nominalUnion(semantic)) {
             consume(yes,semantic,n);consume(no,semantic,n);
             return new SelectExpr(semantic,test,boundary(yes,semantic,n),boundary(no,semantic,n),loc(n));
         }
@@ -8984,6 +9110,9 @@ final class ScalarLowering {
         var primary = m.getPrimary();
         var type = primary.getTypeModel();
         var value = expr(primary);
+        if (originalIterable != null && members.contains(m.getDeclaration())
+                && root(m.getDeclaration()) == originalIterable.getDirectMember("iterator", null, false))
+            value = nominalIterationReceiver(value, type, primary);
         if (members.contains(m.getDeclaration()) && streamMember(root(m.getDeclaration())))
             value = privateIterationSource(value, type, primary);
         value = privateSequenceOperand(value, primary, m);
@@ -9057,6 +9186,16 @@ final class ScalarLowering {
                 : bind(slot);
         var raw = new MemberCall(physical, receiver,
                 linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
+        if (n instanceof Tree.QualifiedMemberExpression qualified
+                && qualified.getPrimary().getTypeModel().resolveAliases().isUnion()
+                && receiver.type() instanceof Reference ref && classRepresentations.containsKey(ref)) {
+            var applied = appliedReceiver(classRepresentations.get(ref));
+            if (applied.getDeclaration().getMember(d.getName(), null, false) instanceof Value effective
+                    && effective.getRefinedDeclaration() == slot) {
+                var narrowed = applied.getTypedMember(effective, List.of()).getType();
+                if (narrowed.isSubtypeOf(semanticType)) semanticType = narrowed;
+            }
+        }
         if (sequenceContracts.containsKey(slot)) return boundary(raw, scalar(semanticType, n), n);
         return adapt(raw, semanticType, n);
     }
@@ -9898,9 +10037,15 @@ final class ScalarLowering {
                         continue;
                     }
                     if (statement instanceof Tree.SpecifierStatement refinement && refinement.getRefinement()
-                            && appliedClassBodies.containsKey(model) && refinement.getDeclaration() instanceof Value value) {
-                        signatureCompatible(value, refinement);
+                            && appliedClassBodies.containsKey(model)) {
+                        var declaration = refinement.getDeclaration();
+                        signatureCompatible(declaration, refinement);
                         var specifier = refinement.getSpecifierExpression();
+                        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function) {
+                            lowered.add(sequenceShortcut(refinement));
+                            continue;
+                        }
+                        var value = (Value) declaration;
                         var kind = propertyScalar(value, refinement);
                         if (specifier instanceof Tree.LazySpecifierExpression) {
                             lowered.add(computedGetter(value, specifier, refinement, kind));

@@ -234,6 +234,12 @@ class LoopCompilerTest {
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
     }
 
+    @Test void unsupportedStoredSpanTraversalReportsLocatedDiagnostics() throws Exception {
+        RejectionBatch.reject(temp.resolve("unsupported-stored-span-traversal"), List.of(
+                "shared void run() { value saved = 1..2; for (x in saved.by(2)) { print(x); } }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+    }
+
     @Test void savedIntegerMeasuresKeepOriginalCasesAndIndependentCursors() throws Exception {
         var result = helper.compile("""
             Integer effect(Integer n) { print(n); return n; }

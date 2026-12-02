@@ -98,6 +98,39 @@ class ReferenceObjectCompilerTest {
                 + "parent\nchild\n2\n4\n8\nparent\nchild\n1.5\n2.5\n3.5\n");
     }
 
+    @Test void checkedNominalUnionNarrowsAnUnrelatedAppliedHierarchy() throws Exception {
+        execute("""
+                abstract class Holder<Item>() {
+                    shared formal Item read();
+                }
+                class Chosen<Item>(Item item) extends Holder<Item>() {
+                    shared actual Item read() => item;
+                }
+                Holder<Integer>|[] choose(Boolean include) {
+                    print("select");
+                    return include then Chosen<Integer>(7) else [];
+                }
+                void inspect(Boolean include) {
+                    value result = choose(include);
+                    if (is Empty result) {
+                        print("empty");
+                    } else {
+                        print(result.read());
+                    }
+                    value saved = choose(include);
+                    if (!is Empty saved) {
+                        print(saved.read());
+                    } else {
+                        print("empty again");
+                    }
+                }
+                shared void run() {
+                    inspect(true);
+                    inspect(false);
+                }
+                """, "select\n7\nselect\n7\nselect\nempty\nselect\nempty again\n");
+    }
+
     @Test void originalComparisonExecutesIntactUnit() throws Exception {
         Application[] lowered = {null};
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("left.ceylon", "app", """

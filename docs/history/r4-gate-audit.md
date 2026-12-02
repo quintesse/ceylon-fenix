@@ -4704,3 +4704,60 @@ passing cases that fail do so at preserved assertions for the old
 generic inheritance boundary. The branch remains on hold with
 125 reported failures.
 [Current reproducers](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#stored-integer-span-compilation)
+
+#### Checked Measure construction and range unions
+
+At 125 reported failures, two Measure cases are the leading
+candidate. One verifies wrapping cursor traversal and the delayed
+checked neighbour failure. The other verifies the Range complement
+after Empty guards. The larger saved-measure case also tests empty
+identity and independent replay, and includes a preserved assertion
+about the former generated return type name. The predicted gain is
+two complete cases. Original Iterable projection over pair streams
+is the runner-up with one expected complete case.
+
+The embedded implementation specializes the checked `measure` factory
+and the original Measure and Range declarations. The factory evaluates
+both arguments in written order and returns canonical Empty for
+nonpositive size before constructing Measure. Its original cursor
+keeps per-instance count and current value, advances through the
+checked Integer successor slot, and retains Finished after exhaustion.
+The checked `last` refinement calls native `neighbour` only when read.
+Source-level positive and negative Empty guards and the checked
+complement work across both original range implementations. The
+carrier proof uses exact checked superclass applications and the
+original private iteration slot. An unrelated applied source
+hierarchy verifies the same nominal union narrowing and virtual
+overriding with both Empty branches.
+
+The maintained saved-Measure test reaches its exact stdout and then
+fails at its preserved reflective lookup for the historical
+`$integerRangeOrEmpty` carrier. A separate packaged observer verifies
+that zero and negative lengths return the existing Empty singleton
+and positive lengths allocate separate objects in the original range
+hierarchy. The remaining grouped Measure rejection test preserves
+three historical assertions that overlap with executable mutable
+storage, saved factory references and saved iterator references. The
+other ten inputs still report located diagnostics and publish no
+application. Direct and retained `sequence()` uses that would need the
+unrepresented inherited Sequence identity body also report located
+diagnostics.
+
+The first frozen run restored both target IDs. Its same-status
+comparison found an exception in the old Span rejection batch.
+The checked body reached an erased receiver inside a numeric shortcut
+and attempted to select a native slot without the corresponding
+primitive carrier. The corrected lowering requires the exact checked
+numeric receiver carrier before lowering direct or retained methods
+and getters. The old Span use still reports a source diagnostic.
+
+Independent round 2 review approved frozen tree
+`c5856a037970ca26f611540c0f2364da62d2d402`. Two preserved Measure
+cases recover and both added controls pass. The only diagnostic
+category change among the remaining failures is the saved-Measure
+reflection assertion after its successful execution. Review also
+replayed the full seven-arm Span rejection group and verified the
+corrected compiler reports located diagnostics for the rejected arms.
+All tracked Ceylon source and the public language API are preserved.
+The branch remains on hold with 123 failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/regression-index.md>) · [Clean suite](development-feedback.md#stored-integer-measure-compilation)

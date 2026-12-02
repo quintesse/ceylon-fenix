@@ -18733,3 +18733,59 @@ second operand. Direct and retained calls requiring the inherited
 Sequence identity refinement both exit 1 with a located diagnostic and
 leave the output path absent.
 [Round 2 stock CLI and JVM probes](<E:/fenix-validation/bootstrap-m24-stored-span-round-2-20261202/evidence/stock-probes>)
+
+### Stored Integer Measure compilation
+
+The first sibling-free clean wrapper used frozen tree
+`6c7c2f53638d6fb844d27f32ca6aeaab5b0379ea`, Temurin 25.0.4.1 on
+Windows 11 Pro build 26200, and the same three pinned runtime JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+It exited 1 in 413.830 seconds. All 717 cases ran, with 594 passes,
+123 failures and zero skips. CLI passed 80 of 125, JVM passed 340 of
+418, and the typechecker passed all 174. Both target Measure cases
+and the added nominal union test pass. All 1,960 frozen path digests
+and three pinned JAR hashes matched. The first run is superseded
+because an already-failing Span rejection batch exposed an unhandled
+exception while resolving an erased native receiver. The preserved
+saved-Measure test reaches its expected output and fails at its
+reflective assertion for the former generated return type name.
+[Round 1 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-stored-measure-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-stored-measure-20261202/evidence/status-vs-stored-span.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-stored-measure-20261202/evidence/changed-already-red-messages.json>)
+
+The corrected lowering verifies the checked primitive receiver carrier
+before binding native getters and direct or retained methods. The
+seven-case focused run passed in 13.559 seconds. It covers both
+Measure recoveries, the earlier stored Span behavior, an unrelated
+nominal union, two native numeric controls, and a new isolated test
+for the Span diagnostic and absent application.
+[Round 2 focused wrapper](<E:/fenix-validation/bootstrap-m24-stored-measure-20261202/focus-round-2-final.log>) · [Focused XML](<E:/fenix-validation/bootstrap-m24-stored-measure-20261202/focus-round-2-final>)
+
+The sibling-free replica of `c5856a037970ca26f611540c0f2364da62d2d402`
+ran the same clean wrapper on the same host and pinned JARs. It exited
+1 in 411.650 seconds with 718 cases, 595 passes, 123 failures and zero
+skips. CLI passed 80 of 125, JVM passed 341 of 419, and the typechecker
+passed all 174. The two recovered Measure cases and both added tests
+pass. No previously passing test failed. The saved-Measure reflection
+assertion is the only changed diagnostic classification among the
+remaining failures. All 1,960 frozen path digests and three pinned JAR
+hashes matched.
+[Round 2 wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/status-vs-stored-span.json>) · [Diagnostic comparison](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/changed-already-red-messages.json>)
+
+A separate frozen `:cli:prepareCompiler` succeeded in 1.099 seconds.
+Stock JDK class-directory and executable-JAR executions match for
+the three original Measure fixtures and the mixed source hierarchy.
+Source maps include the original factory at `Measure.ceylon:241`,
+the constructor assertion at line 28, the cursor update at line 64,
+and the Range superclass. A packaged observer confirms canonical
+Empty identity independently of the generated return name. A second
+observer calls the checked constructor and verifies the original
+assertion message and operand values for zero size. The overflow
+control reaches original `Integer.neighbour` only after traversal.
+Operand order, failure suppression, independent cursor state,
+retained factory and iterator calls, and rebinding all run on the
+staged compiler. A pinned Span control still loads from the upstream
+archive, and a direct literal Span loop emits only the main class.
+[Stock CLI, JDK and source provenance](<E:/fenix-validation/bootstrap-m24-stored-measure-round-2-20261202/evidence/stock-probes>)
