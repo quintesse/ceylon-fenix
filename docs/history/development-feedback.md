@@ -18370,3 +18370,42 @@ and after. A separate `:cli:prepareCompiler` invocation succeeded in
 1.053 seconds. Eight stock CLI and JVM probes matched their expected
 exits and outputs. The executable JAR returned `1` and `2` with full JVM
 verification under `java.base`. [Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence>) · [Preceding closure comparison](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/comparison-vs-nullable-iteration.json>) · [Stock launches](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/stock-probes/summary.json>)
+
+### Applied generic function calls
+
+The first focused wrapper ran ten cases in 24.154 seconds and exited
+zero. The alpha-renaming selector used the wrong test class. The full
+suite and the follow-up selection ran the correctly discovered method.
+The independent stock CLI witness compiled and verified with both the
+embedded runtime and the pinned JARs. The launches observed named
+argument order, repeated concrete calls, forwarding and recursion.
+[First focused reports](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-20261202/focused>) · [Stock launch outputs](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-20261202/evidence/stock-probes/summary.json>)
+
+The sibling-free frozen replicas used Temurin JDK 25.0.4.1 on Windows 11
+Pro build 26200 with an AMD Ryzen 9 5950X and the three pinned runtime
+JARs. Gradle 9.2.1 ran offline through wrapper exit, with four workers.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The first frozen tree `96431a419ac3104c1b193ffc4770cfe4d7be3919`
+ran 707 cases in 402.422 seconds and exited 1. CLI passed 78 of 122,
+JVM passed 325 of 411, and the typechecker passed all 174. There were
+130 failures and zero skips. Five preserved paired cases recovered.
+The old grouped unzip rejection lost one source diagnostic. The
+follow-up restores it by propagating the failed applied body to every
+checked use while retaining the body diagnostic. The corrected focused
+wrapper ran 13 cases in 24.189 seconds and exited zero. [First frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-20261202/evidence>) · [Corrected focused wrapper](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/focused>)
+
+The final frozen tree `4ef620995b50d35e4dbf6d34ad9a84f49d9c78b1`
+used the same host and offline command. The wrapper ran 707 cases in
+400.451 seconds and exited 1. CLI passed 78 of 122, JVM passed 326 of
+411, and the typechecker passed all 174. The suite recorded 129
+failures and zero skips. The status comparison reports the five
+recoveries and one added passing case, with every earlier passing
+case preserved. All 1,960 archived paths matched after the wrapper and
+the three pinned runtime hashes matched across the run. A separate
+`:cli:prepareCompiler` invocation succeeded in 1.071 seconds. The stock
+CLI and JVM probes matched all expected outcomes. The forwarding
+program also verified as an executable JAR. [Final frozen wrapper and XML](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/status-vs-materialization.json>) · [Stock launches](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/stock-probes/summary.json>)

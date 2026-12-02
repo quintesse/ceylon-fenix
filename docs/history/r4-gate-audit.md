@@ -4338,3 +4338,65 @@ test blobs match the reviewed tree. The original implementation,
 constructor assertion, source positions and checked element metadata
 passed the focused and frozen probes. The branch remains on hold with
 134 reported failures.
+
+### 2026-12-02 M24 applied generic function calls
+
+This recovery starts from `2f84c889`. All 48 prior failures that
+mentioned `Iterable.ceylon:281` now reach later checks. The strongest
+shared recovery is direct invocation of generic functions whose
+stream and callback types depend on their checked type arguments.
+The first predicted recoveries are paired predicate short circuit,
+the typed fold accumulator and effect-only paired callbacks. The
+nullable heterogeneous case also depends on retaining multiple checked
+signatures with different element nullability. List position queries
+are the runner-up because the nearest preserved case also requires
+original List delegates and native indexed access.
+
+The existing paired functions already contain the required cursor
+order, short circuit and callback logic. The predicted compiler change
+is to lower that checked code under the invocation's concrete applied
+types and reuse an existing body when those applications match. An
+independent source function with changed names and a forwarding or
+recursive call will exercise the same capability. Earlier rejection
+messages that name individual paired operations remain in the suite.
+
+A direct checked call combines the target's formal substitution with
+its enclosing application. The compiler retains a single body for each
+resolved signature and discovers transitive applications while lowering
+that body. The caller evaluates named operands in written order before
+passing them in parameter order. Recursive calls with equal applications
+reuse the existing body. Nullable widening can reach a stable signature.
+Unbounded expansion through nested nominal type arguments yields a
+located diagnostic before publication.
+
+Ten focused cases passed in 24.154 seconds. The four complete paired
+witnesses exercised the original predicate, accumulator and effect-only
+bodies, source positions and five distinct heterogeneous callback
+signatures. The independent source witness exercised named argument
+order, inferred and explicit calls, forwarding, recursive reuse,
+nullable widening and an expanding type diagnostic. Stock CLI launches
+under `java.base` and `-Xverify:all` printed the same trace with an
+embedded runtime and with the pinned upstream JARs.
+[Focused and stock CLI evidence](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-20261202>)
+
+The first frozen comparison also recovered original `findPair` search
+and exhaustion. The retained unzip rejection exposed a diagnostic
+location gap. An unsupported original body reported its failure in the
+library source, while the existing grouped test expects a diagnostic
+at each rejected caller. The follow-up reports both the checked body
+failure and its invocation sites, including typed calls through a
+generic relay. No paired assertion changed. The corrected focused run
+passed 13 tests, including the preserved grouped rejection. A second
+focused run checked the final maintained transitive diagnostic fixture
+and the grouped rejection. [Final focused evidence](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/focused>)
+
+#### Independent approval of applied generic calls
+
+Independent review approved frozen tree
+`4ef620995b50d35e4dbf6d34ad9a84f49d9c78b1`. The closure's compiler and
+test blobs match the reviewed tree. Five preserved paired cases recover
+and every prior passing case still passes. The reviewed stock probes
+verified nominal growth rejection, recursive and forwarded applications,
+named argument order, executable packaging, and embedded and pinned
+runtime execution. The branch remains on hold with 129 reported failures.
+[Current reproducers](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/regression-index.md>) · [Stock probes](<E:/fenix-validation/bootstrap-m24-applied-generic-functions-round-2-20261202/evidence/stock-probes>) · [Clean suite](development-feedback.md#applied-generic-function-calls)

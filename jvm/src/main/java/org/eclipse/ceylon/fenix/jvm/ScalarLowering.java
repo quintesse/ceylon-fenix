@@ -1299,9 +1299,151 @@ final class ScalarLowering {
     private ClassOrInterface originalComparable;
     private org.eclipse.ceylon.model.typechecker.model.TypeParameter orderingVariable;
     private final IdentityHashMap<CheckedUnit, Set<Tree.AnyMethod>> selectedOwners = new IdentityHashMap<>();
+    private record FunctionBody(CheckedUnit unit, Tree.AnyMethod syntax, String binding) {}
+    private record AppliedFunctionUse(CheckedUnit unit, Node site, AppliedFunction caller) {}
+    private record AppliedFunction(FunctionBody body, List<Type> arguments, Map<TypeParameter, Type> substitution,
+                                   String binding, AppliedFunction caller, List<AppliedFunctionUse> uses) {}
+    private final Map<Declaration, FunctionBody> appliedFunctionBodies = new IdentityHashMap<>();
+    private final Map<Declaration, List<AppliedFunction>> functionApplications = new IdentityHashMap<>();
+    private final Deque<AppliedFunction> pendingApplications = new ArrayDeque<>();
+    private AppliedFunction currentApplication;
     private Map<TypeParameter, Type> typeActuals = Map.of();
     private Type specializedType(Type type) {
         return typeActuals.isEmpty() ? type : type.substitute(typeActuals, null);
+    }
+
+    private boolean requiresAppliedFunction(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (!method.isToplevel() || method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                || numericFunction(method) || ordering(method)) return false;
+        if (method.getFirstParameterList().getParameters().stream().anyMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced()))
+            return false;
+        var checking = method.getUnit();
+        if (upstreamApplication() && method.getTypeParameters().stream().anyMatch(parameter -> upstreamNonemptyVariable(parameter, checking)))
+            return false;
+        return method.getFirstParameterList().getParameters().stream().map(this::parameterType)
+                .anyMatch(type -> requiresAppliedStream(type, method));
+    }
+
+    private boolean requiresAppliedStream(Type type, org.eclipse.ceylon.model.typechecker.model.Function method) {
+        var checking = method.getUnit();
+        var iterable = type.getSupertype(checking.getIterableDeclaration());
+        var iterator = type.getSupertype(checking.getIteratorDeclaration());
+        return iterable != null && iterable.involvesTypeParameters(method)
+                || iterator != null && iterator.involvesTypeParameters(method);
+    }
+
+    private AppliedFunction functionApplication(Declaration declaration, List<Type> arguments, Node site) {
+        var body = required(appliedFunctionBodies.get(declaration));
+        var parameters = body.syntax().getDeclarationModel().getTypeParameters();
+        if (arguments.size() != parameters.size() || arguments.stream().anyMatch(Type::involvesTypeParameters))
+            reject(site, "Applied functions require concrete checked type arguments");
+        var applications = functionApplications.computeIfAbsent(declaration, ignored -> new ArrayList<>());
+        for (var application : applications) {
+            if (sameApplications(application.arguments(), arguments)) return application;
+        }
+        for (var caller = currentApplication; caller != null; caller = caller.caller())
+            if (caller.body() == body && growsApplication(caller.arguments(), arguments))
+                reject(site, "Recursive generic invocation expands its checked type arguments");
+        var substitution = new IdentityHashMap<TypeParameter, Type>();
+        for (int i = 0; i < arguments.size(); i++) substitution.put(parameters.get(i), arguments.get(i));
+        var application = new AppliedFunction(body, arguments, substitution, body.binding() + "$" + applications.size(),
+                currentApplication, new ArrayList<>());
+        applications.add(application);
+        pendingApplications.addLast(application);
+        return application;
+    }
+
+    private static boolean sameApplications(List<Type> first, List<Type> second) {
+        for (int i = 0; i < first.size(); i++) if (!first.get(i).isExactly(second.get(i))) return false;
+        return true;
+    }
+
+    private static boolean growsApplication(List<Type> previous, List<Type> current) {
+        boolean nominalGrowth = false;
+        for (int i = 0; i < previous.size(); i++) {
+            var before = previous.get(i);
+            var after = current.get(i);
+            if (!containsApplication(after, before)) return false;
+            nominalGrowth |= nominalTypeDepth(after) > nominalTypeDepth(before);
+        }
+        return nominalGrowth;
+    }
+
+    private static boolean containsApplication(Type enclosing, Type contained) {
+        if (enclosing.isExactly(contained)) return true;
+        if (enclosing.isUnion()) return enclosing.getCaseTypes().stream().anyMatch(type -> containsApplication(type, contained));
+        if (enclosing.isIntersection()) return enclosing.getSatisfiedTypes().stream().anyMatch(type -> containsApplication(type, contained));
+        var qualifier = enclosing.getQualifyingType();
+        if (qualifier != null && containsApplication(qualifier, contained)) return true;
+        var elements = enclosing.getTypeArgumentList();
+        if (elements.stream().anyMatch(type -> containsApplication(type, contained))) return true;
+        if (enclosing.getDeclaration() != contained.getDeclaration()) return false;
+        var priorQualifier = contained.getQualifyingType();
+        if (priorQualifier != null && (qualifier == null || !containsApplication(qualifier, priorQualifier))) return false;
+        var prior = contained.getTypeArgumentList();
+        if (elements.size() != prior.size()) return false;
+        for (int i = 0; i < elements.size(); i++) if (!containsApplication(elements.get(i), prior.get(i))) return false;
+        return qualifier != null || !elements.isEmpty();
+    }
+
+    private static int nominalTypeDepth(Type type) {
+        // Adding a nullable case can reach a fixed point at the next recursive call.
+        if (type.isUnion()) return type.getCaseTypes().stream().mapToInt(ScalarLowering::nominalTypeDepth).max().orElse(0);
+        if (type.isIntersection()) return type.getSatisfiedTypes().stream().mapToInt(ScalarLowering::nominalTypeDepth).max().orElse(0);
+        var qualifier = type.getQualifyingType();
+        int depth = qualifier == null ? 0 : nominalTypeDepth(qualifier) + 1;
+        for (var argument : type.getTypeArgumentList()) depth = Math.max(depth, nominalTypeDepth(argument) + 1);
+        return depth;
+    }
+
+    private void lowerAppliedFunctions(List<Function> lowered) {
+        var failed = Collections.newSetFromMap(new IdentityHashMap<AppliedFunction, Boolean>());
+        var failures = new ArrayDeque<AppliedFunction>();
+        while (!pendingApplications.isEmpty()) {
+            var application = pendingApplications.removeFirst();
+            var body = application.body();
+            var declaration = body.syntax().getDeclarationModel();
+            var savedUnit = unit;
+            var savedSource = current;
+            var savedActuals = typeActuals;
+            var savedBinding = bindings.put(declaration, application.binding());
+            var savedKinds = bindingKinds;
+            var savedCaptures = captures;
+            var savedResult = functionResult;
+            current = body.unit();
+            unit = current.compilationUnit().getUnit();
+            typeActuals = application.substitution();
+            currentApplication = application;
+            bindingKinds = new IdentityHashMap<>(bindingKinds);
+            captures = new IdentityHashMap<>();
+            int previousDiagnostics = diagnostics.size();
+            try {
+                lowered.add(function(body.syntax()));
+            } catch (Rejected ignored) {
+                if (failed.add(application)) failures.addLast(application);
+            }
+            finally {
+                if (diagnostics.subList(previousDiagnostics, diagnostics.size()).stream()
+                        .anyMatch(diagnostic -> diagnostic.severity() == Diagnostic.Severity.ERROR)
+                        && failed.add(application)) failures.addLast(application);
+                typeActuals = savedActuals;
+                current = savedSource;
+                unit = savedUnit;
+                bindings.put(declaration, savedBinding);
+                bindingKinds = savedKinds;
+                captures = savedCaptures;
+                functionResult = savedResult;
+                currentApplication = null;
+                loops.clear();
+            }
+        }
+        while (!failures.isEmpty()) {
+            for (var use : failures.removeFirst().uses()) {
+                diagnostics.add(diagnostic(use.unit().sourceName(), use.site(), Diagnostic.Origin.UNSUPPORTED,
+                        "Applied generic body cannot be lowered for the checked type arguments"));
+                if (use.caller() != null && failed.add(use.caller())) failures.addLast(use.caller());
+            }
+        }
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
         if (selectedOwners.containsKey(unit)) {
@@ -2272,6 +2414,7 @@ final class ScalarLowering {
     }
     private Expr reference(org.eclipse.ceylon.model.typechecker.model.Function f, Expr receiver,
             Type callableType, Type receiverType, Tree.Term n) {
+        if (appliedFunctionBodies.containsKey(f)) reject(n, "Applied generic functions require a direct invocation");
         if (nonReturningFunctions.contains(f))
             reject(n, "Nothing-result function values are unsupported");
         if (receiver == null && ordinaryApplicationFunctions.contains(f)
@@ -2926,6 +3069,7 @@ final class ScalarLowering {
         for (var u : units) for (var d : declarations(u))
             if (d instanceof Tree.AnyMethod m) {
                 var model = required(m.getDeclarationModel()); functions.add(model); bind(model);
+                if (requiresAppliedFunction(model)) appliedFunctionBodies.put(model, new FunctionBody(u, m, bind(model)));
                 if (!sourceLibrary && !libraryUnits.contains(u) && model.isToplevel()
                         && model.getTypeParameters().isEmpty() && model.getParameterLists().size() == 1) {
                     var formals = model.getFirstParameterList().getParameters();
@@ -3006,7 +3150,9 @@ final class ScalarLowering {
                         objects.add(objectType(d));
                     else if (d instanceof Tree.ClassDeclaration)
                         reject(d, "Unsupported JVM scalar syntax: ClassDeclaration");
-                    else if (d instanceof Tree.AnyMethod m) lowered.add(function(m));
+                    else if (d instanceof Tree.AnyMethod m) {
+                        if (!appliedFunctionBodies.containsKey(m.getDeclarationModel())) lowered.add(function(m));
+                    }
                     else if (d instanceof Tree.AttributeDeclaration attribute && topLevelValues.contains(attribute.getDeclarationModel()))
                         values.add(topLevelValue(attribute));
                     else if (d instanceof Tree.AttributeGetterDefinition getter && nonReturningGetters.contains(getter.getDeclarationModel()))
@@ -3019,6 +3165,7 @@ final class ScalarLowering {
         if (entry != null && entryBinding == null && diagnostics.stream().noneMatch(d -> d.message().startsWith("Entry must")))
             diagnostics.add(diagnostic(entry.packageName() + "::" + entry.functionName(), null,
                     Diagnostic.Origin.UNSUPPORTED, "Entry function not found"));
+        lowerAppliedFunctions(lowered);
         lowerNativeGetters(lowered);
         objects.addAll(streamObjects);
         for (var application : entryApplications.entrySet())
@@ -3397,13 +3544,14 @@ final class ScalarLowering {
         var parameters = new ArrayList<Parameter>();
         var recovery = new ArrayList<Statement>();
         var defaults = owner == null ? null : memberDefaultRoot(model);
+        boolean applied = appliedFunctionBodies.containsKey(model) && !typeActuals.isEmpty();
         for (var p : m.getParameterLists().get(list).getParameters()) {
             var pm = required(p.getParameterModel());
             boolean entryConstructor = entryConstructorParameter(pm);
             boolean entryMember = entryMemberParameter(pm);
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (entryConstructor || entryMember || upstreamOrdinaryRefinement(model) != null
-                            || projected(model) && list == 0 || streamDispatch(model) || genericMember(model) || voidParameter(p, model))))
+                            || projected(model) && list == 0 || streamDispatch(model) || genericMember(model) || voidParameter(p, model) || applied)))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !ordinaryApplicationFunctions.contains(model) && defaults == null
                     && !(model.isFormal() && libraryUnits.contains(current))
@@ -3414,8 +3562,9 @@ final class ScalarLowering {
             if(p instanceof Tree.FunctionalParameterDeclaration functional) {
                 var callback=(org.eclipse.ceylon.model.typechecker.model.Function)pm.getModel();
                 int arity = callback.getFirstParameterList().getParameters().size();
-                if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
-                        || (entryConstructor ? arity != 2
+                if(callback.isDeclaredVoid() && !streamDispatch(model) && !voidParameter(p,model) && !applied
+                        || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size()!=1
+                        || !applied && (entryConstructor ? arity != 2
                             : genericMember(model) ? arity < 1 || arity > 2 : arity != 1)
                         || td.getType() instanceof Tree.FunctionModifier) reject(p,"Callback requires an explicit required signature");
                 for (var nested : callback.getFirstParameterList().getParameters())
@@ -6571,6 +6720,9 @@ final class ScalarLowering {
             var receiver = member instanceof Tree.QualifiedMemberExpression qualified ? receiver(qualified) : self(member);
             return defaultedMemberCall(c, member, method, receiver, statement);
         }
+        if (c.getPrimary() instanceof Tree.BaseMemberExpression member
+                && appliedFunctionBodies.containsKey(member.getDeclaration()))
+            return appliedFunctionCall(c, member, statement);
         if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
             return namedApplicationCall(c, statement);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
@@ -6859,6 +7011,42 @@ final class ScalarLowering {
 
     private Expr topLevelCall(Declaration target, Kind result, List<Expr> arguments, Tree.Term use, Node site) {
         return new DirectCall(result, bind(target), arguments, loc(site));
+    }
+
+    private Expr appliedFunctionCall(Tree.InvocationExpression call, Tree.BaseMemberExpression member, boolean statement) {
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
+        var target = required(member.getTarget());
+        var arguments = target.getTypeArgumentList().stream().map(this::specializedType).map(Type::resolveAliases).toList();
+        var application = functionApplication(method, arguments, call);
+        var formals = method.getFirstParameterList().getParameters();
+        var written = CheckedArguments.written(call, formals);
+        if (written == null || written.size() != formals.size()) reject(call, "Applied functions require all checked arguments");
+        var operands = new Expr[formals.size()];
+        var prelude = new ArrayList<Statement>();
+        boolean named = call.getNamedArgumentList() != null;
+        for (var entry : written.entrySet()) {
+            var formal = entry.getKey();
+            var expression = entry.getValue();
+            var expected = specializedType(target.getTypedParameter(formal).getFullType());
+            var actual = specializedType(expression.getTypeModel());
+            exactStreams(expression, expected, expression);
+            var kind = appliedParameter(formal, expected, expression);
+            var value = ungroup(expression) instanceof Tree.FunctionArgument lambda && kind instanceof Callable callback
+                    && unit.getCallableReturnType(actual).isSubtypeOf(unit.getNullType())
+                    ? lambda(lambda, callback, true) : valueExpr(expression, kind);
+            value = upstreamEmptyBoundary(value, expression, kind);
+            value = upstreamIterableArgument(value, expression, kind, expected);
+            value = iterationValue(value, kind, actual, expected, expression);
+            if (value.type() instanceof Callable && kind instanceof Callable && actual.isSubtypeOf(expected))
+                value = boundary(value, kind, expression);
+            if (value.type() != NonReturning.INSTANCE) consume(value, kind, expression);
+            operands[formals.indexOf(formal)] = named ? snapshotArgument(value, prelude) : value;
+        }
+        var result = method.isDeclaredVoid() ? Kind.VOID : scalar(specializedType(target.getType()), call);
+        if (!statement && result == Kind.VOID) reject(call, "Void call is only supported as a statement");
+        application.uses().add(new AppliedFunctionUse(current, call, currentApplication));
+        var invocation = new DirectCall(result, application.binding(), List.of(operands), loc(call));
+        return prelude.isEmpty() ? invocation : region(prelude, invocation, call);
     }
     private Expr directArgument(Tree.Expression expression, org.eclipse.ceylon.model.typechecker.model.Parameter formal,
             Tree.BaseMemberExpression member) {
@@ -8251,7 +8439,7 @@ final class ScalarLowering {
                 else operands.add(boundary(input,destination,n));
             }
             var call = indirectCall(from, operands.getFirst(), operands.subList(1, operands.size()), n);
-            var result = boundary(call, to.result().carrier(), n);
+            var result = to.result().carrier() == Kind.VOID ? call : boundary(call, to.result().carrier(), n);
             closures.add(new Closure(name, to, List.of(new Parameter(from, "$target")),
                     new Function("$invoke", to.result().carrier(), parameters,
                         List.of(stmt(to.result().carrier()==Kind.VOID?"eval":"return", null, null, result, List.of(), List.of(), n)), loc(n)),

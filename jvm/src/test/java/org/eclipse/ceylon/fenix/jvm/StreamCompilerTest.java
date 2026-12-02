@@ -11,6 +11,64 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamCompilerTest extends StreamCompilerTestSupport {
+    @Test void appliedGenericFunctionsReuseCheckedBodiesAndKeepWrittenArgumentOrder() throws Exception {
+        var source = """
+                Integer inspect<Item>({Item*} input, Integer depth, Integer read(Item item)) {
+                    if (depth > 0) { return inspect<Item>(input, depth - 1, read); }
+                    for (item in input) { return read(item); }
+                    return -1;
+                }
+                Integer forward<Value>({Value*} values, Integer depth, Integer read(Value item))
+                        => inspect(values, depth, read);
+                Integer promote<Item>({Item*} input, Integer depth) {
+                    if (depth > 0) { return promote<Item?>([], depth - 1); }
+                    return depth;
+                }
+                {Integer*} input() { print("input"); return {7, 9}; }
+                Integer depth() { print("depth"); return 2; }
+                Integer(Integer) callback() { print("callback"); return (Integer item) => item + 1; }
+                shared void run() {
+                    print(forward<Integer> { read = callback(); depth = depth(); values = input(); });
+                    print(forward({3}, 1, (Integer item) => item));
+                    print(forward<Integer?>({null, 8}, 0, (Integer? item) => item else -2));
+                    print(promote<Integer>({7}, 2));
+                }
+                """;
+        ScalarIr.Application[] application = {null};
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "app", source)),
+                new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("applied-generic")),
+                app -> { application[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("callback\ndepth\ninput\n8\n3\n-2\n0\n", run.output());
+        for (int line : List.of(1, 6)) {
+            var compiled = application[0].functions().stream().filter(function -> function.location().line() == line).toList();
+            assertEquals(2, compiled.size());
+            var inputs = compiled.stream().map(function -> ((ScalarIr.Callable) function.parameters().getLast().type())
+                    .parameters().getFirst().carrier()).collect(java.util.stream.Collectors.toSet());
+            assertEquals(Set.of(ScalarIr.Kind.INTEGER, new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER)), inputs);
+        }
+
+        var expanding = objects.rejected("""
+                class Envelope<Element>() {}
+                void grow<Element>({Element*} input) => grow<Envelope<Element>>([]);
+                shared void run() { grow<Integer>({1}); }
+                """, Diagnostic.Origin.UNSUPPORTED);
+        assertTrue(expanding.diagnostics().stream().anyMatch(diagnostic -> diagnostic.line() == 2
+                && diagnostic.message().contains("Recursive generic invocation expands its checked type arguments")),
+                expanding.diagnostics().toString());
+
+        var unsupported = objects.rejected("""
+                Integer unsupported<Item>({Item*} input) => input.hash;
+                Integer relay<Item>({Item*} input) => unsupported(input);
+                shared void run() { print(relay<Integer>({1})); }
+                """, Diagnostic.Origin.UNSUPPORTED);
+        assertEquals(List.of(1, 2, 3), unsupported.diagnostics().stream()
+                .filter(diagnostic -> diagnostic.origin() == Diagnostic.Origin.UNSUPPORTED)
+                .map(Diagnostic::line).distinct().sorted().toList(), unsupported.diagnostics().toString());
+    }
+
     @Test void checkedIterableMaterializationRetainsOriginalStorageAndAssertions() throws Exception {
         var source = """
                 class Cursor(Integer length) satisfies Iterator<Integer?> {
