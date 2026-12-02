@@ -345,26 +345,37 @@ final class JavaEmitter {
             for(var member:box.members()) function(member,false,false);
             line("}",null);
         }
+        var elementNullability = app.array() != null && app.array().retainsElementNullability();
+        if (app.closures().stream().anyMatch(closure -> closure.resultNullability() != null)
+                || app.producers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)) {
+            line("private interface $ReifiedCallback { boolean " + CALLABLE_RESULT_ADMITS_NULL + "(); }", null);
+            line("private static boolean " + CALLABLE_RESULT_ADMITS_NULL + "(java.lang.Object callback) {", null);
+            line("return callback instanceof $ReifiedCallback reified && reified." + CALLABLE_RESULT_ADMITS_NULL + "();", null);
+            line("}", null);
+        }
         for (var closure : app.closures()) {
             if (UpstreamCallable.accepts(closure.signature())) {
                 erasedClosure(closure, false);
                 continue;
             }
-            line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + " {", closure.location());
+            var reified = closure.resultNullability() != null ? ", $ReifiedCallback" : "";
+            line("private static final class " + closure.binding() + " implements " + type(closure.signature()) + reified + " {", closure.location());
             for (var capture : closure.captures())
                 line("private final " + type(capture.type()) + " " + capture.binding() + ";", closure.location());
             line("private " + closure.binding() + "(" + String.join(", ", closure.captures().stream()
                     .map(p -> type(p.type()) + " " + p.binding()).toList()) + ") {", closure.location());
             for (var capture : closure.captures()) line("this." + capture.binding() + " = " + capture.binding() + ";", closure.location());
             line("}", null);
+            if (closure.resultNullability() != null) line("public boolean " + CALLABLE_RESULT_ADMITS_NULL
+                    + "() { return " + expression(closure.resultNullability()) + "; }", closure.location());
             instance = closure.ownerCapture() ? "this.$owner" : "this";
             function(closure.body(), false, false);
             for (var shorter : closure.shorterBodies()) function(shorter, false, false);
             instance = "this";
             line("}", null);
         }
-        for (var producer : app.producers()) producer(producer);
-        for (var producer : app.listedProducers()) listedProducer(producer);
+        for (var producer : app.producers()) producer(producer, elementNullability);
+        for (var producer : app.listedProducers()) listedProducer(producer, elementNullability);
         if (app.array() != null) array(app.array());
         if (app.fixedTuple() != null) fixedTuple(app.fixedTuple());
         var extended = new HashSet<Reference>();
@@ -406,7 +417,7 @@ final class JavaEmitter {
         if (app.stringIterableBridge() != null) emitStringIterableBridge(app.stringIterableBridge());
         if (app.privateIterationDispatch() != null) emitIterationSources(app.privateIterationDispatch(), false);
         if (app.privateCursorDispatch() != null) emitIterationSources(app.privateCursorDispatch(), true);
-        for (var bridge : app.iterationBridges()) emitIterationBridge(bridge);
+        for (var bridge : app.iterationBridges()) emitIterationBridge(bridge, elementNullability);
         if (narrowsAppliedResult) {
             line("@java.lang.SuppressWarnings(\"unchecked\")", null);
             line("private static <T> T $narrowApplied(java.lang.Object value) { return (T) value; }", null);
@@ -480,7 +491,7 @@ final class JavaEmitter {
         }
     }
 
-    private void emitIterationBridge(IterationBridge bridge) {
+    private void emitIterationBridge(IterationBridge bridge, boolean elementNullability) {
         var integer = reference(LanguageRuntime.INTEGER);
         var object = reference("java.lang.Object");
         var publicOwner = reference(bridge.cursor() ? LanguageRuntime.ITERATOR : LanguageRuntime.ITERABLE);
@@ -519,6 +530,8 @@ final class JavaEmitter {
             line("public " + type(bridge.privateCursor()) + " " + bridge.slot() + "() { return "
                     + bridge.cursorBridge() + "(source.iterator()); }", null);
             if (bridge.nonempty()) line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
+            if (elementNullability && bridge.element() instanceof OptionalValue)
+                line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return true; }", null);
         }
         for (var read : bridge.reads()) emitIterationRead(bridge, read, integer, object);
         line("};", null);
@@ -693,7 +706,11 @@ final class JavaEmitter {
         var finished = singleton(array.finished());
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        line("private " + name + "(" + type(array.iterable()) + " source) {", array.constructor());
+        if (array.retainsElementNullability())
+            line("private final boolean permitsNull;", array.constructor());
+        var nullability = array.retainsElementNullability() ? ", boolean permitsNull" : "";
+        line("private " + name + "(" + type(array.iterable()) + " source" + nullability + ") {", array.constructor());
+        if (array.retainsElementNullability()) line("this.permitsNull = permitsNull;", array.constructor());
         line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
         line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
         line("java.lang.Object elem;", array.constructor());
@@ -704,7 +721,14 @@ final class JavaEmitter {
         line("}", null);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
+        if (array.retainsElementNullability())
+            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return permitsNull; }", array.constructor());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
+        if (array.indexed() != null) {
+            line("public java.lang.Object " + ArrayOwner.INDEXED + "(long index) {", array.indexed());
+            line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
+            line("}", null);
+        }
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
         line("private int index = 0;", array.cursor());
         line("public java.lang.Object " + array.nextSlot() + "() {", array.cursor());
@@ -725,7 +749,7 @@ final class JavaEmitter {
                 + "(" + wide + " + \" cannot be safely converted into a 32-bit integer\");", at);
     }
 
-    private void producer(Producer p) {
+    private void producer(Producer p, boolean elementNullability) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         // The verified map comprehension retains its Iterable receiver as $owner.
         if (p.resultApplication().streamAbsence() == StreamAbsence.OPEN)
@@ -733,6 +757,8 @@ final class JavaEmitter {
                 + STREAM_PERMITS_EMPTY + "(); }", p.location());
         if (p.resultApplication().streamAbsence() == StreamAbsence.NONEMPTY)
             line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
+        if (elementNullability && p.elementNullability() != null)
+            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return " + expression(p.elementNullability()) + "; }", p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
         var initialization=expression(p.initialization());
@@ -761,9 +787,11 @@ final class JavaEmitter {
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
-    private void listedProducer(ListedProducer p) {
+    private void listedProducer(ListedProducer p, boolean elementNullability) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
+        if (elementNullability && p.nullableElement())
+            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return true; }", p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
         line("private int $position;",p.location());

@@ -18332,3 +18332,41 @@ matched across the run. The separate `:cli:prepareCompiler` invocation
 succeeded in 1.084 seconds with the same offline and worker settings.
 The user’s 600-second M24 threshold calls for suite timing and totals
 for this run. [Final frozen wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence>) · [Preceding closure comparison](<E:/fenix-validation/bootstrap-m24-nullable-iteration-round-3-20261202/evidence/comparison-vs-inherited-defaults.json>)
+
+### Checked Iterable materialization
+
+The focused wrapper passed six tests in 19.746 seconds, covering the
+saved variadic spread, original materialization and the mixed upstream
+nullable transport controls. A separate stock CLI run with no language
+runtime dependency compiled `{1, 2}.sequence()` and the Java verifier
+accepted the generated program. The program printed `1` and `2`. The
+same output and empty diagnostics survived an exact user display name
+collision with the internal ArraySequence resource. [Focused wrapper](<E:/fenix-validation/bootstrap-m24-checked-materialization-20261202/focus-f.log>) · [Source origin replay](<E:/fenix-validation/bootstrap-m24-checked-materialization-20261202/origin/source-origin.txt>)
+
+The sibling-free first frozen tree `9ef8c50bd0afd5187ca0c4195aee94f661fcecdc`
+used Temurin JDK 25.0.4.1 on Windows 11 Pro build 26200 with an AMD Ryzen
+9 5950X and the three pinned runtime JARs. The offline Gradle 9.2.1
+wrapper ran through exit using four workers.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper ran 706 cases in 350.220 seconds and exited 1. CLI passed
+78 of 122, JVM passed 320 of 410, and the typechecker passed all 174.
+It recorded 134 failures and zero skips. Four preserved variadic
+cases recovered and the new witness passed. Every previous passing
+case still passed. All 1,960 frozen path digests matched the archive.
+[First materialization wrapper and comparison](<E:/fenix-validation/bootstrap-m24-checked-materialization-20261202/evidence>)
+
+The final focused wrapper ran nine cases in 18.478 seconds with exit
+zero. The final frozen tree `b60ca063e708a982861a5c4f5966cd816971e07d`
+used the same host, pinned inputs and offline command. The wrapper
+ran 706 cases in 402.998 seconds and exited 1. The outcomes match the
+first freeze, including all four recovered cases, the added original
+materialization witness, and 134 remaining failures with zero skips.
+The 1,960 frozen path digests and three pinned JAR hashes matched before
+and after. A separate `:cli:prepareCompiler` invocation succeeded in
+1.053 seconds. Eight stock CLI and JVM probes matched their expected
+exits and outputs. The executable JAR returned `1` and `2` with full JVM
+verification under `java.base`. [Final wrapper, manifests and XML](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence>) · [Preceding closure comparison](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/comparison-vs-nullable-iteration.json>) · [Stock launches](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/stock-probes/summary.json>)

@@ -11,6 +11,98 @@ import org.junit.jupiter.api.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StreamCompilerTest extends StreamCompilerTestSupport {
+    @Test void checkedIterableMaterializationRetainsOriginalStorageAndAssertions() throws Exception {
+        var source = """
+                class Cursor(Integer length) satisfies Iterator<Integer?> {
+                    variable Integer position = 0;
+                    shared actual Integer?|Finished next() {
+                        print("pull");
+                        if (++position > length) { return finished; }
+                        if (position == 1) { return null; }
+                        return 7;
+                    }
+                }
+                class Source(Integer length) satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("open"); return Cursor(length); }
+                }
+                class BrokenCursor() satisfies Iterator<Integer> {
+                    shared actual Integer|Finished next() { print("broken pull"); return finished; }
+                }
+                class Broken() satisfies {Integer+} {
+                    shared actual Iterator<Integer> iterator() { print("broken open"); return BrokenCursor(); }
+                }
+                class Override() satisfies {Integer?*} {
+                    shared actual Iterator<Integer?> iterator() { print("unwanted open"); return Cursor(0); }
+                    shared actual [Integer?+]|[] sequence() { print("override"); return []; }
+                }
+                class Calibration(raw) {
+                    shared Integer raw;
+                    assert (raw > 0);
+                }
+                Integer?[] nullableSnapshot() => Source(2).sequence();
+                Integer[] definiteSnapshot() => {1, 2}.sequence();
+                Integer?[] nullableProjection() {
+                    {Integer*} items = {7};
+                    return items.map<Integer?>((Integer item) => item).sequence();
+                }
+                Integer[] definiteProjection() {
+                    {Integer*} items = {7};
+                    value project = items.map<Integer>;
+                    return project((Integer item) => item).sequence();
+                }
+                Integer?[] emptySnapshot() => Source(0).sequence();
+                Integer?[] repeat(Integer?[] saved) => saved.sequence();
+                Integer?[] canonical() => [];
+                Integer[] brokenSnapshot() => Broken().sequence();
+                shared void run() {
+                    value saved = nullableSnapshot();
+                    print("saved");
+                    print(saved.size);
+                    for (item in saved) { print(item else -1); }
+                    for (item in repeat(saved)) { print(item else -1); }
+                    {Integer?*} overridden = Override();
+                    print(overridden.sequence().empty);
+                    print(Calibration(2).raw);
+                }
+                """;
+        ScalarIr.Application[] application = {null};
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "app", source)),
+                new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("materialization")),
+                app -> { application[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("open\npull\npull\npull\nsaved\n2\n-1\n7\n-1\n7\noverride\ntrue\n2\n", run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        for (int line : List.of(295, 298, 302)) assertTrue(map.contains("/Iterable.ceylon\t" + line + "\t"), map);
+        for (int line : List.of(23, 25, 35)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var app = application[0];
+            var program = loader.loadClass(result.mainClass());
+            var empty = sourceMethod(program, app, source, " canonical()").invoke(null);
+            assertSame(empty, sourceMethod(program, app, source, " emptySnapshot()").invoke(null));
+            var nullable = sourceMethod(program, app, source, " nullableSnapshot()").invoke(null);
+            var definite = sourceMethod(program, app, source, " definiteSnapshot()").invoke(null);
+            assertSame(nullable, sourceMethod(program, app, source, " repeat(").invoke(null, nullable));
+            var admitsNull = nullable.getClass().getDeclaredMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
+            admitsNull.setAccessible(true);
+            assertEquals(true, admitsNull.invoke(nullable));
+            assertEquals(false, admitsNull.invoke(definite));
+            assertEquals(true, admitsNull.invoke(sourceMethod(program, app, source, " nullableProjection()").invoke(null)));
+            assertEquals(false, admitsNull.invoke(sourceMethod(program, app, source, " definiteProjection()").invoke(null)));
+            var assertion = loader.loadClass("ceylon.language.AssertionError");
+            assertSequenceAssertion(assertion, "nonempty stream has no elements",
+                    () -> sourceMethod(program, app, source, " brokenSnapshot()").invoke(null));
+            var array = privateClass(program, app.array().type());
+            var constructArray = array.getDeclaredConstructor(privateClass(program, app.array().iterable()), boolean.class);
+            var constructSequence = nullable.getClass().getDeclaredConstructor(array);
+            constructArray.setAccessible(true);
+            constructSequence.setAccessible(true);
+            assertSequenceAssertion(assertion, "!array.empty",
+                    () -> constructSequence.newInstance(constructArray.newInstance(empty, true)));
+        }
+    }
+
     private void assertSequenceOwners(String fixture, ScalarIr.Application app, Path classes, String mainClass) throws Exception {
         try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
             var program = loader.loadClass(mainClass);

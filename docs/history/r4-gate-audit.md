@@ -4240,3 +4240,101 @@ The independent reviewer approved frozen tree
 test blobs in the closure match that frozen tree. The twelve review
 sources also passed with the frozen CLI and stock JDK verification.
 The branch remains on hold with 138 reported failures.
+
+### 2026-12-02 M24 checked Iterable materialization
+
+The next recovery starts from `61b0a1a5`. Of the 138 remaining failures,
+48 involve Iterable materialization, including 34 that first diagnose
+the original body or its application. The best isolated existing case
+for recovering an entire test is `variadicSpreadForwardsSavedTailsAndKeepsArgumentOrder`.
+It materializes a listed stream once, then forwards and replays its saved
+sequence. Several other cases also need independent Tuple, collection,
+range or callable support. Contextual public Sequential literals are the
+runner-up because they address one standalone CLI case directly.
+
+The predicted executable path starts at the checked Iterable default,
+reuses the existing Array constructor to drain a single cursor, checks
+the original absent-type assertion for an empty result, and invokes the
+original ArraySequence initializer and iterator refinement for nonempty
+storage. The first independent controls are listed materialization and a
+source producer that yields a nullable value before finishing. Empty
+identity, nonempty assertion provenance, one acquisition and independent
+sequence replay distinguish the original checked path from a substituted
+collection routine.
+
+#### Packaging expectations found by source inspection
+
+`CompileCommandTest.copyRuntimeFixture` at lines 52–59 builds one
+`language.jar` and copies its bytes to each requested location.
+`linksStandaloneLanguageSliceAcrossProcessesAndApplicationLoaders` at
+line 1430 requires the application's `ceylon/language/Integer.class`.
+Lines 1456–1457 require all classes in the supplied archive to be absent
+from both the application directory and its JAR. The relocated observer
+used by `linksIndependentIteratorLibrariesAndJavaProducer` at lines
+8864–8912 requires `Integer`, `Iterator`, `Finished` and `finished_` to
+load from that same archive. The first expectation checks sentinel
+identity across loaders. The second checks `42`, null, and two Finished
+results from independent callers. Their ownership assertions impose
+conflicting requirements on the same runtime archive. [Shared fixtures and assertions](../../cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java) · [Relocated observer](../../cli/src/test/resources/programs/language-slice/iteration/IterationObserver.java)
+
+`linkedComparisonBatchExitRunsInClassesAndJars` requires successful
+`className(smaller.reversed)` and external Comparison ownership at
+lines 4104–4119. Lines 4139–4153 copy those same bytes under two other
+names, require an embedded Comparison source map and expect that same
+expression to be rejected. The compiler authenticates capabilities from
+archive contents. The assertions require different behavior from
+byte-identical inputs. Both sets of assertions remain in the suite.
+[Comparison archive and source assertions](../../cli/src/test/java/org/eclipse/ceylon/fenix/cli/CompileCommandTest.java)
+
+#### Checked initializer and cursor recovery
+
+Demand from selected checked bodies follows the actual Array and
+ArraySequence constructor targets. The original Iterable default
+materializes by opening one cursor and copying each item through the
+native Array boundary. A completed empty traversal runs the original
+absence assertion and returns the canonical value. The original
+ArraySequence class uses the common checked class and initializer
+lowering, delegates indexed access and traversal to its Array, and
+reuses the backing across independently opened cursors. The same class
+lowering initializes an ordinary source class with its parameter field
+declared in the body and its own assertion.
+
+The focused wrapper passed all six selected cases in 19.746 seconds.
+Their coverage includes the preserved saved-tail variadic test and the
+new original materialization witness. The new witness checks the
+original source-map entries, canonical empty and existing Sequence
+identity, nullable and definite projections with identical present
+payloads, virtual dispatch, independent replay and original assertion
+failures. The stock CLI source-origin probe used both an ordinary name
+and the exact internal ArraySequence resource name as a user display
+path. Both compiled and printed `1` and `2` with JVM verification.
+[Focused results and stock CLI proof](<E:/fenix-validation/bootstrap-m24-checked-materialization-20261202>)
+
+The follow-up selected the native Array indexed read from the checked
+Array declaration at each use. The focused JDK replay printed `3`,
+`5`, `-1`, and `-1` for the two in-bounds indices, a negative index and
+the maximum Integer index. Embedded and pinned-runtime applications
+both verified. The final focused wrapper passed nine tests, including
+all four recovered variadic cases and the earlier upstream map and
+fold controls. The verified original execution here belongs to the
+application-embedded implementation. Publishing the full checked
+collection bodies through a Fenix-built public archive remains open.
+[Final focused results](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/focused>)
+
+Frozen validation reports four recovered variadic cases and 134
+remaining failures. The same compiler verified eight standalone stock
+Java program launches, the ordinary and colliding source-name launches,
+and an executable JAR containing the embedded original default.
+The false nonempty program stopped after one open and its first pull
+with the original assertion message. Both projected streams yielded
+`7`. Their checked element metadata remained nullable and definite,
+respectively. [Current reproducers](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/regression-index.md>) · [Stock CLI and executable evidence](<E:/fenix-validation/bootstrap-m24-checked-materialization-round-2-20261202/evidence/stock-probes>) · [Clean suite](development-feedback.md#checked-iterable-materialization)
+
+#### Independent approval of checked materialization
+
+Independent review approved frozen tree
+`b60ca063e708a982861a5c4f5966cd816971e07d`. The closure's compiler and
+test blobs match the reviewed tree. The original implementation,
+constructor assertion, source positions and checked element metadata
+passed the focused and frozen probes. The branch remains on hold with
+134 reported failures.

@@ -43,15 +43,15 @@ final class ExpressionRegions {
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
                         function(c.body()), c.ownerCapture(), c.location(), c.libraryOwner(),
                         c.shorterBodies().stream().map(this::function).toList(), c.nativeResultDescriptor(),
-                        c.nativeArgumentsDescriptor(), c.nativeTailElementDescriptor())).toList(),
+                        c.nativeArgumentsDescriptor(), c.nativeTailElementDescriptor(), c.resultNullability())).toList(),
                 app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
                     p.captures(),p.ownerCapture(),p.source(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
                     p.guard()==null?null:wrap(region(p.guard())),capture(p.presence()),
-                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication())).toList(),
+                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication(),p.elementNullability())).toList(),
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
-                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing())).toList(),
+                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing(),p.nullableElement())).toList(),
                 app.array(), app.fixedTuple(), app.readsProcessArguments(),
                 app.stringIterableBridge(), app.iterationBridges(), app.privateIterationDispatch(), app.privateCursorDispatch());
     }

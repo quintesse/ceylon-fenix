@@ -117,7 +117,14 @@ final class ScalarIr {
     }
     record Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                    boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
-                   Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor, Expr nativeTailElementDescriptor) {
+                   Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor, Expr nativeTailElementDescriptor,
+                   Expr resultNullability) {
+        Closure(String binding, Callable signature, List<Parameter> captures, Function body,
+                boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
+                Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor, Expr nativeTailElementDescriptor) {
+            this(binding, signature, captures, body, ownerCapture, location, libraryOwner, shorterBodies,
+                    nativeResultDescriptor, nativeArgumentsDescriptor, nativeTailElementDescriptor, null);
+        }
         Closure(String binding, Callable signature, List<Parameter> captures, Function body,
                 boolean ownerCapture, Location location, Reference libraryOwner, List<Function> shorterBodies,
                 Expr nativeResultDescriptor, Expr nativeArgumentsDescriptor) {
@@ -149,17 +156,13 @@ final class ScalarIr {
     record Producer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                     Reference finished, List<Parameter> captures, boolean ownerCapture, ProducerSource source, Expr initialization,
                     Parameter element, Expr recovery, Expr guard, Capture presence, Expr yielded, Location location,
-                    Logical sourceApplication, Logical resultApplication) {
+                    Logical sourceApplication, Logical resultApplication, Expr elementNullability) {
         Producer { captures=List.copyOf(captures); }
     }
     record NativeListing(String box, Expr element, boolean nonempty, boolean spread, Reference libraryOwner) {}
     record ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                           Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values,
-                          Location location, NativeListing nativeListing) {
-        ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
-                Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values, Location location) {
-            this(binding, iterable, iterator, iteratorSlot, nextSlot, finished, captures, ownerCapture, values, location, null);
-        }
+                          Location location, NativeListing nativeListing, boolean nullableElement) {
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
@@ -371,13 +374,16 @@ final class ScalarIr {
     }
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
-                      Reference finished, Location constructor, Location empty, Location size, Location cursor,
-                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput) {
+                      Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
+                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability) {
         ArrayOwner { listCopies = List.copyOf(listCopies); }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";
+        static final String INDEXED = "$indexed";
     }
+    static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
+    static final String CALLABLE_RESULT_ADMITS_NULL = "$callableResultAdmitsNull";
     record IterableBridge(Reference source, String iteratorSlot, String nextSlot) {}
     record IterationRead(String publicSlot, String privateSlot, Kind physicalResult) {}
     record IterationBridge(String binding, Reference privateOwner, Reference privateCursor, String slot, String cursorBridge,
