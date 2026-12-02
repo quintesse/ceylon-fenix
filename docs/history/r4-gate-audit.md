@@ -3628,3 +3628,16 @@ Their expected runtime and reflection oracles were therefore unexecuted.
 | `TupleCompilerTest#closedTupleInclusiveSpansPreserveNativeCopyAndFailureOrder` | Native inclusive span source mapping, fresh backing and original size-check/failure ordering | Closed inclusive bracket and direct span |
 | `SequenceCompilerTest#joinedSplitPreservesSeamAndRedispatchesThroughTheOriginalDefault` | Original delegated split, shared seam halves and left-only size demand with failure propagation | Split returning a tuple and the joined append producing its receiver |
 | `SequenceCompilerTest#sequencePairsPreservePositionsAndOwnersThroughHelpers` | Retained pair positions, nullable owner identity and left-to-right argument effects | Checked split/pair helpers mixed with original sequence operations |
+
+### M24 frozen candidate and retired tooling
+
+Candidate `5f68b58c` removes the 78 Product and 46 Linked production files present at `6fa6c4d6`. No original language-library Ceylon source changed. The builder retains one native archive and the application linker accepts the pinned upstream distribution as explicit local input. The M23 builder accepted the following historical profiles. Each flag and the registered launcher are retired tooling. The behavioral losses from their former implementations are tracked independently in the witness ledger.
+
+- `--additive-protocols`, `--binary-protocol`, `--boxed-byte`, `--boxed-comparison`, `--boxed-float`, `--boxed-integer`, `--boxed-ordering`, `--byte-singleton`.
+- `--character`, `--complete-float-owner`, `--empty-or-singleton`, `--empty-sequence`, `--every-pair`, `--fixed-unary-callable`, `--float-aggregates`, `--float-array`.
+- `--float-array-operations`, `--float-direct`, `--float-format`, `--float-format-helpers`, `--float-indexed`, `--float-native-aggregates`, `--float-native-extrema`, `--float-pair-extrema`.
+- `--float-parse`, `--float-parse-result`, `--float-parser-inputs`, `--float-protocols`, `--float-singleton`, `--float-stream-extrema`, `--iterable-map`, `--iterator`.
+- `--jvm-leaves`, `--list-prefix`, `--module-descriptors`, `--nominal-descriptors`, `--number-protocols`, `--one-element-tuple`, `--optional-singleton`, `--runtime-objects`.
+- `--selected-contextual`, `--selected-jvm-leaves`, `--selected-string-contains-every`, `--singleton`, `--singleton-map`, `--string`, `--string-builder`.
+
+The final focused run exercised upstream public Iterable dispatch, the checked projection fixture and native className. A separate verified JVM launch against the upstream JAR printed `ceylon.language.null_`. The no-runtime probe rejected className at line 1, column 27, exited 1 and published no file. Stock JDK 25 numeric probes produced identical 14-line traces with embedded and authenticated upstream scalar owners, including bound subtraction, both Byte.set arities and the checked Float predicate bodies. The independently emitted Iterable.map body was exercised through a test-side compiler fixture. The production library builder does not publish that body or the Singleton and Empty refinements.
