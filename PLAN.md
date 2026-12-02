@@ -8,7 +8,7 @@ The sibling-free clean offline command executed all 702 cases in 316.173 seconds
 
 The packaged upstream map/fold/scan and ballot-tally programs ran against the pinned JARs. The checked map comprehension ran through the body compiler's test fixture. Fenix building and exporting the complete original Iterable, Singleton and Empty map implementations remains a gap. The next implementation decision is which shared compiler capability to restore first using the preserved success witnesses.
 
-[Baseline inventory and milestone records](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) · [Behavior and ownership ledger](docs/history/r4-gate-audit.md#m24-cli-witness-ledger) · [Clean runs and runtime growth review](docs/history/development-feedback.md#2026-12-02-bootstrap-m24-bulk-retirement)
+[Baseline inventory and milestone records](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) · [Behavior and ownership ledger](docs/history/r4-gate-audit.md#m24-cli-witness-ledger) · [All 148 reproducers](docs/history/r4-gate-audit.md#m24-candidate-3-regression-index) · [Independent verdict](docs/history/r4-gate-audit.md#m24-final-independent-review-and-merge-decision) · [Clean runs and runtime growth review](docs/history/development-feedback.md#2026-12-02-bootstrap-m24-bulk-retirement)
 
 ## Bootstrap M23 — compile the original map implementations
 

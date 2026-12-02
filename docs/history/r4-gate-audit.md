@@ -4027,3 +4027,9 @@ Complete projects contain 2 retired packaging cases, 1 renamed case, and 0 unacc
 | typechecker | `JavaInputsTest` | 8 | 8 | 0 | 0 |
 | typechecker | `JavaMetadataTest` | 3 | 3 | 0 | 0 |
 | typechecker | `JavaPolicyTest` | 48 | 48 | 0 | 0 |
+
+### M24 final independent review and merge decision
+
+The independent reviewer approved the bulk retirement criterion on frozen `1c37cdae`. The two earlier review rounds removed remaining Range and sequence implementations, detached ordinary member admission from method-name inventories, and identified the public/private carrier regression in the packaged ballot tally. On the final candidate the reviewer exercised the ballot fixture with empty, repeated and Unicode inputs, inspected the emitted virtual call and confirmed upstream owner origins. A separately typed String-Iterable identity relay preserved spaces, empty arguments and emoji across the same public carrier. Original native className and the test-side checked map body also passed. No remaining live ordinary-operation helper or moved name selector was identified in the reviewed backend.
+
+**Merge recommendation: hold.** The clean suite leaves 148 active failures out of 702, with no skips. All 1,960 frozen inputs and the three pinned runtime JARs matched before and after the sibling-free run. The reviewer accepted the timing analysis and required changes for merge readiness. The branch remains unmerged. [Final regression index](#m24-candidate-3-regression-index) · [Runtime growth review](development-feedback.md#2026-12-02-bootstrap-m24-bulk-retirement)
