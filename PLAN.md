@@ -2,7 +2,13 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-The [baseline dependency and witness inventory](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) accounts for all 78 product classes and 46 linked classes at M23 commit `6fa6c4d6`. It identifies the builder and compiler callers, existing runtime witnesses and shared capabilities needed to retire each group. The unmerged cutover removes all 124 files and replaces historical packaging profiles with a native archive. Pinned upstream application linkage and Fenix-built implementation coverage are tracked separately in the [witness ledger](docs/history/r4-gate-audit.md#m24-cli-witness-ledger). The original successful tuple and sequence assertions remain active and currently fail during lowering. M24 remains open pending frozen validation, independent review and a merge decision.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** Frozen code, build and fixtures are at `1c37cdae`, compared with the M23 closure `6fa6c4d6`. The branch removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler now discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+
+The sibling-free clean offline command executed all 702 cases in 316.173 seconds and exited 1. CLI passed 75 of 120, JVM passed 305 of 408, and typechecker passed all 174. All 148 failing cases remain visible. Missing capabilities include public/private collection and callable transport, original sequence/tuple/range bodies, default argument dispatch, independently compiled library signatures, and native/registered owner integration. M24 cannot close on this run. The merge decision remains with the user.
+
+The packaged upstream map/fold/scan and ballot-tally programs ran against the pinned JARs. The checked map comprehension ran through the body compiler's test fixture. Fenix building and exporting the complete original Iterable, Singleton and Empty map implementations remains a gap. The next implementation decision is which shared compiler capability to restore first using the preserved success witnesses.
+
+[Baseline inventory and milestone records](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) · [Behavior and ownership ledger](docs/history/r4-gate-audit.md#m24-cli-witness-ledger) · [Clean runs and runtime growth review](docs/history/development-feedback.md#2026-12-02-bootstrap-m24-bulk-retirement)
 
 ## Bootstrap M23 — compile the original map implementations
 
