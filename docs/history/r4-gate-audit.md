@@ -3254,3 +3254,98 @@ the runtime growth evidence.
 [Independent approval](#candidate-8-independent-approval)
 [Workspace verification](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/closure-working.json>)
 [Staged input verification](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/closure-staged.json>)
+
+## 2026-12-02 Bootstrap M23 checked map implementations
+
+### Checked lowering and JVM bindings
+
+The producer selection goes through `CheckedProducerSyntax.from`,
+which also supplies the private producer lowering in
+`ScalarLowering.comprehension`. The public cursor path in
+`CheckedPredicateBody` checks the generator element and the yielded
+type separately. It lowers the checked receiver, iterator acquisition,
+pull, Finished lookup and terminal expression with the existing
+public runtime binding operations. Callback calls resolve the checked
+parameter declaration, so nested calls retain their operand and
+evaluation order. The JVM emitter uses the resulting expressions
+inside the existing reified mapped view and cursor layout. It
+constructs each cursor only when requested and latches exhaustion
+when the source produces canonical Finished.
+
+The same expression lowering handles the Singleton and Empty
+specifiers. Singleton reads its checked captured element, dispatches
+the bound Callable and constructs the checked generic owner with
+the passed result descriptor. The class declaration provides the
+covariant bridge when it implements the public Iterable. The
+`--singleton-map` product exposes the standalone method before
+that interface is present. Empty's checked Iterable supertype has
+Nothing as element, so its public slot adapts its own receiver to
+the erased Iterable result.
+
+The registered companion keeps the authenticated receiver-explicit
+entry and its existing native forwarding checks. The map method
+and the receiver-explicit body are emitted together, so companion
+publication no longer relocates map Java text by searching for
+a method header. Sequence and loop products retain their mapped
+class marker and existing absence forwarding. The float nonempty
+profiles route the receiver's absence descriptor through the mapped
+view. All three specifiers are resolved within their source unit's
+own checked declaration graph.
+
+`IterableMapRuntimeProduct` retains the public interface layout,
+artifact inventory and separation between runtime profiles.
+`SingletonMapRuntimeProduct` retains its bindings record and
+generic ABI verification. Both builders still authenticate the
+published archive. Empty's other checked members continue through
+`EmptySequenceRuntimeProduct`.
+
+### Focused runtime and source evidence
+
+The existing packaged map case passed with the separate source-only
+caller, eager Singleton, lazy mapped cursor, throwing callbacks,
+Empty, registered native forwards and the checked body fixture.
+The independently checked Pipeline uses the same callback declarations
+in two methods. Changing `second(first(item))` to `second(item)`
+changes the stock JVM trace and output from 42 to 40. The cursors
+are ready before the first callback. A separate probe renames the
+formal callbacks to `source` and `exhausted`, exercising aliases
+for names used by the JVM transport, and produces the same trace.
+
+The direct `--singleton-map`, `--iterable-map`, `--string`,
+`--float-stream-extrema` and `--complete-float-owner` builds
+passed authentication. The iterable-map, string and complete-float
+archives also match the earlier archives byte for byte. The original
+library sources, pinned metadata and JVM classfile fingerprints
+are retained.
+[Focused packaged map result](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-mixed-map.xml>)
+[Checked source and stock trace](<E:/fenix-validation/bootstrap-m23-body-probe-20261202>)
+[Callback naming probe](<E:/fenix-validation/bootstrap-m23-collision-probe-20261202>)
+[Runtime build and archive comparison](<E:/fenix-validation/bootstrap-m23-build-probes-20261202/archive-comparison.json>)
+
+### Candidate 1 implementation handoff
+
+The sibling-free clean run passed all 696 tests in 572.971 seconds,
+57.029 seconds below budget. The frozen manifest matches the
+replica before and after the run and the workspace after it.
+Both prior clean runs had longer wrapper times. The matched range
+and packaged squares replay found no incremental cost from M23.
+The candidate is ready for independent review.
+[Clean and focused timing evidence](development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies)
+[Candidate input manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/expected-inputs.json>)
+
+### M23 independent approval
+
+Independent review approved candidate 1 in round 1 on 2026-12-02. The workspace and the frozen replica before and after the clean run matched SHA-256 `0e3e5ed4d9e3beb8ee23e91d86de1d4c4abf4afece719566ddb4f6fcc95fa032` over the manifest of 1,295 computation paths and three pinned JARs. The reviewer verified checked-body execution, runtime-profile authentication, registered native forwarding and all 696 fresh tests. A matched range and squares replay resolved the inherited timing signal.
+[Workspace manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/workspace-handoff.json>) · [Timed completion](development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies)
+
+## 2026-12-02 Bootstrap M23 closure
+
+Closed Bootstrap M23 after independent round 1 approved candidate 1
+and the user authorized closure. The closure inventory matched the
+reviewed computation snapshot on base `088a5871` with 1,295 paths
+and three pinned JARs. The manifest SHA-256 is
+`0e3e5ed4d9e3beb8ee23e91d86de1d4c4abf4afece719566ddb4f6fcc95fa032`.
+The sibling-free clean suite passed all 696 tests in 572.971 seconds,
+57.029 seconds below budget. The matched range replay resolved the
+timing signal without changing coverage.
+[Independent approval](#m23-independent-approval) · [Validation and timing](development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies) · [Closure workspace manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/closure-workspace.json>) · [Staged manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/closure-staged.json>)

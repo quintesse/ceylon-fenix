@@ -122,19 +122,7 @@ final class EmptySequenceRuntimeProduct {
         emitSlot(body, true, iteratorType, VerifiedSequences.declaration(selectedIterator).getName(), "", render(term(selectedIterator)));
         if (stringInput) {
             var syntax = (Tree.MethodDeclaration) checkedBody(checked.empty(), "map");
-            var map = syntax.getDeclarationModel();
-            require(map.isActual() && map.getRefinedDeclaration() == unit.getIterableDeclaration().getDirectMember("map", null, false)
-                    && term(syntax) instanceof Tree.This && map.getType().isExactly(empty.getType()), "Empty.map refinement");
-            body.append("""
-                        @Override
-                        @SuppressWarnings("unchecked")
-                        default <Result> Iterable<Result, Null> map(
-                                org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor resultType,
-                                Callable<? extends Result> collecting) {
-                            // Empty has no elements, which makes the Ceylon Nothing view valid for every Result.
-                            return (Iterable<Result, Null>) (Iterable<?, Null>) this;
-                        }
-                    """);
+            body.append(JavaEmitter.emitProjectionSpecifier(syntax, null, true));
         }
         put(generated, empty.getName(), body);
 

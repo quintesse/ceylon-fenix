@@ -17916,3 +17916,75 @@ coverage remains in both the fresh test suite and the stock replay.
 [Comparison with M21](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-m21.json>)
 [Comparison with candidate 6](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-candidate-6.json>)
 [Comparison with batch start](<E:/fenix-validation/bootstrap-m22-candidate-8-20261202/evidence/comparison-vs-batch-start.json>)
+
+## 2026-12-02 Bootstrap M23 checked map bodies
+
+Candidate 1 ran the clean offline suite in a replica with no
+sibling legacy checkout. Windows 11 Pro build 26200, Ryzen 9
+5950X, Temurin JDK 25.0.4.1+1 LTS, Gradle 9.2.1 and the four
+worker limit match the approved M22 environment.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 0 in **572.971200 seconds**, **57.028800 seconds**
+below budget. All 696 tests executed freshly and passed, with
+115 CLI, 407 JVM and 174 checker cases, and zero failures, errors
+or skips. The existing packaged map case now compiles two independent
+checked Pipeline terminals through the runtime body lowerer and
+runs the resulting observer on stock JDK 25. The 1,295 computation
+paths and three pinned JARs matched in the replica before and after
+the run and in the workspace afterwards. Manifest SHA-256
+`0e3e5ed4d9e3beb8ee23e91d86de1d4c4abf4afece719566ddb4f6fcc95fa032`.
+
+| Measure, seconds | Batch start | Accepted M22 | M23 candidate 1 |
+| --- | ---: | ---: | ---: |
+| Clean wrapper | 608.527 | 617.487 | 572.971 |
+| CLI check, last project check | 608.487 | 617.411 | 572.899 |
+| JVM check | 345.498 | 419.711 | 321.735 |
+| Checker check | 242.998 | 298.510 | 234.635 |
+| Mixed map integration | 91.448 | 97.539 | 86.317 |
+| Expanded upstream range | 5.479 | 10.641 | 11.483 |
+| Packaged squares, including scan | | 3.577 | 3.447 |
+| Private listed Entry projection | | 2.616 | 2.729 |
+
+`:cli:prepareCompiler` finished last at 572.905 seconds. The
+wrapper used 44.515 fewer seconds (7.209%) than M22 and 35.555
+fewer seconds (5.843%) than batch start. The expanded mixed map
+case used 11.222 fewer seconds than M22. None of the candidate
+cases crosses its growth threshold against M22. The 114 remaining
+common CLI cases used 33.787 fewer summed seconds than M22. The
+407 JVM and 174 checker cases used 223.352 and 32.164 fewer
+summed seconds.
+
+Only the previously expanded range case screens against the
+shorter batch-start witness. It used 6.004 more seconds than that
+witness and 0.842 more than M22. Its fixture and upstream runtime
+are identical to M22. The changed runtime build code applies to
+the Fenix-built archive. The matched focused replay below measures
+the inherited range signal alongside the packaged squares control.
+[Wrapper log, test reports and timing](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence>)
+[Final candidate manifest](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/expected-inputs.json>)
+[Comparison with M22](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/comparison-vs-m22.json>)
+[Comparison with batch start](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/comparison-vs-batch-start.json>)
+
+### Matched range timing
+
+The focused replay ran in the accepted M22 and M23 candidate
+sibling-free replicas, in that order, on the same host and JDK.
+
+~~~powershell
+.\gradlew.bat :cli:test --rerun --offline --no-build-cache --console=plain --max-workers=4 --tests '*CompileCommandTest.upstreamRangesShareOneCheckedLoopInThePackagedApplication' --tests '*CompileCommandTest.upstreamNonemptyMapKeepsFirstAndFoldAcrossTypedHelpers'
+~~~
+
+Both runs exited 0 with two tests passed. The wrapper took 21.403
+seconds for M22 and 20.551 seconds for M23. The range case took
+15.409 and 15.076 seconds, and the packaged squares control took
+3.805 and 3.713 seconds. The paired replay found no incremental cost
+in the expanded range case. Its longer batch-start comparison
+includes the range coverage added and reviewed in M22.
+[Replay command and environment](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/replay-timing.ps1>)
+[Replay wrapper timings](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-comparison.json>)
+[M22 test report](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-m22.xml>)
+[M23 test report](<E:/fenix-validation/bootstrap-m23-candidate-1-20261202/evidence/focused-m23.xml>)

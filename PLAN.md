@@ -1,5 +1,12 @@
 # Ceylon Fenix: current implementation plan
 
+## Bootstrap M23 — compile the original map implementations
+
+**Closed on 2026-12-02 after independent round 1 approval of candidate 1.** The Fenix-built runtime lowers the original Iterable comprehension and the eager Singleton and Empty refinements from checked Ceylon declarations. The standalone Singleton profile, reified absence descriptors and registered native forwards retain their existing runtime contracts. The remaining product classes supply the selected public interface, binding records and artifact verification.
+
+The source-sensitive stock JDK test returned 42 for the nested callback and 40 for the direct callback. The sibling-free clean suite passed all 696 tests in 572.971 seconds, 57.029 seconds below budget and 44.515 seconds faster than M22. The reviewer approved the implementation and closed the timing investigation. The closure snapshot matches the reviewed computation inputs.
+[Scope](specs/bootstrap-m23-checked-map-bodies.md) · [Implementation and approval](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m23-checked-map-implementations) · [Full validation and timing](docs/history/development-feedback.md#2026-12-02-bootstrap-m23-checked-map-bodies) · [Closure](docs/history/r4-gate-audit.md#2026-12-02-bootstrap-m23-closure)
+
 ## Bootstrap M22 — derive packaged Iterable calls from declarations and runtime bindings
 
 **Closed on 2026-12-02 after independent approval of candidate 8.** The compiler now chooses the public Iterable and Callable signature from the checked function declaration. It resolves the invoked method against the selected runtime's authenticated Iterable classfile. The same binding path serves the Fenix-built and M21 upstream runtimes. The application-wide Singleton and callback-use scan has been deleted.

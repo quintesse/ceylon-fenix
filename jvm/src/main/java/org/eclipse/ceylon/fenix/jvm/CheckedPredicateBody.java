@@ -5,10 +5,13 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import javax.lang.model.SourceVersion;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeDeclaration;
 import static org.eclipse.ceylon.fenix.jvm.CheckedOrderingRuntimeProduct.Slot;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
@@ -69,7 +72,7 @@ final class CheckedPredicateBody {
     private final Tree.Declaration root;
     private final org.eclipse.ceylon.model.typechecker.model.Unit unit;
     private final Declaration callback;
-    private final Declaration element;
+    private final TypeDeclaration element;
     private final Map<Declaration, Parameter> bindings = new IdentityHashMap<>();
     private final Map<Parameter, Scope> origins = new IdentityHashMap<>();
     private final List<ObjectBody> objects = new ArrayList<>();
@@ -81,6 +84,103 @@ final class CheckedPredicateBody {
     private final IterableViewProduct.Operation view;
     private final CheckedAccumulatorSignature scan;
     private final boolean partition;
+
+    private boolean projection;
+    private Parameter receiver = RECEIVER;
+    private final Parameter resultDescriptor = new Parameter(DESCRIPTOR, "resultType");
+
+    record Projection(String element, String absent, String result, List<Parameter> callbacks,
+                      Expr open, Expr pull, Expr finished, Expr yielded) {}
+
+    private CheckedPredicateBody(Tree.MethodDeclaration root, Slot method, Parameter receiver, Declaration captured) {
+        this.root = root;
+        this.method = method;
+        this.receiver = receiver;
+        unit = root.getUnit();
+        view = null;
+        scan = null;
+        partition = false;
+        projection = true;
+        callback = null;
+        var model = root.getDeclarationModel();
+        var owner = (TypeDeclaration) model.getContainer();
+        var applied = owner.getType().getSupertype(unit.getIterableDeclaration());
+        require(applied != null && !applied.isUnknown() && model.isShared() && !model.isFormal()
+                && !model.isNative() && !model.isDeclaredVoid() && model.getTypeParameters().size() == 1
+                && model.getParameterLists().size() == 1 && root.getSpecifierExpression() != null,
+                root, "one checked reified Iterable specifier");
+        element = applied.getTypeArgumentList().getFirst().getDeclaration();
+        var result = model.getTypeParameters().getFirst().getType();
+        int ordinal = 0;
+        for (var formal : model.getFirstParameterList().getParameters()) {
+            require(!formal.isDefaulted() && !formal.isSequenced()
+                    && formal.getModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function
+                    && unaryProjectionFormal((org.eclipse.ceylon.model.typechecker.model.Function) formal.getModel(),
+                            applied.getTypeArgumentList().getFirst(), result), root, "one required unary callback shape");
+            var name = formal.getModel().getType().getDeclaration().getName();
+            bindings.put(formal.getModel(), new Parameter(new Reference(LanguageRuntime.CALLABLE,
+                    List.of(new Reference(name))), projectionBinding(formal.getName(), ordinal++)));
+        }
+        if (captured != null)
+            bindings.put(captured, new Parameter(Kind.ERASED, captured.getName()));
+    }
+
+    static String projectionBinding(String name, int ordinal) {
+        return SourceVersion.isIdentifier(name) && !SourceVersion.isKeyword(name)
+                && !Set.of("receiver", "resultType", "source", "element", "exhausted").contains(name)
+                ? name : "$callback" + ordinal;
+    }
+
+    private static boolean unaryProjectionFormal(org.eclipse.ceylon.model.typechecker.model.Function callback, Type element, Type result) {
+        if (callback.isDeclaredVoid() || !callback.getTypeParameters().isEmpty() || callback.getParameterLists().size() != 1
+                || callback.getFirstParameterList().getParameters().size() != 1) return false;
+        var input = callback.getFirstParameterList().getParameters().getFirst();
+        return !input.isDefaulted() && !input.isSequenced() && input.getType().isExactly(element)
+                && (callback.getType().isExactly(element) || callback.getType().isExactly(result));
+    }
+
+    static Projection lowerProjection(Tree.MethodDeclaration syntax) {
+        var model = syntax.getDeclarationModel();
+        var owner = (TypeDeclaration) model.getContainer();
+        var lowerer = new CheckedPredicateBody(syntax, new Slot(LanguageRuntime.ITERABLE, model.getName(), ""),
+                new Parameter(INPUT, "source"), null);
+        var iterable = owner.getType().getSupertype(lowerer.unit.getIterableDeclaration());
+        var element = iterable.getTypeArgumentList().getFirst();
+        var absent = iterable.getTypeArgumentList().getLast();
+        var result = model.getTypeParameters().getFirst().getType();
+        require(syntax.getSpecifierExpression().getExpression().getTerm() instanceof Tree.SequenceEnumeration listing
+                && listing.getTypeModel().isExactly(model.getType())
+                && model.getType().isExactly(lowerer.unit.getIterableDeclaration().appliedType(null, List.of(result, absent))),
+                syntax, "a checked Iterable result comprehension");
+        var listing = (Tree.SequenceEnumeration) syntax.getSpecifierExpression().getExpression().getTerm();
+        var generator = CheckedProducerSyntax.from(listing);
+        require(generator != null && generator.guard() == null, listing, "one unguarded checked generator");
+        var source = generator.iterator().getSpecifierExpression().getExpression();
+        require(source.getTerm() instanceof Tree.This && source.getTypeModel().isExactly(owner.getType()),
+                source, "the checked Iterable receiver");
+        var open = lowerer.open(source, lowerer.expression(source));
+        var cursor = new LocalRead(CURSOR, "source", at(generator.iterator()));
+        var pull = lowerer.pull(generator.generator(), cursor);
+        var item = generatorElement(generator, element, result);
+        lowerer.bindings.put(item, new Parameter(Kind.ERASED, "element"));
+        var yielded = lowerer.expression(generator.yield().getExpression());
+        var callbacks = model.getFirstParameterList().getParameters().stream()
+                .map(formal -> lowerer.bindings.get(formal.getModel())).toList();
+        return new Projection(element.getDeclaration().getName(), absent.getDeclaration().getName(),
+                result.getDeclaration().getName(), callbacks, open, pull, lowerer.finished(listing), yielded);
+    }
+
+    static Expr lowerProjectionSpecifier(Tree.MethodDeclaration syntax, Declaration captured) {
+        var model = syntax.getDeclarationModel();
+        var owner = (TypeDeclaration) model.getContainer();
+        var lowerer = new CheckedPredicateBody(syntax, new Slot("ceylon.language." + owner.getName(), model.getName(), ""),
+                new Parameter(new Reference("ceylon.language." + owner.getName()), "this"), captured);
+        require(model.isActual() && model.getRefinedDeclaration() == lowerer.unit.getIterableDeclaration()
+                .getDirectMember(model.getName(), null, false), syntax, "the checked Iterable refinement");
+        var term = syntax.getSpecifierExpression().getExpression();
+        require(term.getTypeModel().isExactly(model.getType()), term, "the checked refinement result");
+        return lowerer.expression(term);
+    }
 
     private CheckedPredicateBody(Tree.MethodDeclaration root, Slot method) {
         this.root = root;
@@ -191,7 +291,7 @@ final class CheckedPredicateBody {
     private Expr expression(Tree.Term term) {
         return switch (term) {
             case Tree.Expression wrapper -> expression(wrapper.getTerm());
-            case Tree.This ignored -> read(RECEIVER, term);
+            case Tree.This ignored -> read(receiver, term);
             case Tree.Outer ignored -> outer(term);
             case Tree.BaseMemberExpression read -> read(read);
             case Tree.QualifiedMemberExpression read -> property(read);
@@ -314,9 +414,19 @@ final class CheckedPredicateBody {
         var target = primary.getDeclaration();
         if (partition && !(target instanceof org.eclipse.ceylon.model.typechecker.model.Function function &&
                 function.getContainer() != unit.getArrayDeclaration())) return partitionConstructor(call, target);
+        if (projection && target instanceof org.eclipse.ceylon.model.typechecker.model.Class constructor)
+            return projectionConstructor(call, primary, constructor);
         var arguments = CheckedArguments.written(call, (org.eclipse.ceylon.model.typechecker.model.Function) target);
         require(arguments != null, call, "exact checked positional arguments");
         var inputs = arguments.values().stream().map(this::expression).toList();
+        if (projection && bindings.containsKey(target)) {
+            var function = (org.eclipse.ceylon.model.typechecker.model.Function) target;
+            require(inputs.size() == 1 && call.getTypeModel().isExactly(function.getType())
+                    && arguments.values().iterator().next().getTypeModel().isSubtypeOf(function.getFirstParameterList()
+                            .getParameters().getFirst().getType()), call, "the checked unary callback application");
+            return linkedVirtual(Kind.ERASED, call, target, read(bindings.get(target), call),
+                    new Slot(LanguageRuntime.CALLABLE, "$call$", "(" + OBJECT + ")" + OBJECT), inputs.getFirst());
+        }
         if (target == callback) {
             if (scan != null) {
                 var formals = scan.callback().getFirstParameterList().getParameters();
@@ -351,6 +461,20 @@ final class CheckedPredicateBody {
         if (target == iterable.getDirectMember("sequence", null, false) && inputs.isEmpty())
             return linkedVirtual(SEQUENCE, call, target, receiver, new Slot(LanguageRuntime.ITERABLE, "sequence", "()" + SEQUENTIAL));
         throw failure(call, "an original resolved Iterable, Iterator or predicate call");
+    }
+
+    private Expr projectionConstructor(Tree.InvocationExpression call, Tree.StaticMemberOrTypeExpression primary,
+            org.eclipse.ceylon.model.typechecker.model.Class constructor) {
+        var model = ((Tree.MethodDeclaration) root).getDeclarationModel();
+        var result = model.getTypeParameters().getFirst().getType();
+        var applied = primary.getTarget().getTypeArgumentList();
+        var arguments = CheckedArguments.written(call, constructor.getParameterList().getParameters());
+        require(constructor == model.getType().getDeclaration() && applied.size() == 1
+                && applied.getFirst().isExactly(result) && arguments != null && arguments.size() == 1
+                && call.getTypeModel().isExactly(model.getType()), call, "the checked covariant result constructor");
+        var owner = "ceylon.language." + constructor.getName();
+        return new ConstructExpr(new Reference(owner), owner + "<>",
+                List.of(read(resultDescriptor, call), expression(arguments.values().iterator().next())), at(call));
     }
 
     private static final String ARRAY = "ceylon.language.Array";
@@ -871,9 +995,7 @@ final class CheckedPredicateBody {
         var cursorName = className(true);
         scope = new Scope(viewScope, cursorName, true, null);
         method = new Slot(cursorName, "next", "()" + OBJECT);
-        var declaration = iterable.getVariable().getDeclarationModel();
-        require(!declaration.isVariable() && declaration.getType().getDeclaration() == element
-                && yield.getExpression().getTypeModel().getDeclaration() == element, iterable, "the checked original Element binding");
+        var declaration = generatorElement(checked, element.getType(), element.getType());
         var item = bind(declaration, Kind.ERASED, iterable);
         var test = expression(guard.getExpression());
         var value = expression(yield.getExpression());
@@ -887,6 +1009,14 @@ final class CheckedPredicateBody {
         var viewMethod = new Method(generator, new Function("iterator", CURSOR, List.of(), iteratorBody, at(generator)), viewSlot);
         method = entry;
         return closeObject(listing, outer, view, false, List.of(), List.of(viewMethod), STREAM);
+    }
+
+    private static Declaration generatorElement(CheckedProducerSyntax checked, Type input, Type output) {
+        var declaration = checked.iterator().getVariable().getDeclarationModel();
+        require(!declaration.isVariable() && declaration.getType().isExactly(input)
+                && checked.yield().getExpression().getTypeModel().isExactly(output), checked.iterator(),
+                "the checked generator and yielded element types");
+        return declaration;
     }
 
     private Expr linkedVirtual(Kind type, Node syntax, Declaration target, Expr receiver, Slot callee, Expr... arguments) {

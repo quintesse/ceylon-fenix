@@ -7772,7 +7772,19 @@ class CompileCommandTest {
                         """,
                 process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
                         runtime + File.pathSeparator + appJar, program)));
-        assertBatchExit("", compileObserver(cp, observer));
+        var pipeline = root + "/Pipeline.ceylon";
+        var pipelineObserver = root + "/PipelineObserver.java";
+        for (var name : List.of(pipeline, pipelineObserver)) {
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+                Files.copy(input, dir.resolve(name));
+            }
+        }
+        var generatedPipeline = root + "/CheckedPipeline.java";
+        org.eclipse.ceylon.fenix.jvm.CheckedPipelineFixture.emit(dir.resolve(pipeline), dir.resolve(generatedPipeline));
+        assertBatchExit("", compileObserver(cp, observer, generatedPipeline, pipelineObserver));
+        assertBatchExit("cursors ready\nfirst 20\nsecond 21\n42\nsecond 20\n40\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        runtime + File.pathSeparator + "observer", "ceylon.language.PipelineObserver")));
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n",

@@ -161,7 +161,7 @@ final class SingletonRuntimeProduct {
                     }
                 %8$s}
                 """.formatted(element.getName(), captured.getName(), count.getText(), index.getName(), state, finished,
-                        constructionCheck, map ? SingletonMapRuntimeProduct.emit(indexed) : "",
+                        constructionCheck, map ? mapSpecifier(owner, captured, iterable) : "",
                         iterable ? ", Iterable<" + element.getName() + ", java.lang.Void>" : ""));
         return """
                 source	selection	owner	member	logical-signature
@@ -203,6 +203,14 @@ final class SingletonRuntimeProduct {
 
     private static boolean read(Tree.Term term, Declaration declaration) {
         return term instanceof Tree.BaseMemberExpression member && member.getDeclaration() == declaration;
+    }
+
+    private static String mapSpecifier(VerifiedSequences.Owner owner, org.eclipse.ceylon.model.typechecker.model.Declaration captured, boolean iterable) {
+        var map = owner.declaration().getDirectMember("map", null, false);
+        var syntax = ((Tree.ClassDefinition) owner.syntax()).getClassBody().getStatements().stream()
+                .filter(statement -> VerifiedSequences.declaration(statement) == map)
+                .map(Tree.MethodDeclaration.class::cast).findFirst().orElseThrow();
+        return JavaEmitter.emitProjectionSpecifier(syntax, captured, iterable);
     }
 
     static void verify(ClassLoader loader) throws ReflectiveOperationException {

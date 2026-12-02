@@ -785,9 +785,9 @@ public final class LanguageLibraryBuilder {
         var optionalBindings = emptyOrSingleton ? EmptyOrSingletonRuntimeProduct.emit(checked.emptyOrSingleton(), generated) : null;
         var singletonBindings = singleton ? SingletonRuntimeProduct.emit(checked.emptySequenceRuntime(), generated,
                 optionalSingleton, singletonMap, iterableMap, string, floatSingleton, byteSingleton) : null;
-        if (iterableMap) IterableMapRuntimeProduct.emit(registeredMixed
+        if (iterableMap) generated.put("ceylon/language/Iterable.java", IterableMapRuntimeProduct.surface(registeredMixed
                 ? VerifiedStreamUnit.verifiedExport(VerifiedStreamUnit.ITERABLE, selection) : checked.iterable(),
-                generated, floatExtrema);
+                registeredMixed ? IterableCompanionProduct.Operation.MAP.implementation().member() : null, floatExtrema));
         if (floatIndexed) FloatIndexedRuntimeProduct.emit(checked.iterable(), checked.emptySequenceRuntime(), generated);
         if (floatArray) FloatArrayRuntimeProduct.emit(checked.array(), arrayNative, floatArrayOperations, generated);
         var arrayRefinement = selectedString ? CheckedEmissionRuntimeProduct.arrayRefinement(selection) : null;

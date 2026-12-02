@@ -35,8 +35,7 @@ final class IterableCompanionProduct {
     enum Operation {
         SEQUENCE("sequence", "sequence", "()" + IterableCompanionProduct.SEQUENCE, "()" + IterableCompanionProduct.SEQUENCE, null, null, null),
         MAP("map", "map", "(" + TYPE + CALLABLE + ")" + STREAM, "(" + TYPE + CALLABLE + ")" + STREAM,
-                "default <Result> Iterable<Result, Absent> map(", "<Element,Absent,Result> Iterable<Result,Absent> %s(%s, TypeDescriptor resultType, Callable<? extends Result> collecting)",
-                "resultType, collecting"),
+                null, null, null),
         REDUCE("reduce", "reduce", "(" + TYPE + CALLABLE + ")" + OBJECT, "(" + TYPE + CALLABLE + ")" + OBJECT,
                 "default <Result> java.lang.Object reduce(", "<Element,Absent,Result> java.lang.Object %s(%s, TypeDescriptor $reifiedResult, Callable<? extends Result> $v0, TypeDescriptor absent)",
                 "$reifiedResult, $v0, null"),
@@ -142,7 +141,8 @@ final class IterableCompanionProduct {
                 }
                 allocation.checkDerivedInvocation(new Slot(ITERABLE, operation.member, operation.publicDescriptor),
                         body, Opcode.INVOKESTATIC);
-                generated.compute(source.path(), (path, java) -> moveBody(java, operation));
+                if (operation != Operation.MAP)
+                    generated.compute(source.path(), (path, java) -> moveBody(java, operation));
             }
             allocation.requireSlot(source, body);
             allocation.contribution(site.syntax(), slot, "derived-iterable-companion-method");

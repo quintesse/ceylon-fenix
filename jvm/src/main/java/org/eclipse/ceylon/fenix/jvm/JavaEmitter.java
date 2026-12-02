@@ -3,6 +3,8 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedJvmLeaves;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
 /** Java text is emitted exclusively from admitted typed operations. */
@@ -264,6 +266,133 @@ final class JavaEmitter {
         emitter.directReturns = true;
         emitter.functionBody(function, signature, false);
         return emitter.output().source();
+    }
+
+    record IterableComprehension(String instanceMethod, String staticMethod, String classes) {}
+
+    static IterableComprehension emitIterableComprehension(Tree.MethodDeclaration syntax, String viewName,
+            String staticEntry, boolean receiverAbsence) {
+        var checked = CheckedPredicateBody.lowerProjection(syntax);
+        var emitter = new JavaEmitter();
+        var result = checked.result();
+        var absent = checked.absent();
+        var callbacks = checked.callbacks();
+        var parameters = callbacks.stream().map(callback -> projectionCallback(callback, null, null)).toList();
+        var names = String.join(", ", callbacks.stream().map(Parameter::binding).toList());
+        var arguments = names.isEmpty() ? "" : ", " + names;
+        var mapped = viewName + "<>(";
+        var publicParameters = String.join(", ", parameters);
+        var method = """
+                    default <%s> Iterable<%s, %s> %s(TypeDescriptor resultType%s) {
+                        return %s;
+                    }
+                """.formatted(result, result, absent, syntax.getDeclarationModel().getName(),
+                publicParameters.isEmpty() ? "" : ", " + publicParameters,
+                staticEntry == null ? "new " + mapped + "this, resultType" + arguments + ")"
+                        : staticEntry + "(this, resultType" + arguments + ")");
+        var helper = staticEntry == null ? "" : """
+
+                    static <%s,%s,%s> Iterable<%s,%s> %s(Iterable<%s,%s> receiver, TypeDescriptor resultType%s) {
+                        return new %sreceiver, resultType%s);
+                    }
+                """.formatted(checked.element(), absent, result, result, absent, staticEntry, checked.element(), absent,
+                publicParameters.isEmpty() ? "" : ", " + publicParameters, mapped, arguments);
+        var fields = String.join("", callbacks.stream().map(callback ->
+                "private final " + projectionCallback(callback, result, "R") + ";\n").toList());
+        var assignments = String.join("", callbacks.stream().map(callback ->
+                "this." + callback.binding() + " = " + callback.binding() + ";\n").toList());
+        var captures = String.join(", ", callbacks.stream().map(callback -> projectionCallback(callback, result, "R")).toList());
+        var descriptorBody = receiverAbsence
+                ? "        return TypeDescriptor.klass(Iterable.class, resultType, $mappedAbsentType$());"
+                : """
+                        // The admitted receivers inheriting the default have checked Absent=Null.
+                        return TypeDescriptor.klass(Iterable.class, resultType, TypeDescriptor.klass(Null.class));"""
+                        .indent(8).stripTrailing();
+        var absenceAccessor = receiverAbsence ? """
+                    public TypeDescriptor $mappedAbsentType$() {
+                        return source.$mappedAbsentType$();
+                    }
+
+                """ : "";
+        var classes = """
+                final class %1$s<R, A> implements Iterable<R, A>, ReifiedType {
+                    private final Iterable<?, A> source;
+                    private final TypeDescriptor resultType;
+                %2$s
+
+                    %1$s(Iterable<?, A> source, TypeDescriptor resultType%3$s) {
+                        this.source = source;
+                        this.resultType = resultType;
+                %4$s    }
+
+                    public TypeDescriptor $getType$() {
+                %12$s
+                    }
+
+                %13$s    public Iterator<R> iterator() {
+                        return new Cursor<>(resultType, %5$s%6$s);
+                    }
+
+                    private static final class Cursor<R> extends BaseIterator<R> {
+                        private final Iterator<?> source;
+                %7$s        private boolean exhausted;
+
+                        Cursor(TypeDescriptor resultType, Iterator<?> source%3$s) {
+                            super(resultType);
+                            this.source = source;
+                %8$s        }
+
+                        public java.lang.Object next() {
+                            if (exhausted) return %9$s;
+                            var element = %10$s;
+                            if (element == %9$s) {
+                                exhausted = true;
+                                return element;
+                            }
+                            return %11$s;
+                        }
+                    }
+                }
+                """.formatted(viewName, fields.indent(4).stripTrailing(), captures.isEmpty() ? "" : ", " + captures,
+                assignments.indent(8), emitter.expression(checked.open()), arguments, fields.indent(8),
+                assignments.indent(12), emitter.expression(checked.finished()), emitter.expression(checked.pull()),
+                emitter.expression(checked.yielded()), descriptorBody, absenceAccessor);
+        return new IterableComprehension(method, helper, classes);
+    }
+
+    private static String projectionCallback(Parameter callback, String declaredResult, String physicalResult) {
+        var result = ((Reference) ((Reference) callback.type()).arguments().getFirst()).binding();
+        var argument = declaredResult == null ? " extends " + result
+                : declaredResult.equals(result) ? " extends " + physicalResult : "";
+        return "Callable<?" + argument + "> " + callback.binding();
+    }
+
+    static String emitProjectionSpecifier(Tree.MethodDeclaration syntax, Declaration captured, boolean publicIterable) {
+        var emitter = new JavaEmitter();
+        var expression = emitter.expression(CheckedPredicateBody.lowerProjectionSpecifier(syntax, captured));
+        var model = syntax.getDeclarationModel();
+        var result = model.getTypeParameters().getFirst().getName();
+        var callback = CheckedPredicateBody.projectionBinding(model.getFirstParameterList().getParameters().getFirst().getName(), 0);
+        var iterable = model.getType().getSupertype(model.getUnit().getIterableDeclaration());
+        boolean erased = iterable.getTypeArgumentList().getFirst().isNothing();
+        if (erased && !publicIterable) throw new IllegalStateException("Missing public Iterable refinement slot");
+        var absent = iterable.getTypeArgumentList().getLast().getDeclaration().getName();
+        if (erased) return """
+                    @Override
+                    @SuppressWarnings("unchecked")
+                    default <%1$s> Iterable<%1$s, %5$s> %2$s(
+                            org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor resultType,
+                            Callable<? extends %1$s> %3$s) {
+                        // Empty has no elements, which makes the Ceylon Nothing view valid for every Result.
+                        return (Iterable<%1$s, %5$s>) (Iterable<?, %5$s>) %4$s;
+                    }
+                """.formatted(result, model.getName(), callback, expression, absent);
+        return """
+
+                    public <%1$s> %2$s<%1$s> %3$s(TypeDescriptor resultType, Callable<? extends %1$s> %4$s) {
+                        return %5$s;
+                    }
+                """.formatted(result, model.getType().getDeclaration().getName(), model.getName(), callback, expression);
     }
 
     static String emitCheckedProducer(CheckedPredicateBody.ObjectBody producer) {

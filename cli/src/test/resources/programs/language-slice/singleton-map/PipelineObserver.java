@@ -1,0 +1,46 @@
+package ceylon.language;
+
+import ceylon.language.impl.BaseIterator;
+import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
+
+public class PipelineObserver {
+    private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
+    private static final TypeDescriptor ARGS = TypeDescriptor.klass(Tuple.class, INTEGER, INTEGER,
+            TypeDescriptor.klass(Empty.class));
+
+    public static void main(java.lang.String[] args) {
+        Iterable<Integer, Null> input = () -> new BaseIterator<Integer>(INTEGER) {
+            private int pulls;
+
+            @Override public java.lang.Object next() {
+                return switch (++pulls) {
+                    case 1 -> Integer.instance(20);
+                    case 2 -> finished_.get_();
+                    default -> throw new AssertionError("Mapped cursor pulled an exhausted source");
+                };
+            }
+        };
+        var first = new AbstractCallable<Integer>(INTEGER, ARGS, "first", (short) -1) {
+            @Override public Integer $call$(java.lang.Object item) {
+                System.out.println("first " + ((Integer) item).longValue());
+                return Integer.instance(((Integer) item).longValue() + 1);
+            }
+        };
+        var second = new AbstractCallable<Integer>(INTEGER, ARGS, "second", (short) -1) {
+            @Override public Integer $call$(java.lang.Object item) {
+                System.out.println("second " + ((Integer) item).longValue());
+                return Integer.instance(((Integer) item).longValue() * 2);
+            }
+        };
+        var composed = CheckedPipeline.composed(input, INTEGER, first, second).iterator();
+        var direct = CheckedPipeline.direct(input, INTEGER, first, second).iterator();
+        System.out.println("cursors ready");
+        System.out.println(((Integer) composed.next()).longValue());
+        System.out.println(((Integer) direct.next()).longValue());
+        if (composed.next() != finished_.get_() || direct.next() != finished_.get_()
+                || composed.next() != finished_.get_() || direct.next() != finished_.get_()) {
+            throw new AssertionError("Expected both cursors to finish after one element");
+        }
+    }
+}
