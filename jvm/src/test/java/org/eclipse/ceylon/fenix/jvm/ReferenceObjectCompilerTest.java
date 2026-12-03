@@ -26,6 +26,37 @@ class ReferenceObjectCompilerTest {
         return result;
     }
 
+    @Test void checkedMemberClassCapturesItsAppliedOuterAndOrdersNamedOperands() throws Exception {
+        execute("""
+                class Shelf<Item>(shared Item original) {
+                    shared class Place(Item first, Item second) {
+                        shared Item outerItem => outer.original;
+                        shared Item initial => first;
+                        shared Item follow => second;
+                        shared Item accept(Item input) => input;
+                    }
+                }
+                Shelf<Integer> open(Shelf<Integer> source) { print("open"); return source; }
+                Integer mark(Integer item) { print(item); return item; }
+                shared void run() {
+                    value north = Shelf<Integer>(20);
+                    value south = Shelf<Integer>(90);
+                    value words = Shelf<String>("shelf");
+                    value left = open(north).Place { second=mark(8); first=mark(3); };
+                    value right = south.Place(4,6);
+                    value word = words.Place("first","second");
+                    print(left.outerItem);
+                    print(left.initial);
+                    print(left.follow);
+                    print(right.outerItem);
+                    print(right.accept(11));
+                    print(word.outerItem);
+                    print(word.initial);
+                    print(word.accept("kept"));
+                }
+                """, "open\n8\n3\n20\n3\n8\n90\n11\nshelf\nfirst\nkept\n");
+    }
+
     @Test void inheritedLiteralStateAndExactBaseFormalDispatch() throws Exception {
         execute("""
             abstract class Direction(shared actual String string) of east | west {

@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `0c9db4d5b4ee44650636fad8316c69be5861c90c`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `c2011722b92940d2df0facd5dce15bc2d02297b2`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -79,6 +79,9 @@ The approved native ordering checkpoint uses the actual Array sort, clone and st
 
 The approved List projection checkpoint runs the original sized List copy, the native Array subtype copy, and checked List, ArraySequence and Empty projection bodies. Retained Range ordering and the overflow-before-cursor path run in the embedded compiler. The clean suite ran 752 tests in 482.611 seconds with 644 passes and 108 failures.
 [Indexed List implementation and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-indexed-list-copy-and-projection) · [Frozen List evidence](docs/history/development-feedback.md#checked-indexed-list-copy-and-projection)
+
+The approved member-class checkpoint executes the original Sequence.Reverse with an enclosing sequence captured per instance. The verified paths cover independent replay, positional and endpoint reads, and bracket, named and retained spans. The clean suite ran 754 tests in 470.433 seconds with 646 passes and 108 failures.
+[Checked member classes and Reverse](docs/history/r4-gate-audit.md#m24-checked-member-classes-and-reverse) · [Frozen Reverse evidence](docs/history/development-feedback.md#checked-member-classes-and-reverse)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

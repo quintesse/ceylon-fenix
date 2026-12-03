@@ -19544,3 +19544,24 @@ The prior total of 108 remaining failures is unchanged. Three historic
 tests changed from source diagnostics to preserved assertions. No
 failure became an internal error and no old pass was lost.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence/status-vs-native-ordering.json>)
+
+### Checked member classes and Reverse
+
+The seven final focused selectors passed in 23 seconds. They cover
+the new checked member-class and Reverse cases, the original Range
+clipping and rejection boundaries, fresh local cursors, native
+ArraySequence reads with pinned Integer boxes, and eager virtual
+sequence defaults. The matching clean check ran in a sibling-free
+checkout of tree `c2011722b92940d2df0facd5dce15bc2d02297b2` with Windows 11 Pro build 26200,
+Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 470.433 seconds. Of 754 tests, 646 passed,
+108 failed and zero were skipped. CLI passed 102 of 140, JVM passed
+370 of 440 and the typechecker passed all 174. All 1,986 inputs and
+three runtime pins matched. Two new tests passed. No prior status
+or failure classification changed.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-checked-reverse-views-round-2-20261203/evidence>)

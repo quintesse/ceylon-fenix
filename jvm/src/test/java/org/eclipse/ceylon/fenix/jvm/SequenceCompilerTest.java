@@ -1771,6 +1771,39 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
     }
 
+    @Test void checkedReverseRetainsItsSequenceAndRoutesDirectAndBoundSpans() throws Exception {
+        var fixture = """
+                Integer?[](Integer,Integer) spanOf(Integer?[] source) => source.span;
+                void show(Integer?[] source) { for (item in source) { print(item else -1); } }
+                Integer mark(Integer position) { print(position); return position; }
+                shared void run() {
+                    value left = {9,null,7,5}.sequence();
+                    value right = {6,null,2}.sequence();
+                    value reversed = left.reversed;
+                    value adjacent = right.reversed;
+                    print(reversed.first else -2);
+                    print(adjacent.last else -2);
+                    show(reversed);
+                    show(adjacent);
+                    show(reversed.reversed);
+                    show(spanOf(reversed)(1,2));
+                    show(reversed.span { to=mark(2); from=mark(1); });
+                    print(reversed[-9223372036854775807-1 .. 9223372036854775807].empty);
+                }
+                """;
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("checked-reverse.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-reverse")));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("5\n6\n5\n7\n-1\n9\n2\n-1\n6\n9\n-1\n7\n5\n7\n-1\n2\n1\n7\n-1\ntrue\n", run.output());
+        var sources = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(sources.contains("Sequence.ceylon\t122\t"));
+        assertTrue(sources.contains("Sequence.ceylon\t296\t"));
+        assertTrue(sources.contains("Array.java\t1922\t"));
+    }
+
     @Test void reverseSlicesWorkWithoutSubsequenceProducers() throws Exception {
         var source = new SourceUnit("reverse-slices.ceylon", "", """
             Integer[](Integer,Integer) retainSpan(Integer[] xs) => xs.span;

@@ -3629,3 +3629,12 @@ List.ceylon, Sequence.ceylon, ArraySequence.ceylon and Empty.ceylon
 are unchanged. Their actual checked refinements, iterator bodies,
 and eager projection are compiled against the private array and
 indexed List carriers. The public Ceylon declarations stay intact.
+
+## M24 checked sequence Reverse and endpoint reads
+
+The original Sequence.ceylon Reverse and ArraySequence.ceylon
+endpoint implementations remain unchanged. The checked enclosing
+reference is captured by the same construction machinery used by
+ordinary source member classes. The exact native Array.java endpoint
+bodies bind physical object-array storage and map to their original
+source lines. Existing byte pins and public declarations remain intact.

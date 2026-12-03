@@ -103,6 +103,13 @@ final class NativeArraySource {
         return Bodies.source.arrayCopy();
     }
 
+    static Body elementRead(String javaGetter) {
+        var matches = Bodies.members.stream().filter(member -> member.publicMember() && member.name().equals(javaGetter)
+                && member.result().equals("Element") && member.body().parameters().isEmpty()).toList();
+        if (matches.size() != 1) throw new IllegalStateException("No unique authenticated Array element read: " + javaGetter);
+        return matches.getFirst().body();
+    }
+
     static Body predicate(String checkedName) {
         var matches = Bodies.members.stream().filter(member -> member.publicMember() && member.name().equals(checkedName)
                 && member.result().equals("Element") && member.body().parameters().size() == 1

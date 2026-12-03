@@ -5823,3 +5823,32 @@ freeze was superseded after stock review exposed dynamic Array copies
 falling into the List branch. The second executes the native Array
 branch before the List branch and verifies the unchanged runtime pins.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-list-copy-evidence-20261203/independent review>)
+
+### M24 checked member classes and Reverse
+
+A checked member-class initializer evaluates the enclosing instance
+once before the supplied arguments and retains it in the new object.
+Named arguments retain written evaluation order and reach their
+checked constructor parameters. Integer and String applications of
+an independently authored generic enclosing class exercise distinct
+physical carriers. Separate allocations keep their own enclosing
+instance, values and virtual reads.
+
+The original Sequence Reverse implementation is admitted for
+authenticated private materializations and canonical Empty through
+checked receiver flow. It retains the actual sequence and original
+reversal involution. Tests cover two live enclosing instances,
+distinct cursors, repeated Finished, the native Array endpoint bodies,
+checked signed positions, and direct, bracket and retained spans.
+Previously admitted stored Range dispatch stays on its checked
+refinements. Sequence Subsequence, trimming and mixed virtual slot
+sets require further selected-body support. Qualified member-class
+types at independently declared helper boundaries are still located.
+
+The first freeze widened the existing List projection proof and
+selected native endpoint refinements beyond the new scope. It also
+intercepted an unimplemented sibling view. Four prior tests failed.
+The second freeze restored the original List proof and scoped
+endpoint and view-body demand. Independent review approved frozen
+tree `c2011722b92940d2df0facd5dce15bc2d02297b2`. Both new tests passed, with all prior statuses intact.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-checked-reverse-views-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-checked-views-evidence-20261203/independent review>)

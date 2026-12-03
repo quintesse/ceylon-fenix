@@ -388,6 +388,7 @@ final class ScalarIr {
     record ArrayListCopy(Reference source, String sizeSlot, NativeArraySource.Body body) {}
     record ArrayListSlots(String size, String empty, String indexed) {}
     record ArrayPredicate(String slot, NativeArraySource.Body source) {}
+    record ArrayElementRead(String slot, NativeArraySource.Body source) {}
     record ArraySlice(String slot, String sourceName, NativeArraySource.Body source) {}
     record ArrayOrdering(String slot, Callable callback, Reference comparison, Map<String, Reference> cases,
                          String mutationName, NativeArraySource.Body source, String storageName, NativeArraySource.Body storage,
@@ -401,11 +402,13 @@ final class ScalarIr {
                       Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
                       Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability,
                       ArrayListSlots listSlots, NativeArraySource.Body actualCopy,
-                      Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices, ArrayOrdering ordering) {
+                      Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices, ArrayOrdering ordering,
+                      List<ArrayElementRead> elementReads) {
         ArrayOwner {
             listCopies = List.copyOf(listCopies);
             predicates = List.copyOf(predicates);
             slices = List.copyOf(slices);
+            elementReads = List.copyOf(elementReads);
         }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";

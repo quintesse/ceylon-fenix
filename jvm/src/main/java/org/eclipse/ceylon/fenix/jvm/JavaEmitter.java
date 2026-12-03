@@ -966,7 +966,7 @@ final class JavaEmitter {
         var interfaces = array.indexedList() == null ? "" : " implements " + type(array.indexedList());
         line("private static final class " + name + interfaces + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) line("private final int size;", array.constructor());
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null || !array.elementReads().isEmpty()) line("private final int size;", array.constructor());
         if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
             line("private static final Object[] EMPTY_ARRAY = new Object[0];", array.constructor());
             line("private final Object array;", array.constructor());
@@ -1014,7 +1014,7 @@ final class JavaEmitter {
         line("}", null);
         line("elements = list.toArray();", array.constructor());
         if (!array.listCopies().isEmpty()) line("}", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) line("size = elements.length;", array.constructor());
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null || !array.elementReads().isEmpty()) line("size = elements.length;", array.constructor());
         if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
             line("array = elements;", array.constructor());
             line("$reifiedElement = " + (array.retainsElementNullability() ? "permitsNull" : "false") + ";", array.constructor());
@@ -1037,10 +1037,15 @@ final class JavaEmitter {
             line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
             line("}", null);
         }
-        if (!array.predicates().isEmpty() || array.ordering() != null) {
+        if (!array.predicates().isEmpty() || array.ordering() != null || !array.elementReads().isEmpty()) {
             line("@SuppressWarnings(\"unchecked\") private <Element> Element unsafeItem(int index) {", array.constructor());
             line("return (Element) elements[index];", array.constructor());
             line("}", array.constructor());
+        }
+        for (var read : array.elementReads()) {
+            var body = read.source();
+            line("private Object " + read.slot() + "() {", body.location());
+            emitBoundArrayBody(body, body.rebound(name));
         }
         if (!array.predicates().isEmpty()) {
             line("private interface $Predicate<Element> { java.lang.Boolean $call$(Element element); }", array.constructor());
