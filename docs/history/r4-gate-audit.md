@@ -5788,3 +5788,38 @@ rejection arms now exercise legal native Array ordering. Their other
 values and unrepresented iterator/view defaults remain bounded by
 source-located diagnostics.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-order-evidence-20261203/independent review>)
+
+### M24 demand recovery for indexed List copy and projection
+
+The private Array constructor dynamically selects the actual
+Array subtype copy, the sized List copy, or the ordinary Iterable
+path. The authenticated native List and Array code uses the Object[]
+storage branch. Tests observe size before cursor acquisition, exactly
+the declared number of pulls, overflow before allocation or callback,
+shallow identity and independent storage. A value passed through a
+widened private stream retains the selected physical owner and behavior.
+
+Retained Range ordering captures its receiver once and invokes the
+original Sequence, List-copy and native comparison dependencies later.
+The historic compound Range failure test still stops at the preserved
+short AssertionError text expectation for Measure. A separate maintained
+test runs the original oversized fifth operation and proves that it
+throws before acquiring a cursor or invoking a comparator.
+
+Array and ArraySequence projection runs through the checked List
+iterator and indexed access, or the actual Empty or ordinary Iterable
+refinement as appropriate. Closed nullable result descriptors survive
+eager callback evaluation and traversal. The two historic collector
+fixtures reached the preserved private IR assertions after expected
+stdout. Prior negative cases for Array copy, an ordinary generic
+stream contract and a source-written projection refinement now
+execute. The remaining receiver and typechecking arms retain their
+located diagnostics. Broader Range and Sequence-view composition
+still needs dedicated lowering and receiver proofs.
+
+Independent review approved frozen tree `0c9db4d5b4ee44650636fad8316c69be5861c90c`. No previous pass
+was lost and no same-status case acquired an internal failure. The first
+freeze was superseded after stock review exposed dynamic Array copies
+falling into the List branch. The second executes the native Array
+branch before the List branch and verifies the unchanged runtime pins.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-list-copy-evidence-20261203/independent review>)

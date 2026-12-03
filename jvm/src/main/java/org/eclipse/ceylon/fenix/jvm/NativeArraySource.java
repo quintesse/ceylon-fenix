@@ -2,6 +2,7 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import com.sun.source.tree.BinaryTree;
 import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.DefaultCaseLabelTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.IdentifierTree;
 import com.sun.source.tree.IfTree;
@@ -10,6 +11,8 @@ import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.ParameterizedTypeTree;
 import com.sun.source.tree.ParenthesizedTree;
+import com.sun.source.tree.StatementTree;
+import com.sun.source.tree.SwitchTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.TypeCastTree;
 import com.sun.source.tree.VariableTree;
@@ -86,6 +89,19 @@ final class NativeArraySource {
     private record Dependencies(List<Binding> bindings, List<Call> calls, List<PhysicalBranch> branches) {}
 
     private record Member(String name, String result, Body body, boolean publicMember) {}
+    private record Source(List<Member> members, Body listCopy, Body arrayCopy) {}
+
+    static Body listCopy() {
+        if (Bodies.source.listCopy() == null)
+            throw new IllegalStateException("Pinned Array source has no object-array List copy body");
+        return Bodies.source.listCopy();
+    }
+
+    static Body arrayCopy() {
+        if (Bodies.source.arrayCopy() == null)
+            throw new IllegalStateException("Pinned Array source has no object-array copy body");
+        return Bodies.source.arrayCopy();
+    }
 
     static Body predicate(String checkedName) {
         var matches = Bodies.members.stream().filter(member -> member.publicMember() && member.name().equals(checkedName)
@@ -133,7 +149,8 @@ final class NativeArraySource {
     }
 
     private static final class Bodies {
-        private static final List<Member> members = read();
+        private static final Source source = read();
+        private static final List<Member> members = source.members();
     }
 
     private static Dependencies dependencies(MethodTree method, ClassTree owner, CompilationUnitTree unit,
@@ -181,6 +198,14 @@ final class NativeArraySource {
                                     && callable.getType() instanceof IdentifierTree ownerType
                                     && ownerType.getName().contentEquals("Callable"))) {
                         bindMember(member);
+                    } else if (member.getIdentifier().contentEquals("getArrayElementClass")
+                            && call.getArguments().isEmpty()
+                            && method.getParameters().stream().anyMatch(parameter ->
+                                parameter.getName().contentEquals(qualifier.getName())
+                                    && parameter.getType() instanceof IdentifierTree ownerType
+                                    && ownerType.getName().contentEquals("TypeDescriptor"))) {
+                        bind(call, null, "$elementClass");
+                        return null;
                     } else if (member.getIdentifier().contentEquals("get_") && call.getArguments().isEmpty()) {
                         bind(call, null, qualifier.getName().toString());
                         return null;
@@ -215,6 +240,10 @@ final class NativeArraySource {
                 if (local.getType() instanceof ParameterizedTypeTree applied
                         && applied.getType() instanceof IdentifierTree name && name.getName().contentEquals(owner.getSimpleName()))
                     bind(applied, null, owner.getSimpleName().toString());
+                if (local.getType() instanceof ParameterizedTypeTree applied
+                        && applied.getType() instanceof IdentifierTree name && name.getName().contentEquals("Iterator")) {
+                    bind(applied, null, name.getName().toString());
+                }
                 return super.visitVariable(local, context);
             }
 
@@ -235,7 +264,8 @@ final class NativeArraySource {
             @Override public Void visitIdentifier(IdentifierTree name, Void context) {
                 var spelling = name.getName().toString();
                 if (types.containsKey(spelling)) bind(name, types.get(spelling), null);
-                else if (spelling.equals("Comparison") || spelling.equals("objectArray") || spelling.equals("AssertionError"))
+                else if (spelling.equals("Comparison") || spelling.equals("objectArray") || spelling.equals("AssertionError")
+                        || spelling.equals("Util"))
                     bind(name, null, spelling);
                 return super.visitIdentifier(name, context);
             }
@@ -267,7 +297,52 @@ final class NativeArraySource {
                 List.copyOf(calls), List.copyOf(branches));
     }
 
-    private static List<Member> read() {
+    private static boolean storageCopy(MethodTree method, String input) {
+        return method.getModifiers().getFlags().contains(Modifier.STATIC)
+                && method.getReturnType().toString().equals("java.lang.Object")
+                && method.getParameters().stream().map(parameter -> parameter.getType().toString()).toList()
+                    .equals(List.of("TypeDescriptor", input + "<? extends Element>"));
+    }
+
+    private static Body objectStorageCopy(MethodTree method, ClassTree owner, CompilationUnitTree unit,
+            SourcePositions positions, Map<String, String> imports, Map<String, String> types, String text) {
+        var declarations = method.getBody().getStatements();
+        var kept = new ArrayList<StatementTree>();
+        for (var statement : declarations) {
+            if (statement instanceof VariableTree)
+                kept.add(statement);
+            if (statement instanceof SwitchTree alternatives)
+                for (var arm : alternatives.getCases())
+                    if (arm.getLabels().stream().anyMatch(DefaultCaseLabelTree.class::isInstance))
+                        kept.addAll(arm.getStatements());
+        }
+        if (kept.size() < 3)
+            throw new IllegalStateException("Pinned Array copy has no object storage branch");
+
+        long start = positions.getStartPosition(unit, method.getBody());
+        long end = positions.getEndPosition(unit, method.getBody());
+        var at = new Location(ORIGIN, Math.toIntExact(unit.getLineMap().getLineNumber(start)),
+                Math.toIntExact(unit.getLineMap().getColumnNumber(start)));
+        var original = text.substring(Math.toIntExact(start), Math.toIntExact(end));
+        var projected = new StringBuilder(original.replaceAll("[^\r\n]", " "));
+        projected.setCharAt(0, original.charAt(0));
+        projected.setCharAt(projected.length() - 1, original.charAt(original.length() - 1));
+        var retained = new ArrayList<Range>();
+        for (var statement : kept) {
+            var first = Math.toIntExact(positions.getStartPosition(unit, statement) - start);
+            var last = Math.toIntExact(positions.getEndPosition(unit, statement) - start);
+            projected.replace(first, last, original.substring(first, last));
+            retained.add(new Range(first, last));
+        }
+        var deps = dependencies(method, owner, unit, positions, imports, types, start);
+        var bindings = deps.bindings().stream().filter(binding -> retained.stream().anyMatch(range ->
+                range.contains(binding.start()) && range.contains(binding.end() - 1))).toList();
+        var source = method.getParameters().getLast();
+        var parameters = List.of(new Parameter(source.getType().toString(), source.getName().toString()));
+        return new Body(parameters, projected.toString(), at, bindings, List.of(), List.of());
+    }
+
+    private static Source read() {
         try {
             var bytes = readPinned(ARRAY, DIGEST);
             var file = Files.createTempFile("fenix-native-array-", ".java");
@@ -283,10 +358,21 @@ final class NativeArraySource {
                         throw new IllegalStateException("Pinned Array source has an unexpected package");
                     var imports = bindingImports(unit, true);
                     var types = bindingImports(unit, false);
+                    Body listCopy = null;
+                    Body arrayCopy = null;
                     for (var item : owner.getMembers()) {
                         if (!(item instanceof MethodTree method)
-                                || method.getModifiers().getFlags().contains(Modifier.STATIC)
                                 || method.getReturnType() == null || method.getBody() == null) continue;
+                        if (method.getModifiers().getFlags().contains(Modifier.STATIC)) {
+                            if (storageCopy(method, "List")) {
+                                if (listCopy != null) throw new IllegalStateException("Ambiguous native copy from List");
+                                listCopy = objectStorageCopy(method, owner, unit, positions, imports, types, text);
+                            } else if (storageCopy(method, owner.getSimpleName().toString())) {
+                                if (arrayCopy != null) throw new IllegalStateException("Ambiguous native copy from Array");
+                                arrayCopy = objectStorageCopy(method, owner, unit, positions, imports, types, text);
+                            }
+                            continue;
+                        }
                         long begin = positions.getStartPosition(unit, method.getBody());
                         long end = positions.getEndPosition(unit, method.getBody());
                         var at = new Location(ORIGIN, Math.toIntExact(unit.getLineMap().getLineNumber(begin)),
@@ -299,7 +385,7 @@ final class NativeArraySource {
                                         dependencies.bindings(), dependencies.calls(), dependencies.branches()),
                                 method.getModifiers().getFlags().contains(Modifier.PUBLIC)));
                     }
-                    return List.copyOf(members);
+                    return new Source(List.copyOf(members), listCopy, arrayCopy);
                 }).getFirst();
             } finally {
                 Files.delete(file);

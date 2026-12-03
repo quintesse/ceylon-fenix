@@ -385,7 +385,8 @@ final class ScalarIr {
     record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
-    record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
+    record ArrayListCopy(Reference source, String sizeSlot, NativeArraySource.Body body) {}
+    record ArrayListSlots(String size, String empty, String indexed) {}
     record ArrayPredicate(String slot, NativeArraySource.Body source) {}
     record ArraySlice(String slot, String sourceName, NativeArraySource.Body source) {}
     record ArrayOrdering(String slot, Callable callback, Reference comparison, Map<String, Reference> cases,
@@ -399,6 +400,7 @@ final class ScalarIr {
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
                       Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability,
+                      ArrayListSlots listSlots, NativeArraySource.Body actualCopy,
                       Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices, ArrayOrdering ordering) {
         ArrayOwner {
             listCopies = List.copyOf(listCopies);

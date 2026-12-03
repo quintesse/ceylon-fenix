@@ -19522,3 +19522,25 @@ Comparison test and two fresh tests passed. No previous pass was lost.
 Independent review audited 16 changed already-red messages and
 confirmed 26 fixture and mode combinations in classes and JARs.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence/status-vs-native-slices.json>)
+
+### Checked indexed List copy and projection
+
+The eight final focused selectors passed in 27 seconds. They cover
+genuine native copies, checked inherited/actual projection, nullable
+results, old native slices and ordering, and the original Comparison
+loader witnesses. The matching clean check ran in a sibling-free
+checkout of tree `0c9db4d5b4ee44650636fad8316c69be5861c90c` with Windows 11 Pro build 26200,
+Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 482.611 seconds. Of 752 tests, 644 passed,
+108 failed and zero were skipped. CLI passed 102 of 140, JVM passed 368 of
+438 and the typechecker passed all 174. All 1,986 inputs and the three
+runtime pins matched before and after the run. Four new tests passed.
+The prior total of 108 remaining failures is unchanged. Three historic
+tests changed from source diagnostics to preserved assertions. No
+failure became an internal error and no old pass was lost.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-indexed-list-projection-round-2-20261203/evidence/status-vs-native-ordering.json>)

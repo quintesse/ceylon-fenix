@@ -1895,6 +1895,70 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         }
     }
 
+    @Test void arrayCopyPreservesTheActualStorageAndIsolatesMutation() throws Exception {
+        var source = new SourceUnit("array-copy.ceylon", "", """
+                shared void run() {
+                    value original = Array<Integer?>({4,null,2});
+                    value copy = Array(original);
+                    original.sortInPlace((Integer? left, Integer? right) => (left else -1) <=> (right else -1));
+                    for (n in original) { print(n else -1); }
+                    for (n in copy) { print(n else -1); }
+                }
+                """);
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("array-copy")));
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("-1\n2\n4\n4\n-1\n2\n", run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t479\t"), map);
+        assertFalse(map.contains("language/runtime/ceylon/language/Array.java\t305\t"), map);
+    }
+
+    @Test void checkedListProjectionUsesActualRefinementsAndReplaysNullableResults() throws Exception {
+        var source = new SourceUnit("projection.ceylon", "", """
+                Integer? transform(Integer n) {
+                    print(n);
+                    return n!=5 then n*10;
+                }
+                Integer?[] through({Integer*} source) => source.collect(transform);
+                void read(Integer?[] values) {
+                    for (n in values) { print(n else -1); }
+                }
+                shared void run() {
+                    value fromArray = Array({4,5}).collect(transform);
+                    print("native copied");
+                    read(fromArray);
+                    read(fromArray);
+                    value actual = {7,5}.sequence();
+                    value checked = through(actual);
+                    print("sequence copied");
+                    read(checked);
+                    value absent = empty.collect<Integer?>(transform);
+                    print(absent.empty);
+                    value plain = through({1,5});
+                    print("ordinary copied");
+                    read(plain);
+                }
+                """);
+        var result = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-list-projection")));
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("4\n5\nnative copied\n40\n-1\n40\n-1\n7\n5\nsequence copied\n70\n-1\ntrue\n"
+                + "1\n5\nordinary copied\n10\n-1\n", run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/List.ceylon\t640\t"), map);
+        assertTrue(map.contains("/ArraySequence.ceylon\t95\t"), map);
+        assertTrue(map.contains("/Empty.ceylon\t181\t"), map);
+        assertTrue(map.contains("/Iterable.ceylon\t936\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
+    }
+
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {
         var source = new SourceUnit("collect.ceylon", "", """
             Boolean project(Integer n) { print(n); return n==7; }

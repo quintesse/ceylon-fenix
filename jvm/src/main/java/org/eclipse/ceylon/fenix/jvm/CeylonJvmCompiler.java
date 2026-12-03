@@ -102,7 +102,9 @@ public final class CeylonJvmCompiler {
         if ((firstAccess || needsAssertion) && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
             nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
-        boolean arrayUtilities = application.array() != null && !application.array().slices().isEmpty()
+        boolean arrayUtilities = application.array() != null
+                && (!application.array().slices().isEmpty() || !application.array().listCopies().isEmpty()
+                    || application.array().actualCopy() != null)
                 && (runtime == null || !runtime.owns(NativeArraySource.UTILITY_OWNER));
         if (arrayUtilities) dependencies.rejectBinaryCollision(NativeArraySource.UTILITY_OWNER);
         dependencies.recheck();

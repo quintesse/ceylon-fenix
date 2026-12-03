@@ -963,19 +963,49 @@ final class JavaEmitter {
         var name = type(array.type());
         var cursor = type(array.iterator());
         var finished = singleton(array.finished());
-        line("private static final class " + name + " {", array.constructor());
+        var interfaces = array.indexedList() == null ? "" : " implements " + type(array.indexedList());
+        line("private static final class " + name + interfaces + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || array.ordering() != null) line("private final int size;", array.constructor());
-        if (!array.slices().isEmpty() || array.ordering() != null) {
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) line("private final int size;", array.constructor());
+        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
             line("private static final Object[] EMPTY_ARRAY = new Object[0];", array.constructor());
             line("private final Object array;", array.constructor());
             line("private final boolean $reifiedElement;", array.constructor());
         }
         if (array.retainsElementNullability())
             line("private final boolean permitsNull;", array.constructor());
+        for (var copy : array.listCopies()) {
+            var body = copy.body();
+            line("private static Object $copiedList(" + type(copy.source()) + " " + body.parameter() + ") {", body.location());
+            var symbols = Map.of("getSize", copy.sizeSlot(), "iterator", array.iteratorSlot(), "next", array.nextSlot(),
+                    "Iterator", cursor, "Util", NativeArraySource.UTILITY_OWNER, "$elementClass", "Object.class");
+            emitBoundArrayBody(body, body.rebound(name, symbols), false);
+        }
         var nullability = array.retainsElementNullability() ? ", boolean permitsNull" : "";
+        if (array.actualCopy() != null) {
+            var body = array.actualCopy();
+            var source = body.parameter();
+            line("private " + name + "(" + name + " " + source + nullability + ") {", array.constructor());
+            line("this(" + (array.retainsElementNullability() ? "permitsNull" : "false") + ", $copiedArray(" + source + "));", body.location());
+            line("}", body.location());
+            line("private static Object $copiedArray(" + name + " " + source + ") {", body.location());
+            var symbols = Map.of("getSize", ArrayOwner.SIZE, "getFromFirst", ArrayOwner.INDEXED,
+                    "Util", NativeArraySource.UTILITY_OWNER, "$elementClass", "Object.class");
+            emitBoundArrayBody(body, body.rebound(name, symbols), false);
+        }
         line("private " + name + "(" + type(array.iterable()) + " source" + nullability + ") {", array.constructor());
         if (array.retainsElementNullability()) line("this.permitsNull = permitsNull;", array.constructor());
+        if (!array.listCopies().isEmpty()) {
+            var copy = array.listCopies().getFirst();
+            if (array.indexedList() != null && array.actualCopy() != null) {
+                line("if (source instanceof " + name + " values) {", array.constructor());
+                line("elements = (java.lang.Object[]) $copiedArray(values);", array.actualCopy().location());
+                line("} else ", array.constructor());
+            }
+            line("if (source instanceof " + type(copy.source()) + " values) {", array.constructor());
+            line("elements = (java.lang.Object[]) $copiedList(values);", copy.body().location());
+            line("} else {", array.constructor());
+        }
         line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
         line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
         line("java.lang.Object elem;", array.constructor());
@@ -983,8 +1013,9 @@ final class JavaEmitter {
         line("list.add(elem);", array.constructor());
         line("}", null);
         line("elements = list.toArray();", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || array.ordering() != null) line("size = elements.length;", array.constructor());
-        if (!array.slices().isEmpty() || array.ordering() != null) {
+        if (!array.listCopies().isEmpty()) line("}", array.constructor());
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) line("size = elements.length;", array.constructor());
+        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
             line("array = elements;", array.constructor());
             line("$reifiedElement = " + (array.retainsElementNullability() ? "permitsNull" : "false") + ";", array.constructor());
         }
@@ -994,6 +1025,13 @@ final class JavaEmitter {
         if (array.retainsElementNullability())
             line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return permitsNull; }", array.constructor());
         line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
+        if (array.listSlots() != null) {
+            var slots = array.listSlots();
+            line("public " + cursor + " " + array.iteratorSlot() + "() { return " + ArrayOwner.ITERATOR + "(); }", array.cursor());
+            line("public long " + slots.size() + "() { return " + ArrayOwner.SIZE + "(); }", array.size());
+            line("public boolean " + slots.empty() + "() { return " + ArrayOwner.EMPTY + "(); }", array.empty());
+            line("public Object " + slots.indexed() + "(long index) { return " + ArrayOwner.INDEXED + "(index); }", array.indexed());
+        }
         if (array.indexed() != null) {
             line("public java.lang.Object " + ArrayOwner.INDEXED + "(long index) {", array.indexed());
             line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
@@ -1018,7 +1056,7 @@ final class JavaEmitter {
                     line(lines[i].strip(), new Location(origin.source(), origin.line() + i, i == 0 ? origin.column() : 1));
             }
         }
-        if (!array.slices().isEmpty() || (array.ordering() != null && array.ordering().snapshot() != null)) {
+        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || (array.ordering() != null && array.ordering().snapshot() != null)) {
             line("private " + name + "(boolean metadata, Object storage) {", array.constructor());
             line("array = storage;", array.constructor());
             line("elements = (Object[]) storage;", array.constructor());
@@ -1523,13 +1561,16 @@ final class JavaEmitter {
             case BooleanLiteral x -> Boolean.toString(x.value());
             case StringLiteral x -> quote(x.value());
             case LineSeparator x -> reference("java.lang.System") + ".lineSeparator()";
-            case NullLiteral x -> "null";
+            case NullLiteral x -> library == null ? mapped(x, "null") : "null";
             case LocalRead x -> x.binding();
             case IntegerCellRead x -> x.binding() + "[0]";
             case ThisExpr x -> instance;
             case FieldRead x -> (x.receiver() == null ? instance : "(" + expression(x.receiver()) + ")") + "." + x.binding();
-            case SingletonRead x -> x.singleton().binding().equals(LanguageRuntime.SINGLETON)
-                    ? "((" + type(x.singleton()) + ") " + singleton(x.singleton()) + ")" : singleton(x.singleton());
+            case SingletonRead x -> {
+                var value = x.singleton().binding().equals(LanguageRuntime.SINGLETON)
+                        ? "((" + type(x.singleton()) + ") " + singleton(x.singleton()) + ")" : singleton(x.singleton());
+                yield library == null ? mapped(x, value) : value;
+            }
             case UnaryExpr x -> "(" + x.operator().symbol + "(" + expression(x.operand()) + "))";
             case BinaryExpr x -> {
                 var left = expression(x.left()); var right = expression(x.right());
@@ -1664,10 +1705,17 @@ final class JavaEmitter {
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
     private void emitBoundArrayBody(NativeArraySource.Body source, String java) {
+        emitBoundArrayBody(source, java, true);
+    }
+
+    private void emitBoundArrayBody(NativeArraySource.Body source, String java, boolean mapBlankLines) {
         var at = source.location();
         var lines = java.split("\\R");
-        for (int i = 1; i < lines.length; i++)
-            line(lines[i].strip(), new Location(at.source(), at.line() + i, 1));
+        for (int i = 1; i < lines.length; i++) {
+            var statement = lines[i].strip();
+            var origin = mapBlankLines || !statement.isEmpty() ? new Location(at.source(), at.line() + i, 1) : null;
+            line(statement, origin);
+        }
     }
 
     private String hostScalarBox(Kind kind) {

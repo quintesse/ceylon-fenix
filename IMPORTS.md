@@ -3614,3 +3614,18 @@ two operands and result, and the original Comparison cases retain
 their owner identity. Comparison.ceylon and ArraySequence.ceylon are
 unchanged. Explicit upstream linkage proves the numeric comparator and
 case descriptors against the existing pinned archive.
+
+## M24 indexed List and Array native copies
+
+The existing authenticated Array.java is unchanged. The native
+constructor binds the original createArrayFromList and
+createArrayFromArray dependencies and retains their object storage
+branch with the JDK Object[] descriptor. The source map retains
+actual checked size, acquisition and copy statements. The old
+adapted Util owner is staged only when its matching native check
+is needed and the authenticated runtime did not supply it.
+
+List.ceylon, Sequence.ceylon, ArraySequence.ceylon and Empty.ceylon
+are unchanged. Their actual checked refinements, iterator bodies,
+and eager projection are compiled against the private array and
+indexed List carriers. The public Ceylon declarations stay intact.

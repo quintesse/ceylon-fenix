@@ -493,6 +493,64 @@ class LoopCompilerTest {
         }
     }
 
+    @Test void sortingSlicedRangeChecksNativeListSizeBeforeComparing() throws Exception {
+        var result = helper.compile("""
+                Comparison compare(Integer left, Integer right) {
+                    print("compared");
+                    return left <=> right;
+                }
+                shared void run() {
+                    value range = 0..4294967295;
+                    value sorted = range[0...].sort(compare);
+                    print(sorted.size);
+                }
+                """);
+        var classes = helper.classes(result);
+        var run = helper.tool("java", "-Xmx32m", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(1, run.exit(), run.output());
+        assertTrue(run.output().startsWith("Exception in thread \"main\" ceylon.language.OverflowException "
+                + "\"4294967296 cannot be safely converted into a 32-bit integer\""), run.output());
+        assertFalse(run.output().contains("compared"), run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Sequence.ceylon\t153\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
+    }
+
+    @Test void retainedRangeOrderingCopiesTheOriginalListAtInvocation() throws Exception {
+        var result = helper.compile("""
+                Range<Integer> receiver(Integer first, Integer last) {
+                    print("receiver");
+                    return first..last;
+                }
+                Comparison comparing(Integer left, Integer right) {
+                    print("compare");
+                    return left <=> right;
+                }
+                Comparison(Integer,Integer) make() {
+                    print("callback");
+                    return comparing;
+                }
+                shared void run() {
+                    value ordering = receiver(9,7).sort;
+                    print("retained");
+                    for (n in ordering(make())) { print(n); }
+                    for (n in ordering(make())) { print(n); }
+                }
+                """);
+        var classes = helper.classes(result);
+        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("receiver\nretained\ncallback\ncompare\ncompare\n7\n8\n9\n"
+                + "callback\ncompare\ncompare\n7\n8\n9\n", run.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Sequence.ceylon\t153\t"), map);
+        assertTrue(map.contains("/Sequence.ceylon\t154\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t400\t"), map);
+    }
+
     @Test void measureSlicesReplayTheOriginalReverseWithNoOtherRangeOwner() throws Exception {
         var result = helper.compile("""
             Integer index(Integer i) { print(i); return i; }
