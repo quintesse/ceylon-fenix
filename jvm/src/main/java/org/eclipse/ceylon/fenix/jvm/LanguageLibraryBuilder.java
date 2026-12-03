@@ -111,7 +111,10 @@ public final class LanguageLibraryBuilder {
         var units = new ArrayList<>(checked.orderingUnits());
         units.add(checked.finished().unit());
         provenance.putAll(VerifiedLanguageSlice.finishedSourceDigests());
-        var iterationUnits = Set.of(checked.iterator().unit().sourceName(), checked.emptyIterator().unit().sourceName());
+        var iterationUnits = Set.of(checked.iterator().unit().sourceName(), checked.emptyIterator().unit().sourceName(),
+                checked.iterationParent().sourceName(), checked.iterable().unit().sourceName());
+        units.add(checked.iterationParent());
+        units.add(checked.iterable().unit());
         units.add(checked.iterator().unit());
         units.add(checked.emptyIterator().unit());
         for (var source : VerifiedStreamUnit.RESOURCES) if (iterationUnits.contains(source.source()))
@@ -133,8 +136,14 @@ public final class LanguageLibraryBuilder {
                     .filter(candidate -> candidate.path().equals(object.unit().sourceName())).findFirst().orElseThrow();
             provenance.put(source.upstream(), source.digest());
         }
-        var lowering = new ScalarLowering(diagnostics);
-        var application = lowering.lowerVerifiedLibrary(checked, units);
+        var skipped = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
+        ScalarLowering lowering;
+        ScalarIr.Application application;
+        do {
+            diagnostics.clear();
+            lowering = new ScalarLowering(diagnostics);
+            application = lowering.lowerVerifiedLibrary(checked, units, skipped);
+        } while (skipped.addAll(lowering.rejectedPublicMembers()));
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
         var emitted = JavaEmitter.emitLibrary(application, symbols);

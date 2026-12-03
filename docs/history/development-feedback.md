@@ -19282,3 +19282,27 @@ pass. Every previously measured status and failure classification held.
 The rebuilt archive SHA-256 was
 `4cd55db649bd63b3139b84fe7fede48e508624ba71ab785ba2340c0bd0e5eefd`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence/status-vs-runtime-objects.json>)
+
+### Public Category and Iterable reads
+
+The focused wrapper passed four tests. The new case used independently
+compiled producer, consumer and Category libraries with two stock Java
+observers. The public Iterator and independently linked Binary and
+Invertible cases also passed. The archive confirms true checked loop
+and assertion source positions and the real interface pull.
+
+The sibling-free clean command ran on tree
+`b7bad19d2b5aff3e9f97ebd287d6bf9438f68158` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 441.749 seconds. Of 738 tests, 628 passed,
+110 failed and zero skipped. CLI passed 99 of 134, JVM passed 355 of
+430 and the typechecker passed all 174. All 1,971 inputs and three pinned
+runtime JAR digests matched. Every prior test status and diagnostic
+classification held. The rebuilt archive SHA-256 was
+`b1068d11314a465029104720cb57dbf21f50e2e16c307f21d880ec1b3a095b5a`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence/status-vs-iterator.json>)

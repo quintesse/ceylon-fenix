@@ -40,7 +40,7 @@ final class CheckedLibraryExports {
             var model = syntax instanceof Tree.ObjectDefinition item ? item.getAnonymousClass() : declaration;
             var kind = syntax instanceof Tree.ObjectDefinition ? Shape.OBJECT
                     : model instanceof org.eclipse.ceylon.model.typechecker.model.Interface ? Shape.INTERFACE : Shape.CLASS;
-            if (model instanceof ClassOrInterface owner && !references.containsKey(owner)) continue;
+            if (model instanceof ClassOrInterface owner ? !references.containsKey(owner) : !bindings.containsKey(model)) continue;
             var shape = exports.shape(unit, declaration, model, kind);
             exports.declarations.put(model, shape);
             if (model instanceof ClassOrInterface owner) {
@@ -194,10 +194,13 @@ final class CheckedLibraryExports {
     static TypeUse type(Type checked) {
         var type = checked.resolveAliases();
         var unit = type.getDeclaration().getUnit();
-        if (type.isNothing()) return new TypeUse("java.lang.Void", "java.lang.Void", "Nothing", Set.of("java.lang.Void"));
+        if (type.isNothing() || type.isExactly(unit.getNullType()))
+            return new TypeUse("java.lang.Void", "java.lang.Void", type.asString(), Set.of("java.lang.Void"));
         if (type.isUnion()) return new TypeUse("java.lang.Object", "java.lang.Object", type.asString(), Set.of("java.lang.Object"));
         if (type.isExactly(unit.getStringType()))
             return new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
+        if (type.isExactly(unit.getObjectType()) || type.isExactly(unit.getAnythingType()))
+            return new TypeUse("java.lang.Object", "java.lang.Object", type.asString(), Set.of("java.lang.Object"));
         if (type.isExactly(unit.getIdentifiableType()))
             return new TypeUse("java.lang.Object", "java.lang.Object", "Identifiable", Set.of("java.lang.Object"));
         if (type.isExactly(unit.getFloatType()))

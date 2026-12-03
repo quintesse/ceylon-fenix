@@ -5475,3 +5475,34 @@ classfile owners, nullable payload and throwable identity, canonical
 singleton behavior across loading boundaries, and source and archive
 authentication. The branch remains on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-iteration-20261203/independent review>)
+
+### M24 demand recovery for public Category and Iterable reads
+
+The compiler follows the authenticated Iterable declaration to its
+Category parent and publishes the checked formals and the executable
+readonly property bodies. The checked first body has a real runtime
+absence test, the original last body invokes first virtually and then
+opens its own cursor, and empty distinguishes a present null element
+from the actual Finished singleton. The emitter resolves iterator pulls
+through the same checked public member slot used by direct calls.
+The first absence assertion runs with the archived language error owner.
+
+Independently compiled readers use authenticated public virtual slots.
+Source-producer metadata retains distinct logical Null and Nothing
+arguments across the physical Java Void projection. Ceylon and Java
+actuals preserve precise reference returns and erased bridges. The
+compiler checks concrete source classes against the runtime's actual
+abstract slots and emits a located diagnostic if an inherited checked
+default still awaits publication. The original source declarations and
+all historical test assertions remain active.
+
+Independent review approved the identical frozen tree
+`b7bad19d2b5aff3e9f97ebd287d6bf9438f68158`. The two earlier red
+Singleton test groups produced identical located refusals when their
+producer and consumer commands ran independently. Their preserved
+compound tests reported the first failing artifact in different order.
+The other two raw report updates contain identical sorted negative
+diagnostic multiset counts. No previously measured test changed status
+or failure class. The new combined probe passes and the branch stays
+on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-iterable-20261203/independent review>)

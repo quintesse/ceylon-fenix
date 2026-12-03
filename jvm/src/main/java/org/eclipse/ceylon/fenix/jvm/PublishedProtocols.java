@@ -14,7 +14,7 @@ import static org.eclipse.ceylon.fenix.jvm.CheckedLibraryExports.*;
 
 /** Checked type applications and member slots available from the authenticated archive. */
 final class PublishedProtocols {
-    record Slot(String owner, String name, List<ScalarIr.Kind> arguments, ScalarIr.Kind result, List<Integer> arities) {}
+    record Slot(String owner, String name, List<ScalarIr.Kind> arguments, ScalarIr.Kind result, List<Integer> arities, boolean abstractMethod) {}
 
     private final Map<ClassOrInterface, String> owners = new IdentityHashMap<>();
     private final Map<Declaration, Slot> slots = new IdentityHashMap<>();
@@ -67,17 +67,39 @@ final class PublishedProtocols {
                     arities.add(i);
                 }
             }
-            bindings.put(typed, new Slot(owner, name, arguments, output, List.copyOf(arities)));
+            bindings.put(typed, new Slot(owner, name, arguments, output, List.copyOf(arities),
+                    runtime.members().abstractInstance(owner, name, descriptor(arguments, output))));
         }
         owners.put(declaration, owner);
         slots.putAll(bindings);
+        for (var parent : declaration.getSatisfiedTypes()) if (parent.getDeclaration() instanceof ClassOrInterface inherited
+                && !owners.containsKey(inherited)) index(inherited, runtime);
     }
 
     String owner(Declaration declaration) { return owners.get(declaration); }
     Slot slot(Declaration declaration) { return slots.get(declaration); }
+    java.util.Set<Declaration> slotDeclarations() { return slots.keySet(); }
+    boolean implementsArchiveContracts(ClassOrInterface model, java.util.function.Predicate<Declaration> sourceImplementation) {
+        for (var entry : slots.entrySet()) {
+            var required = entry.getKey();
+            if (!entry.getValue().abstractMethod() || model.getType().getSupertype((ClassOrInterface) required.getContainer()) == null)
+                continue;
+            var implementation = model.getMember(required.getName(), null, false);
+            var owned = slots.get(implementation);
+            if (implementation == null || root(implementation) != root(required)
+                    || !(sourceImplementation.test(implementation) && !implementation.isFormal() || owned != null && !owned.abstractMethod()))
+                return false;
+        }
+        return true;
+    }
     ScalarIr.Reference singleton(Declaration declaration) { return singletons.get(declaration); }
-    void registerSingletonTypes(Map<Declaration, ScalarIr.Reference> references,
+    void registerTypes(Map<Declaration, ScalarIr.Reference> references,
             Map<ScalarIr.Reference, Declaration> models) {
+        owners.forEach((model, binary) -> {
+            var reference = new ScalarIr.Reference(binary);
+            references.putIfAbsent(model, reference);
+            models.putIfAbsent(reference, model);
+        });
         singletons.forEach((value, reference) -> {
             var model = ((Value) value).getType().getDeclaration();
             references.putIfAbsent(model, reference);

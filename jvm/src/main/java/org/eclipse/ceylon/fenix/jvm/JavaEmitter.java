@@ -132,7 +132,7 @@ final class JavaEmitter {
         var output = new TreeMap<String, Output>();
         var cells = new TreeSet<String>();
         for (var object : app.objects()) {
-            var owner = Objects.requireNonNull(library.objects().get(object.type()));
+            var owner = Objects.requireNonNull(library.objects().get(object.type()), "No source symbol for " + object.type() + " at " + object.location());
             var emitter = libraryEmitter(library, owner.packageName());
             var closures = app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
             emitter.libraryObject(object, owner, closures);
@@ -203,6 +203,7 @@ final class JavaEmitter {
                 singletonStorage(owner.name(), object.singletonHolder(), object.location());
             }
         }
+        streamAbsence(object);
         for (var member : object.members())
             libraryMember(member, iface, owner, library.companions().contains(owner.binaryName()));
         for (var defaults : library.defaults().getOrDefault(owner.binaryName(), List.of()))
@@ -217,6 +218,18 @@ final class JavaEmitter {
         }
         line("}", null);
     }
+    private String librarySlot(String binding) {
+        return library == null || binding.equals(STREAM_PERMITS_EMPTY) ? binding
+                : Objects.requireNonNull(library.slots().get(binding), "Unlinked public member " + binding);
+    }
+
+    private void streamAbsence(ObjectType object) {
+        if (object.streamAbsence() == StreamAbsence.OPEN)
+            line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
+        if (object.streamAbsence() == StreamAbsence.NONEMPTY)
+            line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
+    }
+
     private void erasedClosure(Closure closure, boolean standalone) {
         var at = closure.location();
         var signature = closure.signature();
@@ -543,10 +556,7 @@ final class JavaEmitter {
                         .map(p -> type(p.type()) + " " + p.binding()).toList());
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
             }
-            if (object.streamAbsence() == StreamAbsence.OPEN)
-                line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
-            if (object.streamAbsence() == StreamAbsence.NONEMPTY)
-                line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
+            streamAbsence(object);
             for (var f : object.members()) function(f, false, object.formal());
             if (object.singleton() instanceof FirstAccessObject singleton)
                 firstAccessAccessor(object.type(), "$instance", "$cell", singleton.sourceName(), name + "::new",
@@ -1114,7 +1124,7 @@ final class JavaEmitter {
                     line(type(s.expression().type())+" "+iterator+" = "+e+";",s.location());
                     line("boolean "+exhausted+" = true;",s.location());
                     line(label(s.loop())+": while (" + conditionName() + "(true)) {",s.location());
-                    line("java.lang.Object "+result+" = "+iterator+"."+s.loop().next+"();",s.location());
+                    line("java.lang.Object "+result+" = "+iterator+"."+librarySlot(s.loop().next)+"();",s.location());
                     line("if (" + conditionName() + "("+result+" == "+singleton(s.loop().finished)+")) { break; }",s.location());
                     Expr raw=new LocalRead(Kind.ERASED,result,s.location());
                     Expr converted;
@@ -1358,7 +1368,7 @@ final class JavaEmitter {
             case RuntimeCall x -> mapped(x, reference(x.owner()) + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> {
-                var binding = library == null ? x.binding() : Objects.requireNonNull(library.slots().get(x.binding()), "Unlinked public member " + x.binding());
+                var binding = librarySlot(x.binding());
                 var call = "(" + memberReceiver(x.receiver()) + ")." + binding + "("
                         + (library == null ? arguments(x.arguments()) : libraryArguments(x.binding(), x.arguments())) + ")";
                 if (x.type().equals(x.storedResult())) yield mapped(x, call);

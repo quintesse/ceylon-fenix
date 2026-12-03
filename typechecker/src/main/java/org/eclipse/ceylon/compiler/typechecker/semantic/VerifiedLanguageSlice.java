@@ -53,6 +53,7 @@ public final class VerifiedLanguageSlice {
     private final List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations;
     private final VerifiedStreamUnit iterator;
     private final VerifiedStreamUnit iterable;
+    private final CheckedUnit iterationParent;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
     private final List<VerifiedNumericUnit> numericProtocols;
@@ -78,7 +79,7 @@ public final class VerifiedLanguageSlice {
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations,
-            List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
+            List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects, CheckedUnit iterationParent,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedSequences.Owner emptyIterator,
@@ -97,6 +98,7 @@ public final class VerifiedLanguageSlice {
         this.publishedJvmDeclarations = List.copyOf(publishedJvmDeclarations);
         this.iterator = streams.getFirst();
         this.iterable = streams.getLast();
+        this.iterationParent = iterationParent;
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
         this.numericProtocols = List.copyOf(numericProtocols);
@@ -373,7 +375,9 @@ public final class VerifiedLanguageSlice {
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
                 language.classNameHeader().getName(), language.jvmLeaves(), language.publishedJvmDeclarations(),
-                language.streams(), language.runtimeObjects(),
+                language.streams(), language.runtimeObjects(), language.units().stream().filter(unit ->
+                    unit.compilationUnit().getUnit() == language.streams().getLast().declaration().getSatisfiedTypes().getFirst()
+                            .getDeclaration().getUnit()).findFirst().orElseThrow(),
                 language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -511,6 +515,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedInitializationError initializationError() { return initializationError; }
     public VerifiedStreamUnit iterator() { return iterator; }
     public VerifiedStreamUnit iterable() { return iterable; }
+    public CheckedUnit iterationParent() { return iterationParent; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }

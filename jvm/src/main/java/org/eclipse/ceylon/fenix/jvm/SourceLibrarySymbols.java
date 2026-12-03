@@ -357,6 +357,8 @@ final class SourceLibrarySymbols {
         if (type.isExactly(unit.getStringType())) return STRING;
         if (type.isExactly(unit.getOptionalType(unit.getStringType()))) return NULLABLE_STRING;
         if (type.isExactly(unit.getIntegerType())) return INTEGER;
+        if (type.isExactly(unit.getObjectType()) || type.isExactly(unit.getAnythingType()))
+            return CheckedLibraryExports.type(type);
         if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
         if (type.isUnion()) {
             var finished = unit.getLanguageModuleDeclaration("Finished");
@@ -380,7 +382,8 @@ final class SourceLibrarySymbols {
                 var references = new TreeSet<String>();
                 references.add(published);
                 for (var actual : actuals) {
-                    var argument = actual.isNothing() ? CheckedLibraryExports.type(actual) : type(actual, owner, model, exported, site);
+                    var argument = actual.isNothing() || actual.isExactly(unit.getNullType())
+                            ? CheckedLibraryExports.type(actual) : type(actual, owner, model, exported, site);
                     if (argument.references().isEmpty() && !(actual.getDeclaration() instanceof TypeParameter))
                         reject(site, "Source library protocol arguments require an admitted reference carrier");
                     arguments.add(argument);
@@ -414,6 +417,8 @@ final class SourceLibrarySymbols {
     }
 
     private void signatures(ClassOrInterface model, Owner owner) {
+        if (owner.shape() == Shape.CLASS && !protocols.implementsArchiveContracts(model, members::containsKey))
+            reject(owner.syntax(), "Concrete source library class requires implementations of the selected runtime's abstract slots");
         var occupied = new HashMap<String, Declaration>();
         for (var parent : model.getSatisfiedTypes())
             for (var inherited : parent.getDeclaration().getMembers()) {

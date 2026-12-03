@@ -532,7 +532,12 @@ final class ScalarLowering {
     private final Map<Reference,OptionalReference> optionalReferences=new HashMap<>();
     private TypeParameter projectionVariable;
     private boolean replacingNullElements;
-    private boolean streamProtocol(Declaration declaration) { return declaration==originalIterator || declaration==originalIterable; }
+    private final Set<Declaration> rejectedPublicMembers = Collections.newSetFromMap(new IdentityHashMap<>());
+    Set<Declaration> rejectedPublicMembers() { return Collections.unmodifiableSet(rejectedPublicMembers); }
+    private final Set<Declaration> publishedIterationOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+    private boolean streamProtocol(Declaration declaration) {
+        return declaration==originalIterator || declaration==originalIterable || publishedIterationOwners.contains(declaration);
+    }
     private boolean streamMember(Declaration declaration) { return declaration.getContainer() instanceof ClassOrInterface c && streamProtocol(c); }
     private boolean receiverElementResult(Declaration declaration) {
         if (!(declaration instanceof Value value) || declaration.getContainer() != originalIterable) return false;
@@ -560,6 +565,7 @@ final class ScalarLowering {
         return members.contains(declaration) && elementAccessRoots.contains(root(declaration));
     }
     private Kind resultCarrier(Declaration declaration, Kind semantic, Node site) {
+        if (sourceLibrary && publishedProtocolSlot(declaration) != null) return semantic;
         var contract = memberRoots.containsKey(declaration) ? sequenceContracts.get(root(declaration)) : null;
         if (contract != null && semantic != Kind.VOID) return scalar(contract.getType(), site);
         return elementAccess(declaration) ? OPEN_STREAM_OPTIONAL : semantic;
@@ -898,7 +904,9 @@ final class ScalarLowering {
                         && from.getTypeArgumentList().getLast().getDeclaration() == originalIterable.getTypeParameters().getLast()
                         && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())
                         && from.getTypeArgumentList().getFirst().isExactly(to.getTypeArgumentList().getFirst())) continue;
-                if (sequences != null && from != null && from.getTypeArgumentList().getFirst().isNothing()) {
+                if (from != null && from.getTypeArgumentList().getFirst().isNothing()
+                        && (sequences != null || protocol == originalIterator && publishedProtocols != null
+                            && publishedProtocols.owner(protocol) != null)) {
                     if (protocol == originalIterator || sequenceFrom != null
                             && to.getTypeArgumentList().getLast().isExactly(unit.getNullType())
                             || !upstreamApplication() && actual.isSubtypeOf(expected)) continue;
@@ -1290,6 +1298,7 @@ final class ScalarLowering {
         var checkedBodies = new IdentityHashMap<Declaration, Tree.Declaration>();
         for (var candidate : candidates) {
             sourceUnits.add(candidate.unit().compilationUnit().getUnit());
+            if (sourceLibrary && publishedProtocols.owner(candidate.declaration()) != null) continue;
             for (var statement : candidate.syntax().getInterfaceBody().getStatements()) {
                 if (statement instanceof Tree.Declaration body && body.getDeclarationModel().isShared())
                     checkedBodies.put(body.getDeclarationModel(), body);
@@ -2084,6 +2093,7 @@ final class ScalarLowering {
         }
     }
     private void visitDemand(CheckedUnit unit, Visitor visitor) {
+        if (sourceLibrary && publishedUnits.contains(unit)) return;
         if (selectedOwners.containsKey(unit)) {
             for (var declaration : declarations(unit)) {
                 if (declaration instanceof Tree.ClassDefinition klass && appliedClassBodies.containsKey(klass.getDeclarationModel())) {
@@ -2827,6 +2837,8 @@ final class ScalarLowering {
         }
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
         if (d == unit.getNullDeclaration() || d == unit.getNullValueDeclaration().getType().getDeclaration()) return Kind.NULL;
+        if (sourceLibrary && d == unit.getObjectDeclaration()) return OBJECT;
+        if (sourceLibrary && d == unit.getAnythingDeclaration()) return Kind.ERASED;
         if (language(d,"Byte")) return Kind.BYTE;
         if (nativeNumbers!=null && d==nativeNumbers.floating()) return Kind.FLOAT;
         if (d == unit.getStringDeclaration()) return Kind.STRING;
@@ -3868,7 +3880,7 @@ final class ScalarLowering {
     private final Map<ClassOrInterface, VerifiedRuntimeObjects> nativeObjects = new IdentityHashMap<>();
     private final Set<ClassOrInterface> publishedSingletons = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units) {
+    Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units, Set<Declaration> skippedPublicMembers) {
         var cursor = certificate.iterator();
         if (units.contains(cursor.unit())) {
             originalIterator = cursor.declaration();
@@ -3877,6 +3889,27 @@ final class ScalarLowering {
                     .filter(Tree.Declaration.class::isInstance).map(Tree.Declaration.class::cast).toList());
             streamMetadata.add(cursor.syntax());
             streamMetadata.addAll(streamBodies.get(originalIterator));
+        }
+        if (units.contains(certificate.iterable().unit())) {
+            var parent = certificate.iterationParent();
+            var category = (Tree.InterfaceDefinition) parent.compilationUnit().getDeclarations().getFirst();
+            var iterable = certificate.iterable().syntax();
+            selectedOwners.put(parent, Set.of(category));
+            selectedOwners.put(certificate.iterable().unit(), Set.of(iterable));
+            publishedIterationOwners.add(category.getDeclarationModel());
+            publishedIterationOwners.add(iterable.getDeclarationModel());
+            for (var protocol : List.of(category, iterable)) {
+                streamMetadata.add(protocol);
+                var roots = protocol.getInterfaceBody().getStatements().stream()
+                        .filter(Tree.Declaration.class::isInstance).map(Tree.Declaration.class::cast)
+                        .filter(declaration -> !skippedPublicMembers.contains(declaration.getDeclarationModel()))
+                        .filter(declaration -> declaration.getDeclarationModel().isFormal()
+                                || declaration.getDeclarationModel() instanceof Value value && value.isShared() && !value.isVariable()
+                                    && !(CheckedLibraryExports.carrier(value.getType()) instanceof Reference))
+                        .toList();
+                streamBodies.put(protocol.getDeclarationModel(), roots);
+                streamMetadata.addAll(roots);
+            }
         }
         var emptyCursor = certificate.emptyIterator();
         if (units.contains(emptyCursor.unit()) && emptyCursor.syntax() instanceof Tree.ObjectDefinition singleton) {
@@ -4337,7 +4370,13 @@ final class ScalarLowering {
                 bind(model);
             }
         registerReferenceDeclarations(units);
-        if (publishedProtocols != null) publishedProtocols.registerSingletonTypes(references, referenceModels);
+        if (publishedProtocols != null) {
+            publishedProtocols.registerTypes(references, referenceModels);
+            for (var member : publishedProtocols.slotDeclarations()) {
+                members.add(member);
+                memberRoots.putIfAbsent(member, member);
+            }
+        }
         for (var declaration : references.keySet()) {
             var model = (ClassOrInterface)declaration;
             if (selfProtocol(model)) selfProtocols.add(model);
@@ -4649,7 +4688,8 @@ final class ScalarLowering {
                 if (model == sequences.emptyObject().declaration())
                     directParents.add(sequences.sequential().declaration());
                 if (model == sequences.emptyIterator().declaration()) directParents.add(originalIterator);
-            } else if (!streamProtocol(model) && (array == null || model != array.declaration())) {
+            } else if ((!streamProtocol(model) || publishedProtocols != null && publishedProtocols.owner(model) != null)
+                    && (array == null || model != array.declaration())) {
                 for (var satisfied : model.getSatisfiedTypes())
                     directParents.add(streamClassBodies.containsKey(model) && partialIterableInterface(model, satisfied)
                             ? originalIterable : satisfied.resolveAliases().getDeclaration());
@@ -5861,7 +5901,7 @@ final class ScalarLowering {
         var failure = new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, permitsEmpty, at);
         var description = assertion.getAnnotationList().getAnonymousAnnotation();
         var message = description == null ? string("Assertion failed", assertion) : string(description.getStringLiteral());
-        var error = new ConstructExpr(Kind.ERASED, LanguageRuntime.ASSERTION_ERROR, List.of(message), at);
+        var error = new ConstructExpr(new Reference(LanguageRuntime.ASSERTION_ERROR), LanguageRuntime.ASSERTION_ERROR, List.of(message), at);
         var raise = stmt("throw", null, null, error, List.of(), List.of(), assertion);
         var check = stmt("if", null, null, failure, List.of(raise), List.of(), assertion);
         var binding = variable.getDeclarationModel();
@@ -6295,7 +6335,7 @@ final class ScalarLowering {
             upcast = linkedCharacter.ownsReference(ref);
         if (value.type() instanceof Reference actual && expected instanceof Reference target) {
             var model = referenceModels.get(actual);
-            upcast = actual.equals(NONEMPTY_SEQUENCE) && target.equals(SEQUENTIAL)
+            upcast = actual.equals(target) || actual.equals(NONEMPTY_SEQUENCE) && target.equals(SEQUENTIAL)
                     || model != null && ancestry(model).contains(referenceModels.get(target));
             if (!upcast && (target.equals(SEQUENTIAL) || target.equals(NONEMPTY_SEQUENCE))
                     && scopedSequenceClasses.containsKey(model))
@@ -11048,7 +11088,7 @@ final class ScalarLowering {
         annotations(getter, formalOwner || concreteNongenericSourceClass(owner) ? Set.of("shared", "default", "actual") : Set.of("shared", "actual"));
         boolean appliedProperty = !typeActuals.isEmpty()
                 && appliedClassMembers.getOrDefault(owner, List.of()).contains(getter);
-        if(!(elementAccess(value) || appliedProperty) || !value.isShared() || value.isVariable())
+        if(!(elementAccess(value) || appliedProperty || publishedIterationOwners.contains(owner)) || !value.isShared() || value.isVariable())
             reject(getter,"Block getters require a read-only exact Iterable element refinement");
         functionResult=scalar(value.getType(),getter);
         return new Function(memberBinding(value),resultCarrier(value,functionResult,getter),List.of(),block(getter.getBlock()),
@@ -11083,7 +11123,7 @@ final class ScalarLowering {
         for (var inherited : container.getInheritedMembers(implementation.getName())) {
             if (inherited == objectString && stringRefinement(implementation, unit)
                     && memberRoots.get(implementation) == objectString) continue;
-            if (inherited == objectString || !members.contains(inherited))
+            if (inherited == objectString || !members.contains(inherited) && publishedProtocolSlot(inherited) == null)
                 reject(n, "Refinement of inherited runtime members is unsupported");
             var implementationReference = container.getType().getTypedReference(implementation, implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function f ? f.getTypeParameters().stream().map(p->p.getType()).toList():List.of());
             var inheritedReference = container.getType().getTypedReference(inherited, implementation instanceof org.eclipse.ceylon.model.typechecker.model.Function a && inherited instanceof org.eclipse.ceylon.model.typechecker.model.Function b && a.getTypeParameters().size()==b.getTypeParameters().size() ? a.getTypeParameters().stream().map(p->p.getType()).toList():List.of());
@@ -11101,7 +11141,7 @@ final class ScalarLowering {
                 for (int i = 0; same && i < ap.size(); i++) {
                     same &= implementationReference.getTypedParameter(ap.get(i)).getFullType()
                             .isExactly(inheritedReference.getTypedParameter(bp.get(i)).getFullType());
-                    if (same && !protocolMember(inherited) && !streamMember(inherited)
+                    if (same && publishedProtocolSlot(inherited) == null && !protocolMember(inherited) && !streamMember(inherited)
                             && (!genericMember(b) || ordinaryGenericOwnerMember(b))) {
                         var actual = scalar(ap.get(i).getType(), n);
                         var parent = scalar(usesAppliedSupertype(container.getType(), b.getContainer())
@@ -11598,7 +11638,11 @@ final class ScalarLowering {
                             lowered.add(computedGetter(value, specifier, attribute, kind));
                         }
                     } else reject(declaration, "Unsupported object member declaration");
-                } catch (Rejected ignored) { /* Admit every member, including unused ones. */ }
+                } catch (Rejected ignored) {
+                    if (publishedIterationOwners.contains(model) && statement instanceof Tree.Declaration declaration
+                            && !declaration.getDeclarationModel().isFormal())
+                        rejectedPublicMembers.add(declaration.getDeclarationModel());
+                }
                 finally { loops.clear(); }
             }
             if (!initializerParameters.isEmpty()) reject(syntax, "Initializer parameters require a checked field declaration");

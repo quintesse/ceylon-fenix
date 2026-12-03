@@ -9449,6 +9449,64 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksCheckedIterableReadsAndCategoryAcrossIndependentArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("real/Views.ceylon", "bag/Checking.ceylon", "passing/Navigation.ceylon",
+                "missing/LegalButDeferred.ceylon", "ObserveIterableCore.java", "ObserveCeylonIterable.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/public-iterable/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("public owners").resolve("iterable.jar");
+        copyRuntimeFixture(runtime);
+        for (var job : List.of(List.of("views.jar", "real/Views.ceylon"), List.of("category.jar", "bag/Checking.ceylon"),
+                List.of("reader.jar", "passing/Navigation.ceylon"))) {
+            assertBatchExit("Compiled library to " + dir.resolve(job.getFirst()) + System.lineSeparator(),
+                    command("--library", "--source-root", "sources", "--out", job.getFirst(), "--language-runtime",
+                            runtime.toString(), "sources/" + job.getLast()));
+        }
+        var producer = dir.resolve("views.jar");
+        var reader = dir.resolve("reader.jar");
+        assertTrue(jarClassDigests(producer).keySet().stream().allMatch(entry -> entry.startsWith("real/")));
+        assertEquals(Set.of("passing/Navigation.class"), jarClassDigests(reader).keySet());
+        try (var archive = new JarFile(runtime.toFile());
+             var producerJar = new JarFile(producer.toFile());
+             var readerJar = new JarFile(reader.toFile())) {
+            var declarations = jarText(producerJar, "META-INF/ceylon-fenix/declarations.tsv");
+            assertTrue(declarations.contains("satisfies\treal.OptionalView\tceylon.language.Iterable<String?,Null>"), declarations);
+            assertTrue(declarations.contains("satisfies\treal.RequiredView\tceylon.language.Iterable<String,Nothing>"), declarations);
+            var readerDeclarations = jarText(readerJar, "META-INF/ceylon-fenix/declarations.tsv");
+            assertTrue(readerDeclarations.contains("ceylon.language.Iterable<String?,Null>"), readerDeclarations);
+            assertTrue(readerDeclarations.contains("ceylon.language.Iterable<String,Nothing>"), readerDeclarations);
+            var calls = invocations(archive.getInputStream(archive.getJarEntry("ceylon/language/Iterable.class")).readAllBytes());
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Iterator.next()Ljava/lang/Object;")), calls::toString);
+            var origins = jarText(archive, "META-INF/ceylon-fenix/library-source-map.tsv");
+            assertTrue(origins.lines().anyMatch(line -> line.startsWith("ceylon.language.Iterable\t")
+                    && line.contains("/Iterable.ceylon\t242\t13")), origins);
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), "views.jar", "reader.jar", "category.jar");
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveIterableCore.java", "sources/ObserveCeylonIterable.java"));
+        var launch = List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
+        var coreArgs = new ArrayList<>(launch);
+        coreArgs.add("ObserveIterableCore");
+        assertBatchExit("published Category and checked Iterable defaults preserve virtual order, absence, and failure identity\n",
+                process("java", coreArgs));
+        var linkageArgs = new ArrayList<>(launch);
+        linkageArgs.addAll(List.of("ObserveCeylonIterable", runtime.toString(), "views.jar", "reader.jar", "category.jar"));
+        assertBatchExit("separate Ceylon producers and consumers preserve checked Null/Nothing and virtual Category ownership\n",
+                process("java", linkageArgs));
+        var missing = command("--library", "--source-root", "sources", "--out", "missing.jar", "--language-runtime",
+                runtime.toString(), "sources/missing/LegalButDeferred.ceylon");
+        assertEquals(1, missing.exit(), missing.err());
+        assertTrue(missing.err().contains("LegalButDeferred.ceylon:2:1: error: Concrete source library class requires implementations"),
+                missing.err());
+        assertFalse(Files.exists(dir.resolve("missing.jar")));
+    }
+
     @Test void linksPublicNullableTextIteratorsAndCanonicalEmptyAcrossArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("book/Tape.ceylon", "ribbon/Ribbon.ceylon", "readtext/LineReader.ceylon",

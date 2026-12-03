@@ -421,6 +421,23 @@ override has both its typed result and a Java bridge for `Iterator.next()`.
 The original boxed Integer producer remains an open linkage case.
 [Spec 172](../../specs/172-linked-iterator.md)
 
+### Read public Iterable values
+
+The same archive supplies the checked `Category.contains` and
+`Iterable.iterator` formals and the original `Iterable.empty`,
+`Iterable.first` and `Iterable.last` bodies. A separately compiled
+`--library` source can call these slots and transport the cursor without
+copying its values. Both null and a first payload remain ordinary data.
+On exhaustion, the original `first` body uses the producer's checked
+`Null` or `Nothing` absence and enforces the nonempty contract.
+
+An authored concrete `Iterable` supplies its actual `contains` while the
+original Iterable membership default remains pending. Callers can also
+use a separately compiled `Category` with its ordinary checked
+implementation. See the independent source libraries and Java observers
+for matching examples.
+[Public Iterable fixtures](../../cli/src/test/resources/programs/language-slice/public-iterable)
+
 ## Read the JVM runtime and system objects
 
 `--runtime-objects` or `LanguageLibraryBuilder.buildWithRuntimeObjects(Path)`
