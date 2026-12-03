@@ -21,9 +21,10 @@ class OriginalNotCompilerTest {
             shared void run(){print(not<Sample>(yes)(Sample()));print(invert(yes)(Sample()));}
             """));
         TypecheckResult[] observed = {null};
-        var result = CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("mixed")),
-                new JavaEmitter()::emit, stage -> {}, inputs -> observed[0] = CeylonTypechecker.check(inputs));
-        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var result = CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("mixed")),
+                new JavaEmitter()::emit, stage -> {},
+                (inputs, dependencies) -> observed[0] = CeylonTypechecker.checkPrepared(inputs, dependencies));
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals("true\nfalse\n",run.output());
         var method=(org.eclipse.ceylon.compiler.typechecker.tree.Tree.MethodDeclaration)observed[0].executableLanguageFunction().method();
         assertNotNull(method.getAnnotationList().getAnonymousAnnotation());
@@ -37,11 +38,11 @@ class OriginalNotCompilerTest {
         assertFalse(Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv")).contains(VerifiedLanguageFunction.SOURCE));
         var sources = List.of(new SourceUnit(VerifiedLanguageFunction.SOURCE,"app",
                 "class Sample(){}Boolean not<in Value>(Boolean(Value) p)(Value val)=>p(val);Boolean yes(Sample x)=>true;shared void run(){print(not(yes)(Sample()));}"));
-        result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("forged")));
+        result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("forged")));
         assertTrue(result.successful(),result.diagnostics().toString());
         var map=Files.readString(temp.resolve("forged/source-map.tsv"));
         assertTrue(map.contains("user:"+VerifiedLanguageFunction.SOURCE));
-        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals("true\n",run.output());
     }
     @Test void originalNotExecutesOnText() throws Exception {

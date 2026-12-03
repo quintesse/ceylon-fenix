@@ -2,7 +2,6 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Proxy;
-import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -60,10 +59,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("joined-sequence");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 left
@@ -103,7 +102,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "Sequence.ceylon\t481\t", "ChainedIterator.ceylon\t25\t", "Empty.ceylon\t217\t", "Empty.ceylon\t220\t"))
             assertTrue(sourceMap.contains(trusted + anchor), anchor);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var left = sourceMethod(program, app, fixture, " leftItems(").invoke(null);
@@ -211,10 +210,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("joined-views");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 receiver
@@ -257,7 +256,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "Sequence.ceylon\t288\t", "Sequence.ceylon\t302\t", "Sequence.ceylon\t370\t", "Array.ceylon\t64\t"))
             assertTrue(sourceMap.contains("/" + anchor), anchor);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var left = sourceMethod(program, app, fixture, " viewLeft(").invoke(null);
@@ -267,7 +266,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             var cut = sourceMethod(program, app, fixture, " cutViews(");
             var reverse = sourceMethod(program, app, fixture, " reverseViews(");
             var cursor = sourceMethod(program, app, fixture, " cursorViews(");
-            var copy = sourceMethod(program, app, fixture, " copyViews(");
+            var copy = sourceMethod(program, app, fixture, " copyNullableViews(");
             var joined = join.invoke(null, left, right);
             var view = cut.invoke(null, joined, Long.MIN_VALUE, 2L);
             var viewType = app.objects().stream().filter(o -> o.type().binding().equals("$subsequence")).findFirst().orElseThrow();
@@ -284,10 +283,9 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             for (var input : List.of(view, reverseView))
                 assertNotSame(cursor.invoke(null, input), cursor.invoke(null, input));
 
-            var sizeSlot = app.array().listCopies().stream().filter(copyInput -> copyInput.source() == app.array().viewListInput())
-                    .findFirst().orElseThrow().sizeSlot();
             var joinOwner = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
             var operand = privateClass(program, joinOwner.state().getLast().type());
+            var sizeSlot = sequenceSizeSlot(operand);
             var trace = new ArrayList<String>();
             var deferred = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{operand}, (proxy, method, args) -> {
                 trace.add(method.getName());
@@ -320,11 +318,20 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             assertEquals("failed from", failure.getCause().getMessage());
             assertEquals(List.of("from"), trace);
 
-            var viewInput = privateClass(program, app.array().viewListInput());
-            var iterator = privateClass(program, app.array().iterator());
-            var nextSlot = app.array().nextSlot();
+            var copyInput = app.functions().stream().filter(fn -> fn.binding().equals(copy.getName()))
+                    .findFirst().orElseThrow().parameters().getFirst().type();
+            var bridge = app.arrayInputs().stream()
+                    .filter(input -> input.iterable().equals(copyInput) || input.lists().contains(copyInput))
+                    .findFirst().orElseThrow();
+            var viewInput = privateClass(program, bridge.lists().getFirst());
+            var iterator = viewInput.getMethod(bridge.iteratorSlot()).getReturnType();
+            var nextSlot = bridge.nextSlot();
+            var array = loader.loadClass("ceylon.language.Array");
+            var storage = array.getMethod("toArray");
+            assertSame(array, copy.getReturnType());
+            RuntimeTestInputs.assertLanguageOrigin(array);
             var size = new long[]{2};
-            var item = new Object();
+            var item = loader.loadClass("ceylon.language.Integer").getMethod("instance", long.class).invoke(null, 7L);
             var instrumentedCursor = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{iterator}, (proxy, method, args) -> {
                 assertEquals(nextSlot, method.getName());
                 int next = trace.size();
@@ -334,17 +341,17 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 throw new AssertionError("unexpected terminal pull");
             });
             var instrumentedView = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{viewInput}, (proxy, method, args) -> {
-                if (method.getName().equals(sizeSlot)) {
+                if (method.getName().equals(bridge.sizeSlot())) {
                     trace.add("size");
                     return size[0];
                 }
-                assertEquals(app.array().iteratorSlot(), method.getName());
+                assertEquals(bridge.iteratorSlot(), method.getName());
                 trace.add("iterator");
                 return instrumentedCursor;
             });
             trace.clear();
             var saved = copy.invoke(null, instrumentedView);
-            var contents = (Object[]) fieldValue(saved, "elements");
+            var contents = (Object[]) storage.invoke(saved);
             assertArrayEquals(new Object[]{null, item}, contents);
             assertEquals(List.of("size", "iterator", "next", "next"), trace);
             for (long oversized : new long[]{(long) Integer.MAX_VALUE + 1, (long) Integer.MIN_VALUE - 1}) {
@@ -356,25 +363,22 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             }
             trace.clear();
             size[0] = 0;
-            assertArrayEquals(new Object[0], (Object[]) fieldValue(copy.invoke(null, instrumentedView), "elements"));
+            assertArrayEquals(new Object[0], (Object[]) storage.invoke(copy.invoke(null, instrumentedView)));
             assertEquals(List.of("size", "iterator"), trace);
 
             trace.clear();
-            var finishedClass = privateClass(program, app.array().finished());
-            var finishedInstance = finishedClass.getDeclaredMethod("$instance");
-            finishedInstance.setAccessible(true);
-            var finished = finishedInstance.invoke(null);
+            var finished = loader.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
             var iterableCursor = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{iterator}, (proxy, method, args) -> {
                 assertEquals(nextSlot, method.getName());
                 trace.add("next");
                 return trace.size() == 2 ? item : finished;
             });
             var iterable = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{operand}, (proxy, method, args) -> {
-                assertEquals(app.array().iteratorSlot(), method.getName());
+                assertEquals(bridge.iteratorSlot(), method.getName());
                 trace.add("iterator");
                 return iterableCursor;
             });
-            assertArrayEquals(new Object[]{item}, (Object[]) fieldValue(copy.invoke(null, iterable), "elements"));
+            assertArrayEquals(new Object[]{item}, (Object[]) storage.invoke(copy.invoke(null, iterable)));
             assertEquals(List.of("iterator", "next", "next"), trace);
         }
     }
@@ -435,10 +439,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("joined-span");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 index
@@ -521,7 +525,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "Sequence.ceylon\t468\t", "Sequence.ceylon\t473\t", "Sequence.ceylon\t477\t", "Array.ceylon\t64\t"))
             assertTrue(sourceMap.contains("/" + anchor), anchor);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var left = sourceMethod(program, app, fixture, " leftSpan(").invoke(null);
@@ -565,8 +569,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             var failure = new IllegalStateException("failed operand size");
             var joinType = app.objects().stream().filter(o -> o.type().binding().equals("$joinedSequence")).findFirst().orElseThrow();
             var operand = privateClass(program, joinType.state().getFirst().type());
-            var sizeSlot = app.array().listCopies().stream().filter(copy -> copy.source() == app.array().viewListInput())
-                    .findFirst().orElseThrow().sizeSlot();
+            var sizeSlot = sequenceSizeSlot(operand);
             var leftCapture = spanOperand(loader, operand, sizeSlot, "left", trace, null);
             var rightCapture = spanOperand(loader, operand, sizeSlot, "right", trace, null);
             var constructor = privateClass(program, joinType.type()).getDeclaredConstructor(operand, operand);
@@ -656,10 +659,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("joined-directional");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 prefix receiver
@@ -714,7 +717,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "Sequence.ceylon\t444\t", "Sequence.ceylon\t449\t", "Sequence.ceylon\t462\t"))
             assertTrue(sourceMap.contains("/" + anchor), anchor);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var left = sourceMethod(program, app, fixture, " leftDirectional(").invoke(null);
@@ -763,8 +766,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             var operand = privateClass(program, joinType.state().getFirst().type());
             var constructor = privateClass(program, joinType.type()).getDeclaredConstructor(operand, operand);
             constructor.setAccessible(true);
-            var sizeSlot = app.array().listCopies().stream().filter(copy -> copy.source() == app.array().viewListInput())
-                    .findFirst().orElseThrow().sizeSlot();
+            var sizeSlot = sequenceSizeSlot(operand);
             var trace = new ArrayList<String>();
             var leftCapture = spanOperand(loader, operand, sizeSlot, "left", trace, null);
             var rightCapture = spanOperand(loader, operand, sizeSlot, "right", trace, null);
@@ -844,10 +846,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("joined-split");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 1
@@ -874,7 +876,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         for (int line : new int[]{229, 437, 438, 439, 444, 449})
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), Integer.toString(line));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var join = sourceMethod(program, app, fixture, " joinForSplit(");
@@ -996,10 +998,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("checked-join-split");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = objects.helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("left\nright\ncut\n7\n-1\n11\n13\n-1\n11\n13\n2\n2\n", run.output());
@@ -1007,7 +1009,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         for (int line : List.of(195,204,229,437,439))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon line " + line);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var left = sourceMethod(program, app, fixture, " leftInputs(").invoke(null);
@@ -1067,10 +1069,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("ordinary-split");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 receiver
@@ -1092,7 +1094,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         assertTrue(sourceMap.contains("/Sequence.ceylon\t229\t"));
         assertTrue(sourceMap.contains("/Empty.ceylon\t262\t"));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var splitOwner = app.objects().stream().filter(o -> o.type().binding().equals("$splitSequence")).findFirst().orElseThrow();
@@ -1221,10 +1223,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var source = new SourceUnit("test.ceylon", "", fixture);
         var output = temp.resolve("sequence-pairs");
         var ir = new ScalarIr.Application[1];
-        var compiled = CeylonJvmCompiler.compile(List.of(source), new JvmCompileOptions(new EntryPoint("", "run"), output),
+        var compiled = CeylonJvmCompiler.compile(List.of(source), RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 left
@@ -1243,7 +1245,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 -1
                 8
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var boxes = sourceMethod(program, app, fixture, " boxes(");
@@ -1387,14 +1389,74 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                     || d.message().contains("matching Integer") || d.message().contains("admitted receiver")));
     }
 
+    @Test void nativeArrayHelpersUseHistoricalSlicesSortAndCopy() throws Exception {
+        var result = objects.helper.compile("""
+            Array<Integer> suffix(Array<Integer> xs) => xs[1...];
+            Array<Integer> span(Array<Integer> xs) => xs[0..1];
+            Array<Integer> measure(Array<Integer> xs) => xs[0:1];
+            Array<Integer> namedTo(Array<Integer> xs) => xs.spanTo(1);
+            Integer bound(Integer n) { print(n); return n; }
+            Array<Integer> namedSpan(Array<Integer> xs) => xs.span { to=bound(1); from=bound(0); };
+            Array<Integer> namedMeasure(Array<Integer> xs) => xs.measure(0,1);
+            Integer[] sorted(Array<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);
+            void change(Array<Integer> xs) { xs.sortInPlace((Integer x,Integer y)=>x<=>y); }
+            Array<Integer?> widened({Integer*} input) => Array<Integer?>(input);
+            Array<Integer> copy(Array<Integer> input) => Array(input);
+            {Integer*} exposed(Array<Integer> input) => input;
+            {Integer*} firstOnly(Array<Integer> input) => input.take(1);
+            Integer? lookup(Array<Integer> input) => input[0];
+            shared void run() {
+                value source = Array({3,1,2});
+                print(suffix(source)[0] else -1);
+                print(span(source)[1] else -1);
+                print(measure(source)[1] else -1);
+                print(namedTo(source)[1] else -1);
+                print(namedSpan(source)[1] else -1);
+                print(namedMeasure(source)[1] else -1);
+                print(sorted(source)[0] else -1);
+                print(source[0] else -1);
+                value old = copy(source);
+                change(source);
+                print(source[0] else -1);
+                print(old[0] else -1);
+                value optional = widened({42});
+                print(optional[0] else -1);
+                print(optional[1] else -1);
+                for (item in exposed(old)) { print(item); }
+                for (item in firstOnly(old)) { print(item); }
+                print(lookup(old) else -1);
+            }
+            """);
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.runJava("-Xverify:all", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("1\n1\n-1\n1\n1\n0\n1\n-1\n1\n3\n1\n3\n42\n-1\n3\n1\n2\n3\n3\n", run.output());
+
+        var calls = RuntimeTestInputs.compiledCalls(classes).stream().map(call ->
+                call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue()).toList();
+        var array = "ceylon/language/Array";
+        var integer = "Lceylon/language/Integer;";
+        var callable = "Lceylon/language/Callable;";
+        var arrayReturn = "L" + array + ";";
+        for (String member : List.of(
+                array + ".spanFrom(" + integer + ")" + arrayReturn,
+                array + ".spanTo(" + integer + ")" + arrayReturn,
+                array + ".span(" + integer + integer + ")" + arrayReturn,
+                array + ".measure(" + integer + "J)" + arrayReturn,
+                array + ".sort(" + callable + ")Lceylon/language/Sequential;",
+                array + ".sortInPlace(" + callable + ")V",
+                array + ".<init>(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Iterable;)V",
+                array + ".getFromFirst(J)Ljava/lang/Object;",
+                "ceylon/language/Iterable.take(J)Lceylon/language/Iterable;")) {
+            assertTrue(calls.contains(member), member);
+        }
+        try (var loader = RuntimeTestInputs.loader(classes)) {
+            RuntimeTestInputs.assertLanguageOrigin(loader.loadClass("ceylon.language.Array"));
+        }
+    }
+
     @Test void sliceRejectionsAreLocatedAndPublishNoApplication() throws Exception {
         RejectionBatch.reject(temp.resolve("unsupported-slices"), List.of(
-                "Array<Integer> unused(Array<Integer> xs) => xs[1...];",
-                "Array<Integer> unused(Array<Integer> xs) => xs[0..1];",
-                "Array<Integer> unused(Array<Integer> xs) => xs[0:1];",
-                "Array<Integer> unused(Array<Integer> xs) => xs.spanTo(1);",
-                "Array<Integer> unused(Array<Integer> xs) => xs.span(0,1);",
-                "Array<Integer> unused(Array<Integer> xs) => xs.measure(0,1);",
                 "void unused(Array<Integer> xs) { value slice = xs.spanFrom; }",
                 "void unused(Array<Integer> xs) { value slice = xs.span; }",
                 "void unused(Array<Integer> xs) { value slice = xs.measure; }",
@@ -1466,10 +1528,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("array-slices");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = objects.helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
@@ -1487,7 +1549,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 4
                 9
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var original = sourceMethod(program, ir[0], fixture, " items(").invoke(null);
             var empty = sourceMethod(program, ir[0], fixture, " canonical(").invoke(null);
@@ -1497,13 +1559,19 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         }
         var map = Files.readString(output.resolve("source-map.tsv"));
         assertTrue(map.contains("/Sequence.ceylon\t68\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t995\t"), map);
-        assertTrue(Files.readString(output.resolve("native-origins.tsv"))
-                .contains("org.eclipse.ceylon.compiler.java.Util\tlanguage/runtime/org/eclipse/ceylon/compiler/java/Util.java"));
     }
 
     @Test void nativeArrayOrderingUsesCheckedCasesAndKeepsTheOriginalCopy() throws Exception {
-        var source = new SourceUnit("ordering.ceylon", "", """
+        var observer = temp.resolve("array-sort-observer");
+        objects.helper.javac(observer, "demo.ArraySortFailure", """
+                package demo;
+                public final class ArraySortFailure {
+                    private static final ceylon.language.AssertionError MARKER = new ceylon.language.AssertionError("marker");
+                    public static void raise() { throw MARKER; }
+                }
+                """);
+        var fixture = """
+            import demo { ArraySortFailure }
             class Label(shared Integer rank, shared String text) {}
             Integer rank(Label? label) {
                 if (exists label) { return label.rank; }
@@ -1521,6 +1589,14 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             Comparison(Label?,Label?) comparator() {
                 print("comparator");
                 return compare;
+            }
+            Comparison nativeFailure(Integer left, Integer right) {
+                if (left != right) { ArraySortFailure.raise(); }
+                return equal;
+            }
+            void verifyFailureIdentity() {
+                value values = Array<Integer>({2,1});
+                values.sort(nativeFailure);
             }
             shared void run() {
                 value a = Label(3,"a");
@@ -1545,19 +1621,28 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 value vacant = Array<Integer>({ for (n in {1}) if (n>9) n });
                 print(vacant.sort((Integer x,Integer y) { print("unexpected"); return x<=>y; }).empty);
             }
-            """);
+            """;
         var output = temp.resolve("array-ordering");
-        var compiled = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), output));
+        var app = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output,
+                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(observer))),
+                ir -> { app[0] = ir; return new JavaEmitter().emit(ir); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
-                "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-Xverify:all",
+                "-cp", classes + java.io.File.pathSeparator + observer, compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("receiver\ncomparator\nnull\nb\na\nc\ncompare\ncaught\na\nnull\nb\nc\nnull\nb\na\nc\ntrue\n",
                 run.output());
-        var map = Files.readString(output.resolve("source-map.tsv"));
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t2472\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t1938\t"), map);
+        try (var loader = RuntimeTestInputs.loader(classes, observer)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var marker = loader.loadClass("demo.ArraySortFailure").getDeclaredField("MARKER");
+            marker.setAccessible(true);
+            var verify = sourceMethod(program, app[0], fixture, " verifyFailureIdentity()");
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> verify.invoke(null));
+            assertSame(marker.get(null), failure.getCause());
+            RuntimeTestInputs.assertLanguageOrigin(failure.getCause().getClass());
+        }
     }
 
     @Test void bracketMeasureDemandsLastIndexAndSizeWithoutDirectCalls() throws Exception {
@@ -1568,9 +1653,9 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             }
             """);
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("measure")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("measure")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("4\n7\n", run.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -1588,15 +1673,16 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """.formatted(query.expression()));
             var result = CeylonJvmCompiler.compile(List.of(source),
-                    new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("position-" + query.listExpression())));
+                    RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("position-" + query.listExpression())));
             var classes = objects.helper.classes(result);
-            var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+            var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals(query.output(), run.output());
             var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
             assertTrue(map.contains("/List.ceylon\t" + query.listExpression() + "\t"), map);
             assertTrue(map.contains("/ArraySequence.ceylon\t35\t"), map);
-            assertEquals(query.listExpression() == 100, map.contains("/Array.ceylon\t95\t"), map);
+            assertTrue(map.contains("position.ceylon\t"), map);
+            assertFalse(Files.exists(classes.resolve("ceylon/language/Array.class")));
         }
     }
 
@@ -1705,33 +1791,38 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "List<Integer> unused(List<Integer> xs) => xs.trim((Integer n)=>true);",
                 "Integer[] unused(List<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
                 "Integer[] unused({Integer*} xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
-                "Integer[] unused(Array<Integer> xs) => xs.sort((Integer x,Integer y)=>x<=>y);",
                 "Integer[](Comparison(Integer,Integer)) unused(Array<Integer> xs) => xs.sort;",
-                "void unused(Array<Integer> xs) { xs.sortInPlace((Integer x,Integer y)=>x<=>y); }",
                 "void unused(Array<Integer> xs) { value sort = xs.sortInPlace; sort((Integer x,Integer y)=>x<=>y); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
-        RejectionBatch.reject(temp.resolve("unowned-index-range"), List.of(
-                "{Integer*} unused(Integer size) => {for (index in 0:size) index};"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
-        RejectionBatch.reject(temp.resolve("lazy-slice-receivers"), List.of(
-                "{Integer*} unused(Array<Integer> xs) => xs.take(1);",
-                "{Integer*}(Integer) unused(Array<Integer> xs) => xs.skip;",
-                """
-                class Source() satisfies {Integer*} {
-                    shared actual Iterator<Integer> iterator() => {1}.iterator();
+        var positive = objects.helper.compile("""
+            Integer readBound(Integer end) {
+                for (index in 0..end) { print(index); }
+                return end;
+            }
+            {Integer*} indexes(Integer size) => {for (index in 0:size) index};
+            class Source() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator() => {1}.iterator();
+                shared actual {Integer*} skip(Integer count) {
+                    print(count);
+                    return this;
                 }
-                {Integer*} unused(Source xs) => xs.take(1);
-                """,
-                """
-                class Source() satisfies {Integer*} {
-                    shared actual Iterator<Integer> iterator() => {1}.iterator();
-                    shared actual {Integer*} skip(Integer count) => this;
-                }
-                """
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
-        RejectionBatch.reject(temp.resolve("unowned-eager-range"), List.of(
-                "void unused(Integer end) { for (index in 0..end) { print(index); } }"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("literal"));
+            }
+            {Integer*} first(Source xs) => xs.take(1);
+            shared void run() {
+                for (item in first(Source())) { print(item); }
+                for (item in Source().skip(5)) { print(item); }
+                for (item in indexes(2)) { print(item); }
+                print(readBound(2));
+            }
+            """);
+        var classes = objects.helper.classes(positive);
+        var execution = objects.helper.runJava("-Xverify:all", "-cp", classes.toString(), positive.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("1\n5\n1\n0\n1\n0\n1\n2\n2\n", execution.output());
+
+        RejectionBatch.reject(temp.resolve("bound-array-skip"), List.of(
+                "{Integer*}(Integer) unused(Array<Integer> xs) => xs.skip;"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("Array supports empty, size and iterator()"));
         RejectionBatch.reject(temp.resolve("unowned-eager-range-else"), List.of(
                 "void unused() { for (index in 0..1) { print(index); } else { print(-1); } }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("loop-else"));
@@ -1849,9 +1940,9 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """;
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("trim-list.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("trim-list")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("trim-list")));
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = objects.helper.runJava("-Xverify:all", "-cp",
                 classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("7\n2\n8\n9\n", run.output());
@@ -1880,9 +1971,9 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """;
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("checked-subsequence.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-subsequence")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("checked-subsequence")));
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = objects.helper.runJava("-Xverify:all", "-cp",
                 classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("6\n-1\n6\n-1\n-2\n-3\n-1\n6\n-1\n-1\n8\ntrue\ntrue\n", run.output());
@@ -1891,7 +1982,7 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         assertTrue(sources.contains("Sequence.ceylon\t370\t"));
         assertTrue(sources.contains("Iterable.ceylon\t1026\t"));
         assertTrue(sources.contains("Iterable.ceylon\t1058\t"));
-        assertTrue(sources.contains("Integer.ceylon\t135\t"));
+        assertTrue(sources.contains("checked-subsequence.ceylon\t"), sources);
     }
 
     @Test void checkedReverseRetainsItsSequenceAndRoutesDirectAndBoundSpans() throws Exception {
@@ -1915,16 +2006,17 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """;
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("checked-reverse.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-reverse")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("checked-reverse")));
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = objects.helper.runJava("-Xverify:all", "-cp",
                 classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("5\n6\n5\n7\n-1\n9\n2\n-1\n6\n9\n-1\n7\n5\n7\n-1\n2\n1\n7\n-1\ntrue\n", run.output());
         var sources = Files.readString(classes.getParent().resolve("source-map.tsv"));
         assertTrue(sources.contains("Sequence.ceylon\t122\t"));
         assertTrue(sources.contains("Sequence.ceylon\t296\t"));
-        assertTrue(sources.contains("Array.java\t1922\t"));
+        assertTrue(sources.contains("checked-reverse.ceylon\t"), sources);
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Array.class")));
     }
 
     @Test void reverseSlicesWorkWithoutSubsequenceProducers() throws Exception {
@@ -1943,9 +2035,9 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             }
             """);
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("reverse-slices")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("reverse-slices")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("2\n5\n2\n2\n5\n2\n2\n0\n5\n2\n2\n0\n2\n2\n5\n0\n", run.output());
     }
@@ -1978,12 +2070,14 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 };
             }
             Integer?[] redirected({Integer?*} xs, Comparison(Integer?,Integer?) compare) => xs.sequence().sort(compare);
+            Integer? readRedirected(Integer?[] xs) => xs[0];
             [Integer+] requiredOwner() => {3,2}.sequence();
             Integer[] requiredTail([Integer+] xs) => xs.rest;
             void show(Integer?[] xs) {
                 for (n in xs) { if (exists n) { print(n); } else { print("null"); } }
             }
             shared void run() {
+                assert (requiredTail(requiredOwner()).size == 1);
                 value physical = makeOwner();
                 value view = makeView(physical);
                 for (item in sorted(view)) { print(item.name); }
@@ -2003,23 +2097,23 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         var source = new SourceUnit("test.ceylon", "", fixture);
         var ir = new ScalarIr.Application[1];
         var out = temp.resolve("view-sort");
-        var result = CeylonJvmCompiler.compile(List.of(source), new JvmCompileOptions(new EntryPoint("", "run"), out),
+        var result = CeylonJvmCompiler.compile(List.of(source), RuntimeTestInputs.options(new EntryPoint("", "run"), out),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertTrue(run.output().matches(
                 "d\nb\nc\na\nreceiver\nfactory\n(compare\n)+direct result\n1\n2\n3\n"
                 + "receiver\nbound\nfactory\n(compare\n)+retained result\n1\n2\n3\nnull\n3\n4\n3\nnull\n4\n"),
                 run.output());
         var map = Files.readString(out.resolve("source-map.tsv"));
-        for (int line : List.of(146, 153, 154, 155))
-            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon:" + line);
-        assertTrue(map.contains("/Array.ceylon\t64\t"), "Array constructor");
-        assertTrue(map.contains("/Array.ceylon\t272\t"), "Array.sortInPlace declaration");
-        assertEquals(1, ir[0].array().listCopies().size());
+        long site = fixture.lines().takeWhile(line -> !line.contains("value direct = receiver().sort")).count() + 1;
+        assertTrue(map.contains("test.ceylon\t" + site + "\t"), map);
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Array")
+                        && (call.name().equalsString("sortInPlace") || call.name().equalsString("sort"))));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(result.mainClass());
             var owner = sourceMethod(program, ir[0], fixture, " makeOwner(").invoke(null);
             var view = sourceMethod(program, ir[0], fixture, " makeView(").invoke(null, owner);
@@ -2042,12 +2136,8 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             var comparator = sourceMethod(program, ir[0], fixture, " factory(").invoke(null);
             // Pass a nonnullable physical view to the erased helper's nullable argument.
             var widened = sourceMethod(program, ir[0], fixture, " redirected(").invoke(null, required, comparator);
-            var backing = sorted.getClass().getDeclaredFields()[0];
-            backing.setAccessible(true);
-            var copy = backing.get(widened);
-            var permitsNull = copy.getClass().getDeclaredField("admitsNull");
-            permitsNull.setAccessible(true);
-            assertFalse(permitsNull.getBoolean(copy), "the actual Sequence owner has nonnullable elements");
+            var first = sourceMethod(program, ir[0], fixture, " readRedirected(").invoke(null, widened);
+            assertEquals("2", first.toString());
         }
     }
 
@@ -2062,15 +2152,12 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("array-copy")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("array-copy")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = objects.helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("-1\n2\n4\n4\n-1\n2\n", run.output());
-        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t479\t"), map);
-        assertFalse(map.contains("language/runtime/ceylon/language/Array.java\t305\t"), map);
     }
 
     @Test void checkedListProjectionUsesActualRefinementsAndReplaysNullableResults() throws Exception {
@@ -2100,19 +2187,17 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-list-projection")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("checked-list-projection")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = objects.helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("4\n5\nnative copied\n40\n-1\n40\n-1\n7\n5\nsequence copied\n70\n-1\ntrue\n"
                 + "1\n5\nordinary copied\n10\n-1\n", run.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/List.ceylon\t640\t"), map);
-        assertTrue(map.contains("/ArraySequence.ceylon\t95\t"), map);
-        assertTrue(map.contains("/Empty.ceylon\t181\t"), map);
-        assertTrue(map.contains("/Iterable.ceylon\t936\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
+        assertTrue(map.contains("projection.ceylon\t"), map);
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Array")));
     }
 
     @Test void collectOnlyDemandsTheOriginalListAndCursorBodies() throws Exception {
@@ -2123,28 +2208,17 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 print("returned");
             }
             """);
-        var ir = new ScalarIr.Application[1];
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("collect")),
-                app -> { ir[0]=app; return new JavaEmitter().emit(app); }, stage -> {});
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("collect")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("4\n7\nreturned\n", run.output());
-        assertEquals(1, ir[0].array().listCopies().size());
-        var indexed = ir[0].objects().stream().filter(o -> o.type().equals(ir[0].array().indexedList())).findFirst().orElseThrow();
-        assertTrue(indexed.members().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==102
-                && f.bodyKind()==ScalarIr.BodyKind.IMPLEMENTED));
-        assertTrue(ir[0].functions().stream().anyMatch(f -> f.location().source().endsWith("/List.ceylon") && f.location().line()==623));
-        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        for (int line : List.of(103,104,107,108,158,159,160,162,163,164,165,166,629,630,633,637,638,639,640,641,643))
-            assertTrue(map.contains("/List.ceylon\t" + line + "\t"), "List.ceylon line " + line + "\n" + map);
-        assertTrue(map.contains("/ArraySequence.ceylon\t25\t"), map);
-        assertTrue(map.contains("/Array.ceylon\t95\t"), map);
-        assertFalse(map.contains("/List.ceylon\t167\t"), map);
-        assertFalse(map.contains("/ArraySequence.ceylon\t95\t"), map);
-        assertFalse(map.contains("/Empty.ceylon\t181\t"), map);
-        assertFalse(map.contains("/Iterable.ceylon\t936\t"), map);
+        var calls = RuntimeTestInputs.compiledCalls(classes);
+        assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Array")
+                && call.name().equalsString("collect") && call.type().equalsString(
+                        "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Callable;)Lceylon/language/Sequential;")));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Array.class")));
     }
 
     @Test void collectMaterializesOriginalSequenceViewsThroughTypedHelpers() throws Exception {
@@ -2184,10 +2258,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             """);
         var ir = new ScalarIr.Application[1];
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("view-collect")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("view-collect")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 receiver
@@ -2237,10 +2311,10 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
             """);
         var ir = new ScalarIr.Application[1];
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tail-collect")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("tail-collect")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("null\n5\n", run.output());
         assertSequenceCollectOwners(ir[0], classes);
@@ -2254,15 +2328,11 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 && member.location().line() == 158));
         assertTrue(sequence.members().stream().anyMatch(member -> member.location().line() == 270
                 && member.location().source().endsWith("/Sequence.ceylon")));
-        var list = app.objects().stream().filter(owner -> owner.type().equals(app.array().indexedList()))
-                .findFirst().orElseThrow();
-        assertTrue(list.members().stream().anyMatch(member -> member.location().line() == 102
-                && member.location().source().endsWith("/List.ceylon")));
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
         for (int line : List.of(167,168,169,170,171,172,174,270,271,275))
             assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon line " + line + "\n" + map);
         assertTrue(map.contains("/List.ceylon\t164\t"), map);
-        assertTrue(map.contains("/Array.ceylon\t95\t"), map);
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Array.class")));
     }
 
     @Test void arrayCollectRejectsWrongCallbacksAndUnverifiedReceiversBeforePublication() throws Exception {
@@ -2278,15 +2348,24 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 "String[] unused(List<Integer> xs) => xs.collect((Integer n) => n.string);",
                 "String[] unused(Array<out Integer> xs) => xs.collect((Integer n) => n.string);",
                 "void unused(String(Nothing) callback) {}"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
-        RejectionBatch.reject(temp.resolve("collect-refinements"), List.of("""
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+            case "case0/test.ceylon" -> d.message().contains("Executable sequence types require Sequential, Sequence or Empty");
+            case "case1/test.ceylon" -> d.message().contains("Array requires an exact invariant element type");
+            case "case2/test.ceylon" -> d.message().contains("Callables require one finite required positional signature");
+            default -> false;
+        });
+        objects.execute("""
                 class Producer() satisfies {Integer+} {
-                    shared actual Iterator<Integer> iterator() => {1}.iterator();
-                    shared actual [Result+] collect<Result>(Result collecting(Integer item))
-                            => {collecting(1)}.sequence();
+                    shared actual Iterator<Integer> iterator() { print("unexpected"); return {2}.iterator(); }
+                    shared actual [Result+] collect<Result>(Result collecting(Integer item)) {
+                        print("actual");
+                        return {collecting(1)}.sequence();
+                    }
                 }
-                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                        && d.message().contains("Source-defined Iterable.collect refinements"));
+                shared void run() {
+                    for (word in Producer().collect((Integer n) { print(n); return n.string; })) { print(word); }
+                }
+                """, "actual\n1\n1\n");
     }
 
     @Test void sequenceCollectDemandsItsOriginalOverrideAndAssertedDelegate() throws Exception {
@@ -2304,46 +2383,18 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 print("returned");
             }
             """);
-        var ir = new ScalarIr.Application[1];
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("collect")),
-                app -> { ir[0]=app; return new JavaEmitter().emit(app); }, stage -> {});
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("collect")));
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("4\n7\n2\n5\n2\n4\n7\n2\n0\nreturned\n", run.output());
-        var listBody = ir[0].functions().stream().filter(f -> f.location().source().endsWith("/List.ceylon")
-                && f.location().line()==623).findFirst().orElseThrow();
-        var members = ir[0].objects().stream().flatMap(object -> object.members().stream()).toList();
-        var implementation = members.stream().filter(f -> f.location().source().endsWith("/ArraySequence.ceylon")
-                && f.body().stream().anyMatch(statement -> statement.location().line()==95)).findFirst().orElseThrow();
-        var delegate = assertInstanceOf(ScalarIr.DirectCall.class, implementation.body().getFirst().expression());
-        assertEquals(listBody.binding(), delegate.binding());
-        assertInstanceOf(ScalarIr.LocalRead.class, delegate.arguments().getLast());
-        assertEquals(1, implementation.body().stream().filter(statement -> statement.expression() instanceof ScalarIr.CaseTest).count());
-        var empty = members.stream().filter(f -> f.location().source().endsWith("/Empty.ceylon")
-                && f.binding().equals(implementation.binding())).findFirst().orElseThrow();
-        assertInstanceOf(ScalarIr.ThisExpr.class, empty.body().getFirst().expression());
-        assertNotEquals(empty.implementation(), implementation.implementation());
-        var inherited = members.stream().filter(f -> f.location().source().endsWith("/Iterable.ceylon")
-                && f.binding().equals(implementation.binding())).findFirst().orElseThrow();
-        assertEquals(ScalarIr.BodyKind.OVERRIDABLE, inherited.bodyKind());
-        for (var override : List.of(implementation, empty)) {
-            assertEquals(inherited.result(), override.result());
-            assertEquals(inherited.parameters().stream().map(ScalarIr.Parameter::type).toList(),
-                    override.parameters().stream().map(ScalarIr.Parameter::type).toList());
-        }
-        var materialized = assertInstanceOf(ScalarIr.MemberCall.class, inherited.body().getFirst().expression());
-        var projected = assertInstanceOf(ScalarIr.MemberCall.class, materialized.receiver());
-        assertInstanceOf(ScalarIr.ThisExpr.class, projected.receiver());
-        assertEquals(inherited.parameters().getLast().binding(),
-                assertInstanceOf(ScalarIr.LocalRead.class, materialized.arguments().getFirst()).binding());
-        assertNotEquals(materialized.binding(), projected.binding());
-        String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Iterable.ceylon\t936\t"), map);
-        for (int line : List.of(95,96,97)) assertTrue(map.contains("/ArraySequence.ceylon\t" + line + "\t"), map);
-        assertTrue(map.contains("/Empty.ceylon\t181\t"), map);
-        assertTrue(map.contains("/List.ceylon\t640\t"), map);
-        assertFalse(map.contains("/Sequence.ceylon\t161\t"), map);
+        var calls = RuntimeTestInputs.compiledCalls(classes);
+        assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/Iterable")
+                && call.name().equalsString("collect") && call.type().equalsString(
+                        "(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Callable;)Lceylon/language/Sequential;")));
+        assertTrue(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/empty_")
+                && call.name().equalsString("get_")));
     }
+
 }

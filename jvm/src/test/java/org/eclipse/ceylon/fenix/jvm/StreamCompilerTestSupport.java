@@ -46,7 +46,7 @@ abstract class StreamCompilerTestSupport {
 
     void assertStageFailures(JvmCompileResult result,String cp,int mode,List<String> effects,List<String> failures) throws Exception {
         for(var stage:failures) {
-            var run=objects.helper.tool("java","-Dmode="+mode,"-Dfail="+stage,"-cp",cp,result.mainClass());
+            var run=objects.helper.runJava("-Dmode="+mode,"-Dfail="+stage,"-cp",cp,result.mainClass());
             assertNotEquals(0,run.exit(),run.output());
             var lines=run.output().lines().toList();
             int count=effects.indexOf(stage)+1;

@@ -8,6 +8,8 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.TypecheckResult;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.Type;
+import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 import static org.eclipse.ceylon.fenix.jvm.CheckedLibraryExports.*;
@@ -27,15 +29,11 @@ final class PublishedProtocols {
     private final Map<Declaration, ScalarIr.Reference> singletons = new IdentityHashMap<>();
 
     static PublishedProtocols resolve(TypecheckResult checked, LanguageRuntime runtime) {
-        var result = new PublishedProtocols();
+        var result = resolveNumeric(checked, runtime);
         if (runtime == null) return result;
         result.unaryCallable = runtime.members().contains(LanguageRuntime.CALLABLE,
                 "$call$", "(Ljava/lang/Object;)Ljava/lang/Object;");
         result.nativeBooleanBox = nativeBooleanBox(runtime);
-        for (var protocol : checked.executableNumericUnits()) {
-            var declaration = protocol.declaration();
-            if (declaration.getSelfType() != null) result.index(declaration, runtime);
-        }
         for (var stream : checked.executableStreamUnits()) result.index(stream.declaration(), runtime);
         var finished = checked.executableFinishedUnit();
         if (finished != null) {
@@ -51,6 +49,28 @@ final class PublishedProtocols {
         return result;
     }
 
+    static PublishedProtocols resolveNumeric(TypecheckResult checked, LanguageRuntime runtime) {
+        var result = new PublishedProtocols();
+        if (runtime == null) return result;
+        for (var protocol : checked.executableNumericUnits()) result.index(protocol.declaration(), runtime);
+        var comparable = checked.executableComparableUnit();
+        if (comparable != null) result.index(comparable.declaration().getDeclarationModel(), runtime);
+        return result;
+    }
+
+    private static ScalarIr.Kind numericErasure(Type type, ClassOrInterface declaration, ScalarIr.Kind fallback) {
+        if (boundedNumericProtocol(declaration) && type.getDeclaration() instanceof TypeParameter parameter
+                && parameter.getContainer() == declaration && !parameter.getSatisfiedTypes().isEmpty())
+            return new ScalarIr.Reference(parameter.getSatisfiedTypes().getFirst().getDeclaration()
+                    .getQualifiedNameString().replace("::", "."));
+        return fallback;
+    }
+
+    private static boolean boundedNumericProtocol(ClassOrInterface declaration) {
+        return declaration.getSelfType() != null
+                || declaration.getQualifiedNameString().equals("ceylon.language::Comparable");
+    }
+
     private void indexSingleton(Declaration declaration, LanguageRuntime runtime) {
         if (declaration instanceof Value value) {
             var reference = runtime.topLevels.publishedSingleton(value);
@@ -60,14 +80,14 @@ final class PublishedProtocols {
 
     private void index(ClassOrInterface declaration, LanguageRuntime runtime) {
         var owner = declaration.getQualifiedNameString().replace("::", ".");
-        if (!runtime.owns(owner)) return;
+        if (!runtime.owns(owner) || owners.containsKey(declaration)) return;
         var bindings = new IdentityHashMap<Declaration, Slot>();
         var defaults = new ArrayList<Slot>();
         var companion = owner + "$impl";
         var accessor = "$ceylon$language$" + declaration.getName() + "$impl";
         var ownerType = new ScalarIr.Reference(owner);
         var companionType = new ScalarIr.Reference(companion);
-        boolean hasCompanion = (owner.equals(LanguageRuntime.INVERTIBLE) || owner.equals(LanguageRuntime.BINARY))
+        boolean hasCompanion = boundedNumericProtocol(declaration)
                 && runtime.members().contains(owner, accessor, descriptor(List.of(), companionType))
                 && runtime.members().contains(companion, "<init>",
                     descriptor(List.of(new ScalarIr.Reference(LanguageRuntime.TYPE_DESCRIPTOR), ownerType), ScalarIr.Kind.VOID));
@@ -90,14 +110,13 @@ final class PublishedProtocols {
                 }
                 arguments = List.copyOf(bridged);
             }
-            var self = declaration.getSelfType();
-            if (self != null) {
-                if (typed.getType().isExactly(self)) output = ownerType;
+            if (boundedNumericProtocol(declaration)) {
+                output = numericErasure(typed.getType(), declaration, output);
                 if (typed instanceof Function method) {
                     var specialized = new ArrayList<>(arguments);
                     var parameters = method.getFirstParameterList().getParameters();
                     for (int i = 0; i < parameters.size(); i++)
-                        if (formalType(parameters.get(i)).isExactly(self)) specialized.set(i, ownerType);
+                        specialized.set(i, numericErasure(formalType(parameters.get(i)), declaration, arguments.get(i)));
                     arguments = List.copyOf(specialized);
                 }
             }
@@ -111,7 +130,7 @@ final class PublishedProtocols {
                     ? runtime.reifiedIterableMembers().resolve(typed) : null;
             boolean reifiedResult = reified != null && reified.parameters().equals(arguments) && reified.result().equals(output);
             if (!reifiedResult && !runtime.members().contains(owner, name, descriptor(arguments, output))) {
-                if (declaration.getSelfType() != null || typed.isFormal()) return;
+                if (boundedNumericProtocol(declaration) || typed.isFormal()) return;
                 continue;
             }
             var arities = new ArrayList<Integer>();

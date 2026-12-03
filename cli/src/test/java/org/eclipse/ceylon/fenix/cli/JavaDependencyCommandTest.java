@@ -19,9 +19,9 @@ class JavaDependencyCommandTest {
     }
     @TempDir(factory = WorkspaceTemp.class) Path temp;
     record Run(int exit,String out,String err) {}
-    Run command(boolean compile, String... flags) {
+    Run command(boolean compile, String... flags) throws IOException {
         var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
-        int exit = compile ? CompileCommand.run(flags,new PrintStream(out),new PrintStream(err))
+        int exit = compile ? CompileCommand.run(CompileCommandTest.withPinnedRuntimeOptions(flags),new PrintStream(out),new PrintStream(err))
                 : TypecheckCommand.run(flags,new PrintStream(out),new PrintStream(err));
         return new Run(exit,out.toString(),err.toString());
     }

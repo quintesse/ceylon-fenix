@@ -425,9 +425,9 @@ class CallableCompilerTest {
                 sources.add(new SourceUnit(relative.toString(),relative.getParent().toString().replace('\\','.'),Files.readString(path)));
             }
         }
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("canonical")));
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("canonical")));
         var classes=objects.helper.classes(result);
-        var run=objects.helper.tool("java","-cp",classes.toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());
         assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
     }
@@ -516,7 +516,7 @@ class CallableCompilerTest {
             for(var input:List.of(dependency,objects.helper.jar(dependency))){
                 var out=temp.resolve("out"+objects.helper.sequence++);
                 assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-                    List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),out,
+                    List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),out,
                         new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(input))),
                     app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");}));
                 assertFalse(Files.exists(out));
@@ -536,7 +536,7 @@ class CallableCompilerTest {
         assertTrue(rejected.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0));
         var out=temp.resolve("mutated");
         assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),out,
+            List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),out,
                 new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),app->{
                     try{Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
                     catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
@@ -548,7 +548,7 @@ class CallableCompilerTest {
         var out=temp.resolve("race");
         assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(
             List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
-            new JvmCompileOptions(new EntryPoint("","run"),out),new JavaEmitter()::emit,stage->{
+            RuntimeTestInputs.options(new EntryPoint("","run"),out),new JavaEmitter()::emit,stage->{
                 try{Files.createDirectory(out);Files.writeString(out.resolve("sentinel"),"preserved");}
                 catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
             }));
@@ -586,7 +586,7 @@ class CallableCompilerTest {
         var out=temp.resolve("internal");
         var failure=assertThrows(IllegalStateException.class,()->CeylonJvmCompiler.compile(
                 List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
-                new JvmCompileOptions(new EntryPoint("","run"),out),app->{
+                RuntimeTestInputs.options(new EntryPoint("","run"),out),app->{
                     var emitted=new JavaEmitter().emit(app);
                     return new JavaEmitter.Output(emitted.source()+"invalid Java",emitted.sourceMap(),emitted.referencedTypes());
                 },stage->{throw new AssertionError("publication reached");}));

@@ -3,8 +3,6 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.lang.reflect.InvocationTargetException;
 import java.util.List;
 import java.util.Objects;
@@ -47,11 +45,11 @@ class SourceLibraryCompilerTest {
                     shared actual Feed source => Feed(label);
                     shared Source<Label> exact(Source<Label> input) => input;
                 }
-                """)), new JvmLibraryCompileOptions(output));
+                """)), RuntimeTestInputs.libraryOptions(output));
         assertTrue(result.successful(), result.diagnostics().toString());
         assertNull(result.mainClass());
         assertEquals(List.of(output), result.artifacts());
-        try (var loader = new URLClassLoader(new URL[] {output.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+        try (var loader = RuntimeTestInputs.loader(output)) {
             var detail = loader.loadClass("alternate.Detail");
             assertFalse(java.lang.reflect.Modifier.isPublic(detail.getModifiers()));
             var ready = loader.loadClass("alternate.ready_").getMethod("get_");
@@ -69,7 +67,7 @@ class SourceLibraryCompilerTest {
             var cycle = assertThrows(InvocationTargetException.class, () -> loop.invoke(null)).getCause();
             assertEquals("ceylon.language.InitializationError", cycle.getClass().getName());
             assertEquals("Cyclic initialization trying to read the value of 'loop' before it was set", cycle.getMessage());
-            assertSame(loader, cycle.getClass().getClassLoader());
+            RuntimeTestInputs.assertLanguageOrigin(cycle.getClass());
             assertSame(cycle, assertThrows(InvocationTargetException.class, () -> cycles.invoke(null)).getCause());
             assertSame(cycle, assertThrows(InvocationTargetException.class, () -> loop.invoke(null)).getCause());
             assertSame(first, ready.invoke(null));
@@ -101,7 +99,7 @@ class SourceLibraryCompilerTest {
             var result = CeylonJvmCompiler.compileLibrary(List.of(
                     new SourceUnit("First.ceylon", "aliases", "shared class First() {}"),
                     new SourceUnit("Second.ceylon", "aliaseS", "shared class Second() {}")),
-                    new JvmLibraryCompileOptions(output));
+                    RuntimeTestInputs.libraryOptions(output));
             assertFalse(result.successful());
             assertTrue(result.diagnostics().stream().anyMatch(diagnostic ->
                     diagnostic.message().contains("Library package paths collide on Windows")), result.diagnostics()::toString);
@@ -149,7 +147,7 @@ class SourceLibraryCompilerTest {
             String message, int expectedLine) throws Exception {
         var output = directory.resolve(key + ".jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit(key + ".ceylon", pkg, source)),
-                new JvmLibraryCompileOptions(output));
+                RuntimeTestInputs.libraryOptions(output));
         assertFalse(result.successful());
         assertNull(result.mainClass());
         assertTrue(result.artifacts().isEmpty());
@@ -199,7 +197,7 @@ class SourceLibraryCompilerTest {
         var output = directory.resolve("rejected.jar");
         var before = Files.readAllBytes(dep.resolve("alpha.class"));
         var error = assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compileLibrary(source,
-                new JvmLibraryCompileOptions(output, new JavaDependencyInputs(List.of(dep)))));
+                RuntimeTestInputs.libraryOptions(output, new JavaDependencyInputs(List.of(dep)))));
         assertTrue(error.getMessage().contains("canonical source library type reference"), error::toString);
         assertArrayEquals(before, Files.readAllBytes(dep.resolve("alpha.class")));
         assertFalse(Files.exists(output));

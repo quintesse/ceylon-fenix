@@ -2,6 +2,18 @@
 
 Imported from Eclipse Ceylon revision `060c4faecbcf0f334565832354683b4bb1d31e2c` in the legacy checkout. The checkout was read only during extraction; it is not a build or runtime input. Original copyright/license headers are preserved. Component Apache 2.0 licenses from `model/LICENSE`, `common/LICENSE`, and `typechecker/LICENSE` are in `licenses/`; the applicable ANTLR notice is extracted from `dist/NOTICE`. These are also included in project JARs. New integration code follows the same Apache 2.0 license.
 
+## Current JVM runtime provenance
+
+The pinned historical language, common and model JARs supply JVM language
+implementations. Callers provide those JARs as explicit local inputs.
+Fenix retains the original source-checking bootstrap in `typechecker` and the
+applicable notices above. The JVM backend's former resource tree contained
+169 native source and support resources. It and the three numeric metadata
+classfiles generated from its inputs were retired in M24. The import entries
+below also document historical implementations.
+[Runtime provisioning](docs/usage/jvm-execution.md#run-the-upstream-range-application)
+[M24 cutover](docs/history/r4-gate-audit.md#first-version-runtime-and-resource-removal)
+
 ## M47 native Array materialization
 
 `language/src/ceylon/language/Array.ceylon` remains byte-for-byte upstream

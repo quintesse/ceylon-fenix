@@ -19,7 +19,7 @@ class LoopCompilerTest {
         var result = helper.compile(source, dependencies);
         var classes = helper.classes(result);
         String cp = classes + String.join("", Arrays.stream(dependencies).map(p -> File.pathSeparator+p).toList());
-        var execution = helper.tool("java", "-cp", cp, result.mainClass());
+        var execution = helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals(expected, execution.output());
         String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -32,7 +32,7 @@ class LoopCompilerTest {
     void rejected(String source, Diagnostic.Origin origin) throws Exception {
         var output = temp.resolve("reject" + helper.sequence++);
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { fail("Rejected batch reached emission"); return null; }, stage -> {});
         assertFalse(result.successful(), source);
         assertFalse(Files.exists(output));
@@ -146,13 +146,16 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("30\n10\n3\n1\n3\n2\n1\n3\n3\n2\n1\n3\n2\n3\n1\n2\n3\n"
                 + "9223372036854775806\n9223372036854775807\n-9223372036854775807\n-9223372036854775808\n"
                 + "9223372036854775807\n-9223372036854775808\n6\n5\n8\n", execution.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Span.ceylon\t141\t"), map);
+        assertTrue(map.contains("test.ceylon\t"), map);
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/span_") && call.name().equalsString("span")));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Span.class")));
     }
 
     @Test void savedSpansUseNativeOffsetOnlyOnPull() throws Exception {
@@ -174,13 +177,13 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(1, execution.exit(), execution.output());
         assertTrue(execution.output().startsWith("-9223372036854775808\n9223372036854775807\n"
                 + "-9223372036854775808\n-9223372036854775808\n9223372036854775807\ncursor created\n"
                 + "Exception in thread \"main\" ceylon.language.OverflowException \"offset from -9223372036854775808 to 9223372036854775807 cannot be represented as a 64 bit integer.\"\n"
                 + "\tat ceylon.language.Integer.offset("), execution.output());
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var integer = loader.loadClass("ceylon.language.Integer");
             var neighbour = integer.getMethod("neighbour", long.class, long.class);
             var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
@@ -210,34 +213,73 @@ class LoopCompilerTest {
                 }
                 """);
         var classes = helper.classes(result);
-        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = helper.runJava("-Xverify:all", "-cp",
                 classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("left\ncaught\n3\n9\n1\n1\n2\n3\n", run.output());
         String wide = "shared void run() { value wide = -9223372036854775808..9223372036854775807; ";
+        var direct = helper.compile(wide + """
+                value view = wide.sequence();
+                print("ready");
+                for (n in view) { print(n); break; }
+            }
+            """);
+        var pull = helper.runJava("-Xverify:all", "-cp", helper.classes(direct).toString(), direct.mainClass());
+        assertEquals(1, pull.exit(), pull.output());
+        assertTrue(pull.output().startsWith("ready\nException in thread \"main\" ceylon.language.OverflowException"), pull.output());
+        assertTrue(pull.output().contains("offset from -9223372036854775808 to 9223372036854775807 "
+                + "cannot be represented as a 64 bit integer"), pull.output());
         RejectionBatch.reject(temp.resolve("partial-range-members"), List.of(
-                wide + "value view = wide.sequence(); print(\"ready\"); }",
                 wide + "value materialize = wide.sequence; value view = materialize(); print(\"ready\"); }"
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.message().contains("Applied class member requires its checked executable refinement"));
+                && d.message().contains("Unsupported JVM scalar type: [Integer+]"));
     }
 
-    @Test void integerSpansRejectWideningAndUnsupportedUses() throws Exception {
+    @Test void integerSpansCrossSupportedBoundariesAndRejectUnsupportedUses() throws Exception {
+        var result = helper.compile("""
+            void read({Integer+} values) { for (i in values) { print(i); } }
+            Range<Integer> make() => 1..2;
+            shared void run() {
+                variable Range<Integer> mutable = 1..2;
+                mutable = 4..3;
+                for (i in mutable) { print(i); }
+                read(1..2);
+                value retained = make;
+                for (i in retained()) { print(i); }
+            }
+            """);
+        var execution = helper.runJava("-Xverify:all", "-cp", helper.classes(result).toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("4\n3\n1\n2\n1\n2\n", execution.output());
+
         RejectionBatch.reject(temp.resolve("span-escapes"), List.of(
-                "shared void run() { variable Range<Integer> mutable = 1..2; }",
-                "void read({Integer+} values) {} shared void run() { read(1..2); }",
                 "Integer[] widen(Range<Integer> r) => r; shared void run() { widen(1..2); }",
-                "Range<Integer> make() => 1..2; shared void run() { value retained = make; }",
-                "shared void run() { value saved = 1..2; value retained = saved.iterator; }",
-                "shared void run() { value saved = 1..2; print(saved.contains(1)); }",
-                "shared void run() { value saved = 1..2; for (x in saved.by(2)) { print(x); } }"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("An integer Range requires"));
+                "shared void run() { value saved = 1..2; print(saved.contains(1)); }"
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+            case "case0/test.ceylon" -> d.message().contains("Unsupported value carrier");
+            case "case1/test.ceylon" -> d.message().contains("Unsupported JVM scalar expression");
+            default -> false;
+        });
+        var boundCursor = helper.compile("""
+            shared void run(){
+                value saved=1..2;
+                value retained=saved.iterator;
+                value first=retained().next();
+                if(!is Finished first){print(first);}
+            }
+            """);
+        assertFalse(boundCursor.successful());
+        assertTrue(boundCursor.artifacts().isEmpty());
+        assertTrue(boundCursor.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.line() == 3 && d.column() > 0 && d.message().contains("Unsupported JVM scalar expression")),
+                boundCursor.diagnostics().toString());
     }
 
-    @Test void unsupportedStoredSpanTraversalReportsLocatedDiagnostics() throws Exception {
-        RejectionBatch.reject(temp.resolve("unsupported-stored-span-traversal"), List.of(
-                "shared void run() { value saved = 1..2; for (x in saved.by(2)) { print(x); } }"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED);
+    @Test void storedSpanTraversesWithAnExplicitStride() throws Exception {
+        var compiled = helper.compile("shared void run() { value saved = 1..2; for (x in saved.by(2)) { print(x); } }");
+        var execution = helper.runJava("-Xverify:all", "-cp", helper.classes(compiled).toString(), compiled.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("1\n", execution.output());
     }
 
     @Test void savedIntegerMeasuresKeepOriginalCasesAndIndependentCursors() throws Exception {
@@ -279,24 +321,33 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("3\n2\n3\n4\n3\n4\n3\n4\n3\n3\n0\nempty\nfinished\n3\n-1\nempty\nfinished\n"
                 + "6\n5\n6\n5\n6\n5\n6\nempty\nfinished\n7\n9\n8\n18\n", execution.output());
 
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(result.mainClass());
+            var sequential = loader.loadClass("ceylon.language.Sequential");
             var factory = Arrays.stream(program.getDeclaredMethods())
-                    .filter(m -> m.getReturnType().getSimpleName().equals("$integerRangeOrEmpty")
-                            && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class, long.class}))
+                    .filter(m -> m.getReturnType() == sequential
+                            && Arrays.equals(m.getParameterTypes(), new Class<?>[]{long.class}))
                     .findFirst().orElseThrow();
             factory.setAccessible(true);
-            var empty = Arrays.stream(program.getDeclaredClasses())
-                    .filter(c -> c.getSimpleName().equals("$emptySequence")).findFirst().orElseThrow();
-            var singleton = empty.getDeclaredMethod("$instance");
-            singleton.setAccessible(true);
-            assertSame(singleton.invoke(null), factory.invoke(null, 3L, 0L));
-            assertSame(singleton.invoke(null), factory.invoke(null, 3L, -1L));
+            var measure = loader.loadClass("ceylon.language.Measure");
+            var empty = loader.loadClass("ceylon.language.empty_");
+            RuntimeTestInputs.assertLanguageOrigin(measure);
+            RuntimeTestInputs.assertLanguageOrigin(empty);
+            var singleton = empty.getMethod("get_").invoke(null);
+            var positive = factory.invoke(null, 2L);
+            assertEquals(measure, positive.getClass());
+            var reified = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType");
+            var generic = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor$Generic");
+            var measureType = reified.getMethod("$getType$").invoke(positive);
+            var element = generic.getMethod("getTypeArgument", int.class).invoke(measureType, 0);
+            assertEquals(loader.loadClass("ceylon.language.Integer").getField("$TypeDescriptor$").get(null), element);
+            assertSame(singleton, factory.invoke(null, 0L));
+            assertSame(singleton, factory.invoke(null, -1L));
         }
     }
 
@@ -325,14 +376,13 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(1, execution.exit(), execution.output());
         assertTrue(execution.output().startsWith("9223372036854775807\n9223372036854775807\nfinished\n"
                 + "9223372036854775807\n-9223372036854775808\nfinished\nstill finished\n"
                 + "Exception in thread \"main\" ceylon.language.OverflowException \"9223372036854775807 has no neighbour with offset 1\"\n"
                 + "\tat ceylon.language.Integer.neighbour("), execution.output());
-        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Measure.ceylon\t32\t"), map);
+        assertTrue(execution.output().contains("ceylon.language.Measure.getLast(Measure.ceylon:32)"), execution.output());
     }
 
     @Test void integerMeasureEmptyGuardsPreserveTheCheckedRangeComplement() throws Exception {
@@ -361,29 +411,65 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("3\n4\n3\n4\n3\n3\n8\n7\n8\n7\n8\n8\nempty\nempty again\nempty\nempty again\n",
                 execution.output());
     }
 
-    @Test void integerMeasuresRejectWideningAndUnsupportedUses() throws Exception {
+    @Test void integerMeasuresRunCheckedConsumersAndRejectUnsupportedTransfers() throws Exception {
+        var result = helper.compile("""
+            Range<Integer>|[] measured(Integer size) { print(size); return 1:size; }
+            Range<Integer>|[] make() => 1:2;
+            void read({Integer*} values) { for (n in values) { print(n); } }
+            shared void run() {
+                variable Range<Integer>|[] mutable = 1:2;
+                mutable = 4:2;
+                for (n in mutable) { print(n); }
+                read(1:2);
+                value retained = make;
+                for (n in retained()) { print(n); }
+                value saved = 1:2;
+                if (is Range<Integer> saved) { for (n in saved.by(2)) { print(n); } }
+                print(saved.first);
+                for (n in {for (i in saved) i}) { print(n); }
+                value cursor = saved.iterator;
+                if (!is Finished first = cursor().next()) { print(first); }
+                value capture = measured(2).iterator;
+                print("captured");
+                value left = capture();
+                value right = capture();
+                if (!is Finished head = left.next()) { print(head); }
+                if (!is Finished tail = left.next()) { print(tail); }
+                if (!is Finished head = right.next()) { print(head); }
+                if (is Finished exhausted = left.next()) { print("left done"); }
+                value captureEmpty = measured(0).iterator;
+                if (is Finished exhausted = captureEmpty().next()) { print("empty done"); }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.runJava("-Xverify:all", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("4\n5\n1\n2\n1\n2\n1\n1\n1\n2\n1\n2\ncaptured\n1\n2\n1\nleft done\n0\nempty done\n",
+                execution.output());
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Iterable") && call.name().equalsString("iterator")
+                        && call.type().equalsString("()Lceylon/language/Iterator;")));
+
         RejectionBatch.reject(temp.resolve("measure-escapes"), List.of(
-                "shared void run() { variable Range<Integer>|[] mutable = 1:2; }",
                 "void read(Integer[] values) {} shared void run() { read(1:2); }",
-                "void read({Integer*} values) {} shared void run() { read(1:2); }",
                 "Integer[] widen(Range<Integer>|[] r) => r; shared void run() { widen(1:2); }",
-                "Range<Integer>|[] make() => 1:2; shared void run() { value retained = make; }",
                 "shared void run() { value saved = 1:2; if (nonempty saved) { print(saved.contains(1)); } }",
-                "shared void run() { value saved = 1:2; if (is Range<Integer> saved) { for (x in saved.by(2)) { print(x); } } }",
                 "void widen(Integer[] input) {} shared void run() { value saved = 1:2; if (is Empty saved) {} else { widen(saved); } }",
                 "shared void run() { value saved = 1:2; if (is Empty saved) {} else { print(saved.contains(1)); } }",
-                "shared void run() { value saved = 1:2; print(saved.first); }",
-                "shared void run() { value saved = 1:2; value cursor = saved.iterator; }",
-                "shared void run() { value saved = 1:2; for (x in {for (i in saved) i}) { print(x); } }",
                 "void measureChar(Character first) { value saved = first:2; } shared void run() {}"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("An integer Range requires")
-                || d.message().contains("Unsupported JVM scalar type: Character")));
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+            case "case0/test.ceylon", "case1/test.ceylon", "case3/test.ceylon" ->
+                    d.message().contains("Unsupported value carrier");
+            case "case2/test.ceylon", "case4/test.ceylon" -> d.message().contains("Unsupported JVM scalar expression");
+            case "case5/test.ceylon" -> d.message().contains("Stored measure values require supported JVM range and Empty transport");
+            default -> false;
+        });
     }
 
     @Test void integerRangeCollectionOperationsDispatchAndPreserveViewOwners() throws Exception {
@@ -419,7 +505,7 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("5\n9\n8\n-1\n5\n6\n7\n8\n9\n7\n8\n9\n8\n7\n6\n5\n9\n8\n8\n7\n"
                 + "4\n5\n6\n-1\n8\n7\n6\n5\n7\n6\n5\n6\n7\n8\n5\n6\n7\n"
@@ -459,7 +545,7 @@ class LoopCompilerTest {
                 if (is Range<Integer> singleton) { emit(singleton.spanTo(0)); }
             }
             """);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", helper.classes(result).toString(), result.mainClass());
+        var execution = helper.runJava("-cp", helper.classes(result).toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("-1\n-1\n9\n8\n7\nempty\nempty\n-9223372036854775807\n"
                 + "4\n-1\n4\n5\n4\n5\n8\nempty\nempty\n7\n6\n5\n5\n", execution.output());
@@ -476,20 +562,23 @@ class LoopCompilerTest {
                 "ceylon.language.OverflowException \"size of range\"",
                 "ceylon.language.OverflowException \"9223372036854775806 has no neighbour with offset 2\"",
                 "ceylon.language.OverflowException \"offset from -9223372036854775808 to 9223372036854775807 cannot be represented as a 64 bit integer.\"",
-                "ceylon.language.AssertionError \"must be nonempty",
+                "ceylon.language.AssertionError \"Assertion failed: must be nonempty",
                 "ceylon.language.OverflowException \"4294967296 cannot be safely converted into a 32-bit integer\"");
-        var sites = List.of("Span.ceylon\t82\t", "Span.ceylon\t53\t", "Span.ceylon\t77\t", "Measure.ceylon\t27\t", "Array.ceylon\t");
+        var sites = List.of("ceylon.language.Span.getSize(Span.ceylon:82)",
+                "ceylon.language.Span.getFromFirst(Span.ceylon:126)",
+                "ceylon.language.Span.getSize(Span.ceylon:77)",
+                "ceylon.language.Measure.spanTo(Measure.ceylon:196)",
+                "ceylon.language.Array.createArrayFromList(Array.java:289)");
         for (int i = 0; i < sources.size(); i++) {
             var result = helper.compile("Comparison compare(Integer x, Integer y) { print(\"compared\"); return x<=>y; }"
                     + "shared void run() { " + sources.get(i) + " }");
             var classes = helper.classes(result);
-            var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+            var execution = helper.runJava("-cp", classes.toString(), result.mainClass());
             assertEquals(1, execution.exit(), execution.output());
             var prefix = i == 2 ? "-9223372036854775808\n" : "";
             assertTrue(execution.output().startsWith(prefix + "Exception in thread \"main\" " + failures.get(i)), execution.output());
             assertFalse(execution.output().contains("compared"), execution.output());
-            var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-            assertTrue(map.contains("/" + sites.get(i)), map);
+            assertTrue(execution.output().contains(sites.get(i)), execution.output());
         }
     }
 
@@ -506,15 +595,15 @@ class LoopCompilerTest {
                 }
                 """);
         var classes = helper.classes(result);
-        var run = helper.tool("java", "-Xmx32m", "--limit-modules", "java.base", "-Xverify:all",
+        var run = helper.runJava("-Xmx32m", "-Xverify:all",
                 "-cp", classes.toString(), result.mainClass());
         assertEquals(1, run.exit(), run.output());
         assertTrue(run.output().startsWith("Exception in thread \"main\" ceylon.language.OverflowException "
                 + "\"4294967296 cannot be safely converted into a 32-bit integer\""), run.output());
         assertFalse(run.output().contains("compared"), run.output());
+        assertFalse(Files.exists(classes.resolve("ceylon/language/OverflowException.class")));
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Sequence.ceylon\t153\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
+        assertTrue(map.contains("test.ceylon\t7\t"), map);
     }
 
     @Test void retainedRangeOrderingCopiesTheOriginalListAtInvocation() throws Exception {
@@ -539,16 +628,15 @@ class LoopCompilerTest {
                 }
                 """);
         var classes = helper.classes(result);
-        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("receiver\nretained\ncallback\ncompare\ncompare\n7\n8\n9\n"
                 + "callback\ncompare\ncompare\n7\n8\n9\n", run.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Sequence.ceylon\t153\t"), map);
-        assertTrue(map.contains("/Sequence.ceylon\t154\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t289\t"), map);
-        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t400\t"), map);
+        assertTrue(map.contains("test.ceylon\t14\t"), map);
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Range") && call.name().equalsString("sort")));
     }
 
     @Test void measureSlicesReplayTheOriginalReverseWithNoOtherRangeOwner() throws Exception {
@@ -574,27 +662,35 @@ class LoopCompilerTest {
             }
             """);
         var classes = helper.classes(result);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var execution = helper.runJava("-Xverify:all", "-cp",
                 classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("input\n2\n0\nslice\n7\n6\n5\nreplay\n7\n6\n5\n-1\nempty\n0\noriginal assertion\n", execution.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("/Sequence.ceylon\t280\t"), map);
-        assertTrue(map.contains("/Sequence.ceylon\t304\t"), map);
-        assertTrue(map.contains("/Measure.ceylon\t27\t"), map);
-        assertFalse(map.contains("/Span.ceylon\t"), map);
-        assertFalse(map.contains("/Array.java\t"), map);
+        assertTrue(map.contains("test.ceylon\t7\t"), map);
+        var calls = RuntimeTestInputs.compiledCalls(classes);
+        assertTrue(calls.stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/measure_") && call.name().equalsString("measure")));
+        assertTrue(calls.stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Range") && call.name().equalsString("spanTo")));
+        assertFalse(calls.stream().anyMatch(call -> call.owner().asInternalName().equals("ceylon/language/span_")));
     }
 
-    @Test void rangeSliceDoesNotCoerceAnUnrepresentedVirtualResult() throws Exception {
-        RejectionBatch.reject(temp.resolve("range-slice-virtual-result"), List.of("""
+    @Test void rangeSliceUsesTheHistoricalVirtualExceptLast() throws Exception {
+        var result = helper.compile("""
             Integer[] tailCut(Integer[] input) => input.exceptLast;
             shared void run() {
                 value interval = 3..6;
                 for (n in tailCut(interval[0..2])) { print(n); }
             }
-            """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 1
-                && d.message().contains("A sequence result requires its checked executable refinement"));
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.runJava("-Xverify:all", "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("3\n4\n", execution.output());
+        assertTrue(RuntimeTestInputs.compiledCalls(classes).stream().anyMatch(call ->
+                call.owner().asInternalName().equals("ceylon/language/Sequential")
+                        && call.name().equalsString("getExceptLast")));
     }
 
     @Test void retainedRangeOrderComposesWithWidenedPositionalDispatch() throws Exception {
@@ -615,7 +711,7 @@ class LoopCompilerTest {
                 }
                 """);
         var classes = helper.classes(result);
-        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+        var run = helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("retained\n2\n3\n2\n3\n3\n2\n", run.output());
@@ -644,25 +740,70 @@ class LoopCompilerTest {
                 compareSlices({7,6,5}.sequence());
             }
             """);
-        var execution = helper.tool("java", "--limit-modules", "java.base", "-cp", helper.classes(result).toString(), result.mainClass());
+        var execution = helper.runJava("-cp", helper.classes(result).toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("6\n7\n6\n7\n6\n5\n6\n5\n7\n6\n7\n6\n6\n5\n6\n5\n".repeat(2), execution.output());
     }
 
-    @Test void integerRangeBackedViewsRequireBoundedConsumers() throws Exception {
+    @Test void integerRangeBackedViewsExecuteCheckedConsumersAndRejectUnsupportedTransfers() throws Exception {
+        var result = helper.compile("""
+            void sequence() {
+                value range = 1..3;
+                for (item in range.sequence()) { print(item); }
+            }
+            void sort() {
+                value range = 1..3;
+                for (item in range.sort((Integer x, Integer y) => x <=> y)) { print(item); }
+            }
+            void retainedSort() {
+                value range = 3..1;
+                value result = range[0..1];
+                value sorted = result.sort;
+                for (item in sorted((Integer x, Integer y) => x <=> y)) { print(item); }
+            }
+            Integer[] retain(Integer[] xs) => xs.exceptLast;
+            void retainedSlice() {
+                value range = 1..3;
+                for (item in retain(range[0..1])) { print(item); }
+            }
+            {Integer*} widen(Integer[] xs) => xs;
+            void widenedSlice() {
+                value range = 1..3;
+                for (item in widen(range[0..1])) { print(item); }
+            }
+            shared void run() {
+                sequence();
+                sort();
+                retainedSort();
+                retainedSlice();
+                widenedSlice();
+                value measured = 1:3;
+                print(measured.size);
+            }
+            """);
+        var execution = helper.runJava("-Xverify:all", "-cp", helper.classes(result).toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("1\n2\n3\n1\n2\n3\n2\n3\n1\n1\n2\n3\n", execution.output());
+
         RejectionBatch.reject(temp.resolve("range-derived-escapes"), List.of(
-                "shared void run() { value range = 1..3; value result = range.sequence(); }",
-                "shared void run() { value range = 1..3; value result = range.sort((Integer x,Integer y)=>x<=>y); }",
                 "shared void run() { value range = 1..3; value result = range[0..1]; variable Integer[] retained = result; }",
-                "shared void run() { value range = 1..3; value result = range[0..1]; value sorted = result.sort; }",
-                "Integer[] retain(Integer[] xs) => xs.exceptLast; shared void run() { value range = 1..3; retain(range[0..1]); }",
-                "Integer[] reslice(Integer[] xs) => xs.span(0, 1); shared void run() { value range = 1..3; value result = reslice(range[0..2]).exceptLast; }",
                 "void retain(Integer[] xs) { value saved = xs.span; } shared void run() { value range = 1..3; retain(range[0..2]); }",
-                "{Integer*} widen(Integer[] xs) => xs; shared void run() { value range = 1..3; widen(range[0..1]); }",
-                "shared void run() { value range = 1:3; print(range.size); }",
                 "shared void run() { value range = 1:3; print(range[0] else -1); }"
-        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && (d.message().contains("An integer Range requires")
-                || d.message().contains("Indexed reads require")));
+        ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
+            case "case0/test.ceylon" -> d.message().contains("Unsupported value carrier");
+            case "case1/test.ceylon" -> d.message().contains("Unsupported JVM scalar expression");
+            case "case2/test.ceylon" -> d.message().contains("Indexed reads require");
+            default -> false;
+        });
+        var reslice = helper.compile("""
+            Integer[] reslice(Integer[] xs) => xs.span(0, 1);
+            shared void run() { value range = 1..3; value result = reslice(range[0..2]).exceptLast; }
+            """);
+        assertFalse(reslice.successful());
+        assertTrue(reslice.artifacts().isEmpty());
+        assertTrue(reslice.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                && d.sourceName().endsWith("/Sequence.ceylon") && d.line() > 0 && d.column() > 0
+                && d.message().contains("Refinement of inherited runtime members")), reslice.diagnostics().toString());
     }
 
     @Test void extremeEndpointsFinalContinueAndExactDistance() throws Exception {
@@ -766,7 +907,7 @@ class LoopCompilerTest {
             """, "1\n2\n12\n3\n4\n34\n", root);
         var result=helper.compile("import demo {Effects} shared void run(){for(i in 1..2){Effects.fail();Effects.next();}}", root);
         var classes=helper.classes(result);
-        var execution=helper.tool("java", "-cp", classes+File.pathSeparator+root, result.mainClass());
+        var execution=helper.runJava("-cp", classes+File.pathSeparator+root, result.mainClass());
         assertEquals(1, execution.exit());
         assertTrue(execution.output().contains("java.lang.IllegalStateException: LOOP FAILURE"));
         assertFalse(execution.output().contains("\n1\n"));

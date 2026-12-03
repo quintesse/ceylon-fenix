@@ -113,6 +113,11 @@ final class LanguageRuntime {
         var memberOwners = new HashSet<>(Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
                 BYTE, FLOAT, INTEGER, STRING, LIST, SEQUENCE, SEQUENTIAL, TUPLE, EMPTY_SINGLETON, COMPARISON, CALLABLE, BOOLEAN, ITERATOR, FINISHED, SUMMABLE, ORDINAL,
                 INVERTIBLE, INVERTIBLE + "$impl", BINARY, BINARY + "$impl",
+                COMPARABLE, COMPARABLE + "$impl", ENUMERABLE, ENUMERABLE + "$impl", SMALLEST, LARGEST,
+                "ceylon.language.Integral", "ceylon.language.Integral$impl",
+                "ceylon.language.Number", "ceylon.language.Number$impl",
+                "ceylon.language.Numeric", "ceylon.language.Exponentiable",
+                "ceylon.language.Multiplicable", "ceylon.language.Scalable",
                 UpstreamIteration.RANGE_OWNER));
         memberOwners.addAll(COMPARISON_CASES);
         memberOwners.addAll(RUNTIME_SINGLETONS);
@@ -144,7 +149,7 @@ final class LanguageRuntime {
         return new DependencyInputException(supplied.toString(), "Invalid language runtime: " + reason);
     }
 
-    private static String digest(byte[] bytes) {
+    static String digest(byte[] bytes) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)); }
         catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
     }
@@ -173,7 +178,9 @@ final class LanguageRuntime {
 
     static boolean standaloneReference(String binding) {
         return binding.startsWith("ceylon.language.")
-                || binding.startsWith("org.eclipse.ceylon.compiler.java.runtime.");
+                || binding.startsWith("org.eclipse.ceylon.compiler.java.runtime.")
+                || binding.startsWith("org.eclipse.ceylon.compiler.java.language.")
+                || binding.equals("org.eclipse.ceylon.compiler.java.Util");
     }
 
     private static String binaryName(String classEntry) {

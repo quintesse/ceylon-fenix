@@ -1,3 +1,0 @@
-    public static RuntimeException makeJavaArrayWrapperException() {
-        return new RuntimeException("Internal error: should never be called");
-    }

@@ -86,6 +86,7 @@ final class ScalarIr {
         Reference(String binding) { this(binding, List.of()); }
         Reference { arguments = List.copyOf(arguments); }
     }
+    static final Reference PROTOCOL_SELF = new Reference("$Self");
     static final Reference FIXED_TUPLE = new Reference("$fixedTuple");
     static final OptionalReference OPTIONAL_FIXED_TUPLE = new OptionalReference(FIXED_TUPLE);
     static final Reference OBJECT = new Reference("java.lang.Object");
@@ -158,13 +159,13 @@ final class ScalarIr {
     record Producer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                     Reference finished, List<Parameter> captures, boolean ownerCapture, ProducerSource source, Expr initialization,
                     Parameter element, Expr recovery, Expr guard, Capture presence, Expr yielded, Location location,
-                    Logical sourceApplication, Logical resultApplication, Expr elementNullability) {
+                    Logical sourceApplication, Logical resultApplication, Expr elementNullability, Expr elementDescriptor) {
         Producer { captures=List.copyOf(captures); }
     }
     record NativeListing(String box, Expr element, boolean nonempty, boolean spread, Reference libraryOwner) {}
     record ListedProducer(String binding, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                           Reference finished, List<Parameter> captures, boolean ownerCapture, List<Expr> values,
-                          Location location, NativeListing nativeListing, Expr elementNullability) {
+                          Location location, NativeListing nativeListing, Expr elementNullability, Expr elementDescriptor) {
         ListedProducer { captures=List.copyOf(captures); values=List.copyOf(values); }
     }
     record State(String field, Kind type, boolean mutable, Location location, Function getter) {}
@@ -179,16 +180,17 @@ final class ScalarIr {
     record ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                       List<Reference> interfaces, SuperInvocation superInvocation,
                       List<State> state, List<Parameter> parameters, List<Statement> initializer, List<Function> members,
-                      StreamAbsence streamAbsence, Location location, SingletonOwnership singleton) {
+                      StreamAbsence streamAbsence, Location location, SingletonOwnership singleton,
+                      List<PublishedProtocols.Companion> protocolDefaults) {
         ObjectType(Reference type, boolean formal, boolean abstractClass, Reference superclass,
                    List<Reference> interfaces, SuperInvocation superInvocation, List<State> state, List<Parameter> parameters,
                    List<Statement> initializer, List<Function> members, StreamAbsence streamAbsence, Location location) {
             this(type, formal, abstractClass, superclass, interfaces, superInvocation, state, parameters, initializer,
-                    members, streamAbsence, location, null);
+                    members, streamAbsence, location, null, List.of());
         }
         boolean hasSingletonHolder() { return singleton == SingletonHolder.INSTANCE; }
         String singletonHolder() { return type.binding() + "$holder"; }
-        ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); }
+        ObjectType { interfaces = List.copyOf(interfaces); state = List.copyOf(state); parameters = List.copyOf(parameters); initializer = List.copyOf(initializer); members = List.copyOf(members); protocolDefaults = List.copyOf(protocolDefaults); }
     }
     record ComparisonOwner(String name, ObjectType object) {}
     record Location(String source, int line, int column) {}
@@ -382,41 +384,15 @@ final class ScalarIr {
         }
         Function { parameters = List.copyOf(parameters); body = List.copyOf(body); }
     }
-    record NativeBox(Kind primitive, List<Reference> interfaces, List<Function> members) {
-        NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
+    record ArrayInputBridge(String binding, Reference iterable, String iteratorSlot, String nextSlot,
+                            Reference sequenceOwner, String sequenceListField,
+                            List<Reference> lists, String sizeSlot, String indexSlot, String box) {
+        ArrayInputBridge { lists = List.copyOf(lists); }
     }
-    record ArrayListCopy(Reference source, String sizeSlot, NativeArraySource.Body body) {}
-    record ArrayListSlots(String size, String empty, String indexed) {}
-    record ArrayPredicate(String slot, NativeArraySource.Body source) {}
-    record ArrayElementRead(String slot, NativeArraySource.Body source) {}
-    record ArraySlice(String slot, String sourceName, NativeArraySource.Body source) {}
-    record ArrayOrdering(String slot, Callable callback, Reference comparison, Map<String, Reference> cases,
-                         String mutationName, NativeArraySource.Body source, String storageName, NativeArraySource.Body storage,
-                         ArrayOrderSnapshot snapshot) {
-        ArrayOrdering { cases = Map.copyOf(cases); }
-    }
-    record ArrayOrderSnapshot(String slot, String copyName, NativeArraySource.Body copy, String cloneName,
-                              NativeArraySource.Body cloneBody, NativeArraySource.Body body, Reference sequence,
-                              Reference sequential, Reference empty) {}
-    record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
-                      Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
-                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability,
-                      ArrayListSlots listSlots, NativeArraySource.Body actualCopy,
-                      Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices, ArrayOrdering ordering,
-                      List<ArrayElementRead> elementReads) {
-        ArrayOwner {
-            listCopies = List.copyOf(listCopies);
-            predicates = List.copyOf(predicates);
-            slices = List.copyOf(slices);
-            elementReads = List.copyOf(elementReads);
-        }
-        static final String EMPTY = "$empty";
-        static final String SIZE = "$size";
-        static final String ITERATOR = "$iterator";
-        static final String INDEXED = "$indexed";
-    }
+    static final String SEQUENCE_ELEMENT_DESCRIPTOR = "$sequenceElementDescriptor";
     static final String SEQUENCE_ADMITS_NULL = "$sequenceAdmitsNull";
     static final String CALLABLE_RESULT_ADMITS_NULL = "$callableResultAdmitsNull";
+    static final String CALLABLE_RESULT_DESCRIPTOR = "$callableResultDescriptor";
     record IterationRead(String publicSlot, String privateSlot, Kind physicalResult) {}
     record IterationBridge(String binding, Reference privateOwner, Reference privateCursor, String slot, String cursorBridge,
                            boolean toPublic, boolean cursor, boolean nonempty, Kind element, List<IterationRead> reads,
@@ -424,18 +400,18 @@ final class ScalarIr {
         IterationBridge { reads = List.copyOf(reads); }
     }
     record Application(List<Function> functions, String entry, List<ObjectType> objects, List<TopLevelValue> values,
-                       List<Callable> signatures, List<Closure> closures, List<NativeBox> boxes, List<Producer> producers,
-                       List<ListedProducer> listedProducers, ArrayOwner array, FixedTupleOwner fixedTuple,
+                       List<Callable> signatures, List<Closure> closures, List<Producer> producers,
+                       List<ListedProducer> listedProducers, List<ArrayInputBridge> arrayInputs, FixedTupleOwner fixedTuple,
                        boolean readsProcessArguments, List<IterationBridge> iterationBridges,
-                       Reference privateIterationDispatch, Reference privateCursorDispatch) {
+                       Reference privateIterationDispatch, Reference privateCursorDispatch, boolean historicalRuntime) {
         Application(List<Function> functions, String entry, List<ObjectType> objects) {
-            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null, null,
-                    false, List.of(), null, null);
+            this(functions, entry, objects, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), null,
+                    false, List.of(), null, null, false);
         }
         Application(List<Function> functions, String entry) { this(functions, entry, List.of()); }
         Application { functions = List.copyOf(functions); objects = List.copyOf(objects);
             values = List.copyOf(values);
-            signatures = List.copyOf(signatures); closures = List.copyOf(closures); boxes=List.copyOf(boxes); producers=List.copyOf(producers);
+            signatures = List.copyOf(signatures); closures = List.copyOf(closures); producers=List.copyOf(producers);
             listedProducers=List.copyOf(listedProducers); iterationBridges=List.copyOf(iterationBridges); }
         boolean usesFirstAccess() {
             return values.stream().anyMatch(TopLevelValue::stored)

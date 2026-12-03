@@ -19,7 +19,7 @@ class CompilerPhaseTest {
             profile.start();
             for (int i = 0; i < count; i++) {
                 var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("probe.ceylon", "", source)),
-                        new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("output-" + UUID.randomUUID())));
+                        RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("output-" + UUID.randomUUID())));
                 assertEquals(source.contains("print(42)"), result.successful(), result.diagnostics().toString());
             }
             profile.stop(); profile.dump(recording);

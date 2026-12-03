@@ -30,19 +30,23 @@ public final class CeylonJvmCompiler {
     static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
             java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
             java.util.function.Consumer<Path> beforePublish) throws IOException {
-        return compile(sources, options, emitter, beforePublish, CeylonTypechecker::check);
+        return compile(sources, options, emitter, beforePublish, CeylonTypechecker::checkPrepared);
+    }
+    @FunctionalInterface
+    interface Checker {
+        TypecheckResult check(List<SourceUnit> sources, PreparedJavaDependencies dependencies) throws IOException;
     }
     // Invocation-local semantic boundary: rejected batches must never reach the checker/bootstrap.
     static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
             java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
             java.util.function.Consumer<Path> beforePublish,
-            java.util.function.Function<List<SourceUnit>, TypecheckResult> checker) throws IOException {
+            Checker checker) throws IOException {
         return compile(sources, options, emitter, beforePublish, checker, new OutputPublication());
     }
     static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
             java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
             java.util.function.Consumer<Path> beforePublish,
-            java.util.function.Function<List<SourceUnit>, TypecheckResult> checker,
+            Checker checker,
             OutputPublication publication) throws IOException {
         sources = sourceBatch(sources);
         if (options == null || options.entryPoint() == null || options.outputDirectory() == null
@@ -61,8 +65,7 @@ public final class CeylonJvmCompiler {
         // Later semantic diagnostics are unavailable on syntax/admission rejection.
         if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
         TypecheckResult checked;
-        try (var phase = CompilerPhase.start("frontend.total")) { checked = options.javaDependencies().classPath().isEmpty() ? checker.apply(sources)
-                : CeylonTypechecker.checkPrepared(sources, dependencies); }
+        try (var phase = CompilerPhase.start("frontend.total")) { checked = checker.check(sources, dependencies); }
         var diagnostics = new ArrayList<>(checked.diagnostics());
         // The checker reparses fresh trees and supplies syntax warnings once, without duplication.
         if (!checked.successful()) return failure(diagnostics);
@@ -84,75 +87,22 @@ public final class CeylonJvmCompiler {
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
         for (var closure : application.closures())
             dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
-        var firstAccess = application.usesFirstAccess();
-        boolean embeddedInitializationError = firstAccess && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR));
-        if (firstAccess) dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
-        if (embeddedInitializationError) dependencies.rejectBinaryCollision(LanguageRuntime.INITIALIZATION_ERROR);
+        if (application.usesFirstAccess()) dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
         JavaEmitter.Output generated;
         try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
-        var numericOwners = NativeNumbers.embeddedOwners(runtime);
-        var stageNumbers = generated.referencedTypes().stream()
-                .anyMatch(owner -> numericOwners.contains(owner) && !NativeNumbers.OVERFLOW_OWNERS.contains(owner)
-                        && !owner.equals(LanguageRuntime.ASSERTION_ERROR));
-        boolean needsOverflow = generated.referencedTypes().contains(LanguageRuntime.OVERFLOW_EXCEPTION);
-        boolean needsAssertion = generated.referencedTypes().contains(LanguageRuntime.ASSERTION_ERROR);
-        var nativeOwners = new TreeSet<String>();
-        if (stageNumbers) nativeOwners.addAll(numericOwners);
-        else if (needsOverflow) numericOwners.stream().filter(NativeNumbers.OVERFLOW_OWNERS::contains).forEach(nativeOwners::add);
-        if ((firstAccess || needsAssertion) && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
-            nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
-        for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
-        boolean arrayUtilities = application.array() != null
-                && (!application.array().slices().isEmpty() || !application.array().listCopies().isEmpty()
-                    || application.array().actualCopy() != null)
-                && (runtime == null || !runtime.owns(NativeArraySource.UTILITY_OWNER));
-        if (arrayUtilities) dependencies.rejectBinaryCollision(NativeArraySource.UTILITY_OWNER);
+        if (runtime == null && needsLanguageRuntime(generated)) return missingLanguageRuntime(checked, diagnostics);
         dependencies.recheck();
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
         boolean retained = false;
         try {
             Path source, classes;
-            var javaSources=new ArrayList<Path>();
             try (var phase = CompilerPhase.start("filesystem.stage")) {
-            source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
-            classes = Files.createDirectory(stage.resolve("classes"));
-            Files.createDirectories(source.getParent());
-            Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
-            javaSources.add(source);
-            if (arrayUtilities) javaSources.add(NativeArraySource.stageUtility(stage.resolve("src")));
-            if (!nativeOwners.isEmpty() || embeddedInitializationError || arrayUtilities) {
-                if (!nativeOwners.isEmpty() || embeddedInitializationError)
-                    javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
-                var origins = new StringBuilder();
-                if (arrayUtilities)
-                    origins.append(NativeArraySource.UTILITY_OWNER).append('\t').append(NativeArraySource.UTILITY_ORIGIN).append('\n');
-                for (var name : List.of("Integer", "Float", "Byte")) {
-                    var owner = "ceylon.language." + name;
-                    if (nativeOwners.contains(owner))
-                        origins.append(owner).append("\tlanguage/runtime/ceylon/language/").append(name).append(".java\n");
-                }
-                if (needsOverflow) {
-                    for (var owner : List.of(LanguageRuntime.EXCEPTION, LanguageRuntime.OVERFLOW_EXCEPTION)) {
-                        if (nativeOwners.contains(owner))
-                            origins.append(owner).append("\tlanguage/runtime/").append(owner.replace('.', '/')).append(".java\n");
-                    }
-                }
-                if (embeddedInitializationError) {
-                    var error = JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError()));
-                    var file = stage.resolve("src/ceylon/language/InitializationError.java");
-                    Files.createDirectories(file.getParent());
-                    Files.writeString(file, error.source(), StandardCharsets.UTF_8);
-                    javaSources.add(file);
-                    Files.writeString(stage.resolve("initialization-error-source-map.tsv"), error.sourceMap(), StandardCharsets.UTF_8);
-                    origins.append(LanguageRuntime.INITIALIZATION_ERROR).append("\tlanguage/src/ceylon/language/InitializationError.ceylon\n");
-                    origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
-                }
-                if (needsAssertion && !embeddedInitializationError && nativeOwners.contains(LanguageRuntime.ASSERTION_ERROR))
-                    origins.append(LanguageRuntime.ASSERTION_ERROR).append("\tlanguage/runtime/ceylon/language/AssertionError.java\n");
-                Files.writeString(stage.resolve("native-origins.tsv"), origins, StandardCharsets.UTF_8);
-            }
-            Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
+                source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
+                classes = Files.createDirectory(stage.resolve("classes"));
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
+                Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
             }
             var listener = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
@@ -161,7 +111,7 @@ public final class CeylonJvmCompiler {
             if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
             boolean success;
             try {
-                success = IsolatedJavac.compile(javaSources, classes, classPath, listener, writer,
+                success = IsolatedJavac.compile(List.of(source), classes, classPath, listener, writer,
                         manager -> new GeneratedJavaFileManager(manager,
                                 MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes()));
             } catch (RuntimeException e) {
@@ -192,6 +142,16 @@ public final class CeylonJvmCompiler {
                 || sources.stream().anyMatch(s -> s.source() == null || s.sourceName() == null || s.packageName() == null))
             throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
         return List.copyOf(sources);
+    }
+    static boolean needsLanguageRuntime(JavaEmitter.Output generated) {
+        return generated.referencedTypes().stream().anyMatch(LanguageRuntime::standaloneReference);
+    }
+
+    static JvmCompileResult missingLanguageRuntime(TypecheckResult checked, List<Diagnostic> diagnostics) {
+        var source = checked.units().getFirst();
+        diagnostics.add(ScalarLowering.diagnostic(source.sourceName(), source.compilationUnit(), Diagnostic.Origin.UNSUPPORTED,
+                "JVM code requires the pinned historical language runtime JAR and its explicit common and model dependencies"));
+        return failure(diagnostics);
     }
     static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
         try (var phase = CompilerPhase.start("admission.syntax")) {

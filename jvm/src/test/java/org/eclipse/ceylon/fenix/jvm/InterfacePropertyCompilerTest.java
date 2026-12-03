@@ -75,7 +75,7 @@ class InterfacePropertyCompilerTest {
             Path output = temp.resolve("collision-output" + objects.helper.sequence++);
             assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class, () -> CeylonJvmCompiler.compile(
                     List.of(new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("collision.ceylon", "", source)),
-                    new JvmCompileOptions(new EntryPoint("", "run"), output,
+                    RuntimeTestInputs.options(new EntryPoint("", "run"), output,
                             new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
                     app -> { fail("collision emitted"); return null; }, stage -> fail("collision published")));
             assertFalse(Files.exists(output));
@@ -150,7 +150,7 @@ class InterfacePropertyCompilerTest {
             """;
         for (String read : List.of("C().size", "C().twice", "C().observed()", "view.size")) {
             var result = objects.helper.compile(common + "shared void run(){I view=C(); print(" + read + "); print(\"AFTER\");}", dep);
-            var execution = objects.helper.tool("java", "-cp", objects.helper.classes(result) + java.io.File.pathSeparator + dep,
+            var execution = objects.helper.runJava("-cp", objects.helper.classes(result) + java.io.File.pathSeparator + dep,
                     result.mainClass());
             assertNotEquals(0, execution.exit());
             assertEquals(1, execution.output().split("FAIL", -1).length-1, execution.output());

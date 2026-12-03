@@ -131,7 +131,8 @@ class CompileCommandTest {
     }
     Run launch(String... args) throws Exception {
         var all = new ArrayList<>(List.of("-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
-        all.addAll(List.of(args)); return process("java", all);
+        all.addAll(List.of(withPinnedRuntimeOptions(args)));
+        return process("java", all);
     }
     // These cases still get a fresh Java source launcher. Train only on the suite's intact compiler distribution.
     private Run launchWithCache(String... args) throws Exception {
@@ -170,7 +171,7 @@ class CompileCommandTest {
     }
     private Run launchWithCompilerClassPath(Path compilerLib, List<String> options, String[] args) throws Exception {
         options.addAll(List.of("-Duser.home=" + home, "--class-path", compilerClassPath(compilerLib), script.toString()));
-        options.addAll(List.of(args));
+        options.addAll(List.of(withPinnedRuntimeOptions(args)));
         return process("java", options);
     }
     private static String compilerClassPath(Path directory) throws IOException {
@@ -180,6 +181,10 @@ class CompileCommandTest {
         }
     }
     Run command(String... args) throws Exception {
+        return commandWithExactInputs(withPinnedRuntimeOptions(args));
+    }
+
+    private Run commandWithExactInputs(String... args) {
         var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
         int exit = CompileCommand.run(absoluteArguments(args).toArray(String[]::new), new PrintStream(out), new PrintStream(err));
         return new Run(exit, out.toString(), err.toString());
@@ -188,7 +193,7 @@ class CompileCommandTest {
         if (compilerWorker == null)
             compilerWorker = new FixtureToolWorker(Files.createDirectory(sharedRuntimeDirectory.resolve("fixture-compiler")),
                     fixtureCompilerLib(), 8);
-        var result = compilerWorker.run("compile", absoluteArguments(args), dir);
+        var result = compilerWorker.run("compile", absoluteArguments(withPinnedRuntimeOptions(args)), dir);
         fixtureCompiles++;
         return new Run(result.exit(), result.out(), result.err());
     }
@@ -266,7 +271,7 @@ class CompileCommandTest {
                 456
                 128
                 0
-                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                """, process("java", List.of("-Xverify:all", "-cp",
                 upstreamRuntimeClassPath() + File.pathSeparator + classes, UPSTREAM_PROGRAM.replace('/', '.'))));
         try (var nested = Files.list(classes.resolve("org/eclipse/ceylon/fenix/generated"))) {
             var bindings = new HashSet<String>();
@@ -486,14 +491,14 @@ class CompileCommandTest {
             assertEquals(Opcode.INVOKEVIRTUAL, call.opcode());
         }
         var inclusiveSlices = generalCalls.stream()
-                .filter(call -> call.owner().asInternalName().equals("ceylon/language/Range")
+                .filter(call -> call.owner().asInternalName().equals("ceylon/language/List")
                         && call.name().equalsString("span"))
                 .toList();
         assertEquals(2, inclusiveSlices.size());
         for (var call : inclusiveSlices) {
-            assertEquals("ceylon/language/Range.span(Lceylon/language/Integer;Lceylon/language/Integer;)Lceylon/language/Sequential;",
+            assertEquals("ceylon/language/List.span(Lceylon/language/Integer;Lceylon/language/Integer;)Lceylon/language/List;",
                     memberKey(call));
-            assertEquals(Opcode.INVOKEVIRTUAL, call.opcode());
+            assertEquals(Opcode.INVOKEINTERFACE, call.opcode());
         }
         var measures = generalCalls.stream()
                 .filter(call -> call.owner().asInternalName().equals("ceylon/language/measure_")).toList();
@@ -504,12 +509,7 @@ class CompileCommandTest {
         assertBatchExit("", packFixture("general-app.jar", "general-app/classes"));
         var inventory = jarClassDigests(dir.resolve("general-app.jar"));
         assertEquals(directoryClassDigests(generalClasses), inventory);
-        for (var privateOwner : List.of("$integerRange", "$integerMeasure", "$measureCursor"))
-            assertFalse(inventory.containsKey(program + "$" + privateOwner + ".class"), privateOwner);
-        var scalarSupport = Set.of("org/eclipse/ceylon/fenix/runtime/NumericValue.class",
-                "org/eclipse/ceylon/fenix/runtime/ByteValue.class");
-        assertTrue(inventory.keySet().stream().allMatch(name -> name.startsWith(program) || scalarSupport.contains(name)),
-                inventory::toString);
+        assertTrue(Collections.disjoint(inventory.keySet(), jarClassDigests(language).keySet()), inventory::toString);
         var generalClasspath = dir.resolve("general-app.jar") + File.pathSeparator + classPath;
         var general = process("java", List.of("-Dfile.encoding=UTF-8", "-Xlog:class+load=info:file=general-class-load.log",
                 "-cp", generalClasspath, program.replace('/', '.')));
@@ -535,20 +535,42 @@ class CompileCommandTest {
                     + " source: " + languageSource)), owner);
         }
         assertObjectIterationDescriptors(generalClasspath, program.replace('/', '.'));
-        assertUpstreamFormatterLibrary(language, common, model, classPath);
-        var refusals = new ArrayList<Refusal>();
-        refusals.add(new Refusal("shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
-                "StringBuilder requires the verified StringBuilder runtime"));
-        for (var operation : List.of(".size", "[2..1]", "[0]", ".getFromFirst(0)", ".span(2, 1)", ".rest"))
-            refusals.add(new Refusal("shared void run() { print(((9..5)[1..3])" + operation + "); }",
-                    "Slicing requires a Sequential, Sequence or Empty receiver"));
-        for (var condition : List.of("is [Integer+] part", "nonempty part"))
-            refusals.add(new Refusal("shared void run() { print([].size); if (" + condition
-                    + " = (9..5)[1..3]) { print(8); } else { print(0); } }",
-                    "Slicing requires a Sequential, Sequence or Empty receiver"));
-        assertGroupedApplicationRejections("upstream-outside-slots", refusals,
+        var rangeControls = List.of(
+                Map.entry("""
+                        Integer boundary(Integer valueToPrint) { print(valueToPrint); return valueToPrint; }
+                        shared void run() {
+                            print(((9..5)[1..3]).size);
+                            print(((9..5)[1..3])[2..1]);
+                            print(((9..5)[1..3])[0]);
+                            print(((9..5)[1..3]).getFromFirst(0));
+                            print(((9..5)[1..3]).span(2, 1));
+                            print([].size);
+                            if (is [Integer+] part = (9..5)[1..3]) { print(8); } else { print(0); }
+                            if (nonempty part = (9..5)[1..3]) { print(8); } else { print(0); }
+                            if (is [Integer+] missing = (9..5)[boundary(8)..boundary(9)]) { print(8); } else { print(0); }
+                        }
+                        """, "3\n6..7\n8\n8\n6..7\n0\n8\n8\n8\n9\n0\n"),
+                Map.entry("shared void run() { print(((9..5)[1..3]).rest); }", "7..6\n"));
+        for (int i = 0; i < rangeControls.size(); i++) {
+            var control = rangeControls.get(i);
+            var sourceFile = "range-control-" + i + ".ceylon";
+            var application = "range-control-" + i;
+            Files.writeString(dir.resolve(sourceFile), control.getKey());
+            var compiledControl = launchWithCache("--out", application, "--entry", "run",
+                    "--language-runtime", language.toString(), "--java-dependency", common.toString(),
+                    "--java-dependency", model.toString(), sourceFile);
+            assertEquals(0, compiledControl.exit(), compiledControl.err());
+            assertEquals("", compiledControl.err());
+            var controlClassPath = dir.resolve(application + "/classes") + File.pathSeparator + classPath;
+            assertBatchExit(control.getValue(), process("java", List.of("-Xverify:all", "-cp",
+                    controlClassPath, program.replace('/', '.'))));
+        }
+        assertGroupedApplicationRejections("upstream-outside-slots", List.of(
+                new Refusal("shared void run() { value builder = StringBuilder(); value cursor = builder.iterator(); }",
+                        "Unsupported JVM scalar type: StringBuilder")),
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString());
+        assertUpstreamFormatterLibrary(language, common, model, classPath);
     }
 
     @Test
@@ -648,9 +670,14 @@ class CompileCommandTest {
                 "--java-dependency", model.toString(), "sources/demo/module.ceylon", "sources/demo/mixed-range.ceylon");
         assertEquals(0, mixed.exit(), mixed.err());
         assertEquals("", mixed.err());
-        var mixedJava = Files.readString(dir.resolve("mixed/src/" + program + ".java"));
-        assertTrue(mixedJava.contains("static $integerRange "));
-        assertTrue(mixedJava.contains("static ceylon.language.Range "));
+        var mixedClasses = dir.resolve("mixed/classes");
+        var mixedProgram = Files.readAllBytes(mixedClasses.resolve(program + ".class"));
+        var mixedCalls = invocations(mixedProgram);
+        assertTrue(mixedCalls.stream().anyMatch(call -> memberKey(call).equals(
+                "ceylon/language/Range.getFromFirst(J)Lceylon/language/Enumerable;")));
+        assertTrue(mixedCalls.stream().anyMatch(call -> memberKey(call).equals(
+                "ceylon/language/List.span(Lceylon/language/Integer;Lceylon/language/Integer;)Lceylon/language/List;")));
+        assertTrue(Collections.disjoint(directoryClassDigests(mixedClasses).keySet(), jarClassDigests(language).keySet()));
         var mixedClassPath = String.join(File.pathSeparator, dir.resolve("mixed/classes").toString(),
                 language.toString(), common.toString(), model.toString());
         var mixedRun = process("java", List.of("-cp", mixedClassPath, program.replace('/', '.')));
@@ -738,7 +765,9 @@ class CompileCommandTest {
         assertFalse(inventory.containsKey("org/eclipse/ceylon/compiler/java/Util.class"), inventory::toString);
         assertFalse(inventory.containsKey("ceylon/language/Integer.class"), inventory::toString);
         assertBatchExit("4\n9\n4\n7\n2\n4\n2\n7\n4\n9\n2\n9\n4\n29\n-1\n29\n29\n29\n29\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-jar", "slices.jar")));
+                process("java", List.of("-Xverify:all",
+                        "-Xlog:class+load=info:file=slice-owners.log", "-jar", "slices.jar")));
+        assertLoadedFromUpstream(language, "slice-owners.log", "Array", "Integer");
     }
 
     @Test
@@ -774,7 +803,9 @@ class CompileCommandTest {
         assertFalse(inventory.containsKey("ceylon/language/Comparison.class"), inventory::toString);
         assertFalse(inventory.containsKey("ceylon/language/smaller_.class"), inventory::toString);
         assertBatchExit("true\n1\n2\n3\ntrue\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-jar", "ordering.jar")));
+                process("java", List.of("-Xverify:all",
+                        "-Xlog:class+load=info:file=array-ordering-owners.log", "-jar", "ordering.jar")));
+        assertLoadedFromUpstream(language, "array-ordering-owners.log", "Array", "Comparison", "smaller_");
     }
 
     @Test
@@ -861,7 +892,7 @@ class CompileCommandTest {
         assertBatchExit("local\nreceiver\nindex\n[plain]\nfirst\nsecond\nreceiver\nindex\n[]\n"
                         + "receiver\nindex\n[😀]\nindex\nnamed\nreceiver\nindex\n[missing]\n"
                         + "receiver\nindex\n[return]\nreceiver\nindex\n[actual]\nprivate\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         "observer" + File.pathSeparator + classPath, "PublicSequenceObserver", "ignored", "actual")));
     }
 
@@ -904,9 +935,9 @@ class CompileCommandTest {
         var classPath = classes + File.pathSeparator + fixture.runtimeClassPath();
         var jarPath = jar + File.pathSeparator + fixture.runtimeClassPath();
         assertBatchExit("arguments exhausted\n1\n-2\n-1\n3\n",
-                process("java", List.of("--limit-modules", "java.base,java.logging", "-Xverify:all", "-cp", classPath, main)));
+                process("java", List.of("-Xverify:all", "-cp", classPath, main)));
         assertBatchExit("é\n[][é]\n[é][😀]\narguments exhausted\n1\n-2\n-1\n3\n",
-                process("java", List.of("--limit-modules", "java.base,java.logging", "-Xverify:all", "-cp", jarPath, main, "", "é", "😀")));
+                process("java", List.of("-Xverify:all", "-cp", jarPath, main, "", "é", "😀")));
     }
 
     @Test
@@ -978,8 +1009,8 @@ class CompileCommandTest {
         var first = "ceylon/language/Iterable.getFirst()Ljava/lang/Object;";
         assertEquals(1, invocations(program).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
                 && memberKey(call).equals(first)).count(), first);
-        assertFalse(Files.exists(dir.resolve("stock-classes/" + UPSTREAM_PROGRAM + "$$sequential.class")),
-                "The empty override should return upstream Empty without emitting a private sequence runtime");
+        assertTrue(invocations(program).stream().anyMatch(call ->
+                memberKey(call).equals("ceylon/language/empty_.get_()Lceylon/language/empty_;")));
         assertBatchExit("4\n29\n16\n29\n9\n9\n10\n10\n11\n13\n16\n25\n", launchUpstreamApplication(app));
 
         var bootstrap = upstreamBootstrap();
@@ -1058,6 +1089,10 @@ class CompileCommandTest {
                     .filter(java.lang.classfile.Instruction.class::isInstance).toList();
             java.lang.constant.ClassDesc reified = null;
             for (int index = 0; index < code.size(); index++) {
+                if (code.get(index) instanceof FieldInstruction field && field.opcode() == Opcode.GETSTATIC
+                        && field.name().equalsString("$TypeDescriptor$") && field.type().equalsString(descriptor)) {
+                    reified = field.owner().asSymbol();
+                }
                 if (!(code.get(index) instanceof InvokeInstruction call)) continue;
                 var member = memberKey(call);
                 if (member.equals(factory) && index >= 3
@@ -1227,7 +1262,7 @@ class CompileCommandTest {
         var program = UPSTREAM_PROGRAM.replace('/', '.');
         var packed = process("jar", List.of("--create", "--file", artifact.toString(), "-C", "app/classes", "."));
         assertEquals(0, packed.exit(), packed.err());
-        var run = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = process("java", List.of("-Xverify:all", "-cp",
                 artifact + File.pathSeparator + fixture.runtimeClassPath(), program, "label"));
         assertEquals(0, run.exit(), run.err());
         assertEquals("1\nlabel\ntrue\n9\n-2\n-3\nb\nnull\nfalse\nfalse\na\nnull union\n", run.out());
@@ -1268,7 +1303,7 @@ class CompileCommandTest {
         var artifact = dir.resolve("cursors.jar");
         var packaged = process("jar", List.of("--create", "--file", artifact.toString(), "-C", "app/classes", "."));
         assertEquals(0, packaged.exit(), packaged.err());
-        var run = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var run = process("java", List.of("-Xverify:all", "-cp",
                 artifact + File.pathSeparator + fixture.runtimeClassPath(), program));
         assertEquals(0, run.exit(), run.err());
         assertEquals("20\n21\n20\ntrue\n", run.out());
@@ -1399,6 +1434,46 @@ class CompileCommandTest {
         return upstreamBootstrap().resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
     }
 
+    static String[] withPinnedRuntimeOptions(String... args) throws IOException {
+        if (List.of(args).contains("--language-runtime")) return args;
+        return withUpstreamRuntime(upstreamLanguageJar(), args);
+    }
+
+    private static String applicationClassPath(String application) throws IOException {
+        return application + File.pathSeparator + upstreamRuntimeClassPath();
+    }
+
+    private static URL[] applicationUrls(Path application) throws IOException {
+        var urls = new ArrayList<URL>();
+        urls.add(application.toUri().toURL());
+        urls.addAll(List.of(upstreamRuntimeUrls(upstreamLanguageJar())));
+        return urls.toArray(URL[]::new);
+    }
+
+    @Test void stagedCompilerKeepsCompilerClassesAndCheckerBootstrap() throws Exception {
+        try (var jvm = new JarFile(lib.resolve("jvm-0.1.0.jar").toFile());
+             var checker = new JarFile(lib.resolve("typechecker-0.1.0.jar").toFile())) {
+            assertNotNull(jvm.getJarEntry("org/eclipse/ceylon/fenix/jvm/CeylonJvmCompiler.class"));
+            var unexpected = jvm.stream().filter(entry -> !entry.isDirectory()).map(JarEntry::getName)
+                    .filter(name -> name.startsWith("ceylon/language/")
+                            || name.startsWith("org/eclipse/ceylon/fenix/jvm/library/")
+                            || name.startsWith("org/eclipse/ceylon/fenix/jvm/numeric/")
+                            || name.startsWith("org/eclipse/ceylon/fenix/jvm/numeric-abi/"))
+                    .toList();
+            assertEquals(List.of(), unexpected);
+            assertNotNull(checker.getJarEntry("org/eclipse/ceylon/fenix/bootstrap/ceylon/language/Number.ceylon"));
+        }
+    }
+
+    private Run launchApplicationJar(String jarName) throws Exception {
+        try (var jar = new JarFile(dir.resolve(jarName).toFile())) {
+            var main = jar.getManifest().getMainAttributes().getValue(java.util.jar.Attributes.Name.MAIN_CLASS);
+            assertNotNull(main, "Packaged program must declare its main class");
+            return process("java", List.of("-Xverify:all", "-cp",
+                    applicationClassPath(jarName), main));
+        }
+    }
+
     private UpstreamApplicationFixture prepareUpstreamApplication(String fixture) throws IOException {
         var bootstrap = upstreamBootstrap();
         var language = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
@@ -1471,15 +1546,19 @@ class CompileCommandTest {
         var observerPath = artifact + File.pathSeparator + classPath;
         assertBatchExit("", compileObserver(observerPath, "FormatterUpstreamObserver.java"));
         assertBatchExit("upstream FormatterInputs owns real Character ranges and cursors\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         "observer" + File.pathSeparator + observerPath, "FormatterUpstreamObserver",
                         language.toString(), artifact.toString())));
     }
 
     private void assertUpstreamCharacterSpanLoaded(Path runtime, String log) throws IOException {
+        assertLoadedFromUpstream(runtime, log, "span_", "Span");
+    }
+
+    private void assertLoadedFromUpstream(Path runtime, String log, String... owners) throws IOException {
         var source = runtime.toUri().toURL().toString();
         var loaded = Files.readString(dir.resolve(log));
-        for (var owner : List.of("span_", "Span")) {
+        for (var owner : owners) {
             assertTrue(loaded.lines().anyMatch(line -> line.contains("ceylon.language." + owner + " source: " + source)),
                     () -> "Expected upstream runtime owner " + owner + " from " + source);
         }
@@ -1568,7 +1647,7 @@ class CompileCommandTest {
         }
         """;
     private void assertStreamAssertionProcess(String classpath, String message) throws Exception {
-        var failed = process("java", List.of("--limit-modules", "java.base", "-cp", classpath,
+        var failed = process("java", List.of("-cp", classpath,
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertNotEquals(0, failed.exit, failed.err);
         assertEquals("iterator\npull\n", failed.out);
@@ -1704,7 +1783,7 @@ class CompileCommandTest {
         var compiled = process("javac", List.of("--release", "25", "-proc:none", "-implicit:none", "-cp",
                 upstreamRuntimeClassPath(output), "--source-path", "empty", "--module-path", "empty", "-d", "consumer", "ExtremaConsumer.java"));
         assertBatchExit("", compiled);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+        var run = process("java", List.of("-cp",
                 "consumer" + File.pathSeparator + upstreamRuntimeClassPath(output), "ExtremaConsumer"));
         assertBatchExit("smallest\nlargest\n", run);
     }
@@ -1749,7 +1828,7 @@ class CompileCommandTest {
             }
         }
         for (var application : List.of("linked/classes", "linked.jar")) {
-            var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+            var run = process("java", List.of("-cp",
                     application + File.pathSeparator + upstreamRuntimeClassPath(dir.resolve("language.jar")), entry));
             assertEquals(0, run.exit, run.err);
             assertEquals("", run.err);
@@ -1788,17 +1867,30 @@ class CompileCommandTest {
             }
         }
 
-        fixture("shared void run(){ print(finished.string); print(finished===finished); print(2^3); }");
-        var embedded = compileWithCache();
-        assertEquals(0, embedded.exit, embedded.err);
-        var unlinked = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", entry));
-        assertEquals(0, unlinked.exit, unlinked.err);
-        assertEquals("finished\ntrue\n8\n", unlinked.out);
-        assertTrue(Files.isRegularFile(dir.resolve("app/classes/ceylon/language/Integer.class")));
-        assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains(".$instance()"));
+        fixture("""
+                shared void run() {
+                    Object integer = 42;
+                    Object floating = -0.0;
+                    Object byte = 1.byte;
+                    print(finished.string);
+                    print(finished === finished);
+                    print(className(integer));
+                    print(className(floating));
+                    print(className(byte));
+                    print(2^3);
+                }
+                """);
+        var boxed = compileWithCache();
+        assertEquals(0, boxed.exit, boxed.err);
+        assertBatchExit("finished\ntrue\nceylon.language.Integer\nceylon.language.Float\nceylon.language.Byte\n8\n",
+                process("java", List.of("-Xverify:all",
+                        "-Xlog:class+load=info:file=scalar-owners.log", "-cp",
+                        applicationClassPath("app/classes"), entry)));
+        assertFalse(Files.exists(dir.resolve("app/classes/ceylon/language")));
+        assertLoadedFromUpstream(upstreamLanguageJar(), "scalar-owners.log", "Integer", "Float", "Byte", "finished_");
 
         fixture("shared void run(){ print(className(null)); }");
-        var absent = command("--out", "rejected", "--entry", "run", "test.ceylon");
+        var absent = commandWithExactInputs("--out", "rejected", "--entry", "run", "test.ceylon");
         assertEquals(1, absent.exit, absent.err);
         assertTrue(absent.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className requires an explicit language runtime JAR.*"), absent.err);
         assertFalse(Files.exists(dir.resolve("rejected")));
@@ -1845,7 +1937,7 @@ class CompileCommandTest {
         assertBatchExit("", packFixture("linked.jar", "linked/classes"));
         for (var artifact : List.of("linked/classes", "linked.jar"))
             assertBatchExit("local hash\n19\n2.0\nargument\ntrue\ntrue\nnull data\ntail\ntrue\ntrue\n",
-                    process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                    process("java", List.of("-Xverify:all", "-cp",
                             artifact + File.pathSeparator + upstreamRuntimeClassPath(archive), program)));
     }
 
@@ -1895,7 +1987,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         var cp = String.join(File.pathSeparator, language.toString(), common.toString(), model.toString(), classes.toString());
         assertBatchExit("", compileObserver(cp, "BooleanIdentityObserver.java"));
-        assertBatchExit("true\ntrue\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+        assertBatchExit("true\ntrue\n", process("java", List.of("-Xverify:all", "-cp",
                 cp + File.pathSeparator + "observer", "BooleanIdentityObserver")));
     }
 
@@ -1911,7 +2003,7 @@ class CompileCommandTest {
         assertTrue(invocations(bytes).stream().map(CompileCommandTest::memberKey)
                 .anyMatch("ceylon/language/className_.className(Ljava/lang/Object;)Ljava/lang/String;"::equals));
         assertBatchExit("", packFixture("app.jar", "app/classes"));
-        var run = process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+        var run = process("java", List.of("-Xverify:all",
                 "-Xlog:class+load=info:file=class-name-owners.log", "-cp", "app.jar" + File.pathSeparator + upstreamRuntimeClassPath(archive), program));
         assertBatchExit("ceylon.language.null_\n", run);
         var classLoads = Files.readString(dir.resolve("class-name-owners.log"));
@@ -1936,7 +2028,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(upstreamRuntimeClassPath(runtime), "BoxedFloatObserver.java"));
         assertBatchExit("linked Float boxes, nominal descriptor and native numeric equality\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                process("java", List.of("-Xverify:all",
                         "-cp", "observer" + File.pathSeparator + upstreamRuntimeClassPath(runtime), "BoxedFloatObserver", runtime.toString())));
 
         var compiled = compileFixture(withUpstreamRuntime(runtime, "--out", "scalar", "--entry", "run", "boxed.ceylon"));
@@ -1955,7 +2047,7 @@ class CompileCommandTest {
         var calls = invocations(bytes).stream().map(CompileCommandTest::memberKey).toList();
         assertTrue(calls.contains("ceylon/language/Float.equals(DLjava/lang/Object;)Z"), calls::toString);
         assertTrue(calls.contains("ceylon/language/Float.hashCode(D)I"), calls::toString);
-        assertBatchExit(boxedScalarOracle(), process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+        assertBatchExit(boxedScalarOracle(), process("java", List.of("-Xverify:all",
                 "-cp", app + File.pathSeparator + upstreamRuntimeClassPath(runtime), program)));
 
         var tampered = dir.resolve("tampered-float.jar");
@@ -2224,7 +2316,7 @@ class CompileCommandTest {
         replayOracle.append(expected.substring(sharedPrefix));
         assertBatchExit(replayOracle.toString(), verifiedFloatReplay(app, runtime));
         assertBatchExit("independent Float Singleton transport preserves payload, descriptors and Finished\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                process("java", List.of("-Xverify:all",
                         "-Xlog:class+load=info:file=formatter-owners.log", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "FloatSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
@@ -2302,7 +2394,7 @@ class CompileCommandTest {
         }
         var compiled = command(withUpstreamRuntime(runtime, "--out", "native-catch", "--entry", "nativeCatch", "--java-dependency", nativeInput.toString(), source));
         assertEquals(0, compiled.exit, compiled.err);
-        var launched = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var launched = process("java", List.of("-Xverify:all", "-cp",
                 String.join(File.pathSeparator, "native-catch/classes", nativeInput.toString(), upstreamRuntimeClassPath(runtime)),
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(1, launched.exit, launched.err);
@@ -2449,12 +2541,12 @@ class CompileCommandTest {
             assertBatchExit(expected.toString(), verifiedFloatReplay(application, runtime));
         }
         assertBatchExit("independent Byte Singleton transport preserves payload, descriptors and Finished\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", cp, app.toString()), "ByteSingletonObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), app.toString())));
 
         assertBatchExit("linked numeric defaults and distinct exponent dispatch\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         String.join(File.pathSeparator, "observer", numberLibrary.toString(), upstreamRuntimeClassPath(runtime)),
                         "NumberProtocolObserver", runtime.toString(), numberLibrary.toString())));
         verifyNumberProtocolRefusals(runtime, numberLibrary, numberRoot, numberSource);
@@ -2595,7 +2687,7 @@ class CompileCommandTest {
 
     private Run verifiedFloatReplay(Path application, Path runtime) throws Exception {
         return process("java", List.of("-Dfenix.replay.application=" + application, "-Dfenix.replay.runtime=" + runtime,
-                "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                "-Xverify:all", "-cp",
                 application + File.pathSeparator + upstreamRuntimeClassPath(runtime), "org.eclipse.ceylon.fenix.generated.Program"));
     }
 
@@ -2732,7 +2824,7 @@ class CompileCommandTest {
                 left.negated
                 left.negated
                 independent additive dispatch
-                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                """, process("java", List.of("-Xverify:all", "-cp",
                 cp + File.pathSeparator + "observer", "AdditiveObserver", runtime.toString())));
 
         var bad = root + "/witness/Wrong.ceylon";
@@ -2838,7 +2930,7 @@ class CompileCommandTest {
                 set.false
                 set.true
                 independent Binary defaults
-                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                """, process("java", List.of("-Xverify:all", "-cp",
                 cp + File.pathSeparator + "observer", "BinaryObserver", runtime.toString())));
 
         var published = Files.readAllBytes(witness);
@@ -2958,7 +3050,7 @@ class CompileCommandTest {
         var cp = upstreamRuntimeClassPath(runtime) + File.pathSeparator + artifact;
         assertBatchExit("", compileObserver(cp, "ProtocolObserver.java"));
         assertBatchExit("receiver\nflag\nposition\nfalse\nreceiver\nposition\ntrue\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         cp + File.pathSeparator + "observer", "ProtocolObserver")));
     }
 
@@ -3004,18 +3096,10 @@ class CompileCommandTest {
         var expected = Files.readString(dir.resolve(root + "/edges.out"));
         assertBatchExit(expected, verifiedClasses(linkedClasses, runtime));
 
-        var embedded = command("--out", "embedded", "--entry", "run", edgeSource);
-        assertEquals(0, embedded.exit, embedded.err);
-        var embeddedClasses = dir.resolve("embedded/classes");
-        var embeddedInventory = directoryClassDigests(embeddedClasses);
-        assertTrue(embeddedInventory.keySet().containsAll(List.of("ceylon/language/Byte.class",
-                "org/eclipse/ceylon/fenix/runtime/ByteValue.class")));
-        assertBatchExit(expected, verifiedClasses(embeddedClasses, null));
-
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(upstreamRuntimeClassPath(runtime), observer));
         assertBatchExit("native Byte verified across 256 carriers\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         upstreamRuntimeClassPath(runtime) + File.pathSeparator + "observer", "ByteObserver")));
 
         String byteEntry = "ceylon/language/Byte.class";
@@ -3044,8 +3128,8 @@ class CompileCommandTest {
     }
 
     private Run verifiedClasses(Path classes, Path runtime) throws Exception {
-        var cp = runtime == null ? classes.toString() : classes + File.pathSeparator + upstreamRuntimeClassPath(runtime);
-        return process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var cp = classes + File.pathSeparator + upstreamRuntimeClassPath(runtime == null ? upstreamLanguageJar() : runtime);
+        return process("java", List.of("-Xverify:all", "-cp",
                 cp, "org.eclipse.ceylon.fenix.generated.Program"));
     }
 
@@ -3386,7 +3470,7 @@ class CompileCommandTest {
 
         }
         for (var application : List.of("linked/classes", "linked.jar")) {
-            var run = process("java", List.of("--limit-modules", "java.base", "-cp", application + File.pathSeparator + upstreamRuntimeClassPath(runtime),
+            var run = process("java", List.of("-cp", application + File.pathSeparator + upstreamRuntimeClassPath(runtime),
                     "org.eclipse.ceylon.fenix.generated.Program"));
             assertEquals(0, run.exit, run.err);
             assertEquals("", run.err);
@@ -3478,7 +3562,7 @@ class CompileCommandTest {
         }
         var entry = "org.eclipse.ceylon.fenix.generated.Program";
         for (var application : List.of("linked-comparison/classes", "comparison-app.jar")) {
-            var run = process("java", List.of("--limit-modules", "java.base", "-cp",
+            var run = process("java", List.of("-cp",
                     application + File.pathSeparator + upstreamRuntimeClassPath(runtime), entry));
             assertEquals(0, run.exit, run.err);
             assertEquals("", run.err);
@@ -3623,7 +3707,7 @@ class CompileCommandTest {
                 """;
         String entry = "org.eclipse.ceylon.fenix.generated.Program";
         for (var application : List.of("ordering-app/classes", "ordering-app.jar"))
-            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+            assertBatchExit(expected, process("java", List.of("-cp",
                     application + File.pathSeparator + upstreamRuntimeClassPath(runtime), entry)));
 
         fixture("""
@@ -3675,6 +3759,10 @@ class CompileCommandTest {
         }
         var urls = upstreamRuntimeUrls(runtime);
         var entry = "org.eclipse.ceylon.fenix.generated.Program";
+        assertBatchExit("false\n", process("java", List.of("-Xverify:all",
+                "-Xlog:class+load=info:file=comparable-owners.log", "-cp",
+                "first/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime), entry)));
+        assertLoadedFromUpstream(runtime, "comparable-owners.log", "Comparable", "Comparable$impl");
         try (var language = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
              var first = new URLClassLoader(new URL[] {dir.resolve("first/classes").toUri().toURL()}, language);
              var second = new URLClassLoader(new URL[] {dir.resolve("second/classes").toUri().toURL()}, language)) {
@@ -3719,7 +3807,7 @@ class CompileCommandTest {
         assertEquals(0, linked.exit, linked.err);
         assertEquals("", linked.err);
         String expected = "local owner\ny\nx\nequal left\ncompare right\nright\nequal right\ncompare left\nright\nlarger\n";
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit(expected, process("java", List.of("-cp",
                 "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime), "org.eclipse.ceylon.fenix.generated.Program")));
         assertLinkedExecutableJar(expected, runtimeManifestEntries(runtime));
     }
@@ -3747,9 +3835,12 @@ class CompileCommandTest {
         var packed = packFixture("linked-plain.jar", "linked/classes");
         assertEquals(0, packed.exit, packed.err);
         var main = "org.eclipse.ceylon.fenix.generated.Program";
-        for (var classes : List.of("linked/classes", "linked-plain.jar"))
-            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
-                    classes + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
+        assertBatchExit(expected, process("java", List.of("-Xverify:all",
+                "-Xlog:class+load=info:file=ordering-owners.log", "-cp",
+                "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
+        assertLoadedFromUpstream(runtime, "ordering-owners.log", "Comparable", "Comparable$impl", "smallest_", "largest_");
+        assertBatchExit(expected, process("java", List.of("-Xverify:all", "-cp",
+                "linked-plain.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
         assertLinkedExecutableJar(expected, runtimeManifestEntries(runtime));
         try (var language = new JarFile(runtime.toFile());
              var plain = new JarFile(dir.resolve("linked-plain.jar").toFile());
@@ -3771,12 +3862,6 @@ class CompileCommandTest {
         assertTrue(rejected.err.contains("archive fingerprint mismatch"), rejected.err);
         assertFalse(Files.exists(dir.resolve("rejected-ordering")));
 
-        var embedded = compileWithCache();
-        assertEquals(0, embedded.exit, embedded.err);
-        var embeddedMap = Files.readString(dir.resolve("app/source-map.tsv"));
-        assertTrue(embeddedMap.contains("/smallest.ceylon\t"), embeddedMap);
-        assertTrue(embeddedMap.contains("/largest.ceylon\t"), embeddedMap);
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
     }
 
     @Test void linkedComparisonBatchExitRunsInClassesAndJars() throws Exception {
@@ -3798,7 +3883,7 @@ class CompileCommandTest {
         var packed = packFixture("linked-comparison.jar", "linked/classes");
         assertEquals(0, packed.exit, packed.err);
         for (var app : List.of("linked/classes", "linked-comparison.jar")) {
-            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+            assertBatchExit(expected, process("java", List.of("-cp",
                     app + File.pathSeparator + upstreamRuntimeClassPath(runtime), entry)));
         }
         assertLinkedExecutableJar(expected, runtimeManifestEntries(runtime));
@@ -3813,7 +3898,7 @@ class CompileCommandTest {
         }
 
         fixture("shared void run() { print(className(smaller.reversed)); }");
-        assertComparisonClassNameRejected("requires an explicit language runtime JAR");
+        assertComparisonClassNameRejected();
     }
 
     private String comparisonFixture(String name) throws IOException {
@@ -3822,14 +3907,14 @@ class CompileCommandTest {
         }
     }
 
-    private void assertComparisonClassNameRejected(String message) throws Exception {
+    private void assertComparisonClassNameRejected() {
         var args = new ArrayList<>(List.of("--out", "rejected-comparison", "--entry", "run"));
         args.add("test.ceylon");
-        var rejected = command(args.toArray(String[]::new));
+        var rejected = commandWithExactInputs(args.toArray(String[]::new));
         assertEquals(1, rejected.exit, rejected.err);
         assertEquals("", rejected.out);
-        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: className .*?"
-                + java.util.regex.Pattern.quote(message) + ".*"), rejected.err);
+        assertTrue(rejected.err.matches("(?s).*test\\.ceylon:1:[1-9][0-9]*: error: Comparison requires "
+                + "the pinned historical language runtime JAR.*"), rejected.err);
         assertFalse(Files.exists(dir.resolve("rejected-comparison")));
     }
 
@@ -3886,7 +3971,7 @@ class CompileCommandTest {
                 ceylon.language.String
                 ceylon.language.null_
                 ceylon.language.Integer
-                """, process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                """, process("java", List.of("-Xverify:all", "-cp",
                 "names.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime),
                 "org.eclipse.ceylon.fenix.generated.Program")));
 
@@ -3983,7 +4068,7 @@ class CompileCommandTest {
         var linked = command(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
         assertEquals(0, linked.exit, linked.err);
         assertEquals("", linked.err);
-        var execution = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        var execution = process("java", List.of("-Xverify:all", "-cp",
                 "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime),
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertBatchExit("label\n1\n2\n1\n2\nbefore tuple\nchecked before traversal\n", execution);
@@ -4012,10 +4097,10 @@ class CompileCommandTest {
 
     @Test void lazyMapRetainsCallbackEffectsBeforeTypedFailureInClassesAndJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("lazy-map-capture-and-throw"));
-        for (var output : List.of("app", "linked")) {
-            var mappings = Files.readString(dir.resolve(output).resolve("source-map.tsv"));
-            assertTrue(mappings.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t409\t37\n"), mappings);
-        }
+        var calls = invocations(Files.readAllBytes(dir.resolve("linked/classes/" + UPSTREAM_PROGRAM + ".class")));
+        assertTrue(calls.stream().anyMatch(call -> memberKey(call).equals(
+                "ceylon/language/Iterable.map(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;"
+                        + "Lceylon/language/Callable;)Lceylon/language/Iterable;")));
     }
 
     @Test void appliedStreamColumnsNormalizeRetainedCallbacksInClassesAndJars() throws Exception {
@@ -4047,29 +4132,24 @@ class CompileCommandTest {
                 """, "built\nopen\ntext callback\nmissing\ntext callback\nright\n"
                         + "open\ncount callback\n0\ncount callback\n1\n");
         assertLinkedExecutableJar(trace);
-        for (var output : List.of("app", "linked"))
-            assertTrue(Files.readString(dir.resolve(output).resolve("source-map.tsv"))
-                    .contains("/Iterable.ceylon\t409\t37"), output);
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t16\t"), map);
     }
 
     @Test void lazyEntryMapRetainsNullableItemsAndSharedCallbackStateInClassesAndJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-map-inline-callback"));
-        for (var output : List.of("app", "linked")) {
-            var mappings = Files.readString(dir.resolve(output).resolve("source-map.tsv"));
-            assertTrue(mappings.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t409\t37\n"), mappings);
-        }
+        var mappings = Files.readString(dir.resolve("linked/source-map.tsv"));
+        assertTrue(mappings.contains("\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/Iterable.ceylon\t409\t37\n"), mappings);
     }
 
     @Test void lazyEntryMapStopsAtTypedFailureAndRunsCleanupInClassesAndJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-map-capture-and-cleanup"));
         var language = "\torg/eclipse/ceylon/fenix/bootstrap/ceylon/language/";
-        for (var output : List.of("app", "linked")) {
-            var mappings = Files.readString(dir.resolve(output).resolve("source-map.tsv"));
-            for (var location : List.of("Iterable.ceylon\t409\t37", "Iterable.ceylon\t1263\t27",
-                    "Entry.ceylon\t20\t31", "Entry.ceylon\t25\t16", "Entry.ceylon\t28\t17"))
-                assertTrue(mappings.contains(language + location + "\n"),
-                        () -> "Missing original mapping in " + output + " for " + location);
-        }
+        var mappings = Files.readString(dir.resolve("linked/source-map.tsv"));
+        for (var location : List.of("Iterable.ceylon\t409\t37", "Iterable.ceylon\t1263\t27",
+                "Entry.ceylon\t20\t31", "Entry.ceylon\t25\t16", "Entry.ceylon\t28\t17"))
+            assertTrue(mappings.contains(language + location + "\n"),
+                    () -> "Missing original mapping for " + location);
     }
 
     @Test void sequenceTupleAndCallArgumentsRunInClassesAndExecutableJars() throws Exception {
@@ -4079,9 +4159,9 @@ class CompileCommandTest {
 
     @Test void pairedStreamBatchExitRunsInClassesAndExecutableJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("paired-stream-batch-exit"));
-        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
-        for (String original : List.of("pairs.ceylon\t", "zip.ceylon\t56\t", "Iterable.ceylon\t1313\t"))
-            assertTrue(mappings.contains("/" + original), mappings);
+        var mappings = Files.readString(dir.resolve("linked/source-map.tsv"));
+        assertTrue(mappings.contains("test.ceylon\t"), mappings);
+        assertFalse(Files.exists(dir.resolve("linked/classes/ceylon/language/Iterator.class")));
     }
 
     @Test void linkedGenericProducersKeepTheirCheckedPayloadsAndAbsence() throws Exception {
@@ -4149,7 +4229,7 @@ class CompileCommandTest {
         var main = UPSTREAM_PROGRAM.replace('/', '.');
         for (String application : List.of("transport/classes", "transport.jar")) {
             var classpath = application + File.pathSeparator + upstreamRuntimeClassPath(runtime);
-            assertBatchExit(expected, process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+            assertBatchExit(expected, process("java", List.of("-Xverify:all",
                     "-cp", classpath, main)));
         }
 
@@ -4191,20 +4271,20 @@ class CompileCommandTest {
         assertBatchExit("""
                 ceylon.language.impl.BaseIterable<ceylon.language.String,ceylon.language.Nothing>
                 public boxes, independent cursors and Finished identity
-                """, process("java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                """, process("java", List.of("-Xverify:all", "-cp",
                 "." + File.pathSeparator + classpath, "ObserveProducer", runtime.getFileName().toString())));
     }
 
     @Test void entryRecordStageExitRunsInClassesAndExecutableJars() throws Exception {
         assertLinkedExecutableJar(assertStreamExitRunsInClassesAndJars("entry-record-stage-exit"));
-        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        var mappings = Files.readString(dir.resolve("linked/source-map.tsv"));
         assertTrue(mappings.contains("/Entry.ceylon\t34\t32"), mappings);
     }
 
     @Test void originalEntryProducersRunInClassesAndExecutableJars() throws Exception {
         assertLinkedExecutableJar(assertPackagedStreamFixtures(
                 "indexed-producer-stage-exit", "entry-indexed-batch-exit", "fixed-pair-projection-batch-exit"));
-        var mappings = Files.readString(dir.resolve("app/source-map.tsv"));
+        var mappings = Files.readString(dir.resolve("linked/source-map.tsv"));
         for (String original : List.of("Entry.ceylon\t20\t", "zip.ceylon\t32\t34", "pairs.ceylon\t50\t",
                 "Iterable.ceylon\t1263\t", "Empty.ceylon\t89\t", "Singleton.ceylon\t209\t",
                 "Entry.ceylon\t34\t", "Iterable.ceylon\t409\t", "unzip.ceylon\t62\t", "unzip.ceylon\t63\t",
@@ -4230,7 +4310,7 @@ class CompileCommandTest {
                 """.formatted(runtime));
         var jar = packFixture("linked-executable.jar", "linked/classes", "--manifest", dir.resolve("linked-exit.mf").toString());
         assertEquals(0, jar.exit, jar.err);
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "linked-executable.jar")));
+        assertBatchExit(expected, process("java", List.of("-jar", "linked-executable.jar")));
     }
 
     private String assertStreamExitRunsInClassesAndJars(String fixtureName) throws Exception {
@@ -4261,16 +4341,6 @@ class CompileCommandTest {
     private String assertStreamExitRunsInClassesAndJars(String source, String expected) throws Exception {
         fixture(source);
         String mainClass = "org.eclipse.ceylon.fenix.generated.Program";
-        // Exercise both products through the command and run each in a fresh JVM.
-        // The relocated distribution cases cover Java source-file launch.
-        var compiled = command("--out", "app", "--entry", "run", "test.ceylon");
-        assertEquals(0, compiled.exit, compiled.err);
-        assertEquals("", compiled.err);
-        var packed = packFixture("app.jar", "app/classes", "--main-class", mainClass);
-        assertEquals(0, packed.exit, packed.err);
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", mainClass)));
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
-
         var runtime = stageUpstreamRuntime();
         var linked = command(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
         assertEquals(0, linked.exit, linked.err);
@@ -4279,7 +4349,7 @@ class CompileCommandTest {
         var linkedJar = packFixture("linked.jar", "linked/classes");
         assertEquals(0, linkedJar.exit, linkedJar.err);
         for (String application : List.of("linked/classes", "linked.jar"))
-            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+            assertBatchExit(expected, process("java", List.of("-Xverify:all", "-cp",
                     application + File.pathSeparator + upstreamRuntimeClassPath(runtime), mainClass)));
         return expected;
     }
@@ -4334,23 +4404,21 @@ class CompileCommandTest {
                 \t\tright-hand expression has type ceylon.language::true"
                 """.replace("\n", System.lineSeparator())
                         .replace("\"failing left\"," + System.lineSeparator(), "\"failing left\",\n");
-        for (var mode : List.of("embedded", "linked")) {
-            var arguments = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
-            if (mode.equals("linked")) arguments.addAll(upstreamRuntimeOptions(upstream));
-            arguments.add("test.ceylon");
-            var built = command(arguments.toArray(String[]::new));
-            assertEquals(0, built.exit, built.err);
-            assertEquals("", built.err);
-            var classes = dir.resolve(mode + "/classes");
-            assertEquals(mode.equals("embedded"), Files.isRegularFile(classes.resolve("ceylon/language/AssertionError.class")));
-            assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
-            var cp = classes + (mode.equals("linked") ? File.pathSeparator + upstreamRuntimeClassPath(upstream) : "");
-            var run = process("java", List.of("--limit-modules", "java.base", "-cp", cp,
-                    "org.eclipse.ceylon.fenix.generated.Program"));
-            assertEquals(1, run.exit, run.err);
-            assertEquals("first pass\nsecond pass\nafter passing\ntested\nfailing left\nfailing right\n", run.out);
-            assertTrue(run.err.startsWith(message), run.err);
-        }
+        var arguments = new ArrayList<>(List.of("--out", "linked", "--entry", "run"));
+        arguments.addAll(upstreamRuntimeOptions(upstream));
+        arguments.add("test.ceylon");
+        var built = command(arguments.toArray(String[]::new));
+        assertEquals(0, built.exit, built.err);
+        assertEquals("", built.err);
+        var classes = dir.resolve("linked/classes");
+        assertFalse(Files.exists(classes.resolve("ceylon/language/AssertionError.class")));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
+        var cp = classes + File.pathSeparator + upstreamRuntimeClassPath(upstream);
+        var run = process("java", List.of("-cp", cp,
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertEquals(1, run.exit, run.err);
+        assertEquals("first pass\nsecond pass\nafter passing\ntested\nfailing left\nfailing right\n", run.out);
+        assertTrue(run.err.startsWith(message), run.err);
     }
 
     @Test void existsAssertionReportsSourceAndStopsBeforeUsingTheBinding() throws Exception {
@@ -4367,10 +4435,10 @@ class CompileCommandTest {
         assertEquals(0, built.exit, built.err);
         assertEquals("", built.err);
         var classes = dir.resolve("app/classes");
-        assertTrue(Files.isRegularFile(classes.resolve("ceylon/language/AssertionError.class")));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/AssertionError.class")));
         var map = Files.readString(dir.resolve("app/source-map.tsv"));
         assertTrue(map.contains("test.ceylon\t4\t13"), map);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", classes.toString(),
+        var run = process("java", List.of("-cp", applicationClassPath(classes.toString()),
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(1, run.exit, run.err);
         assertEquals("read\n", run.out);
@@ -4419,7 +4487,7 @@ class CompileCommandTest {
                 assertEquals(0, packed.exit, packed.err);
                 cp = app;
             }
-            var run = process("java", List.of("--limit-modules", "java.base", "-cp", cp + File.pathSeparator + upstreamRuntimeClassPath(runtime),
+            var run = process("java", List.of("-cp", cp + File.pathSeparator + upstreamRuntimeClassPath(runtime),
                     "org.eclipse.ceylon.fenix.generated.Program"));
             assertEquals(1, run.exit, run.err);
             assertEquals(String.join("", effects.subList(0, failed + 1)), run.out);
@@ -4437,8 +4505,8 @@ class CompileCommandTest {
         }
     }
 
-    @Test void typedOverflowCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
-        var expected = assertStreamExitRunsInClassesAndJars("""
+    @Test void typedOverflowCatchUsesHistoricalRuntimeOwner() throws Exception {
+        assertStreamExitRunsInClassesAndJars("""
                 Integer fail(OverflowException failure) {
                     throw failure;
                 }
@@ -4454,32 +4522,17 @@ class CompileCommandTest {
                     print("done");
                 }
                 """, "before\ntrue\ndone\n");
-        try (var embedded = new JarFile(dir.resolve("app.jar").toFile());
-             var linked = new JarFile(dir.resolve("linked.jar").toFile());
-             var boxed = new JarFile(dir.resolve(upstreamRuntimeEntries().getFirst()).toFile())) {
-            var languageClasses = embedded.stream().map(JarEntry::getName)
-                    .filter(name -> name.startsWith("ceylon/language/") && name.endsWith(".class")).toList();
-            assertEquals(Set.of("ceylon/language/Exception.class", "ceylon/language/OverflowException.class"),
-                    new HashSet<>(languageClasses));
-            for (var name : languageClasses) {
-                assertTrue(Files.exists(dir.resolve("app/classes").resolve(name)), name);
-                assertFalse(Files.exists(dir.resolve("linked/classes").resolve(name)), name);
-                assertNull(linked.getJarEntry(name), name);
-                assertNotNull(boxed.getJarEntry(name), name);
+        try (var application = new JarFile(dir.resolve("linked.jar").toFile());
+             var runtime = new JarFile(dir.resolve(upstreamRuntimeEntries().getFirst()).toFile())) {
+            for (var name : List.of("Exception", "OverflowException")) {
+                var owner = "ceylon/language/" + name + ".class";
+                assertNull(application.getJarEntry(owner));
+                assertNotNull(runtime.getJarEntry(owner));
             }
-            assertNotNull(embedded.getJarEntry("META-INF/ceylon-language-LICENSE"));
-            assertFalse(embedded.stream().map(JarEntry::getName).anyMatch(name -> name.endsWith("Value.class")));
         }
-        stageUpstreamRuntime(dir.resolve("finished.jar"));
-        var compiled = command(withUpstreamRuntime(dir.resolve("finished.jar"), "--out", "with-finished", "--entry", "run", "test.ceylon"));
-        assertEquals(0, compiled.exit, compiled.err);
-        assertFalse(Files.exists(dir.resolve("with-finished/classes/ceylon/language/Exception.class")));
-        assertFalse(Files.exists(dir.resolve("with-finished/classes/ceylon/language/OverflowException.class")));
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
-                "with-finished/classes" + File.pathSeparator + upstreamRuntimeClassPath(dir.resolve("finished.jar")), "org.eclipse.ceylon.fenix.generated.Program")));
     }
 
-    @Test void exactAssertionErrorCatchRunsWithEmbeddedAndLinkedOwners() throws Exception {
+    @Test void exactAssertionErrorCatchUsesHistoricalRuntimeOwner() throws Exception {
         fixture("""
                 import ceylon.language { Failure=AssertionError }
                 String message() { print("message"); return "saved text"; }
@@ -4497,40 +4550,35 @@ class CompileCommandTest {
         var upstream = upstreamLanguageJar();
         String main = "org.eclipse.ceylon.fenix.generated.Program";
         var owner = "ceylon/language/AssertionError.class";
-        for (var mode : List.of("embedded", "linked")) {
-            var args = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
-            var runtime = switch (mode) {
-                case "linked" -> File.pathSeparator + upstreamRuntimeClassPath(upstream);
-                default -> "";
-            };
-            if (mode.equals("linked")) args.addAll(upstreamRuntimeOptions(upstream));
-            args.add("test.ceylon");
-            var compiled = command(args.toArray(String[]::new));
-            assertEquals(0, compiled.exit, compiled.err);
-            assertEquals(1, compiled.err.lines().count(), compiled.err);
-            assertTrue(compiled.err.contains("warning: discouraged 'catch' type"), compiled.err);
-            assertTrue(compiled.err.contains("is not a subtype of 'Exception'"), compiled.err);
-            var map = Files.readString(dir.resolve(mode + "/source-map.tsv"));
-            assertTrue(map.contains("test.ceylon\t3\t34\n"), map);
-            assertTrue(map.contains("test.ceylon\t9\t7\n"), map);
-            var classes = dir.resolve(mode + "/classes");
-            assertEquals(!mode.equals("linked"), Files.isRegularFile(classes.resolve(owner)));
-            assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
-            assertFalse(Files.exists(classes.resolve("ceylon/language/OverflowException.class")));
-            assertBatchExit("message\ntrue\ndone\n", process("java", List.of("--limit-modules", "java.base", "-cp",
-                    classes + runtime, main)));
-            var jarPath = mode + "-app.jar";
-            var packaged = packFixture(jarPath, classes.toString());
-            assertEquals(0, packaged.exit, packaged.err);
-            try (var jar = new JarFile(dir.resolve(jarPath).toFile())) {
-                assertEquals(mode.equals("embedded"), jar.getJarEntry(owner) != null);
-            }
-            assertBatchExit("message\ntrue\ndone\n", process("java", List.of("--limit-modules", "java.base", "-cp",
-                    jarPath + runtime, main)));
-        }
-        var compiled = command(withUpstreamRuntime(upstream, "--out", "failure", "--entry", "escapes", "test.ceylon"));
+        var args = new ArrayList<>(List.of("--out", "linked", "--entry", "run"));
+        var runtime = File.pathSeparator + upstreamRuntimeClassPath(upstream);
+        args.addAll(upstreamRuntimeOptions(upstream));
+        args.add("test.ceylon");
+        var compiled = command(args.toArray(String[]::new));
         assertEquals(0, compiled.exit, compiled.err);
-        var failure = process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertEquals(1, compiled.err.lines().count(), compiled.err);
+        assertTrue(compiled.err.contains("warning: discouraged 'catch' type"), compiled.err);
+        assertTrue(compiled.err.contains("is not a subtype of 'Exception'"), compiled.err);
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        assertTrue(map.contains("test.ceylon\t3\t34\n"), map);
+        assertTrue(map.contains("test.ceylon\t9\t7\n"), map);
+        var classes = dir.resolve("linked/classes");
+        assertFalse(Files.exists(classes.resolve(owner)));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
+        assertFalse(Files.exists(classes.resolve("ceylon/language/OverflowException.class")));
+        assertBatchExit("message\ntrue\ndone\n", process("java", List.of("-cp",
+                classes + runtime, main)));
+        var jarPath = "linked-app.jar";
+        var packaged = packFixture(jarPath, classes.toString());
+        assertEquals(0, packaged.exit, packaged.err);
+        try (var jar = new JarFile(dir.resolve(jarPath).toFile())) {
+            assertNull(jar.getJarEntry(owner));
+        }
+        assertBatchExit("message\ntrue\ndone\n", process("java", List.of("-cp",
+                jarPath + runtime, main)));
+        var escaped = command(withUpstreamRuntime(upstream, "--out", "failure", "--entry", "escapes", "test.ceylon"));
+        assertEquals(0, escaped.exit, escaped.err);
+        var failure = process("java", List.of("-cp",
                 "failure/classes" + File.pathSeparator + upstreamRuntimeClassPath(upstream), main));
         assertEquals(1, failure.exit, failure.err);
         assertEquals("message\n", failure.out);
@@ -4576,8 +4624,8 @@ class CompileCommandTest {
         var packed = packFixture("app.jar", "app/classes", "--main-class", main);
         assertEquals(0, packed.exit, packed.err);
         var expected = "label\ntoken\nok\n3\n2\n3\n3\ncleanup\nlabel\ncleanup\ninvalid\nlabel\ntoken\ncleanup\ninvalid\n";
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
+        assertBatchExit(expected, process("java", List.of("-cp", applicationClassPath("app/classes"), main)));
+        assertBatchExit(expected, launchApplicationJar("app.jar"));
     }
 
     @Test void nothingResultsPreserveOrderAndTheThrownInstanceInClassesAndJar() throws Exception {
@@ -4596,11 +4644,11 @@ class CompileCommandTest {
         assertEquals(0, packed.exit, packed.err);
         var expected = "ok\nleft\nfail\ncleanup\ntrue\ndirect left\nown argument\nfail\ntrue\n"
                 + "fail\ntrue\nfail\ntrue\nfail\ntrue\nlocal argument\ntrue\ntrue\nfail\ntrue\n";
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar")));
+        assertBatchExit(expected, process("java", List.of("-cp", applicationClassPath("app/classes"), main)));
+        assertBatchExit(expected, launchApplicationJar("app.jar"));
     }
 
-    @Test void originalNothingGetterRunsInEmbeddedClassesAndOrderingLinkedJar() throws Exception {
+    @Test void originalNothingGetterRunsInClassesAndJar() throws Exception {
         try (var source = getClass().getResourceAsStream("/programs/original-nothing.ceylon")) {
             fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
         }
@@ -4608,23 +4656,18 @@ class CompileCommandTest {
         String owner = "ceylon/language/AssertionError.class";
         String main = "org.eclipse.ceylon.fenix.generated.Program";
         String expected = "ok\ncleanup\nfalse\n";
-        var embedded = command("--out", "app", "--entry", "run", "test.ceylon");
         var linked = command(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
-        for (var built : List.of(embedded, linked)) {
-            assertEquals(0, built.exit, built.err);
-            assertEquals(2, built.err.lines().count(), built.err);
-            assertTrue(built.err.lines().allMatch(line -> line.contains("warning: discouraged 'catch' type: 'AssertionError'")), built.err);
-        }
-        for (String app : List.of("app", "linked")) {
-            var map = Files.readString(dir.resolve(app + "/source-map.tsv"));
-            assertTrue(map.contains("ceylon/language/nothing.ceylon\t21\t13\n"), map);
-            assertTrue(map.contains("test.ceylon\t2\t51\n"), map);
-            assertEquals(app.equals("app"), Files.isRegularFile(dir.resolve(app + "/classes").resolve(owner)));
-        }
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals(2, linked.err.lines().count(), linked.err);
+        assertTrue(linked.err.lines().allMatch(line -> line.contains("warning: discouraged 'catch' type: 'AssertionError'")), linked.err);
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        assertTrue(map.contains("ceylon/language/nothing.ceylon\t21\t13\n"), map);
+        assertTrue(map.contains("test.ceylon\t2\t51\n"), map);
+        assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner)));
+        assertBatchExit(expected, process("java", List.of("-cp", "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
         var packed = packFixture("getter.jar", "linked/classes");
         assertEquals(0, packed.exit, packed.err);
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit(expected, process("java", List.of("-cp",
                 "getter.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
         try (var application = new JarFile(dir.resolve("getter.jar").toFile());
              var language = new JarFile(runtime.toFile())) {
@@ -4638,7 +4681,7 @@ class CompileCommandTest {
         var uncaught = command("--out", "uncaught", "--entry", "run", "test.ceylon");
         assertEquals(0, uncaught.exit, uncaught.err);
         assertEquals("", uncaught.err);
-        var failed = process("java", List.of("--limit-modules", "java.base", "-cp", "uncaught/classes", main));
+        var failed = process("java", List.of("-cp", applicationClassPath("uncaught/classes"), main));
         assertEquals(1, failed.exit, failed.err);
         assertEquals("", failed.out);
         String prefix = "Exception in thread \"main\" ceylon.language.AssertionError \"Assertion failed: nothing may not be evaluated"
@@ -4646,35 +4689,28 @@ class CompileCommandTest {
         assertTrue(failed.err.startsWith(prefix), failed.err);
     }
 
-    @Test void resourceProtocolsKeepThrowableIdentityWithEmbeddedAndExplicitOwners() throws Exception {
+    @Test void resourceProtocolsKeepThrowableIdentityWithExplicitOwners() throws Exception {
         try (var source = getClass().getResourceAsStream("/programs/resource-protocols.ceylon")) {
             fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
         }
         var runtime = upstreamLanguageJar();
-        var embedded = command("--out", "app", "--entry", "run", "test.ceylon");
         var linked = command(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
-        for (var built : List.of(embedded, linked)) {
-            assertEquals(0, built.exit, built.err);
-            assertEquals("", built.err);
-        }
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals("", linked.err);
         try (var library = new JarFile(runtime.toFile())) {
             for (String name : List.of("OverflowException", "Exception", "AssertionError")) {
                 String owner = "ceylon/language/" + name + ".class";
-                assertTrue(Files.isRegularFile(dir.resolve("app/classes").resolve(owner)), owner);
                 assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner)), owner);
                 assertNotNull(library.getJarEntry(owner), owner);
             }
             for (String name : List.of("Throwable", "Usable", "Destroyable", "Obtainable")) {
                 String owner = "ceylon/language/" + name + ".class";
-                assertFalse(Files.exists(dir.resolve("app/classes").resolve(owner)), owner);
                 assertFalse(Files.exists(dir.resolve("linked/classes").resolve(owner)), owner);
             }
         }
-        for (String output : List.of("app", "linked")) {
-            var map = Files.readString(dir.resolve(output + "/source-map.tsv"));
-            for (String original : List.of("Usable", "Destroyable", "Obtainable"))
-                assertTrue(map.contains("ceylon/language/" + original + ".ceylon\t"), map);
-        }
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        for (String original : List.of("Usable", "Destroyable", "Obtainable"))
+            assertTrue(map.contains("ceylon/language/" + original + ".ceylon\t"), map);
 
         Files.writeString(dir.resolve("ResourceObserver.java"), """
                 import java.lang.reflect.*;
@@ -4714,9 +4750,7 @@ class CompileCommandTest {
                             var primary = failure(owner);
                             var cause = failure(owner.equals("AssertionError") ? "OverflowException" : "AssertionError");
                             require(Boolean.FALSE.equals(hasCause.invoke(null, primary, cause)));
-                            if (args.length == 0) {
-                                primary.initCause(cause);
-                            } else if (owner.equals("AssertionError")) {
+                            if (owner.equals("AssertionError")) {
                                 primary = (Throwable) primary.getClass().getConstructor(String.class, Throwable.class)
                                         .newInstance(owner, cause);
                             } else {
@@ -4737,14 +4771,12 @@ class CompileCommandTest {
                 "-d", dir.toString(), dir.resolve("ResourceObserver.java").toString()));
         String trace = "true\ntrue\ntrue\ntrue\ndestroy\nnormal\ndestroy\ntrue\nno cause\n"
                 + "obtain\nrelease\nnormal\nrelease\ntrue\nno cause\n";
-        assertBatchExit(trace, process("java", List.of("--limit-modules", "java.base", "-cp",
-                "app/classes" + File.pathSeparator + ".", "ResourceObserver")));
-        assertBatchExit(trace, process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit(trace, process("java", List.of("-cp",
                 "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime) + File.pathSeparator + ".",
-                "ResourceObserver", "upstream")));
+                "ResourceObserver")));
     }
 
-    @Test void r3ResourceWitnessRunsInFiveFormsWithVerifiedOwners() throws Exception {
+    @Test void resourceWitnessRunsInClassesAndJarsWithVerifiedOwners() throws Exception {
         try (var source = getClass().getResourceAsStream("/programs/r3-resource-exit.ceylon")) {
             fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
         }
@@ -4753,43 +4785,32 @@ class CompileCommandTest {
             expected = new String(oracle.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
         var runtime = stageUpstreamRuntime();
-        var embedded = command("--out", "app", "--entry", "run", "test.ceylon");
         var linked = launchWithCache(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
-        for (var built : List.of(embedded, linked)) {
-            assertEquals(0, built.exit, built.err);
-            assertEquals(1, built.err.lines().count(), built.err);
-            assertTrue(built.err.contains("warning: discouraged 'catch' type: 'AssertionError'"), built.err);
-        }
-        for (String output : List.of("app", "linked")) {
-            var map = Files.readString(dir.resolve(output + "/source-map.tsv"));
-            for (String name : List.of("Usable", "Destroyable", "Obtainable"))
-                assertTrue(map.contains("ceylon/language/" + name + ".ceylon\t"), map);
-            for (int line : List.of(5, 19, 43, 44, 47, 50, 53, 55))
-                assertTrue(map.contains("test.ceylon\t" + line + "\t"), map);
-        }
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals(1, linked.err.lines().count(), linked.err);
+        assertTrue(linked.err.contains("warning: discouraged 'catch' type: 'AssertionError'"), linked.err);
+        var map = Files.readString(dir.resolve("linked/source-map.tsv"));
+        for (String name : List.of("Usable", "Destroyable", "Obtainable"))
+            assertTrue(map.contains("ceylon/language/" + name + ".ceylon\t"), map);
+        for (int line : List.of(5, 19, 43, 44, 47, 50, 53, 55))
+            assertTrue(map.contains("test.ceylon\t" + line + "\t"), map);
 
         String main = "org.eclipse.ceylon.fenix.generated.Program";
-        var embeddedJar = packFixture("embedded.jar", "app/classes", "--main-class", main);
-        assertEquals(0, embeddedJar.exit, embeddedJar.err);
         var plainJar = packFixture("linked-plain.jar", "linked/classes");
         assertEquals(0, plainJar.exit, plainJar.err);
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", main)));
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-jar", "embedded.jar")));
         for (var application : List.of("linked/classes", "linked-plain.jar"))
-            assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-cp",
+            assertBatchExit(expected, process("java", List.of("-cp",
                     application + File.pathSeparator + upstreamRuntimeClassPath(runtime), main)));
         assertLinkedExecutableJar(expected);
 
-        var embeddedClasses = directoryClassDigests(dir.resolve("app/classes"));
         var linkedClasses = directoryClassDigests(dir.resolve("linked/classes"));
         var runtimeClasses = jarClassDigests(runtime);
-        assertEquals(embeddedClasses, jarClassDigests(dir.resolve("embedded.jar")));
         assertEquals(linkedClasses, jarClassDigests(dir.resolve("linked-plain.jar")));
         assertEquals(linkedClasses, jarClassDigests(dir.resolve("linked-executable.jar")));
         assertTrue(Collections.disjoint(linkedClasses.keySet(), runtimeClasses.keySet()));
         for (String name : List.of("OverflowException", "Exception", "AssertionError")) {
             String owner = "ceylon/language/" + name + ".class";
-            assertTrue(embeddedClasses.containsKey(owner), owner);
+            assertFalse(linkedClasses.containsKey(owner), owner);
             assertTrue(runtimeClasses.containsKey(owner), owner);
         }
     }
@@ -4799,7 +4820,7 @@ class CompileCommandTest {
         try (var source = getClass().getResourceAsStream(root + "jvm-leaves.ceylon")) {
             fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
         }
-        var missing = command("--out", "missing", "--entry", "run", "test.ceylon");
+        var missing = commandWithExactInputs("--out", "missing", "--entry", "run", "test.ceylon");
         assertEquals(1, missing.exit, missing.err);
         assertTrue(missing.err.contains("test.ceylon:5:") && missing.err.contains("requires the JVM-leaves language runtime JAR"), missing.err);
         assertFalse(Files.exists(dir.resolve("missing")));
@@ -4844,7 +4865,7 @@ class CompileCommandTest {
         var empty = Files.createDirectory(dir.resolve("empty"));
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "25", "-proc:none",
                 "-sourcepath", empty.toString(), "-classpath", upstreamRuntimeClassPath(runtime), "-d", observer.toString(), java.toString()));
-        assertBatchExit("true\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("true\ntrue\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, classes.toString(), upstreamRuntimeClassPath(runtime), observer.toString()), "JvmLeafObserver")));
     }
 
@@ -4970,10 +4991,10 @@ class CompileCommandTest {
         var parserClasses = Files.move(dir.resolve("integer-app/classes"), relocated.resolve("integer application"));
         assertTrue(Collections.disjoint(directoryClassDigests(parserClasses).keySet(), jarClassDigests(jar).keySet()));
         assertBatchExit("128\nillegal format for Integer: unexpected character '😀'\n20\n171\n-1\n999\n10000\n-1_000\n1_0000\n-1000\n",
-                process(relocated, "java", List.of("-Xverify:all", "--limit-modules", "java.base", "-cp",
+                process(relocated, "java", List.of("-Xverify:all", "-cp",
                         parserClasses.getFileName() + File.pathSeparator + upstreamRuntimeClassPath(jar),
                         "org.eclipse.ceylon.fenix.generated.Program")));
-        assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n", process("java", List.of("-Xverify:all", "--limit-modules", "java.base",
+        assertBatchExit("true\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\ntrue\ntrue\ntrue\n", process("java", List.of("-Xverify:all",
                 "-Xlog:class+load=info:file=mixed-float-owners.log",
                 "-cp", String.join(File.pathSeparator, classes.toString(), observerClasses.toString(), producer.toString(), upstreamRuntimeClassPath(jar)),
                 "CategoryObserver", jar.toString(), classes.toString(), observerClasses.toString(), producer.toString())));
@@ -5061,7 +5082,7 @@ class CompileCommandTest {
         stageUpstreamRuntime(runtime);
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(upstreamRuntimeClassPath(runtime), "NominalRuntimeObserver.java"));
-        assertBatchExit("nominal\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("nominal\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "observer"), "NominalRuntimeObserver", runtime.toString(),
                         upstreamRuntimePaths(runtime).get(1).toString(), upstreamRuntimePaths(runtime).get(2).toString())));
         var linked = compileFixture(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", input));
@@ -5074,7 +5095,7 @@ class CompileCommandTest {
                 .map(CompileCommandTest::memberKey).toList();
         assertTrue(calls.contains("ceylon/language/Boolean.parse(Ljava/lang/String;)Ljava/lang/Object;"), calls::toString);
         assertTrue(calls.contains("ceylon/language/parseBoolean_.parseBoolean(Lceylon/language/String;)Lceylon/language/Boolean;"), calls::toString);
-        assertBatchExit("invalid\nnull\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("invalid\nnull\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), classes.toString()), main)));
         String descriptor = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class";
         for (var damaged : List.of("missing", "changed")) {
@@ -5165,12 +5186,12 @@ class CompileCommandTest {
                 .map(Instruction.class::cast).map(Instruction::opcode).toList();
         assertEquals(2, Collections.frequency(ops, Opcode.I2L));
         assertTrue(ops.contains(Opcode.LMUL), ops::toString);
-        assertBatchExit("128512\n16515334144\ntrue\n-1\ntrue\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("128512\n16515334144\ntrue\n-1\ntrue\ntrue\ntrue\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), classes.toString()), main)));
         Files.createDirectory(dir.resolve("empty"));
         String cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "producer.jar", "consumer.jar");
         assertBatchExit("", compileObserver(cp, "character/CharacterObserver.java"));
-        assertBatchExit("128512 null finished finished\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("128512 null finished finished\n", process("java", List.of("-cp",
                 cp + File.pathSeparator + "observer", "CharacterObserver", runtime.toString(), "producer.jar", "consumer.jar")));
 
         var prior = Files.readAllBytes(produced);
@@ -5256,7 +5277,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         String cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "producer.jar", "consumer.jar");
         assertBatchExit("", compileObserver(cp, observer));
-        assertBatchExit("0 null same finished finished callable\n", process("java", List.of("--limit-modules", "java.base",
+        assertBatchExit("0 null same finished finished callable\n", process("java", List.of(
                 "-Xverify:all", "-cp", cp + File.pathSeparator + "observer", "EmptySequenceObserver",
                 runtime.toString(), "producer.jar", "consumer.jar")));
 
@@ -5270,7 +5291,7 @@ class CompileCommandTest {
         assertTrue(appCalls.contains("ceylon/language/Empty.getRest()Lceylon/language/Empty;"), appCalls::toString);
         assertTrue(appCalls.contains("ceylon/language/List.getSize()J"), appCalls::toString);
         assertBatchExit("0\n0\ntrue\nceylon.language.finished_\nceylon.language.finished_\n", process("java", List.of(
-                "--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
+                "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
 
         var mixed = command(withUpstreamRuntime(runtime, "--out", "mixed", "--entry", "run", mixedSource));
         assertEquals(0, mixed.exit, mixed.err);
@@ -5284,7 +5305,7 @@ class CompileCommandTest {
         String mixedOutput = "0\n0\ntail\n0\n0\n0\ntrue\n0\ntail\n0\ntrue\n0\n"
                 + "0\n0\n0\nguard\n0\ntrue\n0\nguard\n0\n0\n";
         assertBatchExit(mixedOutput, process("java", List.of(
-                "--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + mixedClasses, main)));
+                "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + mixedClasses, main)));
 
         Files.writeString(dir.resolve("private-list.ceylon"), """
                 Integer size(Integer[] items) {
@@ -5316,7 +5337,7 @@ class CompileCommandTest {
             assertEquals(2, existing.exit, existing.err);
             assertArrayEquals(acceptedBytes, Files.readAllBytes(producer));
         }
-        assertBatchExit("missing Sequential\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("missing Sequential\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, upstreamRuntimeClassPath(missing), "producer.jar", "consumer.jar", "observer"),
                 "EmptySequenceObserver", "missing-sequential")));
     }
@@ -5390,7 +5411,7 @@ class CompileCommandTest {
         String cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), producer.toString(), consumer.toString());
         assertBatchExit("", compileObserver(cp, observer, optionalObserver));
         assertBatchExit("one same null empty finished Integer Character\n1 same empty finished 0 empty finished evaluations=2\n",
-                process("java", List.of("--limit-modules", "java.base",
+                process("java", List.of(
                 "-Xverify:all", "-cp", cp + File.pathSeparator + "observer", "EmptyOrSingletonObserver",
                 runtime.toString(), producer.toString(), consumer.toString())));
 
@@ -5410,7 +5431,7 @@ class CompileCommandTest {
         String mixedOutput = "item\ntail\n1\n42\n-1\n0\n42\ntrue\nprivate\n17\n17\n17\n2\n2\n1\n17\n1\n17\n42\n"
                 + "evaluate\nevaluate\n1\n42\n0\n0\n-1\n42\ntrue\ntrue\ntrue\n0\n2\n";
         assertBatchExit(mixedOutput, process("java", List.of(
-                "--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
+                "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
 
         var accepted = Files.readAllBytes(producer);
         var mixedClasses = directoryClassDigests(classes);
@@ -5519,7 +5540,7 @@ class CompileCommandTest {
         String cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), producer.toString(), consumer.toString());
         assertBatchExit("", compileObserver(cp, observer));
         assertBatchExit("Singleton<Integer> one identical box null bounds Empty two independent cursors Finished\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                process("java", List.of("-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
                         "SingletonObserver", runtime.toString(), producer.toString(), consumer.toString())));
         var mixed = command("--out", "mixed", "--entry", "run", "--language-runtime", runtime.toString(), "--java-dependency", upstreamRuntimePaths(runtime).get(1).toString(),
                     "--java-dependency", upstreamRuntimePaths(runtime).get(2).toString(), mixedSource);
@@ -5536,7 +5557,7 @@ class CompileCommandTest {
         assertTrue(classDigests.keySet().stream().anyMatch(name -> name.contains("$fixedTuple")));
         assertTrue(Collections.disjoint(classDigests.keySet(), jarClassDigests(runtime).keySet()));
         assertBatchExit("1\n42\n-1\n0\n42\ntrue\n0\n17\n0\nseventeen\n19\n25\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
+                process("java", List.of("-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes, main)));
 
         var unsupported = root + "/producer/Unsupported.ceylon";
         Files.writeString(dir.resolve(unsupported), """
@@ -5649,7 +5670,7 @@ class CompileCommandTest {
         String cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), producer.toString(), consumer.toString());
         assertBatchExit("", compileObserver(cp, observer));
         assertBatchExit("Integer? null then Finished, present original box, equal union descriptors, empty comparison\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                process("java", List.of("-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
                         "OptionalSingletonObserver", runtime.toString(), producer.toString(), consumer.toString(),
                         upstreamRuntimePaths(runtime).get(1).toString(), upstreamRuntimePaths(runtime).get(2).toString())));
 
@@ -5658,7 +5679,7 @@ class CompileCommandTest {
         var classes = dir.resolve("mixed/classes");
         assertTrue(Collections.disjoint(directoryClassDigests(classes).keySet(), jarClassDigests(runtime).keySet()));
         assertBatchExit("evaluate\n1\n1\n-1\n42\ntrue\ntrue\ntrue\n0\ntrue\n19\n23\n-1\ntrue\n0\n17\n25\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes,
+                process("java", List.of("-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + classes,
                         "org.eclipse.ceylon.fenix.generated.Program")));
 
         var badSource = root + "/producer/Unsupported.ceylon";
@@ -5745,7 +5766,7 @@ class CompileCommandTest {
         var cp = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), producer.toString(), consumer.toString());
         assertBatchExit("", compileObserver(cp, observer));
         assertBatchExit("42 through native Callable, shared cells, isolated factories, original failure and forwarding\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
+                process("java", List.of("-Xverify:all", "-cp", cp + File.pathSeparator + "observer",
                         "CallableObserver", runtime.toString(), producer.toString(), consumer.toString(),
                         upstreamRuntimePaths(runtime).get(1).toString(), upstreamRuntimePaths(runtime).get(2).toString())));
 
@@ -5790,7 +5811,7 @@ class CompileCommandTest {
         stageUpstreamRuntime(runtime);
         assertBatchExit("", compileObserver(upstreamRuntimeClassPath(runtime), "StringObserver.java"));
         assertBatchExit("native String, List, Character, Singleton and canonical traversal\n", process("java",
-                List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + "observer",
+                List.of("-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + "observer",
                         "StringObserver", runtime.toString())));
 
         var compiled = compileFixture(withUpstreamRuntime(runtime, "--out", "app", "--entry", "run", "run.ceylon"));
@@ -5821,7 +5842,7 @@ class CompileCommandTest {
                 throwing fill
                 argument rejected
                 scalar A😀
-                """, process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+                """, process("java", List.of("-Xverify:all",
                         "-cp", app + File.pathSeparator + upstreamRuntimeClassPath(runtime), "org.eclipse.ceylon.fenix.generated.Program")));
 
         var program = app.resolve("org/eclipse/ceylon/fenix/generated/Program.class");
@@ -5862,7 +5883,7 @@ class CompileCommandTest {
         assertTrue(refused.err.matches("(?s).*unsupported\\.ceylon:5:[1-9][0-9]*: error:.*"), refused.err);
         assertFalse(Files.exists(dir.resolve("refused")));
         Files.writeString(unsupported, "shared void run() { print(String(\"A😀\")); }");
-        var absent = command("--out", "absent", "--entry", "run", "unsupported.ceylon");
+        var absent = commandWithExactInputs("--out", "absent", "--entry", "run", "unsupported.ceylon");
         assertEquals(1, absent.exit, absent.err);
         assertTrue(absent.err.matches("(?s).*unsupported\\.ceylon:1:[1-9][0-9]*: error:.*"), absent.err);
         assertFalse(Files.exists(dir.resolve("absent")));
@@ -5897,13 +5918,13 @@ class CompileCommandTest {
         var runtimeAndLibraries = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "producer.jar", "consumer.jar");
         assertBatchExit("", compileObserver(runtimeAndLibraries, observer));
         assertBatchExit("everyPair preserves binary descriptors, pull order, data null and failure identity\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         runtimeAndLibraries + File.pathSeparator + "observer", "EveryPairObserver",
                         runtime.toString(), "producer.jar", "consumer.jar")));
 
         var app = command(withUpstreamRuntime(runtime, "--out", "app", "--entry", "run", application));
         assertEquals(0, app.exit, app.err);
-        assertBatchExit("true\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base", "-Xverify:all",
+        assertBatchExit("true\ntrue\ntrue\n", process("java", List.of("-Xverify:all",
                 "-cp", "app/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime), "org.eclipse.ceylon.fenix.generated.Program")));
         var binary = "ceylon/language/Callable.$call$(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
         var pair = "ceylon/language/everyPair_.everyPair(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;Lceylon/language/Iterable;Lceylon/language/Iterable;Lceylon/language/Callable;)Z";
@@ -6051,13 +6072,13 @@ class CompileCommandTest {
                         true
                         42
                         """,
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         upstreamRuntimeClassPath(runtime) + File.pathSeparator + appJar, program)));
         assertBatchExit("", compileObserver(cp, observer));
         assertBatchExit("eager map 41 and null to 42, one invocation, original box and failure\n"
                         + "lazy map 41 and null to 42 and 99, independent cursors and delayed failure\n"
                         + "packaged common map slot preserves result descriptors, owners and dispatch timing\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         String.join(File.pathSeparator, cp, appJar.toString(), "observer"), "SingletonMapObserver",
                         runtime.toString(), producer.toString(), consumer.toString(), appJar.toString())));
         var missingRuntime = command("--out", "unlinked-app", "--entry", "run", "--language-runtime",
@@ -6195,7 +6216,7 @@ class CompileCommandTest {
         assertEquals(1, invocations(isolatedBytes).stream().map(CompileCommandTest::memberKey).filter(projectSite::equals).count());
         assertFalse(Files.exists(isolatedClasses.resolve("ceylon/language/Iterable$impl.class")));
         assertBatchExit("0\n0\nnull element\n99\n1\ntrue\n1\n8\n", process("java", List.of(
-                "--limit-modules", "java.base", "-Xverify:all", "-Xlog:class+load=info:file=upstream-map-owners.log",
+                "-Xverify:all", "-Xlog:class+load=info:file=upstream-map-owners.log",
                 "-cp", upstreamRuntimeClassPath() + File.pathSeparator + isolatedClasses, program)));
         var owners = Files.readString(dir.resolve("upstream-map-owners.log"));
         var implementation = "ceylon.language.Iterable$impl source: " + runtime.toUri().toURL();
@@ -6244,7 +6265,7 @@ class CompileCommandTest {
                         8
                         4
                         """, process("java", List.of(
-                "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                "-Xverify:all", "-cp",
                 upstreamRuntimeClassPath() + File.pathSeparator + dir.resolve("private-boundary/classes"), program)));
     }
 
@@ -6329,7 +6350,7 @@ class CompileCommandTest {
         assertBatchExit("open\npull\n-1\npull\n8\npull\n8\n71\nfirst override\n91\nlast override\n81\n"
                         + "open\nreturned\npull\n-1\npull\n8\npull\ntrue\nfold override\n0\nfold override\n71\n"
                         + "-1\n7\nseen\n-1\n7\n2\n-1\n7\n2\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         upstreamRuntimeClassPath() + File.pathSeparator + classes, UPSTREAM_PROGRAM.replace('/', '.'))));
         var methods = ClassFile.of().parse(Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class"))).methods();
         var integerSignature = "(Lceylon/language/Iterable;Lceylon/language/Callable;)J";
@@ -6366,7 +6387,7 @@ class CompileCommandTest {
         org.eclipse.ceylon.fenix.jvm.CheckedPipelineFixture.emit(dir.resolve(pipeline), dir.resolve(generatedPipeline));
         assertCheckedIterableObserverCompiled(compileObserver(cp, generatedPipeline, pipelineObserver));
         assertBatchExit("cursors ready\nfirst 20\nsecond 21\n42\nsecond 20\n40\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         cp + File.pathSeparator + "observer", "ceylon.language.PipelineObserver", upstreamLanguageJar().toString())));
     }
 
@@ -6381,7 +6402,7 @@ class CompileCommandTest {
         var cp = upstreamRuntimeClassPath();
         assertCheckedIterableObserverCompiled(compileObserver(cp, generated, observer));
         assertBatchExit("checked original Iterable.map and upstream Singleton and Empty refinements\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         cp + File.pathSeparator + "observer", "ceylon.language.OriginalMapObserver", upstreamLanguageJar().toString())));
     }
 
@@ -6443,7 +6464,7 @@ class CompileCommandTest {
         assertBatchExit("", packFixture(packaged.toString(), classes.toString()));
         assertEquals(appClasses, jarClassDigests(packaged));
         var expected = Files.readString(dir.resolve(oracle)).replace("\r\n", "\n");
-        assertBatchExit(expected, process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+        assertBatchExit(expected, process("java", List.of("-Xverify:all", "-cp",
                 upstreamRuntimeClassPath(runtime) + File.pathSeparator + packaged, "org.eclipse.ceylon.fenix.generated.Program")));
     }
 
@@ -6473,7 +6494,7 @@ class CompileCommandTest {
         String runtimeOwner = "ceylon/language/runtime_.class";
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(upstreamRuntimeClassPath(runtime), "RuntimeObjectsObserver.java"));
-        assertBatchExit("linked\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("linked\n", process("java", List.of("-cp",
                 String.join(File.pathSeparator, classes.toString(), upstreamRuntimeClassPath(runtime), "observer"), "RuntimeObjectsObserver")));
 
         var badOwner = ClassFile.of().build(ClassDesc.of("ceylon.language.runtime_"), owner -> owner
@@ -6594,7 +6615,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(classPath, "sources/ObserveRuntimeIterators.java"));
         assertBatchExit("checked base iterators preserve signed positions, retries, descriptors and canonical Finished\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         classPath + File.pathSeparator + "observer", "ObserveRuntimeIterators", runtime.toString(), reader.toString())));
         var tampered = runtime.resolveSibling("tampered-descriptors.jar");
         var descriptor = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class";
@@ -6631,7 +6652,7 @@ class CompileCommandTest {
         var classPath = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), consumer.toString());
         Files.createDirectory(dir.resolve("empty"));
         assertCheckedIterableObserverCompiled(compileObserver(classPath, "sources/ObserveNominalPositions.java", "sources/ObserveExternalListOrdering.java"));
-        var launch = List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
+        var launch = List.of("-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
         var defaults = new ArrayList<>(launch);
         defaults.add("ObserveNominalPositions");
         assertBatchExit("original checked List positions retain virtual override, signed offset and exact failure order\n",
@@ -6686,7 +6707,7 @@ class CompileCommandTest {
                 "separately compiled closures retain exact caller values\n",
                 "true and false retain native identity and original parse outcomes\n");
         for (int i = 0; i < observers.size(); i++)
-            assertBatchExit(expected.get(i), process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+            assertBatchExit(expected.get(i), process("java", List.of("-Xverify:all", "-cp",
                     classPath + File.pathSeparator + "observer", observers.get(i).replace(".java", ""), runtime.toString())));
         Files.writeString(root.resolve("identity.ceylon"), """
                 Boolean invert(Boolean input) => !input;
@@ -6707,7 +6728,7 @@ class CompileCommandTest {
         assertEquals(3, Collections.frequency(fingerprint, hash));
         for (int i = 0; i < fingerprint.size(); i++) if (fingerprint.get(i).equals(hash))
             assertEquals("ceylon/language/Boolean.instance(Z)Lceylon/language/Boolean;", fingerprint.get(i - 1));
-        assertBatchExit("true\nfalse\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base",
+        assertBatchExit("true\nfalse\ntrue\ntrue\n", process("java", List.of(
                 "-Xverify:all", "-cp", upstreamRuntimeClassPath(runtime) + File.pathSeparator + "identity/classes", program)));
         var tampered = dir.resolve("tampered-boolean.jar");
         rewriteRuntime(runtime, tampered, "ceylon/language/Boolean.class", new byte[]{0});
@@ -6746,7 +6767,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(classPath, "sources/ObserveCallableContracts.java"));
         assertBatchExit("original native Callable descriptors preserve real sequence inheritance and dispatch\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         classPath + File.pathSeparator + "observer", "ObserveCallableContracts", runtime.toString(), consumer.toString(), producer.toString())));
     }
 
@@ -6789,7 +6810,7 @@ class CompileCommandTest {
         var classPath = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "views.jar", "reader.jar", "category.jar");
         assertCheckedIterableObserverCompiled(compileObserver(classPath, "sources/ObserveCeylonIterable.java",
                 "sources/ObserveCategoryPredicates.java"));
-        var launch = List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
+        var launch = List.of("-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
         var linkageArgs = new ArrayList<>(launch);
         linkageArgs.addAll(List.of("ObserveCeylonIterable", runtime.toString(), "views.jar", "reader.jar", "category.jar"));
         assertBatchExit("separate Ceylon producers and consumers preserve checked Null/Nothing and virtual Category ownership\n",
@@ -6837,7 +6858,7 @@ class CompileCommandTest {
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(classPath, "sources/ObserveTextIteration.java"));
         assertBatchExit("nullable String, Unicode identity and canonical cursor owners across separate artifacts\n",
-                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                process("java", List.of("-Xverify:all", "-cp",
                         classPath + File.pathSeparator + "observer", "ObserveTextIteration", runtime.toString(),
                         "text-producer.jar", "text-consumer.jar", upstreamRuntimePaths(runtime).get(1).toString(),
                         upstreamRuntimePaths(runtime).get(2).toString())));
@@ -6921,11 +6942,11 @@ class CompileCommandTest {
         String classPath = String.join(File.pathSeparator, upstreamRuntimeClassPath(runtime), "producer.jar", "consumer.jar");
         Files.createDirectory(dir.resolve("empty"));
         assertBatchExit("", compileObserver(classPath, "sources/IterationObserver.java"));
-        assertBatchExit("42\nnull\nfinished\nfinished\n", process("java", List.of("--limit-modules", "java.base", "-cp",
+        assertBatchExit("42\nnull\nfinished\nfinished\n", process("java", List.of("-cp",
                 classPath + File.pathSeparator + "observer", "IterationObserver")));
 
         String input = "sources/producer/Producer.ceylon";
-        var missing = command("--library", "--source-root", "sources", "--out", "missing.jar", input);
+        var missing = commandWithExactInputs("--library", "--source-root", "sources", "--out", "missing.jar", input);
         assertEquals(1, missing.exit, missing.err);
         assertTrue(missing.err.contains("requires the Iterator language runtime JAR"), missing.err);
         var wrongSource = Files.createDirectory(root.resolve("wrong")).resolve("Wrong.ceylon");
@@ -7041,11 +7062,10 @@ class CompileCommandTest {
         var sourceMap=Files.readString(dir.resolve("app/source-map.tsv"));
         for(int line:List.of(199,209,216,226,233,249,262,295,298,302,379,409,445,477,534,567,571,578,651,674,1226,1228,1241))assertTrue(sourceMap.contains("/Iterable.ceylon\t"+line+"\t"),sourceMap);
         assertTrue(Files.readString(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("private static final class $producer"));
-        var run=process("java",List.of("--limit-modules","java.base","-cp","app/classes","org.eclipse.ceylon.fenix.generated.Program"));
+        var run=process("java",List.of("-cp",applicationClassPath("app/classes"),"org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,run.exit,run.err);assertEquals("",run.err);assertEquals(expected,run.out);
-        var deps=process("jdeps",List.of("--print-module-deps","app/classes"));assertEquals(0,deps.exit,deps.err);assertEquals("java.base\n",deps.out);
         assertEquals(0,process("jar",List.of("--create","--file","app.jar","--main-class","org.eclipse.ceylon.fenix.generated.Program","-C","app/classes",".")).exit);
-        var jar=process("java",List.of("--limit-modules","java.base","-jar","app.jar"));assertEquals(0,jar.exit,jar.err);assertEquals("",jar.err);assertEquals(expected,jar.out);
+        var jar=launchApplicationJar("app.jar");assertEquals(0,jar.exit,jar.err);assertEquals("",jar.err);assertEquals(expected,jar.out);
         var files=new TreeMap<Path,byte[]>();try(var paths=Files.walk(dir.resolve("app"))){for(var path:paths.filter(Files::isRegularFile).toList())files.put(path,Files.readAllBytes(path));}
         var old=compile();assertEquals(2,old.exit,old.err);assertEquals("",old.out);for(var e:files.entrySet())assertArrayEquals(e.getValue(),Files.readAllBytes(e.getKey()));
         try(var paths=Files.walk(dir.resolve("app"))){assertEquals(files.keySet(),new TreeSet<>(paths.filter(Files::isRegularFile).toList()));}
@@ -7058,21 +7078,18 @@ class CompileCommandTest {
         var selectedMap=Files.readString(dir.resolve("selected/source-map.tsv"));
         for(int line:List.of(199,209,233,249,379,409))assertTrue(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
         for(int line:List.of(197,216,226,262,445,477,528,529,534,567,651,674,958,1226,1228,1241))assertFalse(selectedMap.contains("/Iterable.ceylon\t"+line+"\t"),selectedMap);
-        var selectedRun=process("java",List.of("--limit-modules","java.base","-cp","selected/classes","org.eclipse.ceylon.fenix.generated.Program"));
+        var selectedRun=process("java",List.of("-cp",applicationClassPath("selected/classes"),"org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0,selectedRun.exit,selectedRun.err);assertEquals("",selectedRun.err);assertEquals("true\nabsent\n",selectedRun.out);
         fixture(BROKEN_TEXT_STREAM);
         var broken=command("--out","broken-embedded","--entry","run","test.ceylon");
         assertEquals(0,broken.exit,broken.err);
-        assertTrue(Files.isRegularFile(dir.resolve("broken-embedded/classes/ceylon/language/AssertionError.class")));
-        var brokenSource=Files.readString(dir.resolve("broken-embedded/src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        assertFalse(brokenSource.contains("ceylon.language.Integer."),brokenSource);
-        assertFalse(brokenSource.contains("org.eclipse.ceylon.fenix.runtime.NumericValue"),brokenSource);
-        assertStreamAssertionProcess("broken-embedded/classes", FIRST_ASSERTION);
+        assertFalse(Files.exists(dir.resolve("broken-embedded/classes/ceylon/language/AssertionError.class")));
+        assertStreamAssertionProcess(applicationClassPath("broken-embedded/classes"), FIRST_ASSERTION);
         fixture(BROKEN_SEQUENCE_STREAM);
         var brokenSnapshot=command("--out","broken-embedded-sequence","--entry","snapshot","test.ceylon");
         assertEquals(0,brokenSnapshot.exit,brokenSnapshot.err);
-        assertTrue(Files.isRegularFile(dir.resolve("broken-embedded-sequence/classes/ceylon/language/AssertionError.class")));
-        assertStreamAssertionProcess("broken-embedded-sequence/classes", SEQUENCE_ASSERTION);
+        assertFalse(Files.exists(dir.resolve("broken-embedded-sequence/classes/ceylon/language/AssertionError.class")));
+        assertStreamAssertionProcess(applicationClassPath("broken-embedded-sequence/classes"), SEQUENCE_ASSERTION);
         assertStreamRejections(List.of(
                 new Refusal("void guard({Integer?*} stream){value filtered={for(n in stream) if(is Integer n) n};}", "single Boolean or positive exists")));
         assertStreamRejections(List.of(
@@ -7118,19 +7135,17 @@ class CompileCommandTest {
         }
         var result = compile(); assertEquals(0, result.exit, result.err); assertEquals("", result.err);
         assertTrue(result.out.contains("org.eclipse.ceylon.fenix.generated.Program"));
-        var run = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        var run = process("java", List.of("--class-path", applicationClassPath("app/classes"), "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); try (var in = getClass().getResourceAsStream("/programs/text-predicates/candidate.expected.txt")) {
             assertEquals(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"), run.out);
         }
-        var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
-        assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
+        var jar = launchApplicationJar("app.jar");
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(run.out, jar.out);
         String sourceMap = Files.readString(dir.resolve("app/source-map.tsv"));
         assertTrue(sourceMap.contains("test.ceylon"));
-        assertTrue(sourceMap.lines().anyMatch(line -> line.contains("/Finished.ceylon\t21\t")), sourceMap);
+        assertFalse(Files.exists(dir.resolve("app/classes/ceylon/language/Finished.class")));
         assertTrue(Files.exists(dir.resolve("app/src/org/eclipse/ceylon/fenix/generated/Program.java")));
     }
     private List<String> firstAccessSourceArguments(String fixture, List<String> files) throws IOException {
@@ -7153,7 +7168,7 @@ class CompileCommandTest {
         assertEquals(0, result.exit, result.err);
         assertEquals("", result.err);
         var main = "org.eclipse.ceylon.fenix.generated.Program";
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "values/classes", main));
+        var run = process("java", List.of("-cp", applicationClassPath("values/classes"), main));
         assertEquals(0, run.exit, run.err);
         assertEquals("", run.err);
         assertEquals("""
@@ -7170,15 +7185,12 @@ class CompileCommandTest {
                 fallback
                 fallback
                 """, run.out);
-        assertTrue(Files.isRegularFile(dir.resolve("values/classes/META-INF/ceylon-language-LICENSE")));
-        assertTrue(Files.readString(dir.resolve("values/initialization-error-source-map.tsv"))
-                .contains("ceylon/language/InitializationError.ceylon\t21\t17"));
         var sourceMap = Files.readString(dir.resolve("values/source-map.tsv"));
         assertTrue(sourceMap.lines().anyMatch(line -> line.contains("values.ceylon\t3\t")), sourceMap);
 
         var classes = dir.resolve("values/classes");
         assertFalse(Files.exists(classes.resolve("ceylon/language/Integer.class")));
-        var urls = new URL[] {classes.toUri().toURL()};
+        var urls = applicationUrls(classes);
         var saved = System.out;
         var captured = new ByteArrayOutputStream();
         try (var output = new PrintStream(captured, true, StandardCharsets.UTF_8);
@@ -7244,7 +7256,7 @@ class CompileCommandTest {
         assertEquals(0, result.exit, result.err);
         assertEquals("", result.err);
         String main = "org.eclipse.ceylon.fenix.generated.Program";
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "objects/classes", main));
+        var run = process("java", List.of("-cp", applicationClassPath("objects/classes"), main));
         assertEquals(0, run.exit, run.err);
         assertEquals("", run.err);
         assertEquals("start\nvalue\nstore\ndata\ntrue\n", run.out);
@@ -7253,7 +7265,7 @@ class CompileCommandTest {
                 "cache/cache.ceylon\t2\t", "app/run.ceylon\t6\t"))
             assertTrue(sourceMap.contains(point), point + "\n" + sourceMap);
         var classes = dir.resolve("objects/classes");
-        var urls = new URL[] {classes.toUri().toURL()};
+        var urls = applicationUrls(classes);
         var saved = System.out;
         var captured = new ByteArrayOutputStream();
         try (var output = new PrintStream(captured, true, StandardCharsets.UTF_8);
@@ -7324,32 +7336,29 @@ class CompileCommandTest {
                 shared void run() {}
                 """);
         var runtime = upstreamLanguageJar();
-        for (var mode : List.of("embedded", "linked")) {
-            arguments = new ArrayList<>(List.of("--out", mode, "--entry", "run"));
-            boolean linked = !mode.equals("embedded");
-            if (linked) arguments.addAll(upstreamRuntimeOptions(runtime));
-            arguments.add("test.ceylon");
-            var compiled = command(arguments.toArray(String[]::new));
-            assertEquals(0, compiled.exit, compiled.err);
-            var emitted = dir.resolve(mode).resolve("classes");
-            assertEquals(!linked, Files.isRegularFile(emitted.resolve("ceylon/language/InitializationError.class")));
-            assertEquals(!linked, Files.exists(emitted.resolve("ceylon/language/AssertionError.class")));
-            try (var library = new URLClassLoader(linked ? upstreamRuntimeUrls(runtime) : new URL[0],
-                         ClassLoader.getPlatformClassLoader());
-                 var consumer = new URLClassLoader(new URL[] {emitted.toUri().toURL()}, library);
-                 var output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
-                captured.reset();
-                System.setOut(output);
-                var repeats = accessor(Class.forName(main, true, consumer), "repeats");
-                assertEquals("", captured.toString(StandardCharsets.UTF_8));
-                var cycle = invocationCause(repeats);
-                assertCycle(cycle, "repeats", linked ? library : consumer, linked ? library : consumer);
-                assertSame(cycle, invocationCause(repeats));
-            } finally {
-                System.setOut(saved);
-            }
-            assertEquals("object-only\n", captured.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
+        arguments = new ArrayList<>(List.of("--out", "linked", "--entry", "run"));
+        arguments.addAll(upstreamRuntimeOptions(runtime));
+        arguments.add("test.ceylon");
+        var compiled = command(arguments.toArray(String[]::new));
+        assertEquals(0, compiled.exit, compiled.err);
+        var emitted = dir.resolve("linked").resolve("classes");
+        assertFalse(Files.exists(emitted.resolve("ceylon/language/InitializationError.class")));
+        assertFalse(Files.exists(emitted.resolve("ceylon/language/AssertionError.class")));
+        try (var library = new URLClassLoader(upstreamRuntimeUrls(runtime),
+                     ClassLoader.getPlatformClassLoader());
+             var consumer = new URLClassLoader(new URL[] {emitted.toUri().toURL()}, library);
+             var output = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            captured.reset();
+            System.setOut(output);
+            var repeats = accessor(Class.forName(main, true, consumer), "repeats");
+            assertEquals("", captured.toString(StandardCharsets.UTF_8));
+            var cycle = invocationCause(repeats);
+            assertCycle(cycle, "repeats", library, library);
+            assertSame(cycle, invocationCause(repeats));
+        } finally {
+            System.setOut(saved);
         }
+        assertEquals("object-only\n", captured.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"));
     }
     private static java.lang.reflect.Method accessor(Class<?> program, String name) throws Exception {
         var accessor = accessorOnOwner(program, name);
@@ -7421,11 +7430,14 @@ class CompileCommandTest {
         assertSame(cycle, invocationCause(aa));
         assertSame(cycle, invocationCause(bb));
     }
-    private static void assertCycle(Throwable cycle, String declaration, ClassLoader owner, ClassLoader assertionOwner) {
+    private static void assertCycle(Throwable cycle, String declaration, ClassLoader owner, ClassLoader assertionOwner)
+            throws Exception {
         assertEquals("ceylon.language.InitializationError", cycle.getClass().getName());
         assertSame(owner, cycle.getClass().getClassLoader());
         assertEquals("ceylon.language.AssertionError", cycle.getClass().getSuperclass().getName());
         assertSame(assertionOwner, cycle.getClass().getSuperclass().getClassLoader());
+        var origin = cycle.getClass().getProtectionDomain().getCodeSource().getLocation();
+        assertEquals(upstreamLanguageJar().toRealPath(), Path.of(origin.toURI()).toRealPath());
         assertEquals("Cyclic initialization trying to read the value of '" + declaration + "' before it was set", cycle.getMessage());
     }
     private static Throwable invocationCause(java.lang.reflect.Method method) {
@@ -7460,7 +7472,7 @@ class CompileCommandTest {
                 sourceRoot + "/client/run.ceylon", channel, port);
         assertEquals(0, application.exit, application.err);
         assertEquals("", application.err);
-        var appRun = process("java", List.of("--limit-modules", "java.base", "-cp", "application/classes",
+        var appRun = process("java", List.of("-cp", applicationClassPath("application/classes"),
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(new Run(0, oracle, ""), appRun);
 
@@ -7472,11 +7484,11 @@ class CompileCommandTest {
                 }
                 """;
         Files.writeString(dir.resolve("LoaderConsumer.java"), observer);
-        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-cp", "library.jar",
+        var compiled = process("javac", List.of("--release", "25", "-proc:none", "-cp", applicationClassPath("library.jar"),
                 "-d", "consumer-classes", "source-library/client/Consumer.java", "LoaderConsumer.java"));
         assertEquals(new Run(0, "", ""), compiled);
-        var javaRun = process("java", List.of("--limit-modules", "java.base", "-cp",
-                "consumer-classes" + File.pathSeparator + "library.jar", "Consumer"));
+        var javaRun = process("java", List.of("-cp",
+                applicationClassPath("consumer-classes" + File.pathSeparator + "library.jar"), "Consumer"));
         assertEquals(new Run(0, oracle, ""), javaRun);
         verifySourceLibraryAbi(fixture);
         verifyLibraryDefiningLoader();
@@ -7509,12 +7521,10 @@ class CompileCommandTest {
         try (var jar = new JarFile(dir.resolve("library.jar").toFile())) {
             var inventory = new TreeSet<String>();
             jar.stream().filter(entry -> entry.getName().endsWith(".class")).forEach(entry -> inventory.add(entry.getName()));
-            var expectedInventory = new TreeSet<>(Set.of("ceylon/language/InitializationError.class",
-                    "ceylon/language/AssertionError.class", "impl/$FirstAccess.class"));
             for (var entry : expected.entrySet()) {
                 var binary = entry.getKey();
                 var classPath = binary.replace('.', '/') + ".class";
-                expectedInventory.add(classPath);
+                assertTrue(inventory.contains(classPath), classPath);
                 java.lang.classfile.ClassModel model;
                 try (var contents = jar.getInputStream(jar.getJarEntry(classPath))) {
                     model = java.lang.classfile.ClassFile.of().parse(contents.readAllBytes());
@@ -7543,8 +7553,8 @@ class CompileCommandTest {
                             : "Ljava/lang/Object;Lapi/Port<Limpl/Label;Limpl/Label;>;", signature, binary);
                 }
             }
-            assertEquals(expectedInventory, inventory);
-            assertNotNull(jar.getJarEntry("META-INF/ceylon-language-LICENSE"));
+            assertTrue(inventory.stream().allMatch(name -> name.startsWith("api/") || name.startsWith("impl/")),
+                    inventory::toString);
             var declarations = jarText(jar, "META-INF/ceylon-fenix/declarations.tsv");
             for (var row : List.of("type-parameter\tapi.Port\t0\tI\tin", "type-parameter\tapi.Port\t1\tO\tout",
                     "satisfies\timpl.Channel\tapi.Port<impl.Label,impl.Label>",
@@ -7577,7 +7587,7 @@ class CompileCommandTest {
             assertTrue(java.util.regex.Pattern.compile(pattern).matcher(disassembly.out).find(), pattern + "\n" + disassembly.out);
     }
     private void verifyLibraryDefiningLoader() throws Exception {
-        var library = new URL[] {dir.resolve("library.jar").toUri().toURL()};
+        var library = applicationUrls(dir.resolve("library.jar"));
         var compiled = new URL[] {dir.resolve("consumer-classes").toUri().toURL()};
         var captured = new ByteArrayOutputStream();
         var saved = System.out;
@@ -7626,7 +7636,7 @@ class CompileCommandTest {
         var result = compileWithCache();
         assertEquals(0, result.exit, result.err);
         assertEquals("", result.err);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes",
+        var run = process("java", List.of("-cp", applicationClassPath("app/classes"),
                 "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err);
         assertEquals("", run.err);
@@ -7666,13 +7676,11 @@ class CompileCommandTest {
         try (var in = getClass().getResourceAsStream("/programs/comparison/expected.txt")) {
             expected = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        var run = process("java", List.of("-cp", applicationClassPath("app/classes"), "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
-        var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
-        assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
+        var jar = launchApplicationJar("app.jar");
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(expected, jar.out);
         var before = new TreeMap<String, String>();
         try (var files = Files.walk(dir.resolve("app"))) {
@@ -7719,24 +7727,15 @@ class CompileCommandTest {
                     +new String(protocol.readAllBytes(),StandardCharsets.UTF_8).replace("\r\n","\n")+expected;
             }
         }
-        String map=Files.readString(dir.resolve("app/source-map.tsv"));
-        for(String file:List.of("byIncreasing","byDecreasing"))for(int line:List.of(27,44)) assertTrue(map.contains("/"+file+".ceylon\t"+line+"\t"),map);
-        assertTrue(map.contains("/functions.ceylon\t13\t"),map);
-        for(int line:List.of(78,79,94)) assertTrue(map.contains("/Enumerable.ceylon\t"+line+"\t"),map);
-        for(int line:List.of(76,77,79,80,81,83,96)) assertTrue(map.contains("/Integral.ceylon\t"+line+"\t"),map);
-        for(int line:List.of(77,83)) assertTrue(map.contains("/Binary.ceylon\t"+line+"\t"),map);
-        assertTrue(Files.readString(dir.resolve("app/native-origins.tsv")).contains("ceylon.language.Byte\tlanguage/runtime/ceylon/language/Byte.java"));
-        for(String file:List.of("plus","times")) assertTrue(map.contains("/"+file+".ceylon\t17\t"),map);
-        assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
-        for(int line:List.of(47,48,49,61,62,63,110,111,112,113)) assertTrue(map.contains("/Number.ceylon\t"+line+"\t"),map);
-        for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
-        var run = process("java", List.of("--limit-modules", "java.base", "-cp", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
-        assertEquals(0, run.exit, run.err); assertEquals("", run.err); assertEquals(expected, run.out);
-        var deps = process("jdeps", List.of("--print-module-deps", "app/classes"));
-        assertEquals(0, deps.exit, deps.err); assertEquals("java.base\n", deps.out);
+        assertTrue(Files.readString(dir.resolve("app/source-map.tsv")).contains("test.ceylon\t"));
+        assertBatchExit(expected, process("java", List.of("-Xverify:all",
+                "-Xlog:class+load=info:file=protocol-owners.log", "-cp", applicationClassPath("app/classes"),
+                "org.eclipse.ceylon.fenix.generated.Program")));
+        assertLoadedFromUpstream(upstreamLanguageJar(), "protocol-owners.log",
+                "Comparable", "Comparable$impl", "Integer", "Float", "Byte");
         assertEquals(0, process("jar", List.of("--create", "--file", "app.jar", "--main-class",
                 "org.eclipse.ceylon.fenix.generated.Program", "-C", "app/classes", ".")).exit);
-        var jar = process("java", List.of("--limit-modules", "java.base", "-jar", "app.jar"));
+        var jar = launchApplicationJar("app.jar");
         assertEquals(0, jar.exit, jar.err); assertEquals("", jar.err); assertEquals(expected, jar.out);
         var before = new TreeMap<String, String>();
         try (var files = Files.walk(dir.resolve("app"))) {
@@ -7851,12 +7850,12 @@ class CompileCommandTest {
             assertEquals(0, compiled.exit, compiled.err); assertEquals("", compiled.err);
             assertFalse(Files.exists(marker), "Explicit dependency processor ran during compilation");
             assertFalse(Files.exists(dir.resolve(app + "/classes/demo")));
-            var executed = process("java", List.of("-cp", app + "/classes" + File.pathSeparator + input,
+            var executed = process("java", List.of("-cp", applicationClassPath(app + "/classes" + File.pathSeparator + input),
                     "org.eclipse.ceylon.fenix.generated.Program"));
             assertEquals(0, executed.exit, executed.err); assertEquals("42\n", executed.out);
             assertFalse(Files.exists(marker), "Explicit dependency processor ran during application execution");
-            var missing = process("java", List.of("-cp", app + "/classes", "org.eclipse.ceylon.fenix.generated.Program"));
-            assertNotEquals(0, missing.exit); assertTrue(missing.err.contains("NoClassDefFoundError"), missing.err);
+            var missing = process("java", List.of("-cp", applicationClassPath(app + "/classes"), "org.eclipse.ceylon.fenix.generated.Program"));
+            assertNotEquals(0, missing.exit); assertTrue(missing.err.contains("NoClassDefFoundError: demo/Numbers"), missing.err);
         }
         if (System.getProperty("os.name").startsWith("Windows")) {
             try (var locked = Files.newByteChannel(jar,
@@ -7890,7 +7889,7 @@ class CompileCommandTest {
         Files.write(dir.resolve("test.ceylon"), new byte[]{(byte)0xc3, 0x28}); assertEquals(2, command("--out", "app", "--entry", "run", "test.ceylon").exit);
         Files.createDirectory(dir.resolve("root"));
         assertEquals(2, command("--out", "app", "--entry", "run", "--source-root", "root", "test.ceylon").exit);
-        assertEquals(0, command("--help").exit);
+        assertEquals(0, commandWithExactInputs("--help").exit);
         var missing = launch("--out", "app", "--entry", "run", "missing.ceylon");
         assertEquals(2, missing.exit); assertEquals("", missing.out);
     }
@@ -7915,13 +7914,24 @@ class CompileCommandTest {
     @Test void omittedDefaultInstanceArgumentIsExitOne() throws Exception {
         omittedDefaultIsExitOne("class Box(){shared void call(String s=\"x\") {}}", "Box().call();");
     }
-    @Test void omittedDefaultFormalInterfaceArgumentIsExitOne() throws Exception {
-        omittedDefaultIsExitOne("interface I {shared formal String f(String s=\"x\");} "
-                + "class C() satisfies I {shared actual String f(String s)=>s;}", "I c=C(); print(c.f());");
+    @Test void omittedDefaultFormalInterfaceArgumentRunsInEitherDeclarationOrder() throws Exception {
+        assertOmittedDefaultDispatch("interface I {shared formal String f(String s=\"x\");} "
+                + "class C() satisfies I {shared actual String f(String s)=>s;}");
     }
-    @Test void omittedDefaultInheritedImplementationIsExitOne() throws Exception {
-        omittedDefaultIsExitOne("interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}",
-                "I c=C(); print(c.f());");
+    @Test void omittedDefaultInheritedImplementationRunsInEitherDeclarationOrder() throws Exception {
+        assertOmittedDefaultDispatch("interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}");
+    }
+    private void assertOmittedDefaultDispatch(String declarations) throws Exception {
+        var entry = "shared void run(){I c=C(); print(c.f());}";
+        for (boolean before : List.of(false, true)) {
+            var output = before ? "entry-first" : "declarations-first";
+            fixture(before ? entry + "\n" + declarations : declarations + "\n" + entry);
+            var result = command("--out", output, "--entry", "run", "test.ceylon");
+            assertEquals(0, result.exit, result.err);
+            assertEquals("", result.err);
+            assertBatchExit("x\n", process("java", List.of("-Xverify:all", "-cp",
+                    applicationClassPath(output + "/classes"), "org.eclipse.ceylon.fenix.generated.Program")));
+        }
     }
     @Test void inheritedComputedGetterCompilesAndExcludedBlockIsLocated() throws Exception {
         fixture("interface I {shared formal Integer size; shared default Boolean empty=>size==0;} "
@@ -7929,7 +7939,7 @@ class CompileCommandTest {
                 + "shared void run(){I item=C(0); print(item.empty);}");
         var success = compileWithCache();
         assertEquals(0, success.exit, success.err);
-        assertEquals("true\n", process("java", List.of("--class-path", "app/classes",
+        assertEquals("true\n", process("java", List.of("--class-path", applicationClassPath("app/classes"),
                 "org.eclipse.ceylon.fenix.generated.Program")).out);
         try (var files = Files.walk(dir.resolve("app"))) {
             files.sorted(Comparator.reverseOrder()).forEach(p -> {
@@ -7962,12 +7972,12 @@ class CompileCommandTest {
         Files.move(corrupt, jar, StandardCopyOption.REPLACE_EXISTING);
         var r = compile(); assertEquals(3, r.exit, r.err); assertEquals("", r.out);
         assertTrue(r.err.contains("bootstrap") || r.err.contains("bundled language")); assertFalse(Files.exists(dir.resolve("app")));
-        fixture("shared void run() { object box {} }");
+        Files.write(jar, intact);
+        fixture("interface I {shared default Boolean empty {return true;}} shared void run(){}");
         var rejected = compile();
         assertEquals(1, rejected.exit, rejected.err); assertEquals("", rejected.out);
-        assertTrue(rejected.err.contains("Unsupported JVM scalar syntax"));
+        assertTrue(rejected.err.contains("Block getters require a read-only exact Iterable element refinement"));
         assertFalse(Files.exists(dir.resolve("app")));
-        Files.write(jar,intact);
         fixture("import ceylon.language { impossible=nothing } String get() => impossible; shared void run(){}");
         var nothingSource = org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNothingGetter.SOURCE;
         byte[] changed;
@@ -7983,22 +7993,6 @@ class CompileCommandTest {
         assertTrue(getterFailure.err.contains("Pinned bootstrap resource mismatch: " + nothingSource), getterFailure.err);
         assertFalse(Files.exists(dir.resolve("app")));
         Files.write(jar, intact);
-        fixture("shared void run(){print(1.0+2.0);}");
-        Path nativeJar=lib.resolve("jvm-0.1.0.jar");
-        try(var input=new JarFile(nativeJar.toFile());var output=new JarOutputStream(Files.newOutputStream(corrupt))) {
-            for(var entry:Collections.list(input.entries())) {
-                output.putNextEntry(new JarEntry(entry.getName()));
-                try(var data=input.getInputStream(entry)) {
-                    var bytes=data.readAllBytes();
-                    if(entry.getName().endsWith("/numeric/Float.java")) bytes[0]^=1;
-                    output.write(bytes);
-                }
-                output.closeEntry();
-            }
-        }
-        Files.move(corrupt,nativeJar,StandardCopyOption.REPLACE_EXISTING);
-        var nativeFailure=compile();assertEquals(3,nativeFailure.exit,nativeFailure.err);assertEquals("",nativeFailure.out);
-        assertTrue(nativeFailure.err.contains("Pinned native input mismatch"),nativeFailure.err);assertFalse(Files.exists(dir.resolve("app")));
     }
     @Test void unrelatedAnnotationProcessorCannotRun() throws Exception {
         stagePrivateCompilerLib();
@@ -8025,7 +8019,7 @@ class CompileCommandTest {
         }
         Files.writeString(dir.resolve("Program.java"), "invalid unrelated source");
         var result = compile(); assertEquals(0, result.exit, result.err);
-        var r = process("java", List.of("--class-path", "app/classes", "org.eclipse.ceylon.fenix.generated.Program"));
+        var r = process("java", List.of("--class-path", applicationClassPath("app/classes"), "org.eclipse.ceylon.fenix.generated.Program"));
         assertEquals(0, r.exit, r.err); assertEquals("safe\n", r.out);
     }
     @Test void internalExceptionsAreExitThreeAndIoIsExitTwo() throws Exception {

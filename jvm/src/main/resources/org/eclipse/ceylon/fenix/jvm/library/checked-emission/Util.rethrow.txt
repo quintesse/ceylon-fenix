@@ -1,3 +1,0 @@
-    public static void rethrow(final Throwable t) {
-        ceylon.language.impl.rethrow_.rethrow(t);
-    }

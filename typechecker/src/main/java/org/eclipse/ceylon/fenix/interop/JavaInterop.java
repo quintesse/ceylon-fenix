@@ -128,6 +128,7 @@ public final class JavaInterop {
         return new JavaBindings(inputs.classPath(), owners, targets);
     }
     public List<Diagnostic> admit(List<CheckedUnit> units, JavaBindings bindings) {
+        if (facts.isEmpty()) return diagnostics();
         for (var unit : units) {
             var ancestors = new ArrayList<Node>();
             walk(unit.compilationUnit(), new Visitor() {
@@ -136,8 +137,7 @@ public final class JavaInterop {
                             : node instanceof Tree.BaseTypeExpression t ? t.getIdentifier() : null;
                     if (id != null && node.getScope() != null) {
                         boolean packageQualified = node instanceof Tree.BaseType t && t.getPackageQualified();
-                        var declaration = packageQualified ? node.getUnit().getPackage().getMember(id.getText(), null, false)
-                                : node.getScope().getMemberOrParameter(node.getUnit(), id.getText(), null, false);
+                        var declaration = findOwner(node, id.getText(), packageQualified);
                         if (bindings.isOwner(declaration)) {
                             Node parent = ancestors.isEmpty() ? null : ancestors.getLast();
                             Node grand = ancestors.size() < 2 ? null : ancestors.get(ancestors.size() - 2);
@@ -158,6 +158,15 @@ public final class JavaInterop {
             });
         }
         return diagnostics();
+    }
+    private static Declaration findOwner(Node node, String name, boolean packageQualified) {
+        try {
+            return packageQualified ? node.getUnit().getPackage().getMember(name, null, false)
+                    : node.getScope().getMemberOrParameter(node.getUnit(), name, null, false);
+        } catch (DecidabilityException cyclicSupertypes) {
+            // The semantic supertype pass reports cycles at the responsible source declaration.
+            return null;
+        }
     }
     public void validateResolved(List<CheckedUnit> units, JavaBindings bindings) {
         for (var unit : units) walk(unit.compilationUnit(), new Visitor() {

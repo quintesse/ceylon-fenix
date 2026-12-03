@@ -87,7 +87,7 @@ class TextPredicateCompilerTest {
               print("ready");and<String>(yes,bomb)("x");print("LATER");}
             """, dep);
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "-cp", classes + java.io.File.pathSeparator + dep, result.mainClass());
+        var run = objects.helper.runJava("-cp", classes + java.io.File.pathSeparator + dep, result.mainClass());
         assertNotEquals(0, run.exit());
         assertTrue(run.output().startsWith("false\ntrue\nready\nthrow\n"), run.output());
         assertTrue(run.output().contains("IllegalStateException: callback"), run.output());

@@ -37,6 +37,7 @@ compilation adds its own execution limits.
 See the [JVM execution guide](docs/usage/jvm-execution.md#current-behavior) for
 examples and the executable subset. First-version JVM execution uses the
 three pinned historical runtime JARs supplied as explicit local inputs.
+Those JARs supply the JVM language implementations used by generated code.
 [Runtime inputs and independent source libraries](docs/usage/jvm-language-library.md)
 
 ## Quick start

@@ -15,7 +15,7 @@ class JvmCompilerTest {
     private int sequence;
     private SourceUnit source(String text) { return new SourceUnit("test.ceylon", "", text); }
     private JvmCompileOptions options(String name) {
-        return new JvmCompileOptions(new EntryPoint("", name), dir.resolve("app" + sequence++));
+        return RuntimeTestInputs.options(new EntryPoint("", name), dir.resolve("app" + sequence++));
     }
     private JvmCompileResult compile(String text) throws Exception {
         return CeylonJvmCompiler.compile(List.of(source(text)), options("run"));
@@ -26,15 +26,14 @@ class JvmCompilerTest {
         classes = classes.getParent().getParent().getParent().getParent().getParent().getParent();
         var log = dir.resolve("run" + sequence++ + ".log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "--class-path", classes.toString(), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+                "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!process.waitFor(15, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Application timed out"); }
         assertEquals(0, process.exitValue(), Files.readString(log));
         return Files.readString(log).replace("\r\n", "\n");
     }
     private void output(String body, String expected) throws Exception { assertEquals(expected, run(compile(body))); }
 
-    @Test void protocolDemandOmitsDocumentationEdgesAndNativeInputs() throws Exception {
-        var selected=new ArrayList<String>();
+    @Test void sourceProtocolDefaultsExecuteWithExternalRuntime() throws Exception {
         var source=source("""
             class Step() satisfies Ordinal<Step>{shared actual Step successor=>this;shared actual Step predecessor=>this;}
             class Bits() satisfies Binary<Bits>{shared actual Bits not=>this;
@@ -43,14 +42,10 @@ class JvmCompilerTest {
                 shared actual Bits xor(Bits x)=>this;shared actual Boolean get(Integer i)=>true;shared actual Bits set(Integer i,Boolean bit)=>this;shared actual Bits flip(Integer i)=>this;}
             shared void run(){value x=Bits();print(x.set(2)===x);print(x.clear(1)===x);value step=Step();print(step.successor===step);}
             """);
-        var result=CeylonJvmCompiler.compile(List.of(source),options("run"),app->{
-            for(var object:app.objects()) if(object.location().source().contains("bootstrap/")) selected.add(object.location().source().substring(object.location().source().lastIndexOf('/')+1));
-            assertTrue(app.boxes().isEmpty());return new JavaEmitter().emit(app);
-        },stage->{});
-        assertEquals("true\ntrue\ntrue\n",run(result));assertEquals(Set.of("Ordinal.ceylon","Binary.ceylon"),new HashSet<>(selected));
-        var output=result.artifacts().stream().filter(p->p.toString().endsWith("source-map.tsv")).findFirst().orElseThrow().getParent();
-        assertFalse(Files.exists(output.resolve("classes/ceylon")));assertFalse(Files.exists(output.resolve("native-origins.tsv")));
-        var map=Files.readString(output.resolve("source-map.tsv"));assertTrue(map.contains("/Binary.ceylon\t77\t"));assertTrue(map.contains("/Binary.ceylon\t83\t"));
+        var options = options("run");
+        var result = CeylonJvmCompiler.compile(List.of(source), options);
+        assertEquals("true\ntrue\ntrue\n", run(result));
+        assertFalse(Files.exists(options.outputDirectory().resolve("classes/ceylon/language")));
     }
 
     @Test void squaresAndHello() throws Exception {
@@ -354,15 +349,14 @@ class JvmCompilerTest {
                 import java.util.*;
                 import static demo.ResourceProbe.*;
                 public final class ResourceObserver {
-                    private static void arm() throws Exception {
-                        primary = (RuntimeException) Class.forName("ceylon.language.OverflowException")
-                                .getConstructor(String.class).newInstance("primary");
-                        cleanup = (Error) Class.forName("ceylon.language.AssertionError")
-                                .getConstructor(String.class).newInstance("cleanup");
-                        primary.initCause(new Exception("cause"));
+                    private static void arm(boolean withCause) {
+                        primary = withCause
+                                ? new ceylon.language.Exception(ceylon.language.String.instance("primary"), new Exception("cause"))
+                                : new ceylon.language.OverflowException("primary");
+                        cleanup = new ceylon.language.AssertionError("cleanup");
                     }
                     private static void check(Method operation, long mode, boolean fails, String label) throws Exception {
-                        arm();
+                        arm(true);
                         try {
                             operation.invoke(null, mode, fails);
                             throw new AssertionError("Expected " + label);
@@ -378,7 +372,7 @@ class JvmCompilerTest {
                         }
                     }
                     public static void main(String[] args) throws Exception {
-                        arm();
+                        arm(false);
                         Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
                         program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
                         var operation = Arrays.stream(program.getDeclaredMethods())
@@ -397,7 +391,7 @@ class JvmCompilerTest {
         }
         var compiled = helper.compile(source, dependency);
         var classes = helper.classes(compiled);
-        var observed = helper.tool("java", "--limit-modules", "java.base", "--class-path",
+        var observed = helper.runJava("--class-path",
                 classes + File.pathSeparator + dependency + File.pathSeparator + observer, "demo.ResourceObserver");
         assertEquals(0, observed.exit(), observed.output());
         assertEquals("""
@@ -591,7 +585,7 @@ class JvmCompilerTest {
         }
         var compiled = helper.compile(source, dependency);
         var classes = helper.classes(compiled);
-        var observed = helper.tool("java", "--limit-modules", "java.base", "--class-path",
+        var observed = helper.runJava("--class-path",
                 classes + File.pathSeparator + dependency + File.pathSeparator + observer, "demo.OrderedResourceObserver");
         assertEquals(0, observed.exit(), observed.output());
         assertEquals("""
@@ -802,8 +796,7 @@ class JvmCompilerTest {
                 List.of("Assertion failed", "\tviolated 2 < 1 < 3", "\t\tleft-hand expression is 2",
                         "\t\tmiddle expression is 1", "\t\tright-hand expression is 3"),
                 List.of("Assertion failed", "\tviolated false", "\tuntested true"));
-        var urls = new java.net.URL[]{options.outputDirectory().resolve("classes").toUri().toURL()};
-        try (var loader = new java.net.URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+        try (var loader = RuntimeTestInputs.loader(options.outputDirectory().resolve("classes"))) {
             var program = loader.loadClass(compiled.mainClass());
             var error = loader.loadClass("ceylon.language.AssertionError");
             for (int i = 0; i < messages.size(); i++) {
@@ -820,7 +813,6 @@ class JvmCompilerTest {
         for (var example : List.of(
                 Map.entry("String? text = null; assert (!exists text);", "positive exists or is bindings"),
                 Map.entry("String? text = null; assert (true, !exists text);", "positive exists or is bindings"),
-                Map.entry("Integer? number = 1; assert (exists number);", "exact String? input"),
                 Map.entry("String? text = null; assert (is String text);", "exact Integer|String input"),
                 Map.entry("Integer|String token = 1; assert (true, !is Integer token);", "positive exists or is bindings"),
                 Map.entry("Integer|String token = 1; assert (is String token, true);", "exact Integer|String input"),
@@ -836,6 +828,20 @@ class JvmCompilerTest {
             assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.column() > 0
                     && d.message().contains(example.getValue())), compiled.diagnostics()::toString);
         }
+        assertEquals("1\ncaught\n", run(compile("""
+                shared void run() {
+                    Integer? number = 1;
+                    assert (exists number);
+                    print(number);
+                    Integer? absent = null;
+                    try {
+                        assert (exists absent);
+                        print("unexpected");
+                    } catch (AssertionError failure) {
+                        print("caught");
+                    }
+                }
+                """)));
         for (var prefix : List.of("", " assert (true);")) {
             var options = options("run");
             var compiled = CeylonJvmCompiler.compile(List.of(source("""
@@ -1005,12 +1011,12 @@ class JvmCompilerTest {
             """);
         var wildcard = new SourceUnit("demo/wild.ceylon", "demo",
                 "import helpers { ... } shared void run() { print(\\iinterface(4)); }");
-        var opts = new JvmCompileOptions(new EntryPoint("demo", "run"), dir.resolve("packages"));
+        var opts = RuntimeTestInputs.options(new EntryPoint("demo", "run"), dir.resolve("packages"));
         assertEquals("4\n", run(CeylonJvmCompiler.compile(List.of(b, a), opts)));
         assertEquals("4\n", run(CeylonJvmCompiler.compile(List.of(a, b),
-                new JvmCompileOptions(new EntryPoint("demo", "run"), dir.resolve("reverse")))));
+                RuntimeTestInputs.options(new EntryPoint("demo", "run"), dir.resolve("reverse")))));
         assertEquals("5\n", run(CeylonJvmCompiler.compile(List.of(b, wildcard),
-                new JvmCompileOptions(new EntryPoint("demo", "run"), dir.resolve("wildcard")))));
+                RuntimeTestInputs.options(new EntryPoint("demo", "run"), dir.resolve("wildcard")))));
         output("import ceylon.language { say=print } void print(String text) { say(\"user\"); } shared void run() { print(\"ignored\"); }", "user\n");
         output("void helper() => print(\"void\"); shared void run() => helper();", "void\n");
     }
@@ -1044,7 +1050,7 @@ class JvmCompilerTest {
                 assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().startsWith("Entry must") && d.line() == 1 && d.column() > 0));
         }
         assertFalse(CeylonJvmCompiler.compile(List.of(source("shared void run() {}")),
-                new JvmCompileOptions(new EntryPoint("wrong", "run"), dir.resolve("wrong"))).successful());
+                RuntimeTestInputs.options(new EntryPoint("wrong", "run"), dir.resolve("wrong"))).successful());
     }
     @Test void largeStringExplicitLimitAndNoConcatFolding() throws Exception {
         var tooLarge = compile("shared void run() { print(\"" + "a".repeat(60001) + "\"); }");
@@ -1070,13 +1076,13 @@ class JvmCompilerTest {
                 .findFirst().orElseThrow().getParent().getParent().getParent().getParent().getParent().getParent();
         Path log = dir.resolve("zero.log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "--class-path", classes.toString(), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+                "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!process.waitFor(15, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Runtime timeout"); }
         assertNotEquals(0, process.exitValue()); assertTrue(Files.readString(log).contains("ArithmeticException"));
     }
     @Test void noOutputOnFailureExistingDestinationAndRace() throws Exception {
         Path output = dir.resolve("destination");
-        var options = new JvmCompileOptions(new EntryPoint("", "run"), output);
+        var options = RuntimeTestInputs.options(new EntryPoint("", "run"), output);
         var result = CeylonJvmCompiler.compile(List.of(source("shared void run() { missing(); }")), options);
         assertFalse(result.successful()); assertFalse(Files.exists(output));
         Files.createDirectory(output); Files.writeString(output.resolve("sentinel"), "keep");
@@ -1084,7 +1090,7 @@ class JvmCompilerTest {
         assertEquals("keep", Files.readString(output.resolve("sentinel")));
         Path race = dir.resolve("race");
         assertThrows(FileAlreadyExistsException.class, () -> CeylonJvmCompiler.compile(
-                List.of(source("shared void run() {}")), new JvmCompileOptions(new EntryPoint("", "run"), race),
+                List.of(source("shared void run() {}")), RuntimeTestInputs.options(new EntryPoint("", "run"), race),
                 new JavaEmitter()::emit, staging -> {
                     try { Files.createDirectory(race); Files.writeString(race.resolve("sentinel"), "race"); }
                     catch (IOException e) { throw new UncheckedIOException(e); }
@@ -1112,7 +1118,7 @@ class JvmCompilerTest {
         var delays = new ArrayList<Long>();
         var result = CeylonJvmCompiler.compile(List.of(source("shared void run() { print(42); }")), opts,
                 app -> { calls[0]++; return new JavaEmitter().emit(app); }, stage -> { calls[1]++; },
-                sources -> { calls[2]++; return CeylonTypechecker.check(sources); },
+                (sources, dependencies) -> { calls[2]++; return CeylonTypechecker.checkPrepared(sources, dependencies); },
                 new OutputPublication((stage, output) -> {
                     assertTrue(Files.isRegularFile(stage.resolve("classes/org/eclipse/ceylon/fenix/generated/Program.class")));
                     if (++calls[3] == 1) throw new AccessDeniedException(stage.toString());
@@ -1149,7 +1155,7 @@ class JvmCompilerTest {
             try {
                 var failure = assertThrows(IOException.class, () -> CeylonJvmCompiler.compile(
                         List.of(source("shared void run() {}")), opts, new JavaEmitter()::emit, stage -> {},
-                        CeylonTypechecker::check, publication));
+                        CeylonTypechecker::checkPrepared, publication));
                 switch (mode) {
                     case "denied" -> { assertSame(denied, failure); assertEquals(5, attempts[0]); assertEquals(4, delays[0]); }
                     case "unrelated" -> { assertSame(unrelated, failure); assertEquals(1, attempts[0]); assertEquals(0, delays[0]); }
@@ -1173,7 +1179,7 @@ class JvmCompilerTest {
         return CeylonJvmCompiler.compile(sources, opts,
                 app -> { throw new AssertionError("Rejected source reached emitter"); },
                 stage -> { throw new AssertionError("Rejected source reached publication"); },
-                inputs -> { throw new AssertionError("Rejected source reached semantic checker/bootstrap"); });
+                (inputs, dependencies) -> { throw new AssertionError("Rejected source reached semantic checker/bootstrap"); });
     }
     @Test void originalSyntaxRejectionCollectsWholeBatchWithoutSemantics() throws Exception {
         var unsupported = new SourceUnit("z.ceylon", "", "object box { object inner {} } shared void run() { missing(); }");
@@ -1211,26 +1217,26 @@ class JvmCompilerTest {
             assertThrows(IllegalArgumentException.class, () -> withoutSemantics(Arrays.asList(rejected, invalid), options("run")));
         }
         for (java.util.function.Supplier<JvmCompileOptions> invalid : List.<java.util.function.Supplier<JvmCompileOptions>>of(
-                () -> null, () -> new JvmCompileOptions(null, dir.resolve("app")),
-                () -> new JvmCompileOptions(new EntryPoint("", "run"), null),
-                () -> new JvmCompileOptions(new EntryPoint(null, "run"), dir.resolve("app")),
-                () -> new JvmCompileOptions(new EntryPoint("", null), dir.resolve("app")),
-                () -> new JvmCompileOptions(new EntryPoint("", " "), dir.resolve("app")),
-                () -> new JvmCompileOptions(new EntryPoint("if", "run"), dir.resolve("app")))) {
+                () -> null, () -> RuntimeTestInputs.options(null, dir.resolve("app")),
+                () -> RuntimeTestInputs.options(new EntryPoint("", "run"), null),
+                () -> RuntimeTestInputs.options(new EntryPoint(null, "run"), dir.resolve("app")),
+                () -> RuntimeTestInputs.options(new EntryPoint("", null), dir.resolve("app")),
+                () -> RuntimeTestInputs.options(new EntryPoint("", " "), dir.resolve("app")),
+                () -> RuntimeTestInputs.options(new EntryPoint("if", "run"), dir.resolve("app")))) {
             assertThrows(IllegalArgumentException.class, () -> withoutSemantics(List.of(rejected), invalid.get()));
         }
         // Preserve existing option/output precedence over full identity validation.
         var badIdentity = List.of(new SourceUnit("bad.txt", "", "class Box() {}"));
         assertThrows(FileAlreadyExistsException.class, () -> withoutSemantics(badIdentity,
-                new JvmCompileOptions(new EntryPoint("", "run"), dir)));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), dir)));
         assertThrows(IllegalArgumentException.class, () -> withoutSemantics(null, options("run")));
         assertThrows(IllegalArgumentException.class, () -> withoutSemantics(List.of(), options("run")));
     }
     @Test void admittedBatchChecksOnceAndRejectionDoesNotDuplicateWarnings() throws Exception {
         int[] checks = {0};
         var input = List.of(source("shared void run() {}"));
-        var result = CeylonJvmCompiler.compile(input, options("run"), new JavaEmitter()::emit, stage -> {}, sources -> {
-            checks[0]++; return CeylonTypechecker.check(sources);
+        var result = CeylonJvmCompiler.compile(input, options("run"), new JavaEmitter()::emit, stage -> {}, (sources, dependencies) -> {
+            checks[0]++; return CeylonTypechecker.checkPrepared(sources, dependencies);
         });
         assertTrue(result.successful(), result.toString()); assertEquals(1, checks[0]);
         // A grammar warning in rejected destructuring is retained exactly once.
@@ -1240,23 +1246,6 @@ class JvmCompilerTest {
         for (var diagnostic : parsed.diagnostics())
             assertEquals(1, Collections.frequency(rejected.diagnostics(), diagnostic));
     }
-    @Test void requiredNativeSourcesArePinnedBeforePublication() throws Exception {
-        for(var name:NativeNumbers.inputs()) for(var mode:List.of("missing","changed","unreadable")) {
-            var destination=dir.resolve("native-pin-"+name+mode);
-            assertThrows(IllegalStateException.class,()->NativeNumbers.stage(destination,resource->{
-                var input=NativeNumbers.class.getResourceAsStream("numeric/"+resource);
-                if(!resource.equals(name)) return input;
-                if(!mode.equals("changed")) {
-                    try{input.close();}catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
-                    if(mode.equals("missing")) return null;
-                    return new java.io.InputStream(){ @Override public int read() throws java.io.IOException { throw new java.io.IOException("injected native read failure"); } };
-                }
-                try(input){var bytes=input.readAllBytes();bytes[0]^=1;return new java.io.ByteArrayInputStream(bytes);}
-                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
-            }));
-        }
-    }
-
     @Test void floatLiteralDiagnosticsAndScalarIsolation() throws Exception {
         var result=compile("shared void run(){print(-1.0e-999);print(-1.0e-9999999999999999);print(0.0e-9999999999999999);}");
         assertEquals("-0.0\n-0.0\n0.0\n",run(result));
@@ -1264,7 +1253,7 @@ class JvmCompilerTest {
         var rejected=compile("shared void run(){print(1.0e9999999999999999);}");
         assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.line()==1&&d.column()>0&&d.message().contains("binary64")));
         var isolated=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(1.5+2);}")),options("run"),app->{
-            assertTrue(app.boxes().isEmpty());assertTrue(app.functions().stream().noneMatch(f->f.location().source().contains("bootstrap")));
+            assertTrue(app.functions().stream().noneMatch(f->f.location().source().contains("bootstrap")));
             return new JavaEmitter().emit(app);
         },stage->{});
         assertEquals("3.5\n",run(isolated));

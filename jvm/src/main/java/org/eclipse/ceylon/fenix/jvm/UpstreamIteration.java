@@ -45,7 +45,17 @@ final class UpstreamIteration {
     }
 
     static boolean integerRange(Type type, Unit unit) {
-        return range(type, unit, unit.getIntegerType());
+        if (type == null || type.isNothing()) return false;
+        var application = type.resolveAliases().getSupertype(unit.getRangeDeclaration());
+        return application != null && application.getVarianceOverrides().isEmpty()
+                && application.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType());
+    }
+
+    static boolean integerRangeOrEmpty(Type type, Unit unit) {
+        type = type == null ? null : type.resolveAliases();
+        return type != null && type.isUnion() && type.getCaseTypes().size() == 2
+                && type.getCaseTypes().stream().anyMatch(part -> integerRange(part, unit))
+                && type.getCaseTypes().stream().anyMatch(part -> part.isExactly(unit.getEmptyType()));
     }
 
     private static boolean range(Type type, Unit unit, Type element) {

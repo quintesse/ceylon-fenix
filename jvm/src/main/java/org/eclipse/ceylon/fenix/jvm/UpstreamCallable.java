@@ -40,23 +40,31 @@ final class UpstreamCallable {
         return type.isExactly(unit.getOptionalType(unit.getStringType())) ? Kind.NULLABLE_STRING : null;
     }
 
+    static Callable fixed(Callable signature) {
+        return new Callable(BINDING, signature.result(), signature.parameters());
+    }
+
     static boolean accepts(Kind kind) {
         return kind instanceof Callable callable && callable.binding().equals(BINDING);
     }
 
     static String box(Kind kind) {
         if (kind instanceof OptionalValue optional) kind = optional.present();
+        if (kind instanceof OptionalReference optional) kind = optional.element();
         if (kind == Kind.BOOLEAN) return LanguageRuntime.BOOLEAN;
         if (kind == Kind.INTEGER) return LanguageRuntime.INTEGER;
+        if (kind == Kind.BYTE) return LanguageRuntime.BYTE;
+        if (kind == Kind.FLOAT) return LanguageRuntime.FLOAT;
         if (kind == Kind.CHARACTER) return LanguageRuntime.CHARACTER;
         if (kind == Kind.STRING || kind == Kind.NULLABLE_STRING) return LanguageRuntime.STRING;
-        if (kind == Kind.VOID || kind == Kind.ERASED || kind instanceof UnionValue) return "java.lang.Object";
+        if (kind == Kind.VOID || kind == Kind.ERASED || kind instanceof UnionValue || kind instanceof Variable)
+            return "java.lang.Object";
         if (kind instanceof Reference reference) return reference.binding();
         throw new IllegalArgumentException("Unexpected Callable carrier " + kind);
     }
 
     static boolean nullable(Kind kind) {
-        return kind == Kind.NULLABLE_STRING || kind instanceof OptionalValue;
+        return kind == Kind.NULLABLE_STRING || kind instanceof OptionalValue || kind instanceof OptionalReference;
     }
 
     static String logical(Callable signature) {

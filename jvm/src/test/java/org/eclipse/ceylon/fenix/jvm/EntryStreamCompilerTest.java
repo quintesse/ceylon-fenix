@@ -1,6 +1,5 @@
 package org.eclipse.ceylon.fenix.jvm;
 
-import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -36,9 +35,9 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                 Record<String,Integer> make(String key, Integer item) => Record<String,Integer>(key, item);
                 """);
         var compiled = CeylonJvmCompiler.compile(List.of(main, maker),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("closed-entry")));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("closed-entry")));
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("seed", "7", "key operator", "21", "key explicit", "32", "operator", "21",
                 "explicit", "32", "key helper", "43", "helper", "43", "inferred", "65", "key receiver", "54", "54"),
@@ -81,7 +80,7 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("receiver seed", "seed", "7", "receiver other", "other!", "9", "50", "4", "present!",
                 "10", "missing", "absent item", "11", "right", "right", "12", "missing", "absent item"),
@@ -168,7 +167,7 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("constructed", "key a", "item", "a", "1", "replay", "key a", "item", "a", "1",
                 "key b", "item", "b", "2", "exhausted", "empty", "key saved", "item", "saved", "9", "saved", "9",
@@ -223,7 +222,7 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("built", "key a", "item", "a!", "key b", "item", "b!", "20",
                 "key c", "item", "c!", "30", "exhausted", "key a", "item", "a", "1",
@@ -269,10 +268,10 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                     print(direct.key);
                     print(direct.item);
                 }
-                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-callback")),
+                """)), RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("entry-callback")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("key seed", "7", "helper", "key seed", "7", "seed", "7", "other", "8", "direct", "9"),
                 run.output().lines().toList());
@@ -359,10 +358,10 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
                     print(nullableItems(Record<Integer,String?>(0, null), Record<Integer,String?>(1, "present"),
                         Record<Integer,String?>.item) else "unexpected");
                 }
-                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-member-callback")),
+                """)), RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("entry-member-callback")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("build one", "build two", "one", "two", "22", "11", "missing", "present"),
                 run.output().lines().toList());
@@ -409,10 +408,10 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/entry-map.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("entry-map")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("entry-map")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("keys built", "keys open", "keys open", "keys opened", "keys pull", "11", "a",
                 "keys pull", "11", "a", "keys pull", "22", "b", "keys pull", "22", "b", "keys pull", "keys finished",
@@ -427,13 +426,11 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         assertEquals(1, ir[0].producers().stream().filter(producer -> producer.location().source().endsWith("/Iterable.ceylon")
                 && producer.location().line() == 409 && producer.ownerCapture()
                 && producer.resultApplication().streamAbsence() == ScalarIr.StreamAbsence.OPEN).count());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             for (String maker : List.of("keys", "emptyKeys")) {
                 var view = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
-                var marker = view.getClass().getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
-                marker.setAccessible(true);
-                assertEquals(maker.equals("emptyKeys"), marker.invoke(view), maker);
+                RuntimeTestInputs.assertIterableAbsence(view, maker.equals("emptyKeys"));
             }
         }
     }
@@ -468,7 +465,7 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/projected-stream-pair.ceylon"));
         var compiled = objects.helper.compile(source);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("project", "pair constructed", "pair bound", "open", "open", "both open",
                 "pull", "0", "pull", "left", "pull", "1", "pull", "missing",

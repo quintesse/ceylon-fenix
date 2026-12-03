@@ -36,7 +36,7 @@ class NullableTextCompilerTest {
         var result = helper.compile(source, dependencies);
         var classes = helper.classes(result);
         var cp = classes + String.join("", Arrays.stream(dependencies).map(p -> File.pathSeparator+p).toList());
-        var execution = helper.tool("java", "-cp", cp, result.mainClass());
+        var execution = helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals(expected, execution.output());
         var java = Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
@@ -120,10 +120,9 @@ class NullableTextCompilerTest {
         var rejections = new ArrayList<String>();
         for (var body : List.of(
                 "String s=T.absent();", "variable String s=\"x\"; s=T.absent();",
-                "value x=T.absent(); String y=x;", "value x=T.absent(); value y=x; print(y);",
-                "nonNull(T.absent());", "print(T.absent());", "print(\"``T.absent()``\");",
-                "print(T.absent()+\"x\");", "print(T.absent()==\"x\");",
-                "String? x=null; print(x);", "print(null);")) {
+                "value x=T.absent(); String y=x;",
+                "nonNull(T.absent());", "print(\"``T.absent()``\");",
+                "print(T.absent()+\"x\");", "print(T.absent()==\"x\");")) {
             rejections.add("import demo {T=Text} void nonNull(String s){} shared void run(){"+body+"}");
         }
         for (var function : List.of("String bad()=>T.absent();", "String bad(){return T.absent();}",
@@ -132,6 +131,15 @@ class NullableTextCompilerTest {
         }
         rejectFences(rejections, root);
         helper.assertNoStaging();
+        run("""
+            import demo {T=Text}
+            shared void run(){
+                value x=T.absent(); value y=x; print(y);
+                print(T.absent());
+                String? absent=null; print(absent);
+                print(null);
+            }
+            """, "<null>\n<null>\n<null>\n<null>\n", root);
     }
     void rejectFences(List<String> cases, Path dependency) throws Exception {
         RejectionBatch.reject(temp.resolve("fences"+helper.sequence++), cases,
@@ -155,20 +163,20 @@ class NullableTextCompilerTest {
     @Test void javaBodiesOwnNullArgumentsAndAbruptCompletion() throws Exception {
         var root = fixture();
         var result = helper.compile("import demo {T=Text} shared void run(){T.pair(T.fail(),T.later()); print(\"AFTER\");}", root);
-        var execution = helper.tool("java", "-cp", helper.classes(result)+File.pathSeparator+root, result.mainClass());
+        var execution = helper.runJava("-cp", helper.classes(result)+File.pathSeparator+root, result.mainClass());
         assertNotEquals(0, execution.exit()); assertTrue(execution.output().contains("IllegalStateException: TEXT FAILURE"));
         assertFalse(execution.output().contains("LATER")); assertFalse(execution.output().contains("PAIR")); assertFalse(execution.output().contains("AFTER"));
         helper.javac(root, "demo.Bomb", "package demo; public final class Bomb {static {if(true)throw new Error(\"TEXT INIT\");} public static String read(){return null;}}");
         var bomb = helper.compile("import demo {Bomb} shared void run(){Bomb.read();}", root);
-        var failure = helper.tool("java", "-cp", helper.classes(bomb)+File.pathSeparator+root, bomb.mainClass());
+        var failure = helper.runJava("-cp", helper.classes(bomb)+File.pathSeparator+root, bomb.mainClass());
         assertNotEquals(0, failure.exit()); assertTrue(failure.output().contains("TEXT INIT"));
         var support = temp.resolve("runtime support");
         helper.javac(support, "hidden.Support", "package hidden; public final class Support {public static String text(){return \"linked\";}}");
         helper.javac(root, "demo.Linked", "package demo; public final class Linked {public static String read(){return hidden.Support.text();}}", support);
         var linked = helper.compile("import demo {Linked} shared void run(){if(exists s=Linked.read()){print(s);}}", root);
-        var missing = helper.tool("java", "-cp", helper.classes(linked)+File.pathSeparator+root, linked.mainClass());
+        var missing = helper.runJava("-cp", helper.classes(linked)+File.pathSeparator+root, linked.mainClass());
         assertNotEquals(0, missing.exit()); assertTrue(missing.output().contains("NoClassDefFoundError: hidden/Support"));
-        var found = helper.tool("java", "-cp", helper.classes(linked)+File.pathSeparator+root+File.pathSeparator+support, linked.mainClass());
+        var found = helper.runJava("-cp", helper.classes(linked)+File.pathSeparator+root+File.pathSeparator+support, linked.mainClass());
         assertEquals(0, found.exit()); assertEquals("linked\n", found.output());
     }
     @Test void reversedPostGuardsNestedBindingsAndInvocationDiscard() throws Exception {

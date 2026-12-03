@@ -10,8 +10,6 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.classfile.instruction.TypeCheckInstruction;
 import java.lang.reflect.AccessFlag;
 import java.lang.reflect.InvocationTargetException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -110,16 +108,17 @@ class GenericReferenceCompilerTest {
             inputs.add(new SourceUnit(mode+".ceylon",mode,source));
         }
         var entries=new HashMap<String,String>();Path out=temp.resolve("integral-bodies");
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("zero","run"),out),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("zero","run"),out),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
         String map=Files.readString(out.resolve("source-map.tsv"));
-        for(int line:List.of(76,77,79,80,81,83,96)) assertTrue(map.contains("/Integral.ceylon\t"+line+"\t"),map);
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
+            RuntimeTestInputs.assertLanguageOrigin(loader.loadClass("ceylon.language.Integral$impl"));
             for(var mode:List.of("zero","negative","stringfail","success")) {
+                assertTrue(map.contains(mode + ".ceylon\t"), map);
                 var method=program.getDeclaredMethod(entries.get(mode+".ceylon"));method.setAccessible(true);
                 var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
                 try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
@@ -128,6 +127,9 @@ class GenericReferenceCompilerTest {
                     else {
                         var failure=assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null)).getCause();
                         assertEquals(mode.equals("stringfail")?"java.lang.ArithmeticException":"ceylon.language.AssertionError",failure.getClass().getName());
+                        assertTrue(Arrays.stream(failure.getStackTrace()).anyMatch(frame ->
+                                frame.getClassName().equals("ceylon.language.Integral$impl") && frame.getMethodName().equals("modulo")));
+                        if(!mode.equals("stringfail")) RuntimeTestInputs.assertLanguageOrigin(failure.getClass());
                         if(!mode.equals("stringfail")) assertEquals("modulus must be positive: w"+(mode.equals("negative")?-3:0),failure.getMessage());
                     }
                 } finally {System.setOut(saved);}
@@ -204,12 +206,12 @@ class GenericReferenceCompilerTest {
             shared void run(){value ignored=factor(%s) ** vector(%s);print("continued must not run");}
             """.formatted(mode.equals("left"),mode.equals("right"))));
         var entries=new HashMap<String,String>();
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),temp.resolve("scale-abrupt")),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("left","run"),temp.resolve("scale-abrupt")),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             for(var mode:List.of("left","right")) {
                 var method=program.getDeclaredMethod(entries.get(mode+".ceylon"));method.setAccessible(true);
@@ -333,7 +335,7 @@ class GenericReferenceCompilerTest {
             Rank argument(String label){print(label);return Rank(0);}
             shared void run(){value order=byIncreasing<Rank,Rank>(project);print("ready");order(argument("left"),argument("right"));}
             """);
-        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertNotEquals(0,run.exit());assertTrue(run.output().startsWith("ready\nleft\nright\nproject first\n"),run.output());
         assertEquals(1,run.output().lines().filter(line->line.equals("project first")).count(),run.output());
         assertFalse(run.output().contains("must not"),run.output());assertTrue(run.output().contains("ArithmeticException"),run.output());
@@ -372,7 +374,7 @@ class GenericReferenceCompilerTest {
         }
         sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         Path out=temp.resolve("new-rejections");
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
                 app->{throw new AssertionError("Rejected input reached emission");},stage->{throw new AssertionError("Rejected input reached publication");});
         assertFalse(result.successful());assertFalse(Files.exists(out));
         for(var source:sources.subList(0,sources.size()-1)) assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())&&d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),source.sourceName()+result.diagnostics());
@@ -442,14 +444,10 @@ class GenericReferenceCompilerTest {
             }
             """, "compare\nsmaller\ncompare\ntrue\ncompare\ntrue\ncompare\ntrue\ncompare\nfalse\n");
         var classes = objects.helper.classes(result);
-        String protocol = objects.helper.tool("javap", "-classpath", classes.toString(), "-c", "-p", "-s",
-                CeylonJvmCompiler.MAIN_CLASS + "$$t1").output();
-        assertEquals(4, protocol.lines().filter(line -> line.contains("invokeinterface")).count(), protocol);
-        assertEquals(4, protocol.lines().filter(line -> line.contains("$instance:")).count(), protocol);
-        assertEquals(5, protocol.lines().filter(line -> line.contains("descriptor: (Ljava/lang/Object;)")).count(), protocol);
-        String concrete = objects.helper.tool("javap", "-classpath", classes.toString(), "-c", "-p",
-                CeylonJvmCompiler.MAIN_CLASS + "$$t0").output();
-        assertEquals(1, concrete.lines().filter(line -> line.contains("checkcast")).count(), concrete);
+        var owners = compiledCallOwners(classes);
+        assertTrue(owners.contains("ceylon/language/Comparable"), owners::toString);
+        assertTrue(owners.contains("ceylon/language/Comparable$impl"), owners::toString);
+        assertFalse(Files.exists(classes.resolve("ceylon/language")));
     }
 
     @Test void recursiveProtocolsPreserveDispatchTruthTableAndEvaluation() throws Exception {
@@ -498,13 +496,10 @@ class GenericReferenceCompilerTest {
                 + "compare\nfalse\ncompare\nfalse\ncompare\ntrue\ncompare\ntrue\n"
                 + "compare\ntrue\ncompare\nfalse\ncompare\ntrue\ncompare\nfalse\n"
                 + "recv\narg\nfalse\nfalse\noverride\ntrue\noverride\ntrue\nfalse\n");
-        String map = Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
-        for (int line : List.of(98,104,110,116))
-            assertTrue(map.lines().anyMatch(row -> row.contains("/Comparable.ceylon\t" + line + "\t")), map);
-        String generated = Files.readString(objects.helper.classes(result).getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        assertTrue(generated.contains("$input"), generated);
-        // The original four defaults are emitted once, shared by both applications.
-        assertEquals(5, generated.lines().filter(line -> line.contains("default boolean")).count(), generated);
+        var classes = objects.helper.classes(result);
+        var owners = compiledCallOwners(classes);
+        assertTrue(owners.contains("ceylon/language/Comparable$impl"), owners::toString);
+        assertFalse(Files.exists(classes.resolve("ceylon/language")));
     }
 
     @Test void comparisonOperatorsUseOriginalVirtualSlotsAndCanonicalResults() throws Exception {
@@ -542,15 +537,16 @@ class GenericReferenceCompilerTest {
                 + "compare\nfalse\ncompare\ntrue\ncompare\nfalse\ncompare\ntrue\n"
                 + "compare\ntrue\ncompare\ntrue\ncompare\ntrue\nleft\nright\ncompare\nlarger\n"
                 + "less\ntrue\ngreater\nfalse\nat most\nfalse\nat least\ntrue\nfalse\ntrue\n");
-        String map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("test.ceylon\t"), map);
-        assertFalse(map.contains("/Number.ceylon\t"),map);
-        for(int line:List.of(98,104,110,116))
-            assertTrue(map.lines().anyMatch(row->row.contains("/Comparable.ceylon\t"+line+"\t")),map);
+        var classes = objects.helper.classes(result);
+        var owners = compiledCallOwners(classes);
+        assertTrue(owners.contains("ceylon/language/Comparable"), owners::toString);
+        assertFalse(Files.exists(classes.resolve("ceylon/language")));
     }
 
     @Test void recursiveProtocolsRejectOutsideDomainBeforeEmission() throws Exception {
         String rank = "class Rank() satisfies Comparable<Rank> { shared actual Comparison compare(Rank other)=>equal; } ";
+        objects.execute("Boolean acceptsObject(Object x)=>true; shared void run(){print(acceptsObject(1));print(acceptsObject(\"s\"));}",
+                "true\ntrue\n");
         var badSources = new ArrayList<SourceUnit>();
         int index = 0;
         for (String bad : List.of(
@@ -565,7 +561,6 @@ class GenericReferenceCompilerTest {
                 "T scoped<T>(T x,T y) given T satisfies Comparable<T> => (x!=x) then y else x;",
                 "String? maybe()=>null; T scoped<T>(T x,T y) given T satisfies Comparable<T> => if(exists s=maybe()) then y else x;",
                 "Comparison bad<T>(T x,T y) given T satisfies Comparable<T> {value f=()=>x<=>y; return equal;}",
-                "Boolean bad(Object x)=>true;",
                 "class EqualsRank() satisfies Comparable<EqualsRank>{shared actual Comparison compare(EqualsRank x)=>equal;shared actual Boolean equals(Object that){print(that);return true;}}",
                 "void bad(){value f=increasing<String>;}",
                 "Rank bad(Boolean b,Rank x,Rank y)=> if(b) then x else y;",
@@ -582,7 +577,7 @@ class GenericReferenceCompilerTest {
         var batch = new ArrayList<>(badSources);
         batch.add(new SourceUnit("entry.ceylon", "app", "shared void run(){}"));
         Path output = temp.resolve("rejected-protocols");
-        var rejected = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("app","run"), output),
+        var rejected = CeylonJvmCompiler.compile(batch, RuntimeTestInputs.options(new EntryPoint("app","run"), output),
                 app -> { throw new AssertionError("Unsupported protocol batch reached emission"); },
                 stage -> { throw new AssertionError("Unsupported protocol batch reached publication"); });
         assertFalse(rejected.successful()); assertFalse(Files.exists(output));
@@ -590,7 +585,6 @@ class GenericReferenceCompilerTest {
             assertTrue(rejected.diagnostics().stream().anyMatch(d -> d.sourceName().equals(bad.sourceName())
                     && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() > 0 && d.column() > 0),
                     bad.sourceName() + rejected.diagnostics());
-        objects.rejected("void bad(){print(1 <=> 2);} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
         objects.rejected(rank + "void bad(){print(Rank() <= Rank() < Rank());} shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
         objects.rejected(rank + "class Other(){} shared void run(){print(Rank() < Other());}", Diagnostic.Origin.SEMANTIC);
         objects.rejected("interface Order<in T> given T satisfies Order<T>{shared formal Comparison compare(T x);}" +
@@ -606,15 +600,12 @@ class GenericReferenceCompilerTest {
             var output = temp.resolve("selection" + objects.helper.sequence++);
             var result = CeylonJvmCompiler.compile(List.of(new SourceUnit(
                     org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE, "app", source)),
-                    new JvmCompileOptions(new EntryPoint("app","run"), output));
+                    RuntimeTestInputs.options(new EntryPoint("app","run"), output));
             assertTrue(result.successful(), result.diagnostics().toString());
             var map = Files.readString(output.resolve("source-map.tsv"));
-            boolean original = source.startsWith("import");
-            assertEquals(original, map.lines().anyMatch(row -> row.split("\t")[1].equals(
-                    org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE)), map);
-            assertEquals(original || source.contains("equal"), map.contains("/Comparison.ceylon\t"), map);
-            for(var name:List.of("byIncreasing","byDecreasing","smallest","largest","comparing")) assertFalse(map.contains("/"+name+".ceylon\t"),map);
-            assertTrue(map.contains("user:" + org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE), map);
+            var path = org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedComparableUnit.SOURCE;
+            assertTrue(map.contains("user:" + path + "\t"), map);
+            assertFalse(Files.exists(output.resolve("classes/ceylon/language")));
         }
     }
 
@@ -623,19 +614,11 @@ class GenericReferenceCompilerTest {
             var output=temp.resolve("owner-"+name);
             String source="import ceylon.language {chosen="+name+"} shared void run(){}";
             var pin=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals(name)).findFirst().orElseThrow();
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pin.source(),"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),output));
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pin.source(),"app",source)),RuntimeTestInputs.options(new EntryPoint("app","run"),output));
             assertTrue(result.successful(),result.diagnostics().toString());
             String map=Files.readString(output.resolve("source-map.tsv"));
-            assertTrue(map.contains(pin.source()+"\t"),map);
-            assertTrue(map.contains("user:"+pin.source()+"\t"),map);
-            assertEquals(!name.equals("identity") && !name.equals("comparing"),map.contains("/Comparable.ceylon\t"),map);assertEquals(!name.equals("identity"),map.contains("/Comparison.ceylon\t"),map);
-            if(name.equals("identity")) { assertTrue(map.contains(pin.source()+"\t13\t"),map); assertFalse(map.contains(pin.source()+"\t19\t"),map); }
-            for(var other:org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS)
-                if(!other.name().equals(name)) {
-                    int line=other.name().equals("identity")?13:other.name().startsWith("by")?27:other.name().equals("increasing")||other.name().equals("decreasing")?44:29;
-                    if(org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.naturalOrderName(other.name()) || other.name().startsWith("by") || other.name().equals("identity")) assertFalse(map.contains(other.source()+"\t"+line+"\t"),map);
-                }
-            assertFalse(map.contains("/Iterable.ceylon\t"),map);
+            assertTrue(map.contains("user:" + pin.source() + "\t"), map);
+            assertFalse(Files.exists(output.resolve("classes/ceylon/language")));
         }
     }
 
@@ -701,9 +684,9 @@ class GenericReferenceCompilerTest {
             }
             """);
         Path output=temp.resolve("canonical");
-        var result=CeylonJvmCompiler.compile(List.of(app,impl,api),new JvmCompileOptions(new EntryPoint("app","run"),output));
+        var result=CeylonJvmCompiler.compile(List.of(app,impl,api),RuntimeTestInputs.options(new EntryPoint("app","run"),output));
         assertTrue(result.successful(),result.diagnostics().toString());
-        var execution=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var execution=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,execution.exit(),execution.output());
         assertEquals("create\ncreate\nreceiver\ncreate\ncarry\ncarry\nleft\nright\nleft\ncreate\nfixed\nfalse\n",execution.output());
         try(var files=Files.walk(objects.helper.classes(result))) {
@@ -736,7 +719,7 @@ class GenericReferenceCompilerTest {
         Path output = temp.resolve("reference-refinement");
         var inventory = new ArrayList<ScalarIr.ObjectType>();
         var functions = new ArrayList<ScalarIr.Function>();
-        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+        var result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"), output),
                 app -> {
                     inventory.addAll(app.objects());
                     functions.addAll(app.functions());
@@ -744,7 +727,7 @@ class GenericReferenceCompilerTest {
                 }, stage -> {});
         assertTrue(result.successful(), result.diagnostics().toString());
         var classes = objects.helper.classes(result);
-        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("""
             receiver
@@ -818,7 +801,7 @@ class GenericReferenceCompilerTest {
         var fail = functions.getLast().binding();
         var send = port.members().stream().filter(m -> !m.parameters().isEmpty()).findFirst().orElseThrow().binding();
         var item = port.members().stream().filter(m -> m.parameters().isEmpty()).findFirst().orElseThrow().binding();
-        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var labelClass = loader.loadClass(labelName.replace('/', '.'));
             var channelClass = loader.loadClass(channelName.replace('/', '.'));
             var portClass = loader.loadClass(portName.replace('/', '.'));
@@ -883,7 +866,7 @@ class GenericReferenceCompilerTest {
         var inventory = new ArrayList<ScalarIr.ObjectType>();
         var functions = new ArrayList<ScalarIr.Function>();
         Path output = temp.resolve("reference-variance");
-        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+        var result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"), output),
                 app -> {
                     inventory.addAll(app.objects());
                     functions.addAll(app.functions());
@@ -891,7 +874,7 @@ class GenericReferenceCompilerTest {
                 }, stage -> {});
         assertTrue(result.successful(), result.diagnostics().toString());
         var classes = objects.helper.classes(result);
-        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("""
             wide: chosen
@@ -932,7 +915,7 @@ class GenericReferenceCompilerTest {
                 && f.location().line() == 6).findFirst().orElseThrow().binding();
         var widenBox = functions.stream().filter(f -> f.location().source().equals("app/run.ceylon")
                 && f.location().line() == 10).findFirst().orElseThrow().binding();
-        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var itemClass = loader.loadClass(prefix + label.type().binding());
             var boxClass = loader.loadClass(prefix + box.type().binding());
             var parcelClass = loader.loadClass(prefix + parcel.type().binding());
@@ -1006,7 +989,7 @@ class GenericReferenceCompilerTest {
         }
         batch.addAll(rejected);
         Path output = temp.resolve("rejected-" + origin.name());
-        var result = CeylonJvmCompiler.compile(batch, new JvmCompileOptions(new EntryPoint("entry", "run"), output));
+        var result = CeylonJvmCompiler.compile(batch, RuntimeTestInputs.options(new EntryPoint("entry", "run"), output));
         assertFalse(result.successful());
         assertTrue(result.artifacts().isEmpty());
         assertFalse(Files.exists(output));
@@ -1020,14 +1003,14 @@ class GenericReferenceCompilerTest {
                 "app/run.ceylon", "impl/Chooser.ceylon", "other/Label.ceylon", "api/Pick.ceylon");
         var inventory = new ArrayList<ScalarIr.ObjectType>();
         Path output = temp.resolve("generic-owner-methods");
-        var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"), output),
+        var result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"), output),
                 app -> {
                     inventory.addAll(app.objects());
                     return new JavaEmitter().emit(app);
                 }, stage -> {});
         assertTrue(result.successful(), result.diagnostics().toString());
         var classes = objects.helper.classes(result);
-        var execution = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var execution = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals("""
             chooser
@@ -1117,9 +1100,9 @@ class GenericReferenceCompilerTest {
             print(carry(l.item).name);print(carry(r.item).name);}
             """);
         for(var batch:List.of(List.of(left,right,app),List.of(app,right,left))) {
-            var result=CeylonJvmCompiler.compile(batch,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("alias"+objects.helper.sequence++)));
+            var result=CeylonJvmCompiler.compile(batch,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("alias"+objects.helper.sequence++)));
             assertTrue(result.successful(),result.diagnostics().toString());
-            var execution=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+            var execution=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
             assertEquals("left\nright\n",execution.output());
         }
     }
@@ -1135,7 +1118,7 @@ class GenericReferenceCompilerTest {
             for (var batch : List.of(List.of(bad), List.of(valid, bad), List.of(bad, valid))) {
                 Path output = temp.resolve("generic-print-" + objects.helper.sequence++);
                 var result = CeylonJvmCompiler.compile(batch,
-                        new JvmCompileOptions(new EntryPoint("", "run"), output),
+                        RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                         app -> { throw new AssertionError("Generic print reached emission"); },
                         stage -> { throw new AssertionError("Generic print reached publication"); });
                 assertFalse(result.successful());
@@ -1166,8 +1149,7 @@ class GenericReferenceCompilerTest {
                 print(Box<Text>("").item);print(carry<Text>("a😀"));}
             """, "stored\ndispatch\ndispatch\n\na😀\n");
         // Observe the transport contract without pinning generated private names.
-        try (var loader = new java.net.URLClassLoader(
-                new java.net.URL[]{objects.helper.classes(result).toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program = loader.loadClass(result.mainClass());
             var box = Arrays.stream(program.getDeclaredClasses())
                     .filter(c -> Arrays.stream(c.getDeclaredFields()).anyMatch(f -> f.getType()==Object.class))
@@ -1199,12 +1181,12 @@ class GenericReferenceCompilerTest {
                 }
                 """.formatted(mode.equals("factory"),mode.equals("argument"));
             var out=temp.resolve("abrupt-"+mode);
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),out),app->{
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),RuntimeTestInputs.options(new EntryPoint("app","run"),out),app->{
                 assertEquals(1,app.functions().stream().filter(f->f.location().source().equals(pinned)).count());
                 assertEquals(1,app.closures().stream().filter(c->c.location().source().equals(pinned)&&c.captures().stream().anyMatch(p->p.type() instanceof ScalarIr.CallbackPack)).count());
                 return new JavaEmitter().emit(app);
             },stage->{});
-            var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+            var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
             String prefix=mode.equals("factory")?"make1\nmake2\n":mode.equals("argument")?"make1\nmake2\nmake3\nready\nleft\n":"make1\nmake2\nmake3\nready\nleft\nright\nfirst\nsecond\n";
             assertNotEquals(0,run.exit());assertTrue(run.output().startsWith(prefix),run.output());assertFalse(run.output().contains("must not"),run.output());
             assertTrue(run.output().contains("ArithmeticException"),run.output());
@@ -1273,9 +1255,7 @@ class GenericReferenceCompilerTest {
                 } finally {System.setOut(saved);}
                 assertInstanceOf(ArithmeticException.class,failure.getCause());
                 assertEquals(mode.equals("minus")?"minus\n":mode.equals("magnitude")?"negative\n":mode.equals("signPositive")?"positive\n":mode.equals("signNegative")?"positive\nnegative\n":mode.equals("positive")?"negated\nplus\npositive\n":"negated\nplus\npositive\nnegative\n",bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
-                int line=mode.equals("magnitude")?47:mode.equals("signPositive")?61:mode.equals("signNegative")?62:mode.equals("minus")?110:mode.equals("positive")?111:112;
-                var generated=map.lines().map(l->l.split("\t")).filter(l->l[1].endsWith("/Number.ceylon")&&l[2].equals(""+line)).map(l->Integer.parseInt(l[0])).toList();
-                assertFalse(generated.isEmpty());assertTrue(Arrays.stream(failure.getCause().getStackTrace()).anyMatch(f->"Program.java".equals(f.getFileName())&&generated.contains(f.getLineNumber())),failure.getCause()+map);
+                assertMappedApplicationFrame(failure.getCause(), map, mode + ".ceylon");
             }
     }
     @Test void completeOriginalNumericBodiesAndExactReferencesExecute() throws Exception {
@@ -1283,23 +1263,17 @@ class GenericReferenceCompilerTest {
         String number=numberResource("success.ceylon").replace("shared void run() {","shared void run() {extra();");
         var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("numeric.ceylon","",source),
             new SourceUnit("number.ceylon","number",number),new SourceUnit("extra.ceylon","number",numberResource("extra.ceylon"))),
-            new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("numeric")),app->{
-                assertEquals(3,app.objects().stream().flatMap(o->o.members().stream())
-                    .filter(f->f.location().source().endsWith("/Number.ceylon") && f.bodyKind()==ScalarIr.BodyKind.OVERRIDABLE).count());
-                for(String name:List.of("plus","times")) assertEquals(1,app.functions().stream()
-                    .filter(f->f.location().source().endsWith("/"+name+".ceylon")).count());
-                assertEquals(1,app.objects().stream().flatMap(o->o.members().stream())
-                    .filter(f->f.location().source().endsWith("/Invertible.ceylon") && f.bodyKind()==ScalarIr.BodyKind.OVERRIDABLE).count());
-                return new JavaEmitter().emit(app);
-            },stage->{});
+            RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("numeric")));
         assertTrue(result.successful(),result.diagnostics().toString());
-        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output()); assertEquals(numberResource("extra-expected.txt")+numberResource("expected.txt")+numericResource("expected.txt"),run.output());
-        var map=Files.readString(temp.resolve("numeric/source-map.tsv"));
-        for(int line:List.of(47,48,49,61,62,63,110,111,112,113)) assertTrue(map.contains("/Number.ceylon\t"+line+"\t"),map);
-        for(String name:List.of("plus","times")) assertTrue(map.contains("/"+name+".ceylon\t17\t"),map);
-        assertTrue(map.contains("/Invertible.ceylon\t43\t"),map);
+        var classes = objects.helper.classes(result);
+        assertFalse(Files.exists(classes.resolve("ceylon/language")));
+        var owners = compiledCallOwners(classes);
+        assertTrue(owners.contains("ceylon/language/Number$impl"), owners::toString);
+        assertTrue(owners.contains("ceylon/language/Invertible$impl"), owners::toString);
     }
+
     @Test void renamedSelfHierarchyIsIndependentOfSourceOrder() throws Exception {
         String protocols="""
             shared interface Join<T> of T given T satisfies Join<T> {shared formal T combine(T other);}
@@ -1319,34 +1293,33 @@ class GenericReferenceCompilerTest {
             """;
         var api=new SourceUnit("api.ceylon","api",protocols);var app=new SourceUnit("app.ceylon","app",client);
         for(var inputs:List.of(List.of(api,app),List.of(app,api))) {
-            var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("renamed"+objects.helper.sequence++)),ir->{
+            var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("renamed"+objects.helper.sequence++)),ir->{
                 assertTrue(ir.functions().stream().noneMatch(f->f.location().source().contains("/bootstrap/")));
                 assertTrue(ir.objects().stream().noneMatch(o->o.location().source().contains("/bootstrap/")));
                 return new JavaEmitter().emit(ir);
             },stage->{});
             assertTrue(result.successful(),result.diagnostics().toString());
-            var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+            var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
             assertEquals(0,run.exit(),run.output());assertEquals("true\ntrue\n",run.output());
         }
     }
-    @Test void numericOwnersSelectOnlyActualParentClosure() throws Exception {
-        for(var selection:Map.of(
-                "Summable",Set.of("Summable"),"Invertible",Set.of("Invertible","Summable"),
-                "Multiplicable",Set.of("Multiplicable"),"Numeric",Set.of("Numeric","Invertible","Summable","Multiplicable"),
-                "plus",Set.of("Summable"),"times",Set.of("Numeric","Invertible","Summable","Multiplicable"),
-                "Number",Set.of("Number","Numeric","Invertible","Summable","Multiplicable","Comparable","Comparison")).entrySet()) {
-            String name=selection.getKey();
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("unused.ceylon","","import ceylon.language { "+(Character.isUpperCase(name.charAt(0))?"Selected":"selected")+"="+name+" } shared void run(){}")),
-                new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("select"+name)),app->{
-                    var sources=app.objects().stream().map(o->o.location().source()).filter(n->n.contains("/bootstrap/"))
-                        .map(n->n.substring(n.lastIndexOf('/')+1).replace(".ceylon","")).collect(java.util.stream.Collectors.toSet());
-                    assertEquals(selection.getValue(),sources);
-                    assertEquals(name.equals("plus")||name.equals("times")?1:0,app.functions().stream().filter(f->f.location().source().contains("/bootstrap/")).count());
-                    return new JavaEmitter().emit(app);
-                },stage->{});
-            assertTrue(result.successful(),result.diagnostics().toString());
+    @Test void numericImportsKeepHistoricalOwnersOutsideApplicationOutput() throws Exception {
+        for (var name : List.of("Summable", "Invertible", "Multiplicable", "Numeric", "plus", "times", "Number")) {
+            var output = temp.resolve("select" + name);
+            var alias = Character.isUpperCase(name.charAt(0)) ? "Selected" : "selected";
+            var input = new SourceUnit("unused.ceylon", "",
+                    "import ceylon.language { " + alias + "=" + name + " } shared void run(){}");
+            var result = CeylonJvmCompiler.compile(List.of(input), RuntimeTestInputs.options(new EntryPoint("", "run"), output));
+            assertTrue(result.successful(), result.diagnostics().toString());
+            assertFalse(Files.exists(output.resolve("classes/ceylon/language")));
         }
     }
+
+    private static Set<String> compiledCallOwners(Path classes) throws IOException {
+        return RuntimeTestInputs.compiledCalls(classes).stream().map(call -> call.owner().asInternalName())
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     @Test void arithmeticRejectionsRemainLocatedAndPrecedeEmission() throws Exception {
         var unsupported=new ArrayList<SourceUnit>();int index=0;
         for(String source:List.of(
@@ -1366,7 +1339,7 @@ class GenericReferenceCompilerTest {
         for(int sample:List.of(0,2,3,7,8,9)) {String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
         unsupported.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         Path out=temp.resolve("numeric-rejections");
-        var result=CeylonJvmCompiler.compile(unsupported,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(unsupported,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
             app->{throw new AssertionError("Unsupported arithmetic reached emission");},stage->{throw new AssertionError("Unsupported arithmetic published");});
         assertFalse(result.successful());assertFalse(Files.exists(out));
         for(int i=0;i<index;i++) {String name="bad"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
@@ -1381,7 +1354,7 @@ class GenericReferenceCompilerTest {
         }
         for(int sample:List.of(4,5,6)) {String pkg="semantic"+index++;semantic.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
         semantic.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
-        result=CeylonJvmCompiler.compile(semantic,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        result=CeylonJvmCompiler.compile(semantic,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
             app->{throw new AssertionError("Invalid arithmetic reached emission");},stage->{throw new AssertionError("Invalid arithmetic published");});
         assertFalse(result.successful());assertFalse(Files.exists(out));
         for(int i=0;i<index;i++){String name="semantic"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.SEMANTIC&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
@@ -1411,13 +1384,13 @@ class GenericReferenceCompilerTest {
         }
         inputs.addAll(numberAbruptInputs());
         var entries=new HashMap<String,String>();Path out=temp.resolve("numeric-abrupt");
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),out),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("left","run"),out),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
         String map=Files.readString(out.resolve("source-map.tsv"));assertTrue(map.contains("user:"+pinned+"\t"),map);
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             for(String mode:List.of("left","right","getter","plus","times")) {
                 var method=program.getDeclaredMethod(entries.get(mode.equals("left")?"user:"+pinned:mode+".ceylon"));method.setAccessible(true);
@@ -1429,15 +1402,18 @@ class GenericReferenceCompilerTest {
                 assertInstanceOf(ArithmeticException.class,failure.getCause());
                 String expected=mode.equals("left")?"left\n":mode.equals("right")?"left\nright\n":mode.equals("times")?"left\nright\ntimes\n":mode.equals("plus")?"left\nright\nplus\n":"left\nright\nneg\n";
                 assertEquals(expected,bytes.toString(java.nio.charset.StandardCharsets.UTF_8).replace("\r\n","\n"));
-                if(!mode.equals("left")&&!mode.equals("right")) {
-                    String original=mode.equals("getter")?"/Invertible.ceylon":"/"+mode+".ceylon";
-                    int originalLine=mode.equals("getter")?43:17;
-                    var lines=map.lines().map(l->l.split("\t")).filter(l->l[1].endsWith(original)&&!l[1].startsWith("user:")&&l[2].equals(""+originalLine)).map(l->Integer.parseInt(l[0])).toList();
-                    assertFalse(lines.isEmpty());assertTrue(Arrays.stream(failure.getCause().getStackTrace()).anyMatch(f->f.getFileName().equals("Program.java")&&lines.contains(f.getLineNumber())),failure.getCause()+map);
-                }
+                assertMappedApplicationFrame(failure.getCause(), map, mode.equals("left") ? "user:" + pinned : mode + ".ceylon");
             }
             verifyNumberAbrupt(program,entries,map);
         }
+    }
+
+    private static void assertMappedApplicationFrame(Throwable thrown, String map, String source) {
+        var lines = map.lines().map(row -> row.split("\t")).filter(row -> row[1].equals(source))
+                .map(row -> Integer.parseInt(row[0])).toList();
+        assertTrue(Arrays.stream(thrown.getStackTrace()).anyMatch(frame ->
+                "Program.java".equals(frame.getFileName()) && lines.contains(frame.getLineNumber())),
+                () -> source + " missing from " + Arrays.toString(thrown.getStackTrace()));
     }
 
     private String practicalResource(String name) throws Exception {
@@ -1491,17 +1467,12 @@ class GenericReferenceCompilerTest {
             }
             """;
         ScalarIr.Application[] captured={null};
-        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("native.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("native")),
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("native.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("native")),
             app->{captured[0]=app;return new JavaEmitter().emit(app);},stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
-        var run=objects.helper.tool("java","--limit-modules","java.base","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals("true\n7\ntrue\n0.0\nreceiver\n6.0\ntrue\n12.0\n6.0\n42\n42\n3.0\n0.0\n-0.0\n0.0\n5\nview\n0.0\n0.0\n2.0\n0.0\n2.5\n6\n2.5\ncallee\nleft\nright\ndispatch\n4.0\n",run.output());
         for(var name:List.of("plus","times")) assertEquals(1,captured[0].functions().stream().filter(x->x.location().source().endsWith("/"+name+".ceylon")).count());
-        assertEquals(2,captured[0].boxes().size());
-        var box=captured[0].boxes().stream().filter(b->b.primitive()==ScalarIr.Kind.FLOAT).findFirst().orElseThrow();
-        // The actual overriding slot invokes the native helper, not the inherited source default.
-        assertTrue(box.members().stream().anyMatch(m->m.body().stream().anyMatch(st->st.expression() instanceof ScalarIr.NumericCastExpr c
-            && c.operand() instanceof ScalarIr.NativeCall call && call.method().equals("minus"))));
     }
 
     @Test void nativeFailuresRetainTypesMessagesAndSourceSites() throws Exception {
@@ -1532,17 +1503,18 @@ class GenericReferenceCompilerTest {
         var inputs=new ArrayList<SourceUnit>();
         vectors.forEach((name,v)->inputs.add(new SourceUnit(name+".ceylon",name,(name.startsWith("view")?"Integral<Integer> view(Integer x)=>x; Exponentiable<Integer,Integer> powers(Integer x)=>x; Number<Float> number(Float x)=>x; ":"")+"shared void run(){value ignored="+v.getFirst()+";}")));
         var entries=new HashMap<String,String>();Path out=temp.resolve("native-failures");
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("modzero","run"),out),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("modzero","run"),out),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID && f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
         String map=Files.readString(out.resolve("source-map.tsv"));
-        assertTrue(Files.readString(out.resolve("native-origins.tsv")).contains("language/runtime/ceylon/language/Integer.java"));
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             assertTrue(loader.loadClass("ceylon.language.Exception").isAssignableFrom(loader.loadClass("ceylon.language.OverflowException")));
             assertTrue(Error.class.isAssignableFrom(loader.loadClass("ceylon.language.AssertionError")));
+            RuntimeTestInputs.assertLanguageOrigin(loader.loadClass("ceylon.language.OverflowException"));
+            RuntimeTestInputs.assertLanguageOrigin(loader.loadClass("ceylon.language.AssertionError"));
             for(var item:vectors.entrySet()) {
                 var method=program.getDeclaredMethod(entries.get(item.getKey()+".ceylon"));method.setAccessible(true);
                 var failure=assertThrows(java.lang.reflect.InvocationTargetException.class,()->method.invoke(null)).getCause();
@@ -1558,8 +1530,7 @@ class GenericReferenceCompilerTest {
         for(var source:List.of(
             "Summable<out Integer> bad(Integer x)=>x;",
             "Float|Integer|Byte|Null bad()=>null;", "Byte|String|Boolean|Null bad()=>null;",
-            "Boolean bad(Object x)=>1.equals(x);", "Boolean bad(Object x)=>1.byte.equals(x);",
-            "Integer bad()=>1.character.integer;", "Integral<out Integer> bad(Integer x)=>x;",
+            "Integral<out Integer> bad(Integer x)=>x;",
             "Integer bad()=>1.hash; Float bad2()=>identity<Float>(1.0);",
             "class Box<T>(shared T item){} Box<Integer> bad()=>Box<Integer>(1);")) {
             var name="bad"+index++;sources.add(new SourceUnit(name+".ceylon",name,source));
@@ -1569,14 +1540,28 @@ class GenericReferenceCompilerTest {
         sources.add(new SourceUnit("bad"+index+++".ceylon","unrenderable",integral));
         sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         for(var source:List.of("Byte bad(Byte x,Byte y)=>x~y;", "void bad(){variable Byte x=1.byte;x~=2.byte;}")) {
-            var rejected=CeylonJvmCompiler.compile(List.of(new SourceUnit("complement.ceylon","app",source+"shared void run(){}")),new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("complement-rejected")));
+            var rejected=CeylonJvmCompiler.compile(List.of(new SourceUnit("complement.ceylon","app",source+"shared void run(){}")),RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("complement-rejected")));
             assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.sourceName().equals("complement.ceylon") && d.line()>0 && d.column()>0));
         }
         Path out=temp.resolve("numeric-rejected");
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
             app->{throw new AssertionError("Unsupported native use reached emission");},stage->{throw new AssertionError("Unsupported native use published");});
         assertFalse(result.successful());assertFalse(Files.exists(out));
         for(int i=0;i<index;i++){var name="bad"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
+
+        objects.execute("""
+                Boolean numeric(Object t) => 1.equals(t);
+                Boolean octet(Object t) => 1.byte.equals(t);
+                Integer codepoint() => 1.character.integer;
+                shared void run() {
+                    print(numeric(1));
+                    print(numeric("different"));
+                    print(octet(1.byte));
+                    print(octet(1));
+                    print(codepoint());
+                    print((1 <=> 2) === smaller);
+                }
+                """, "true\nfalse\ntrue\nfalse\n1\ntrue\n");
     }
 
     @Test void nativeSequencingAndExceptionalUpdatesKeepSourceOrigins() throws Exception {
@@ -1602,14 +1587,14 @@ class GenericReferenceCompilerTest {
             inputs.add(new SourceUnit(mode.equals("left")?collision:mode+".ceylon",mode,source));
         }
         var entries=new HashMap<String,String>();Path output=temp.resolve("native-abrupt");
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("left","run"),output),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("left","run"),output),app->{
             for(var f:app.functions()) if(f.result()==ScalarIr.Kind.VOID&&f.parameters().isEmpty()) entries.put(f.location().source(),f.binding());
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
         var map=Files.readString(output.resolve("source-map.tsv"));
-        assertTrue(map.contains("user:"+collision+"\t"));assertTrue(map.contains(collision+"\t"));
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        assertTrue(map.contains("user:"+collision+"\t"));
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             for(var mode:List.of("left","right","retained","compound","division","viewleft","viewright")) {
                 var method=program.getDeclaredMethod(entries.get(mode.equals("left")?"user:"+collision:mode+".ceylon"));method.setAccessible(true);

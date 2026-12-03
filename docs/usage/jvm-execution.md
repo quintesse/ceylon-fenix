@@ -34,6 +34,7 @@ For first-version JVM execution, supply the pinned historical language JAR
 with `--language-runtime` and its matching common and model JARs with
 `--java-dependency`. Put those three JARs on the application's runtime
 classpath. [Provision the inputs and run the range example](#run-the-upstream-range-application)
+An emitted application that uses only JDK classes can run with the JDK alone.
 
 Status is 0 for success/help, 1 for source/admission errors, 2 for invalid
 input/options or I/O, and 3 for internal/bootstrap failure. Diagnostics on stderr
@@ -92,23 +93,23 @@ the provisioning instruction.
 
 ### Compile the upstream formatter consumer
 
-Use the same three bootstrap JARs and variables as in the range example.
-The unchanged `FormatterInputs.ceylon` source compiles as an independent
-library. Its `span` method returns upstream `Range<Character>` and its
-`cursor` method takes that range and returns upstream `Iterator<Character>`.
+The original `FormatterInputs.ceylon` source remains a source-library
+regression witness. With the three pinned runtime JARs, the compiler reports
+an unsupported source-library import at line 1, column 1 and a type admission
+error at line 6, column 34. Use the same variables as in the range example to
+reproduce those diagnostics.
 
 ~~~powershell
 $formatter = 'cli/src/test/resources/programs/language-slice/float-singleton'
 java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $formatter --out build/upstream-formatter-consumer.jar --language-runtime $language --java-dependency $common --java-dependency $model "$formatter/consumer/FormatterInputs.ceylon"
-$observer = 'cli/src/test/resources/programs/upstream-range/FormatterUpstreamObserver.java'
-New-Item -ItemType Directory build/upstream-formatter-observer
-javac --release 25 -proc:none -cp "build/upstream-formatter-consumer.jar;$runtime" -d build/upstream-formatter-observer $observer
-java --limit-modules java.base -Xverify:all -cp "build/upstream-formatter-observer;build/upstream-formatter-consumer.jar;$runtime" FormatterUpstreamObserver $language build/upstream-formatter-consumer.jar
 ~~~
 
-The observer checks all nine original methods and obtains a genuine upstream
-range and cursor for forward, reverse, supplementary and singleton ranges.
-It also checks the canonical `Finished` singleton and Unicode overflow.
+The compile exits 1 before publishing a library. The retained Java observer
+covers nine original methods, the historical Character range and cursor,
+canonical `Finished`, and Unicode overflow. Those checks require the
+library to compile first. The independent Callable example builds and runs
+two source-library JARs and their Java observer with the same pinned runtime.
+[Working source-library example](jvm-language-library.md#compile-independent-callable-libraries)
 
 ### Pass empty and source-defined iterables
 
@@ -457,16 +458,18 @@ call to `beginning`.
 
 ## Compile and use a source library
 
-Use the staged JDK 25 compiler from the project root. This example builds the
-reviewed reference library and compiles a separate Java consumer against the
-resulting JAR.
+Use the staged JDK 25 compiler from the project root and the three pinned
+runtime variables from the upstream range example. This example builds the
+reference library and compiles a separate Java consumer against the resulting
+JAR.
 
 ~~~powershell
 .\gradlew.bat :cli:prepareCompiler --offline --console=plain
 $fixture = 'cli/src/test/resources/programs/source-library'
-java -cp 'cli/build/parser/lib/*' cli/compile.java --library --out build/source-library.jar --source-root "$fixture/ceylon" "$fixture/ceylon/impl/Channel.ceylon" "$fixture/ceylon/api/Port.ceylon"
-javac --release 25 -proc:none -cp build/source-library.jar -d build/source-library-consumer "$fixture/client/Consumer.java"
-java --limit-modules java.base -cp 'build/source-library-consumer;build/source-library.jar' Consumer
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --out build/source-library.jar --source-root "$fixture/ceylon" --language-runtime $language --java-dependency $common --java-dependency $model "$fixture/ceylon/impl/Channel.ceylon" "$fixture/ceylon/api/Port.ceylon"
+$library = "build/source-library.jar;$runtime"
+javac --release 25 -proc:none -cp $library -d build/source-library-consumer "$fixture/client/Consumer.java"
+java -Xverify:all -cp "build/source-library-consumer;$library" Consumer
 ~~~
 
 The caller prints the [13-line oracle](../../cli/src/test/resources/programs/source-library/oracle.txt).
@@ -777,8 +780,8 @@ may each directly satisfy their own exact application. The private JVM input
 slot is Object; the concrete implementation recovers its proven source type
 once at entry. This establishes no library ABI.
 
-The complete pinned Comparable unit selects its Comparison execution dependency.
-Comparison alone still omits Comparable. Cross-class satisfaction, native scalar
+The checked Comparable contract binds to the pinned runtime and its canonical
+Comparison cases. Cross-class satisfaction, native scalar
 applications such as `Comparable<String>`, general constrained algorithms and
 other input bridges receive located unsupported diagnostics before emission.
 Named rank method calls and five binary comparison operators are supported.
@@ -1011,21 +1014,19 @@ Ceylon getter bodies. The genuine top-level `infinity` value supports named alia
 Exact `Summable<N>`, `Invertible<N>`, `Multiplicable<N>` and `Numeric<N>` views
 accept N=Integer or Float. Direct inferred/explicit plus/times, closed retained
 references, required callbacks and same-shaped bounded functions use one original
-body shared with source witnesses. Private per-application boxes implement the
-selected virtual slots, including native subtraction. General generic scalar
+body shared with source witnesses. Boxed Integer, Float and Byte use the
+historical runtime's virtual slots. General generic scalar
 transport (`Box<Integer>`, `identity<Float>`) and static reducers/parse/format
 remain unsupported. A bounded union can carry distinct admitted numeric types.
 Exact `Integer?` and `Float?` values support optional scalar transport and
 positive `exists` narrowing. [Bounded heterogeneous unions](#reducing-exact-streams) ·
 [Optional scalar transport](#element-access-and-search)
 
-The [24-line application](../../specs/030-practical-numbers.md#acceptance-program)
-compiles through the ordinary CLI commands above and runs as classes or a JAR
-with only java.base. Packaged pinned native helpers and bounded genuine language
-Exception, OverflowException and AssertionError counterparts accompany the product;
-there is no compiler, Ceylon installation, sibling checkout or network requirement
-at execution. Native source origins are recorded separately in `native-origins.tsv`;
-`source-map.tsv` retains Ceylon call sites and selected original source bodies.
+The [numeric application](../../specs/030-practical-numbers.md#acceptance-program)
+uses the explicit historical runtime classpath above. Its class directory or JAR
+contains the compiled application. The runtime supplies numerical utilities and
+language exceptions. `source-map.tsv` retains Ceylon call sites and selected
+checked source bodies.
 
 ### Scalar assertions
 
@@ -1033,8 +1034,8 @@ An application can assert a list of scalar Boolean conditions and may add
 a literal description before `assert`. The conditions run once in order.
 On failure the original assertion class reports the condition source
 text and the tested and untested statuses. Direct scalar comparisons
-also report the captured operands. An embedded app carries the
-assertion class when needed, and a verified boxed runtime can supply it.
+also report the captured operands. The historical runtime supplies the
+assertion class.
 [Spec 152](../../specs/152-ordered-scalar-boolean-assertions.md)
 
 A single positive `assert (exists label = readLabel())` can bind a
@@ -1072,10 +1073,8 @@ transfers out of the cleanup are outside this scope.
 [Cleanup scope](../../specs/139-typed-catch-finally.md) ·
 [Spec 165](../../specs/165-multiple-exact-catches.md)
 
-The application uses the existing owners from a verified boxed Integer or
-boxed Comparison runtime when supplied. In embedded and Finished-only modes,
-the compiler stages the owners needed for the admitted failure type and the
-language license. `OverflowException` uses its Ceylon Exception superclass.
+The application uses the owners in the supplied historical language JAR.
+`OverflowException` uses its Ceylon Exception superclass.
 `AssertionError` is an existing runtime class extending `java.lang.Error`.
 [Spec 155](../../specs/155-exact-assertion-error-catch.md)
 
@@ -1095,9 +1094,9 @@ Values retain identity through both views.
 Source classes can implement the original `Destroyable` and `Obtainable`
 protocols and be passed as `Usable`. A direct call through either exact
 protocol dispatches to its source implementation. The `destroy` and
-`release` methods accept a nullable cause. The protocol interfaces
-are private to the application, including when the failure classes
-come from an explicit ordering runtime.
+`release` methods accept a nullable cause. These protocol interfaces
+are private to the application. The failure classes come from the historical
+runtime.
 [Spec 166](../../specs/166-throwable-transport-and-resource-protocols.md)
 
 ### Single Destroyable resource
@@ -1132,8 +1131,8 @@ catch and finally.
 [Spec 169](../../specs/169-ordered-resource-lists.md)
 
 The packaged R3 witness combines these resource paths with optional
-reference selection and type-case switches. Its embedded and explicitly
-linked launches share one output oracle under `java.base`.
+reference selection and type-case switches. Run its class directory or JAR
+with the historical runtime classpath.
 [Fixture](../../cli/src/test/resources/programs/r3-resource-exit.ceylon) ·
 [Closure audit](../history/r3-exit-audit.md)
 
@@ -1328,8 +1327,8 @@ The [stateful map witness](../../specs/137-lazy-map-capture-and-throw.md)
 updates a captured local Integer before calling a helper that throws on the
 second input. The typed handler around traversal sees both completed updates.
 The first mapped result is yielded, and traversal stops before pulling the
-third input. The same trace runs from class directories and JARs in embedded
-and boxed-linked mode.
+third input. The class directory and JAR use the same historical runtime
+classpath and observable trace.
 
 A shared member on an admitted nongeneric class or interface can also declare
 an exact result `{T*}` and one required callback `T(E)` with closed E. A bounded
@@ -1478,16 +1477,17 @@ The positional Array constructor takes one finite stream with the same
 element type as the invariant Array result. This includes possibly empty
 and nonempty producers and admits the existing scalar and concrete
 reference payloads, including null where the element type permits it.
-The constructor evaluates the argument once, opens one iterator and
-drains it through the first `finished`. A source exception propagates
-at construction time. Every later traversal reads the stored elements in
-order with a fresh cursor. Source references retain their identity.
+The constructor evaluates the argument once and uses the historical Array
+implementation to snapshot it. An iterable source can be drained through
+the first `finished`. An admitted list source can use the runtime's indexed
+copy path. A source exception propagates at construction time. Every later
+traversal reads the stored elements in order with a fresh cursor. Source
+references retain their identity.
 
 Use exact Array types with `empty`, `size`, `iterator()`, or a direct
 `for` loop. An exhausted Array iterator continues to return `finished`.
-The snapshot is private to the compiled application. It uses the linked
-Finished singleton if a language-runtime JAR was supplied and the
-application's singleton otherwise.
+The Array and Finished implementation classes come from the supplied
+historical language JAR.
 [Approved materialization scope](../../specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream)
 
 ### Immutable sequences
@@ -1927,8 +1927,8 @@ Callers can read the head, size and indexed elements, traverse the saved
 the canonical Empty. Immutable locals, guards and direct helpers typed
 `[Element+]` or `Element[]` preserve these uses. Passing a converted tail to
 a wider `Iterable` helper, slicing it or reading its `exceptLast` property triggers
-a JVM admission diagnostic. The example runs with embedded output and with
-the explicitly linked boxed Integer slice. General tuple serialization and
+a JVM admission diagnostic. Run the example with the historical runtime
+classpath. General tuple serialization and
 a standalone Tuple runtime ABI remain open.
 [Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) ·
 [M79 conversion tests and review](../history/milestone-79-tuple-conversion.md)

@@ -1,22 +1,5 @@
 dependencies { api project(':typechecker') }
 
-// Index the same native source files available to the isolated application javac.
-// Keep these classfiles as metadata resources, outside the compiler's Java classpath.
-def compileNumericAbi = tasks.register('compileNumericAbi', JavaCompile) {
-    source = fileTree('src/main/resources/org/eclipse/ceylon/fenix/jvm/numeric') { include '*.java' }
-    classpath = files()
-    destinationDirectory = layout.buildDirectory.dir('generated/numeric-abi')
-    javaCompiler = javaToolchains.compilerFor(java.toolchain)
-    options.compilerArgs.add('-proc:none')
-}
-
-tasks.named('processResources') {
-    from(compileNumericAbi.flatMap { it.destinationDirectory }) {
-        include 'ceylon/language/Byte.class', 'ceylon/language/Float.class', 'ceylon/language/Integer.class'
-        into 'org/eclipse/ceylon/fenix/jvm/numeric-abi'
-    }
-}
-
 // Separate worker JVMs isolate the legacy checker's process-global state.
 // JUnit remains sequential inside each worker; no compiler models are shared.
 tasks.named('test') { maxParallelForks = 3 }

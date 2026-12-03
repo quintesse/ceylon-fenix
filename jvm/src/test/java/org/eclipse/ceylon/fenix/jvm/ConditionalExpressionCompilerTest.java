@@ -426,7 +426,7 @@ class ConditionalExpressionCompilerTest {
             for (var input : List.of(dependency,objects.helper.jar(dependency))) {
                 var output=temp.resolve("collision-out"+objects.helper.sequence++);
                 assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-                        List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),output,
+                        List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),output,
                         new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(input))),
                         app->{throw new AssertionError("collision emitted");},stage->{throw new AssertionError("collision published");}));
                 assertFalse(Files.exists(output));
@@ -451,7 +451,7 @@ class ConditionalExpressionCompilerTest {
         for(var input:List.of(dependency,objects.helper.jar(dependency))) objects.execute(source,"42\n",input);
         var output=temp.resolve("mutated-output");
         assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","",source)),new JvmCompileOptions(new EntryPoint("","run"),output,
+            List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),output,
                 new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
             app->{
                 try {Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
@@ -464,7 +464,7 @@ class ConditionalExpressionCompilerTest {
         var output=temp.resolve("race");
         assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(
             List.of(new SourceUnit("test.ceylon","","interface A {shared Integer n=>if(true) then 1 else 2;} interface B satisfies A {} class C() satisfies B {} shared void run(){print(C().n);}")),
-            new JvmCompileOptions(new EntryPoint("","run"),output),new JavaEmitter()::emit,
+            RuntimeTestInputs.options(new EntryPoint("","run"),output),new JavaEmitter()::emit,
             stage->{try {Files.createDirectory(output); Files.writeString(output.resolve("sentinel"),"preserved");}
                 catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}}));
         assertEquals("preserved",Files.readString(output.resolve("sentinel")));

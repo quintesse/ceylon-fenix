@@ -3,8 +3,6 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -57,12 +55,12 @@ class InstanceStateCompilerTest {
             inputs.add(new SourceUnit(mode+".ceylon",mode,source));
         }
         var functions=new HashMap<String,List<ScalarIr.Function>>();
-        var result=CeylonJvmCompiler.compile(inputs,new JvmCompileOptions(new EntryPoint("rhs","run"),temp.resolve("abrupt-fields")),app->{
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("rhs","run"),temp.resolve("abrupt-fields")),app->{
             for(var f:app.functions()) functions.computeIfAbsent(f.location().source(),k->new ArrayList<>()).add(f);
             return new JavaEmitter().emit(app);
         },stage->{});
         assertTrue(result.successful(),result.diagnostics().toString());
-        try(var loader=new java.net.URLClassLoader(new java.net.URL[]{objects.helper.classes(result).toUri().toURL()},null)) {
+        try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             for(var mode:List.of("rhs","operation","ordinal")) {
                 var fs=functions.get(mode+".ceylon");
@@ -88,7 +86,7 @@ class InstanceStateCompilerTest {
         var source = new SourceUnit("app/run.ceylon", "app", Files.readString(root.resolve("app/run.ceylon")));
         var triggerFunctions = new ArrayList<ScalarIr.Function>();
         var result = CeylonJvmCompiler.compile(List.of(source),
-                new JvmCompileOptions(new EntryPoint("app", "run"), temp.resolve("ordinary-superclass")),
+                RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("ordinary-superclass")),
                 app -> {
                     app.functions().stream()
                             .filter(f -> f.result() == ScalarIr.Kind.VOID && f.parameters().size() == 1)
@@ -96,7 +94,7 @@ class InstanceStateCompilerTest {
                     return new JavaEmitter().emit(app);
                 }, stage -> {});
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(Files.readString(root.resolve("expected.txt")).replace("\r\n", "\n"), run.output());
         var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -107,7 +105,7 @@ class InstanceStateCompilerTest {
         var prefix = "call-left\ncall-right\ncall-pick\nsuper-left\n";
         var parent = prefix + "super-right\nparent-enter\nparent-store\n";
         var failureTraces = List.of(prefix, parent, parent + "parent-done\nchild-enter\nchild-store\n");
-        try (var loader = new URLClassLoader(new URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(result.mainClass());
             var trigger = program.getDeclaredMethod(triggerFunctions.getFirst().binding(), long.class);
             trigger.setAccessible(true);
@@ -187,9 +185,9 @@ class InstanceStateCompilerTest {
                 sources.add(new SourceUnit(relative.toString(),relative.getParent().toString().replace('\\','.'),Files.readString(path)));
             }
         }
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("canonical")));
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("canonical")));
         var classes=objects.helper.classes(result);
-        var run=objects.helper.tool("java","-cp",classes.toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
         try(var paths=Files.walk(classes)){assertEquals(4,paths.filter(p->p.toString().endsWith(".class")).count());}
         var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
@@ -247,16 +245,17 @@ class InstanceStateCompilerTest {
         RejectionBatch.reject(temp.resolve("top-level-values"), List.of(
                 "shared variable Integer writable = 0;",
                 "shared late String delayed;",
-                "shared String byBlock { return \"x\"; }",
-                "shared Object opaque = 1;",
-                "shared String unused = className(null);"),
+                "shared String byBlock { return \"x\"; }"),
                 d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
                     case "case0/test.ceylon", "case1/test.ceylon" -> d.message().contains("immutable declaration");
                     case "case2/test.ceylon" -> d.message().contains("Only top-level functions");
-                    case "case3/test.ceylon" -> d.message().contains("Unsupported JVM scalar type");
-                    case "case4/test.ceylon" -> d.message().contains("className requires an explicit language runtime");
                     default -> false;
                 });
+        objects.execute("""
+            shared Object opaque = 1;
+            shared String unused = className(null);
+            shared void run(){print(opaque);print(className(opaque));print(unused);}
+            """, "1\nceylon.language.Integer\nceylon.language.null_\n");
     }
     @Test void ordinaryObjectInitializationUsesFrontendStateChecks() throws Exception {
         RejectionBatch.reject(temp.resolve("object-state"), List.of("""

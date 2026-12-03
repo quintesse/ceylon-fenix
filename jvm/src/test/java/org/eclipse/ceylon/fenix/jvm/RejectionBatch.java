@@ -16,7 +16,7 @@ final class RejectionBatch {
         for (int i = 0; i < cases.size(); i++)
             units.add(new SourceUnit("case" + i + "/test.ceylon", "case" + i, cases.get(i)));
         var result = CeylonJvmCompiler.compile(units,
-                new JvmCompileOptions(new EntryPoint("", "entry"), output, new JavaDependencyInputs(List.of(dependencies))),
+                RuntimeTestInputs.options(new EntryPoint("", "entry"), output, new JavaDependencyInputs(List.of(dependencies))),
                 app -> { throw new AssertionError("Rejection reached emission"); },
                 stage -> { throw new AssertionError("Rejection reached publication"); });
         assertFalse(result.successful()); assertNull(result.mainClass());

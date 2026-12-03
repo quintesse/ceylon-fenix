@@ -37,23 +37,22 @@ final class ExpressionRegions {
                 app.objects().stream().map(o -> new ObjectType(o.type(), o.formal(), o.abstractClass(), o.superclass(), o.interfaces(), superInvocation(o.superInvocation()),
                         o.state().stream().map(s -> new State(s.field(), s.type(), s.mutable(), s.location(), s.getter() == null ? null : function(s.getter()))).toList(),
                         o.parameters(), initializer(o.initializer()), o.members().stream().map(this::function).toList(),
-                        o.streamAbsence(), o.location(), o.singleton())).toList(),
+                        o.streamAbsence(), o.location(), o.singleton(), o.protocolDefaults())).toList(),
                 app.values().stream().map(value -> new TopLevelValue(value.name(), function(value.initializer()),
                         value.stored())).toList(),
                 app.signatures(), app.closures().stream().map(c -> new Closure(c.binding(), c.signature(), c.captures(),
                         function(c.body()), c.ownerCapture(), c.location(), c.libraryOwner(),
                         c.shorterBodies().stream().map(this::function).toList(), c.nativeResultDescriptor(),
                         c.nativeArgumentsDescriptor(), c.nativeTailElementDescriptor(), c.resultNullability())).toList(),
-                app.boxes().stream().map(b -> new NativeBox(b.primitive(), b.interfaces(), b.members().stream().map(this::function).toList())).toList(),
                 app.producers().stream().map(p -> new Producer(p.binding(),p.iterable(),p.iterator(),p.iteratorSlot(),p.nextSlot(),p.finished(),
                     p.captures(),p.ownerCapture(),p.source(),wrap(region(p.initialization())),p.element(),wrap(region(p.recovery())),
                     p.guard()==null?null:wrap(region(p.guard())),capture(p.presence()),
-                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication(),p.elementNullability())).toList(),
+                    wrap(region(p.yielded())),p.location(),p.sourceApplication(),p.resultApplication(),p.elementNullability(), p.elementDescriptor())).toList(),
                 app.listedProducers().stream().map(p -> new ListedProducer(p.binding(),p.iterable(),p.iterator(),
                     p.iteratorSlot(),p.nextSlot(),p.finished(),p.captures(),p.ownerCapture(),
-                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing(),p.elementNullability())).toList(),
-                app.array(), app.fixedTuple(), app.readsProcessArguments(),
-                app.iterationBridges(), app.privateIterationDispatch(), app.privateCursorDispatch());
+                    p.values().stream().map(value -> wrap(region(value))).toList(),p.location(),p.nativeListing(),p.elementNullability(), p.elementDescriptor())).toList(),
+                app.arrayInputs(), app.fixedTuple(), app.readsProcessArguments(),
+                app.iterationBridges(), app.privateIterationDispatch(), app.privateCursorDispatch(), app.historicalRuntime());
     }
     private SuperInvocation superInvocation(SuperInvocation invocation) {
         if (invocation == null) return null;

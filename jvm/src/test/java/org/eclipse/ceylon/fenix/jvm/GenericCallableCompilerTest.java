@@ -46,15 +46,15 @@ class GenericCallableCompilerTest {
                 sources.add(new SourceUnit(relative.toString(),relative.getParent().toString().replace('\\','.'),Files.readString(path)));
             }
         }
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("canonical")));
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("canonical")));
         var classes=objects.helper.classes(result);
         var expected=Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n");
-        var run=objects.helper.tool("java","-cp",classes.toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals(expected,run.output());
         Path jar=temp.resolve("canonical.jar");
         var pack=objects.helper.tool("jar","--create","--file",jar.toString(),"--main-class",result.mainClass(),"-C",classes.toString(),".");
         assertEquals(0,pack.exit(),pack.output());
-        var launch=objects.helper.tool("java","-jar",jar.toString());
+        var launch=objects.helper.runJava("-jar",jar.toString());
         assertEquals(0,launch.exit(),launch.output());assertEquals(expected,launch.output());
     }
     @Test void nestedInputsResultsAndApplications() throws Exception {
@@ -112,7 +112,7 @@ class GenericCallableCompilerTest {
             var checked=org.eclipse.ceylon.compiler.typechecker.semantic.CeylonTypechecker.check(units);
             assertTrue(checked.successful(),checked.diagnostics().toString());
             var out=temp.resolve("projection"+objects.helper.sequence++);
-            var result=CeylonJvmCompiler.compile(units,new JvmCompileOptions(new EntryPoint("","run"),out),
+            var result=CeylonJvmCompiler.compile(units,RuntimeTestInputs.options(new EntryPoint("","run"),out),
                     app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
             assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
             assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic.Origin.UNSUPPORTED
@@ -138,7 +138,7 @@ class GenericCallableCompilerTest {
         for(String source:List.of("Integer f("+integers+")=>1;", "Integer f()("+integers+")=>1;", "Boolean f("+bools+")()=>"+uses+";")) {
             var out=temp.resolve("slot"+objects.helper.sequence++);
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("slot.ceylon","",source+" shared void run(){}")),
-                    new JvmCompileOptions(new EntryPoint("","run"),out),app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
+                    RuntimeTestInputs.options(new EntryPoint("","run"),out),app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
             assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
             assertTrue(result.diagnostics().stream().anyMatch(d->d.line()>0&&d.column()>0&&d.message().contains("parameter-slot limit")),result.diagnostics().toString());
         }
@@ -160,7 +160,7 @@ class GenericCallableCompilerTest {
             """;
         var units=List.of(new SourceUnit("layout.ceylon","",source));
         var out=temp.resolve("layout");
-        var result=CeylonJvmCompiler.compile(units,new JvmCompileOptions(new EntryPoint("","run"),out),app->{
+        var result=CeylonJvmCompiler.compile(units,RuntimeTestInputs.options(new EntryPoint("","run"),out),app->{
             assertEquals(5,app.functions().size());
             assertInstanceOf(ScalarIr.Variable.class,app.functions().get(0).result());
             var first=(ScalarIr.Callable)app.functions().get(0).parameters().get(0).type();
@@ -176,12 +176,12 @@ class GenericCallableCompilerTest {
         },stage->{});
         objects.helper.classes(result);
         var race=temp.resolve("race");
-        assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(units,new JvmCompileOptions(new EntryPoint("","run"),race),new JavaEmitter()::emit,stage->{
+        assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(units,RuntimeTestInputs.options(new EntryPoint("","run"),race),new JavaEmitter()::emit,stage->{
             try{Files.createDirectory(race);Files.writeString(race.resolve("sentinel"),"kept");}catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
         }));
         assertEquals("kept",Files.readString(race.resolve("sentinel")));
         var failure=assertThrows(IllegalStateException.class,()->CeylonJvmCompiler.compile(units,
-                new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("failure")),app->{
+                RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("failure")),app->{
                     var emitted=new JavaEmitter().emit(app);
                     return new JavaEmitter.Output(emitted.source()+" invalid Java",emitted.sourceMap(),emitted.referencedTypes());
                 },stage->{throw new AssertionError("publication reached");}));
@@ -199,7 +199,7 @@ class GenericCallableCompilerTest {
         var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("java.ceylon","","""
                 import demo {Ref} T() keep<T>(T x)=>()=>x;
                 void unused(Ref x){keep<Ref>(x);}shared void run(){}
-                """)),new JvmCompileOptions(new EntryPoint("","run"),out,
+                """)),RuntimeTestInputs.options(new EntryPoint("","run"),out,
                     new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
                 app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
         assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
@@ -211,7 +211,7 @@ class GenericCallableCompilerTest {
                 Boolean test(Label x)=>Numbers.next()==42;
                 shared void run(){print(use<Label>(test)(Label()));}
                 """));
-        var options=new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("mutated"),
+        var options=RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("mutated"),
                 new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency)));
         assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(units,options,app->{
             try{Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
@@ -252,12 +252,12 @@ class GenericCallableCompilerTest {
             """;
         String expected="make1\nmake2\nmake3\nmake4\nready\none\ntwo\nthree\ntrue\ntrue\nfour\ntrue\none\ntwo\nthree\ntrue\none\ntwo\ntrue\ntrue\ntrue\none\ntwo\ntrue\ntrue\ntrue\ntrue\nfalse\n";
         String pinned=org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d->d.name().equals("comparing")).findFirst().orElseThrow().source();
-        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),new JvmCompileOptions(new EntryPoint("app","run"),temp.resolve("listed-positive")),app->{
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit(pinned,"app",source)),RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("listed-positive")),app->{
             assertEquals(1,app.functions().stream().filter(f->f.location().source().equals(pinned)).count());
             assertEquals(1,app.closures().stream().filter(c->c.location().source().equals(pinned)&&c.captures().stream().anyMatch(p->p.type() instanceof ScalarIr.CallbackPack)).count());
             return new JavaEmitter().emit(app);
         },stage->{});
-        var run=objects.helper.tool("java","-cp",objects.helper.classes(result).toString(),result.mainClass());
+        var run=objects.helper.runJava("-cp",objects.helper.classes(result).toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals(expected,run.output());
         var map=Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
         for(int line:List.of(37,38,39,40,44)) assertTrue(map.contains("/comparing.ceylon\t"+line+"\t"),map);
@@ -286,7 +286,7 @@ class GenericCallableCompilerTest {
         var checked=org.eclipse.ceylon.compiler.typechecker.semantic.CeylonTypechecker.check(sources);
         assertTrue(checked.successful(),checked.diagnostics().toString());
         var out=temp.resolve("pack-rejections");
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
                 app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
         assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
         for(var source:sources.subList(0,sources.size()-1))assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())
@@ -305,7 +305,7 @@ class GenericCallableCompilerTest {
         }
         sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         var out=temp.resolve("pack-syntax");
-        var result=CeylonJvmCompiler.compile(sources,new JvmCompileOptions(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
                 app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");});
         assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
         for(var source:sources.subList(0,sources.size()-1))assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())&&d.line()>0&&d.column()>0),source.sourceName()+result.diagnostics());

@@ -2,7 +2,6 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Proxy;
-import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -42,10 +41,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("tuple-let");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 rhs
@@ -62,7 +61,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 tag
                 1
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var type = privateClass(program, fixedTupleSlots(app).sequential());
@@ -85,9 +84,9 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                     let ([number,word] = make(0));
                     print(word);
                 }
-                """)), new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-let-failure")));
+                """)), RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("tuple-let-failure")));
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(1, run.exit(), run.output());
         assertTrue(run.output().startsWith("before\nrhs\n"), run.output());
         assertTrue(run.output().contains("ArithmeticException"), run.output());
@@ -174,10 +173,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("tuple-split");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 0
@@ -214,7 +213,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 0
                 1
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var pack = sourceMethod(program, app, fixture, " pack(");
@@ -339,10 +338,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("open-tuple-measure");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 2
@@ -368,7 +367,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 5
                 0
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var pack = sourceMethod(program, app, fixture, " pack(");
@@ -502,10 +501,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("open-tuple-span");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 2
@@ -543,7 +542,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 2
                 3
                 """, run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var pack = sourceMethod(program, app, fixture, " pack(");
@@ -670,11 +669,11 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("tuple-reversal");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
         var app = ir[0];
-        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(output.resolve("classes"))) {
             var program = loader.loadClass(compiled.mainClass());
             var pack = sourceMethod(program, app, fixture, " pack(");
             var reverse = sourceMethod(program, app, fixture, " reverseTuple(");
@@ -685,9 +684,9 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             var slots = fixedTupleSlots(app);
             var sequence = privateClass(program, slots.sequential());
             var sizeSlot = sequenceSizeSlot(sequence);
-            var integer = loader.loadClass(compiled.mainClass() + "$$integerBox").getDeclaredConstructor(long.class);
-            integer.setAccessible(true);
-            var seven = integer.newInstance(7L);
+            var integer = loader.loadClass("ceylon.language.Integer");
+            RuntimeTestInputs.assertLanguageOrigin(integer);
+            var seven = integer.getMethod("instance", long.class).invoke(null, 7L);
             var failure = new IllegalStateException("terminal size");
             var throwsOnSize = new java.util.concurrent.atomic.AtomicBoolean();
             var terminal = Proxy.newProxyInstance(loader, new Class<?>[]{privateClass(program, slots.sequence())}, (proxy, method, args) -> {
@@ -728,7 +727,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
             assertEquals(List.of("size", "size", "index 1", "index 0", "index 1"), trace);
         }
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 1
@@ -866,14 +865,14 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var ir = new ScalarIr.Application[1];
         var output = temp.resolve("tuple-spread");
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
         var sourceMap = Files.readString(output.resolve("source-map.tsv"));
         assertTrue(sourceMap.contains("/Sequence.ceylon\t182\t"), sourceMap);
         assertTrue(sourceMap.contains("/Empty.ceylon\t211\t"), sourceMap);
         var app = ir[0];
-        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(output.resolve("classes"))) {
             var program = loader.loadClass(compiled.mainClass());
             var spread = sourceMethod(program, app, fixture, " spread(");
             var lead = sourceMethod(program, app, fixture, " lead(");
@@ -989,10 +988,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("native-tuple-append");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 tag
@@ -1035,7 +1034,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 4
                 """, run.output());
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var slots = fixedTupleSlots(app);
@@ -1228,10 +1227,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var ir = new ScalarIr.Application[1];
         var output = temp.resolve("tuple-conversion");
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp",
+        var run = objects.helper.runJava("-cp",
                 objects.helper.classes(compiled).toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("3\nnull\npoint\nnull\npoint\n1\n2\n", run.output());
@@ -1239,7 +1238,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         assertTrue(sourceMap.contains("/Sequence.ceylon\t84\t"), sourceMap);
         assertTrue(sourceMap.contains("/ArraySequence.ceylon\t57\t"), sourceMap);
         var app = ir[0];
-        try (var loader = new URLClassLoader(new java.net.URL[]{output.resolve("classes").toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(output.resolve("classes"))) {
             var program = loader.loadClass(compiled.mainClass());
             var empty = sourceMethod(program, app, fixture, " canonical(").invoke(null);
             var pointFactory = sourceMethod(program, app, fixture, " point(");
@@ -1348,7 +1347,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("conversion-only");
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", """
                 shared void run() { value converted = {7,8}.sequence().tuple(); print(converted.first); }
-                """)), new JvmCompileOptions(new EntryPoint("", "run"), output));
+                """)), RuntimeTestInputs.options(new EntryPoint("", "run"), output));
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
         assertTrue(Files.isRegularFile(output.resolve("classes/org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.class")));
         RejectionBatch.reject(temp.resolve("tuple-conversion-uses"), List.of(
@@ -1389,16 +1388,15 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 """;
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-traversal")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("tuple-traversal")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var app = ir[0];
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp",
+        var run = objects.helper.runJava("-cp",
                 objects.helper.classes(compiled).toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("9\nnull\n4\n", run.output());
-        try (var loader = new URLClassLoader(new java.net.URL[] {
-                temp.resolve("tuple-traversal/classes").toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(temp.resolve("tuple-traversal/classes"))) {
             var program = loader.loadClass(CeylonJvmCompiler.MAIN_CLASS);
             var pair = sourceMethod(program, app, fixture, " make(").invoke(null);
             var tail = sourceMethod(program, app, fixture, " tail(").invoke(null, pair);
@@ -1459,10 +1457,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("closed-tuple-measure");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 7
@@ -1483,7 +1481,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
                 .contains("language/runtime/ceylon/language/Tuple.java\t352\t5"));
         assertFalse(Files.readString(output.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("$tupleSpan("));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var input = sourceMethod(program, app, fixture, " input(").invoke(null);
@@ -1599,10 +1597,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("directional-tuple");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 1
@@ -1619,7 +1617,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         for (int line : new int[]{402, 472, 484})
             assertTrue(map.contains("language/runtime/ceylon/language/Tuple.java\t" + line + "\t5"));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var input = sourceMethod(program, app, fixture, " tagged(").invoke(null);
@@ -1722,10 +1720,10 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         var output = temp.resolve("closed-tuple-span");
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
-                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("""
                 receiver
@@ -1747,7 +1745,7 @@ class TupleCompilerTest extends StreamCompilerTestSupport {
         assertTrue(Files.readString(output.resolve("source-map.tsv"))
                 .contains("language/runtime/ceylon/language/Tuple.java\t402\t5"));
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var app = ir[0];
             var input = sourceMethod(program, app, fixture, " input(").invoke(null);

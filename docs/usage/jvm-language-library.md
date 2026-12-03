@@ -5,6 +5,11 @@ link to the historical Ceylon language, common and model JARs. Provision those
 three pinned local inputs for the compiler options and JVM classpath.
 [Provision and run](jvm-execution.md#run-the-upstream-range-application)
 
+The historical JARs supply boxed numeric values, numeric protocol defaults,
+Array operations and language errors. Fenix's compiler distribution contains
+the compiler and its source-checking bootstrap. Compiled application and
+source-library JARs contain the caller's code.
+
 ## Compile independent Callable libraries
 
 Use the runtime variables from the range example and choose fresh output names.

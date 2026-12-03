@@ -1,6 +1,5 @@
 package org.eclipse.ceylon.fenix.jvm;
 
-import java.net.URLClassLoader;
 import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -13,10 +12,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/indexed-entries.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("indexed-entries")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("indexed-entries")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("homonym", "0", "left", "1", "missing", "2", "right", "0", "text",
                 "0", "direct", "1", "missing", "0", "widened", "1", "missing", "built", "open", "open", "opened",
@@ -30,7 +29,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
             assertTrue(mappings.stream().anyMatch(mapping -> mapping.contains("/Iterable.ceylon\t" + line + "\t")),
                     "Missing original indexed source line " + line);
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var view = sourceMethod(program, ir[0], source, " failing(").invoke(null);
             var cursor = sourceMethod(program, ir[0], source, " open(").invoke(null, view);
@@ -170,10 +169,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 """;
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("indexed-owners")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("indexed-owners")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("true", "direct input", "direct ready", "0", "tag", "0", "tag",
                 "null input", "widened ready", "0", "missing", "0", "missing", "finished", "empty", "0", "42", "0", "word"),
@@ -182,7 +181,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         for (String original : List.of("Empty.ceylon\t89\t", "Singleton.ceylon\t14\t",
                 "Singleton.ceylon\t60\t", "Singleton.ceylon\t209\t"))
             assertTrue(mappings.contains("/" + original), mappings);
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var empty = sourceMethod(program, ir[0], source, " emptyOwner(").invoke(null);
             assertSame(empty, sourceMethod(program, ir[0], source, " directEmpty(").invoke(null));
@@ -238,7 +237,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("built", "name a", "1", "a", "name b", "2", "b", "20", "name c", "3", "c", "30",
                 "outer", "break", "name a", "1", "a", "outer", "empty else", "1", "1", "paired else",
@@ -264,10 +263,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/adjacent-pairs.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("adjacent-pairs")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("adjacent-pairs")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("built", "open source", "source", "first opened", "open source", "source", "second opened",
                 "source", "12", "source", "23", "source", "12", "source", "finished", "source", "finished",
@@ -280,7 +279,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                     "Missing original Iterable.ceylon line " + line);
         assertTrue(mappings.stream().anyMatch(line -> line.contains("/Empty.ceylon\t98\t")), "Missing original Empty.paired");
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var empty = sourceMethod(program, ir[0], source, " emptyValue(").invoke(null);
             assertSame(empty, sourceMethod(program, ir[0], source, " exactEmpty(").invoke(null));
@@ -317,7 +316,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 """);
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("3\n3\n5\n5\n-1\n-2\n7\n7\n", run.output());
     }
@@ -333,10 +332,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 """;
         var ir = new ScalarIr.Application[1];
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("adjacent-nullability")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("adjacent-nullability")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(result);
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(result.mainClass());
             for (var name : List.of("present", "nullable")) {
                 var pair = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
@@ -363,10 +362,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-pairs.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("zip-pair-streams")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("zip-pair-streams")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("zipped", "source a", "a", "1", "source b", "b", "2",
                 "replay", "source a", "a", "1", "source b", "b", "2", "11", "22", "10", "40",
@@ -375,7 +374,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         assertTrue(mappings.stream().anyMatch(line -> line.contains("/zip.ceylon\t56\t")), mappings.toString());
         assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t50\t")), mappings.toString());
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var stream = sourceMethod(program, ir[0], source, " make(").invoke(null);
             var open = sourceMethod(program, ir[0], source, " open(");
@@ -450,10 +449,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 """;
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("tuple-callables")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("tuple-callables")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-Xverify:all", "-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("left\n2\n3\nright\n-1\nnullable\ntrue\n7\nfallback\n4\n40\n5\n50\n4\n40\n5\n50\n", run.output());
         var shapes = new HashSet<List<ScalarIr.Kind>>();
@@ -471,10 +470,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/zip-entries.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("zip-entry-streams")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("zip-entry-streams")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of(
                 "built", "keys open", "items open", "keys pull", "items pull", "a", "1",
@@ -490,7 +489,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         assertTrue(mappings.stream().anyMatch(line -> line.contains("/zip.ceylon\t32\t34")), mappings.toString());
         assertTrue(mappings.stream().anyMatch(line -> line.contains("/pairs.ceylon\t50\t")), mappings.toString());
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             var stream = sourceMethod(program, ir[0], source, " make(").invoke(null);
             var open = sourceMethod(program, ir[0], source, " open(");
@@ -526,7 +525,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/fixed-pair-streams.ceylon"));
         var compiled = objects.helper.compile(source);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("constructed", "label a", "100", "a", "1",
                 "replay", "label a", "100", "a", "1", "label b", "200", "b", "2",
@@ -555,10 +554,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/fixed-pair-map.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("fixed-pair-map")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("fixed-pair-map")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("constructed", "opened",
                 "label pull first", "reading pull", "first", "label pull first", "reading pull", "1",
@@ -572,13 +571,11 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         assertEquals(1, ir[0].producers().stream().filter(producer -> producer.location().source().endsWith("/Iterable.ceylon")
                 && producer.location().line() == 409 && producer.ownerCapture()
                 && producer.resultApplication().streamAbsence() == ScalarIr.StreamAbsence.OPEN).count());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
             for (String maker : List.of("nonemptyView", "emptyView")) {
                 var view = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
-                var marker = view.getClass().getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
-                marker.setAccessible(true);
-                assertEquals(maker.equals("emptyView"), marker.invoke(view), maker);
+                RuntimeTestInputs.assertIterableAbsence(view, maker.equals("emptyView"));
             }
         }
     }
@@ -608,7 +605,8 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                     value retained = ([String,Integer] row) => render(row);
                     return views().map(retained);
                 }
-                {String?+} nullable() => {["present",1]}.map<String?>(([String,Integer] row) => row[0]);
+                {String?+} nullable() => {["present",1],["absent",2]}.map<String?>(([String,Integer] row) =>
+                        if (row[1] == 1) then row[0] else null);
                 {String+} nonnull() => {["definite",2]}.map(([String,Integer] row) => row[0]);
                 {String?*} listedNullable() {
                     Recipe recipe = Choice();
@@ -616,7 +614,6 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 }
                 {[String,Integer]*} relay({[String,Integer]*} input) => input;
                 {String*} projectedEmpty() => relay([]).map(([String,Integer] row) => row[0]);
-                [] canonicalEmpty() => [];
                 shared void run() {
                     value view = selected();
                     Recipe recipe = Choice();
@@ -626,28 +623,25 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                     for (word in view) { print(word else "missing"); }
                     for (word in additional) { print(word); }
                     for (word in nullable()) { print(word else "missing"); }
+                    for (word in listedNullable()) { print(word else "missing"); }
                     for (word in nonnull()) { print(word); }
                 }
                 """;
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("private-projection")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("private-projection")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "-Xverify:all", "--limit-modules", "java.base",
+        var run = objects.helper.runJava("-Xverify:all",
                 "-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("actual", "chosen", "ready", "apply", "independent", "apply", "independent",
-                "encode", "other", "present", "definite"), run.output().lines().toList());
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+                "encode", "other", "present", "missing", "chosen", "other", "definite"), run.output().lines().toList());
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
-            for (var name : List.of("selected", "nullable", "listedNullable", "nonnull")) {
-                var view = sourceMethod(program, ir[0], source, " " + name + "(").invoke(null);
-                var marker = view.getClass().getMethod(ScalarIr.SEQUENCE_ADMITS_NULL);
-                marker.setAccessible(true);
-                assertEquals(!name.equals("nonnull"), marker.invoke(view), name);
-            }
-            var empty = sourceMethod(program, ir[0], source, " canonicalEmpty(").invoke(null);
+            var stockEmpty = loader.loadClass("ceylon.language.empty_");
+            RuntimeTestInputs.assertLanguageOrigin(stockEmpty);
+            var empty = stockEmpty.getMethod("get_").invoke(null);
             var projected = sourceMethod(program, ir[0], source, " projectedEmpty(").invoke(null);
             assertSame(empty, projected);
         }
@@ -743,7 +737,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/unzip-pairs.ceylon"));
         var compiled = objects.helper.compile(source);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("argument", "ready",
                 "labels first", "label first", "reading pull", "first", "label chosen", "reading pull", "chosen",
@@ -790,7 +784,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/optional-fixed-pairs.ceylon"));
         var compiled = objects.helper.compile(source);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("label evaluated", "chosen", "2", "reading evaluated", "2", "missing reading", "no pair"),
                 run.output().lines().toList());
@@ -813,7 +807,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/find-pair.ceylon"));
         var compiled = objects.helper.compile(source);
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("nullable listed", "2", "missing reading", "heterogeneous", "chosen", "2",
                 "early match", "left argument", "right argument", "left open", "right open",
@@ -950,10 +944,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/map-pairs-absence.ceylon"));
         var ir = new ScalarIr.Application[1];
         var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("map-pair-absence")),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("map-pair-absence")),
                 app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
         var classes = objects.helper.classes(compiled);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of(
                 "listed built", "forwarded", "map", "11", "map", "22",
@@ -963,18 +957,12 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 "both built", "left open", "right open", "left pull", "right pull", "map", "11", "left pull"),
                 run.output().lines().toList());
 
-        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(classes)) {
             var program = loader.loadClass(compiled.mainClass());
-            var owners = new HashSet<Class<?>>();
             for (var maker : List.of("makeExact", "makeLeftMaybe", "makeRightMaybe", "makeBothMaybe")) {
                 var stream = sourceMethod(program, ir[0], source, " " + maker + "(").invoke(null);
-                var type = stream.getClass();
-                owners.add(type);
-                var marker = type.getMethod(ScalarIr.STREAM_PERMITS_EMPTY);
-                marker.setAccessible(true);
-                assertEquals(!maker.equals("makeExact"), marker.invoke(stream), maker);
+                RuntimeTestInputs.assertIterableAbsence(stream, !maker.equals("makeExact"));
             }
-            assertEquals(4, owners.size());
         }
     }
 
@@ -995,7 +983,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var result = objects.helper.compile(source, dependency);
         var classes = objects.helper.classes(result);
         var cp = classes + java.io.File.pathSeparator + dependency;
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var run = objects.helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of(
                 "left source", "right source", "mapper factory", "constructed",
@@ -1007,7 +995,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 "left open", "right open", "left pull", "right pull", "mapper", "11",
                 "left pull", "right pull", "mapper", "22", "left pull", "right pull", "after pulls"),
                 run.output().lines().toList());
-        var empty = objects.helper.tool("java", "-Dmode=2", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var empty = objects.helper.runJava("-Dmode=2", "-cp", cp, result.mainClass());
         assertEquals(0, empty.exit(), empty.output());
         assertEquals(List.of("left source", "right source", "mapper factory", "constructed", "left open", "right open",
                 "first opened", "left pull", "after pulls"), empty.output().lines().toList());
@@ -1036,44 +1024,31 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
 
     @Test void nullablePairedInputsKeepTheirExactSignaturesAndTreatNullAsData() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/nullable-pairs.ceylon"));
-        var configured = System.getenv("FENIX_BOOTSTRAP_LIB");
-        var bootstrap = configured != null && !configured.isBlank() ? Path.of(configured)
-                : Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib");
-        var runtime = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
-        var support = List.of(bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"),
-                bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));
         var expected = List.of("true", "-1", "10", "true", "false", "10", "-2", "20", "2", "true",
                 "left open", "right open", "left pull", "right pull", "-3", "-4",
                 "left pull", "right pull", "2", "2", "left pull", "false",
                 "a", "1", "b", "2", "true", "true", "7", "22", "21");
-        for (boolean linked : List.of(false, true)) {
-            var output = temp.resolve(linked ? "linked-pairs" : "embedded-pairs");
-            var options = new JvmCompileOptions(new EntryPoint("", "run"), output,
-                    new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(linked ? support : List.of()), linked ? runtime : null);
-            var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("nullable-pairs.ceylon", "", source)), options,
-                    app -> {
-                        var predicates = app.functions().stream().filter(f -> f.location() != null
-                                && f.location().source().endsWith("/pairs.ceylon") && f.location().line() == 126).toList();
-                        assertEquals(5, predicates.size());
-                        assertEquals(5, predicates.stream().map(ScalarIr.Function::binding).distinct().count());
-                        var nullableInteger = new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER);
-                        var signatures = predicates.stream().map(f ->
-                                ((ScalarIr.Callable) f.parameters().getLast().type()).parameters().stream()
-                                        .map(ScalarIr.Logical::carrier).toList()).collect(java.util.stream.Collectors.toSet());
-                        assertEquals(Set.of(List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.INTEGER),
-                                List.of(nullableInteger, ScalarIr.Kind.INTEGER), List.of(ScalarIr.Kind.INTEGER, nullableInteger),
-                                List.of(nullableInteger, nullableInteger), List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER)), signatures);
-                        return new JavaEmitter().emit(app);
-                    }, stage -> {});
-            var cp = objects.helper.classes(result).toString();
-            if (linked) {
-                cp += java.io.File.pathSeparator + runtime;
-                for (var dependency : support) cp += java.io.File.pathSeparator + dependency;
-            }
-            var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
-            assertEquals(0, run.exit(), run.output());
-            assertEquals(expected, run.output().lines().toList());
-        }
+        var output = temp.resolve("linked-pairs");
+        var options = RuntimeTestInputs.options(new EntryPoint("", "run"), output);
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("nullable-pairs.ceylon", "", source)), options,
+                app -> {
+                    var predicates = app.functions().stream().filter(f -> f.location() != null
+                            && f.location().source().endsWith("/pairs.ceylon") && f.location().line() == 126).toList();
+                    assertEquals(5, predicates.size());
+                    assertEquals(5, predicates.stream().map(ScalarIr.Function::binding).distinct().count());
+                    var nullableInteger = new ScalarIr.OptionalValue(ScalarIr.Kind.INTEGER);
+                    var signatures = predicates.stream().map(f ->
+                            ((ScalarIr.Callable) f.parameters().getLast().type()).parameters().stream()
+                                    .map(ScalarIr.Logical::carrier).toList()).collect(java.util.stream.Collectors.toSet());
+                    assertEquals(Set.of(List.of(ScalarIr.Kind.INTEGER, ScalarIr.Kind.INTEGER),
+                            List.of(nullableInteger, ScalarIr.Kind.INTEGER), List.of(ScalarIr.Kind.INTEGER, nullableInteger),
+                            List.of(nullableInteger, nullableInteger), List.of(ScalarIr.Kind.STRING, ScalarIr.Kind.INTEGER)), signatures);
+                    return new JavaEmitter().emit(app);
+                }, stage -> {});
+        var cp = objects.helper.classes(result).toString();
+        var run = objects.helper.runJava("-cp", cp, result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals(expected, run.output().lines().toList());
     }
 
     @Test void foldPairsThreadsItsOriginalIntegerAccumulatorInOrder() throws Exception {
@@ -1088,7 +1063,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var result = objects.helper.compile(source, dependency);
         var classes = objects.helper.classes(result);
         var cp = classes + java.io.File.pathSeparator + dependency;
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var run = objects.helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("33",
                 "left argument", "right argument", "initial", "callback factory", "left open", "right open",
@@ -1099,7 +1074,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 "left argument", "right argument", "initial", "callback factory", "left open", "right open",
                 "left pull", "right pull", "7", "1703"), run.output().lines().toList());
 
-        var failing = objects.helper.tool("java", "-Dfail=true", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var failing = objects.helper.runJava("-Dfail=true", "-cp", cp, result.mainClass());
         assertEquals(1, failing.exit(), failing.output());
         var lines = failing.output().lines().toList();
         var trace = List.of("left argument", "right argument", "initial", "callback factory", "left open", "right open",
@@ -1140,7 +1115,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var result = objects.helper.compile(source, dependency);
         var classes = objects.helper.classes(result);
         var cp = classes + java.io.File.pathSeparator + dependency;
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var run = objects.helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("11", "22",
                 "left argument", "right argument", "left open", "right open",
@@ -1149,7 +1124,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                 "left open", "right open", "left pull",
                 "left open", "right open", "left pull", "right pull", "done"), run.output().lines().toList());
 
-        var failing = objects.helper.tool("java", "-Dfail=true", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var failing = objects.helper.runJava("-Dfail=true", "-cp", cp, result.mainClass());
         assertEquals(1, failing.exit(), failing.output());
         var lines = failing.output().lines().toList();
         var trace = List.of("left argument", "right argument", "left open", "right open", "left pull", "right pull", "11");
@@ -1183,7 +1158,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/paired-predicates.ceylon"));
         var result = objects.helper.compile(source);
         var classes = objects.helper.classes(result);
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), result.mainClass());
+        var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("true",
                 "left open", "right open", "left pull", "right pull", "1", "10",
@@ -1236,7 +1211,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/ordered-cursors.ceylon"));
         var result = objects.helper.compile(source, dependency);
         var cp = objects.helper.classes(result) + java.io.File.pathSeparator + dependency;
-        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
+        var run = objects.helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(List.of("33",
                 "left open", "right open", "left pull", "right pull", "left pull", "right pull",
@@ -1251,7 +1226,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         assertStageFailures(result, cp, 1, stages, stages);
         assertStageFailures(result, cp, 2, List.of("left open", "right open", "left pull", "1", "right pull"), stages);
 
-        var exhausted = objects.helper.tool("java", "-Dmode=3", "-Dfail=right pull", "-cp", cp, result.mainClass());
+        var exhausted = objects.helper.runJava("-Dmode=3", "-Dfail=right pull", "-cp", cp, result.mainClass());
         assertEquals(0, exhausted.exit(), exhausted.output());
         assertEquals(List.of("left open", "right open", "left pull", "0",
                 "left open", "right open", "left pull", "unpaired"), exhausted.output().lines().toList());

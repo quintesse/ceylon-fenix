@@ -2,7 +2,6 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.nio.file.*;
 import java.util.*;
-import java.net.URLClassLoader;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.junit.jupiter.api.*;
@@ -92,7 +91,7 @@ class InterfaceImplementationCompilerTest {
     }
     @Test void generatedSelfReturnsOriginalReceiver() throws Exception {
         var result = helper.compile("interface I {shared I self()=>this;} class C() satisfies I {} shared void run(){}");
-        try (var loader = new URLClassLoader(new java.net.URL[]{helper.classes(result).toUri().toURL()}, null)) {
+        try (var loader = RuntimeTestInputs.loader(helper.classes(result))) {
             var type = loader.loadClass(result.mainClass()+"$$t1");
             var constructor = type.getDeclaredConstructor(); constructor.setAccessible(true);
             var instance = constructor.newInstance();
@@ -101,9 +100,13 @@ class InterfaceImplementationCompilerTest {
             assertTrue(method.isDefault()); assertSame(instance, method.invoke(instance));
         }
     }
-    @Test void unsupportedBodyIsAdmittedEvenWhenAlwaysOverriddenOrUnimplemented() throws Exception {
-        for(String suffix : List.of("", "class C() satisfies I {shared actual String f()=>\"ok\";}"))
-            objects.rejected("interface I {shared default String f(){value callable=f; print(callable); return \"x\";}}" + suffix + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
+    @Test void defaultCallableBodyCanBeUnusedOrOverridden() throws Exception {
+        var declaration = "interface I {shared default String f(){value callable=f; print(callable); return \"x\";}} ";
+        objects.execute(declaration + "shared void run(){}", "");
+        objects.execute(declaration + """
+            class C() satisfies I {shared actual String f()=>"ok";}
+            shared void run(){print(C().f());}
+            """, "ok\n");
     }
     @Test void frontendOwnsIllegalDefaultRefinements() throws Exception {
         RejectionBatch.reject(temp.resolve("semantic"), List.of(
@@ -155,7 +158,7 @@ class InterfaceImplementationCompilerTest {
             """, "snapshot\nsnapshot\nempty\n",dep);
         for (String body:List.of("receiver().add(later(),later());", "C().add(Effects.fail(),later());", "C().work();")) {
             var result=helper.compile(common+"shared void run(){"+body+"}",dep);
-            var execution=helper.tool("java","-cp",helper.classes(result)+java.io.File.pathSeparator+dep,result.mainClass());
+            var execution=helper.runJava("-cp",helper.classes(result)+java.io.File.pathSeparator+dep,result.mainClass());
             assertNotEquals(0,execution.exit()); assertTrue(execution.output().contains("IllegalStateException: failed"));
             assertFalse(execution.output().contains("LATER"),execution.output());
             assertFalse(execution.output().contains("BODY"),execution.output());
@@ -192,7 +195,7 @@ class InterfaceImplementationCompilerTest {
                 var output=temp.resolve("reject-collision"+helper.sequence++);
                 assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
                     List.of(new SourceUnit("collision.ceylon","",collisionSource)),
-                    new JvmCompileOptions(new EntryPoint("","run"),output,
+                    RuntimeTestInputs.options(new EntryPoint("","run"),output,
                         new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
                     app->{fail("collision emitted"); return null;},stage->fail("collision published")));
                 assertFalse(Files.exists(output));
@@ -201,17 +204,12 @@ class InterfaceImplementationCompilerTest {
         }
     }
 
-    @Test void defaultedInheritedTargetsDiagnoseBothReceiverKinds() throws Exception {
-        String declaration="interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}";
-        for(boolean before:List.of(false)) for(String argument:List.of(""))
-            for(String call:List.of("i.f(","C().f(")) {
-                String caller="void unused(){I i=C(); print("+call+argument+"));}";
-                String source=(before?caller+"\n"+declaration:declaration+"\n"+caller)+"\nshared void run(){}";
-                var result=objects.rejected(source,Diagnostic.Origin.UNSUPPORTED);
-                int line=before?1:2; int column=caller.indexOf(call)+1;
-                assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.UNSUPPORTED
-                    &&d.line()==line &&d.column()==column &&d.message().contains("Defaulted and sequenced")),result.diagnostics().toString());
-            }
+    @Test void defaultedInheritedTargetsDispatchThroughBothReceiverKinds() throws Exception {
+        var declaration = "interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}";
+        for (String receiver : List.of("i", "C()")) {
+            var entry = "shared void run(){I i=C(); print(" + receiver + ".f());}";
+            objects.execute(declaration + "\n" + entry, "x\n");
+        }
     }
 
 }

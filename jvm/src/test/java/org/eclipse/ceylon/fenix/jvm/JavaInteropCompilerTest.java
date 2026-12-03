@@ -27,7 +27,7 @@ class JavaInteropCompilerTest {
         Files.writeString(src, code);
         var compiler = ToolProvider.getSystemJavaCompiler();
         try (var fm = compiler.getStandardFileManager(null, null, null)) {
-            fm.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of(dependencies));
+            fm.setLocationFromPaths(StandardLocation.CLASS_PATH, RuntimeTestInputs.classPath(List.of(dependencies)));
             fm.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
             fm.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(root));
             assertTrue(compiler.getTask(null, fm, null, List.of("--release", "25", "-proc:none"), null, fm.getJavaFileObjects(src)).call());
@@ -51,9 +51,31 @@ class JavaInteropCompilerTest {
     }
     JvmCompileResult compile(String source, Path... deps) throws Exception {
         return CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
-                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("app" + sequence++), new JavaDependencyInputs(List.of(deps))));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("app" + sequence++), new JavaDependencyInputs(List.of(deps))));
     }
     record Run(int exit, String output) {}
+    Run runJava(String... arguments) throws Exception {
+        var args = new ArrayList<>(List.of(arguments));
+        for (int i = 0; i < args.size(); i++) {
+            if (args.get(i).equals("-cp") || args.get(i).equals("--class-path")) {
+                args.set(i + 1, RuntimeTestInputs.classPath(args.get(i + 1)));
+                break;
+            }
+            if (args.get(i).equals("-jar")) {
+                var path = args.get(i + 1);
+                try (var jar = new JarFile(path)) {
+                    var main = jar.getManifest().getMainAttributes().getValue(Attributes.Name.MAIN_CLASS);
+                    assertNotNull(main, "Packaged program must declare its main class");
+                    args.set(i, "-cp");
+                    args.set(i + 1, RuntimeTestInputs.classPath(path));
+                    args.add(i + 2, main);
+                }
+                break;
+            }
+        }
+        return tool("java", args.toArray(String[]::new));
+    }
+
     Run tool(String executable, String... args) throws Exception {
         var cmd = new ArrayList<String>(); cmd.add(Path.of(System.getProperty("java.home"),"bin",executable).toString()); cmd.addAll(List.of(args));
         var log = temp.resolve("process" + sequence++ + ".log");
@@ -80,13 +102,13 @@ class JavaInteropCompilerTest {
             """;
         for (var dependency : List.of(root, jar)) {
             var result = compile(source, dependency); var classes = classes(result);
-            var run = tool("java", "-cp", classes + File.pathSeparator + dependency, result.mainClass());
+            var run = runJava("-cp", classes + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output()); assertEquals("42\ntrue\ntrue\n42\n7\n12\n3\nfalse\ntrue\n4\n8\n-2\n0\n", run.output());
             assertFalse(Files.exists(classes.resolve("demo")));
             var bytecode = tool("javap", "-c", "-p", "-classpath", classes.toString(), result.mainClass());
             assertEquals(0, bytecode.exit()); assertTrue(bytecode.output().contains("demo/Numbers.twice:(J)J"), bytecode.output());
             assertTrue(bytecode.output().contains("demo/Logic.choose:(ZJJ)J"));
-            var missing = tool("java", "-cp", classes.toString(), result.mainClass());
+            var missing = runJava("-cp", classes.toString(), result.mainClass());
             assertNotEquals(0, missing.exit()); assertTrue(missing.output().contains("NoClassDefFoundError: demo/Numbers"));
         }
         Files.move(jar, temp.resolve("released.jar"));
@@ -99,8 +121,8 @@ class JavaInteropCompilerTest {
         var second = new SourceUnit("helper.ceylon", "", "Integer twice(Integer n)=>n;");
         for (boolean reverse : List.of(false,true)) {
             var result = CeylonJvmCompiler.compile(reverse?List.of(second,first):List.of(first,second),
-                    new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
-            var run = tool("java","-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
+                    RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
+            var run = runJava("-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
             assertEquals(0,run.exit(),run.output()); assertEquals("85\n",run.output());
         }
     }
@@ -110,19 +132,19 @@ class JavaInteropCompilerTest {
         javac(root,"demo.Owner","package demo; public final class Owner {public static long answer(){return hidden.Helper.answer();}}",support);
         javac(root,"demo.Bomb","package demo; public final class Bomb {static {if(true)throw new Error(\"INITIALIZED\");} public static long answer(){return 1;}}");
         var result = compile("import demo { Owner } shared void run(){print(Owner.answer());}",root);
-        var missing = tool("java","-cp",classes(result)+File.pathSeparator+root,result.mainClass());
+        var missing = runJava("-cp",classes(result)+File.pathSeparator+root,result.mainClass());
         assertNotEquals(0,missing.exit()); assertTrue(missing.output().contains("hidden/Helper"));
-        var linked = tool("java","-cp",classes(result)+File.pathSeparator+root+File.pathSeparator+support,result.mainClass());
+        var linked = runJava("-cp",classes(result)+File.pathSeparator+root+File.pathSeparator+support,result.mainClass());
         assertEquals(0,linked.exit(),linked.output()); assertEquals("42\n",linked.output());
         var bomb = compile("import demo { Bomb } shared void run(){print(Bomb.answer());}",root);
-        var exploding = tool("java","-cp",classes(bomb)+File.pathSeparator+root,bomb.mainClass());
+        var exploding = runJava("-cp",classes(bomb)+File.pathSeparator+root,bomb.mainClass());
         assertNotEquals(0,exploding.exit()); assertTrue(exploding.output().contains("INITIALIZED"));
     }
     @Test void dependencyPreflightBeforeSyntaxAndChangedRootBeforeJavac() throws Exception {
-        var missing = new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("missing-app"),new JavaDependencyInputs(List.of(temp.resolve("missing"))));
+        var missing = RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("missing-app"),new JavaDependencyInputs(List.of(temp.resolve("missing"))));
         assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","","object nope {}")),missing));
         var root = fixture(); var output = temp.resolve("changed-app");
-        var options = new JvmCompileOptions(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root)));
+        var options = RuntimeTestInputs.options(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root)));
         assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","","import demo { Numbers } shared void run(){print(Numbers.twice(21));}")), options,
                 app -> { try {Files.write(root.resolve("demo/Numbers.class"),new byte[]{1});} catch(IOException e){throw new UncheckedIOException(e);} return new JavaEmitter().emit(app); }, stage -> {}));
         assertFalse(Files.exists(output));
@@ -141,7 +163,7 @@ class JavaInteropCompilerTest {
                 "import demo { Numbers { twice } } shared void run(){}", "import demo { ... } shared void run(){}")) {
             Path output=temp.resolve("rejected"+sequence++);
             var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","",text)),
-                    new JvmCompileOptions(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root))));
+                    RuntimeTestInputs.options(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(root))));
             assertFalse(result.successful(),text);assertNull(result.mainClass());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(output));
         }
     }
@@ -151,7 +173,7 @@ class JavaInteropCompilerTest {
                 + "; public final class Numbers {public static long twice(long n){return n*2;}}");
         for (var dependency : List.of(root)) {
             var result = compile(source, dependency);
-            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            var run = runJava("-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals("42\n", run.output());
         }
@@ -196,7 +218,7 @@ class JavaInteropCompilerTest {
                 assertTrue(checked.successful(), checked.diagnostics().toString());
                 Path output = temp.resolve("collision-app" + sequence++);
                 var error = assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(sources,
-                        new JvmCompileOptions(new EntryPoint("", "run"), output, inputs),
+                        RuntimeTestInputs.options(new EntryPoint("", "run"), output, inputs),
                         app -> { throw new AssertionError("Collision must be rejected before emission"); },
                         stage -> { throw new AssertionError("Collision must be rejected before publication"); }));
                 assertEquals(1, error.diagnostics().size());
@@ -248,8 +270,8 @@ class JavaInteropCompilerTest {
         var compiled = compile(source);
         var classes = classes(compiled);
         for (String name : List.of("InitializationError", "AssertionError", "Integer"))
-            assertTrue(Files.isRegularFile(classes.resolve("ceylon/language/" + name + ".class")));
-        var run = tool("java", "--limit-modules", "java.base", "-cp", classes.toString(), compiled.mainClass());
+            assertFalse(Files.exists(classes.resolve("ceylon/language/" + name + ".class")));
+        var run = runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals("8\n", run.output());
 
@@ -262,7 +284,7 @@ class JavaInteropCompilerTest {
         var objectApp = compile(object, unrelated);
         var objectClasses = classes(objectApp);
         assertFalse(Files.exists(objectClasses.resolve(holder.replace('.', '/') + ".class")));
-        var objectRun = tool("java", "--limit-modules", "java.base", "-cp", objectClasses.toString(), objectApp.mainClass());
+        var objectRun = runJava("-cp", objectClasses.toString(), objectApp.mainClass());
         assertEquals(0, objectRun.exit(), objectRun.output());
         assertEquals("42\n", objectRun.output());
     }
@@ -293,9 +315,9 @@ class JavaInteropCompilerTest {
             var inputs = new JavaDependencyInputs(List.of(dependency));
             var checked = CeylonTypechecker.check(sources, inputs);
             assertTrue(checked.successful(), checked.diagnostics().toString());
-            var result = CeylonJvmCompiler.compile(sources, new JvmCompileOptions(new EntryPoint("app", "run"),
+            var result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"),
                     temp.resolve("prefix-app" + sequence++), inputs));
-            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            var run = runJava("-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals("42\n", run.output());
         }
@@ -310,7 +332,7 @@ class JavaInteropCompilerTest {
         javac(root, "demo.Numbers", "package demo; public final class Numbers {public static long twice(long n){return " + body + ";}}", root);
         for (var dependency : List.of(root)) {
             var result = compile(source, dependency);
-            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            var run = runJava("-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals("42\n", run.output());
         }
@@ -348,7 +370,7 @@ class JavaInteropCompilerTest {
             """.replace("LARGE", large);
         for (var dependency : List.of(root, jar(root))) {
             var result = compile(source, dependency);
-            var run = tool("java", "-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
+            var run = runJava("-cp", classes(result) + File.pathSeparator + dependency, result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals("42\n42\n42\n", run.output());
             Path generated = result.artifacts().stream().filter(p -> p.toString().endsWith("Program.java")).findFirst().orElseThrow();
@@ -401,20 +423,24 @@ class JavaInteropCompilerTest {
                    .replace("PATH",report.toString().replace("\\","\\\\")).replace("FIDELITY",fidelity);
             var result=compile(source,dependency); var output=classes(result);
             assertFalse(Files.exists(report));
-            var run=tool("java","-cp",output+File.pathSeparator+dependency,result.mainClass());
+            var run=runJava("-cp",output+File.pathSeparator+dependency,result.mainClass());
             assertEquals(0,run.exit(),run.output()); assertEquals("order: 1:2:false\ntrue\n3\ntrue\n0\ndone\n",run.output());
             assertEquals("total: 42",Files.readString(report));
             assertArrayEquals(expected.getBytes(java.nio.charset.StandardCharsets.UTF_8),Files.readAllBytes(Path.of(report+".fidelity")));
             assertFalse(Files.exists(output.resolve("demo")));
             var bytecode=tool("javap","-c","-p","-classpath",output.toString(),result.mainClass());
             assertTrue(bytecode.output().contains("demo/Text.store:(Ljava/lang/String;Ljava/lang/String;)V"),bytecode.output());
-            var missing=tool("java","-cp",output.toString(),result.mainClass());
+            var missing=runJava("-cp",output.toString(),result.mainClass());
             assertNotEquals(0,missing.exit()); assertTrue(missing.output().contains("NoClassDefFoundError"));
         }
     }
-    @Test void nullableAndVoidValueUsesNeverReachJavac() throws Exception {
+    @Test void nullablePrintUsesTheRuntimeAndJavaVoidValueUsesNeverReachJavac() throws Exception {
         var root=textFixture();
-        for(String body:List.of("print(null);", "String? s=\"x\"; print(s);",
+        var printed = compile("import demo {T=Text} shared void run(){print(null); String? s=\"x\"; print(s);}", root);
+        var execution = runJava("-cp", classes(printed) + File.pathSeparator + root, printed.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("<null>\nx\n", execution.output());
+        for(String body:List.of(
                 "value x=T.done();", "Anything x=T.done();", "print(T.done());", "T.mixed(\"x\",T.done(),true);",
                 "if(T.done()){}", "value x=T.done()+1;", "return T.done();")) {
             String source="import demo {T=Text} shared void run(){"+body+"}";
@@ -438,8 +464,8 @@ class JavaInteropCompilerTest {
         var second=new SourceUnit("text.ceylon","","String text()=>\"42\";");
         for(boolean reverse:List.of(false,true)) {
             var result=CeylonJvmCompiler.compile(reverse?List.of(second,first):List.of(first,second),
-                    new JvmCompileOptions(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
-            var run=tool("java","-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
+                    RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(reverse?List.of(two,one):List.of(one,two))));
+            var run=runJava("-cp",classes(result)+File.pathSeparator+one+File.pathSeparator+two,result.mainClass());
             assertEquals(0,run.exit(),run.output()); assertEquals("22\n",run.output());
         }
     }
@@ -448,7 +474,7 @@ class JavaInteropCompilerTest {
         for(var dependency:List.of(root,jar(root))) {
             for(String body:List.of("T.fail(); T.done();", "T.mixed(\"first\",T.boom(),T.same(\"x\",\"x\")); T.done();")) {
                 var result=compile("import demo {T=Text} shared void run(){"+body+"}",dependency);
-                var run=tool("java","-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
+                var run=runJava("-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
                 assertEquals(1,run.exit(),run.output());
                 assertTrue(run.output().contains(body.startsWith("T.fail")?"IllegalStateException: VOID BODY":"IllegalArgumentException: ARGUMENT"),run.output());
                 assertFalse(run.output().contains("done\n")); assertFalse(run.output().contains("first:"));
@@ -487,8 +513,7 @@ class JavaInteropCompilerTest {
                     Fault.mark("after handler");
                 }
                 """, root);
-        try (var loader = new java.net.URLClassLoader(new java.net.URL[] { classes(compiled).toUri().toURL(), root.toUri().toURL() },
-                ClassLoader.getPlatformClassLoader())) {
+        try (var loader = RuntimeTestInputs.loader(classes(compiled), root)) {
             var utility = loader.loadClass("demo.Fault");
             var entry = loader.loadClass(compiled.mainClass()).getMethod("main", String[].class);
             var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> entry.invoke(null, (Object) new String[0]));
@@ -515,8 +540,8 @@ class JavaInteropCompilerTest {
         javac(root,"alpha.demo.Text","package alpha.demo; public final class Text {public static long size(java.lang.String s){return s.length();}}");
         String source="import demo {T=Text} import alpha.demo {U=Text} String identity(String text)=>text; shared void run(){T.mixed(identity(\"42\"),U.size(\"42\"),true);}";
         for(var dependency:List.of(root,jar(root))) {
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","user",source)), new JvmCompileOptions(new EntryPoint("user","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(List.of(dependency))));
-            var run=tool("java","-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
+            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon","user",source)), RuntimeTestInputs.options(new EntryPoint("user","run"),temp.resolve("app"+sequence++),new JavaDependencyInputs(List.of(dependency))));
+            var run=runJava("-cp",classes(result)+File.pathSeparator+dependency,result.mainClass());
             assertEquals(0,run.exit(),run.output()); assertEquals("42:2:true\n",run.output());
         }
     }

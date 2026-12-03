@@ -19708,3 +19708,146 @@ retirement for a local commit on the unmerged branch.
 [Round 4 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/evidence>)
 [Round 5 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-5-20261203/evidence>)
 [Independent stock cursor probe](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/stock-cursor>)
+
+### M24 JVM resource retirement
+
+The 2026-12-03 Round 1 sibling-free snapshot starts at `0d1da5c3` and
+contains 1,181 frozen non-Markdown inputs. It ran on Windows 11 with Temurin
+JDK 25.0.4.1 and the three explicit pinned historical JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in **536.3662532 seconds**. The three test tasks ran
+freshly and JVM finished last. CLI passed 111 of 145, JVM passed 325 of 441,
+and typechecker passed 174 of 174. The total is **610 passes, 150 failures
+and zero skips** across 760 tests. After mapping eight test renames,
+56 previously passing cases fail and three previously failing cases pass.
+Ninety-four existing failures remain. One builder-only test was replaced by
+the staged compiler inventory test.
+
+The wrapper was 16.935 seconds faster than the preceding approved
+553.302-second run and 119.892 seconds slower than the 416.474-second
+comparable pre-retirement run. The measured candidate is below M24's
+600-second growth cutoff and the 630-second budget. Future fixes may let more
+tests complete their later checks, so these timings apply to this snapshot.
+
+The final focused run passed the staged inventory, two Array CLI/JAR cases,
+retained view sorting, Array sort callback identity and List projection.
+Independent staged inventory scans excluded the exact 169 retired paths,
+three generated numeric ABI paths and the 166 retired non-license payload
+digests. The compiler classes and checker bootstrap remain staged. The live
+checkout, frozen input hashes and all three runtime pins matched after the run.
+
+[Frozen inputs, wrapper log, JUnit XML and review comparisons](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-1-20261203/evidence>)
+
+#### JVM resource retirement Round 2
+
+The 2026-12-03 sibling-free snapshot reran the same clean offline command on
+Windows 11 with Temurin JDK 25.0.4.1 and the same three historical JARs. The
+wrapper exited 1 in **469.3845803 seconds**. CLI passed 116 of 145, JVM passed
+378 of 441 and typechecker passed all 174 tests. All three test tasks ran
+freshly. The total is **668 passes, 92 failures and zero skips** across 760
+tests. The CLI test setup staged the compiler JARs before the failed check
+stopped the separate `:cli:prepareCompiler` task.
+
+The elapsed time fell 66.982 seconds from resource retirement Round 1 and
+83.917 seconds from the approved smaller archive Round 5. It is 52.911 seconds
+above the 416.474-second pre-retirement comparison. M24's sub-600-second rule
+applies and the run is within the 630-second budget. Matched passing median
+test times against Round 1 went from 2.594 to 2.207 seconds in CLI, 1.676 to
+1.286 in JVM and 0.208 to 0.211 in typechecker. The one change exceeding both
+five seconds and 25 percent was the nullable print and Java void test. It now
+executes the demonstrated nullable print in addition to its diagnostics and
+took 7.052 seconds versus 1.438 for the former failing refusal. No matched
+case met both thresholds against the approved Round 5.
+
+The focused checks covered all 56 newly failing tests from Round 1 and
+representative adjacent boundaries. The full run recovered those 56 tests
+and two more Round 1 failures. Compared with the approved smaller archive,
+five existing failures now pass and every previously passing case still
+passes. The comparison maps 13 renames and tracks the replacement of the
+builder-only test with a staged compiler inventory test.
+
+Both trees matched all 1,181 frozen input hashes. The three historical JAR
+digests matched before and after the run. The staged JAR scan found none of the
+169 retired paths, the three generated numeric metadata paths or the 166
+retired non-license payload digests. The compiler classes and checker
+bootstrap remained staged. The frozen CLI ran the documented range JAR, built
+two ordinary source libraries for an independent Java Callable observer, and
+replayed the full 23-line mixed protocol trace with actual historical class
+owners.
+
+[Frozen inputs, wrapper log, XML, test and timing comparisons, artifact scans and example logs](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-2-20261203/evidence>)
+
+#### JVM resource retirement Round 3
+
+The 2026-12-03 sibling-free snapshot reran the same clean offline command on
+Windows 11 with Temurin JDK 25.0.4.1 and the same three historical JARs. The
+wrapper exited 1 in **585.7414188 seconds**. CLI passed 121 of 145, JVM passed
+386 of 441 and typechecker passed all 174 tests. The total is **681 passes,
+79 failures and zero skips** across 760 tests. All three test tasks ran
+freshly. CLI test setup staged the compiler JARs before the failed check
+stopped the separate `:cli:prepareCompiler` task.
+
+The run gained 13 passes from Round 2 and 18 from the approved smaller archive
+Round 5. All previously passing tests still pass. The comparison accounts for
+five additional test renames. No test cases were added or removed in this
+round.
+
+The wrapper took 116.357 seconds longer than Round 2 and 32.440 seconds
+longer than the smaller archive Round 5. It is below M24's 600-second growth
+cutoff and the 630-second budget. Matched passing median times against Round 2
+went from 2.213 to 2.680 seconds in CLI, 1.288 to 1.687 in JVM and 0.211 to
+0.235 in typechecker. The packaged Range witness exceeded both per-test
+thresholds against Round 2 and Round 5. It now executes the full packaged
+trace, Java iteration checks, and additional Range controls before the
+pre-existing FormatterInputs source-library failure. It took 16.420
+seconds versus 6.256 in Round 2 and 5.320 in Round 5.
+
+The frozen input set contains 1,181 non-Markdown files. Seven files changed
+since Round 2. All file hashes and pin digests matched after the run. The
+standalone staged inventory scans excluded the 169 retired paths, three
+numeric metadata paths and 166 non-license payload digests. The documented
+range JAR, separate Callable libraries with a Java observer, 23-line mixed
+numeric witness and six focused Measure and range probes all ran against
+the clean staged compiler and explicit pins. The separate Java observer
+confirmed canonical historical Empty and Finished identity.
+
+[Frozen inputs, wrapper log, XML, test and timing comparisons, artifact scans and replays](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-3-20261203/evidence>)
+
+#### JVM resource retirement Round 4
+
+The 2026-12-03 sibling-free snapshot reran the same clean offline command on
+Windows 11 with Temurin JDK 25.0.4.1 and the same three historical JARs. The
+wrapper exited 1 in **565.287286 seconds**. CLI passed 121 of 145, JVM passed
+393 of 442 and typechecker passed all 174 tests. All three test tasks ran
+freshly. The total is **688 passes, 73 failures and zero skips** across 761
+tests. CLI test setup staged the compiler JARs before the failed check stopped
+the separate `:cli:prepareCompiler` task.
+
+Six Round 3 failures now pass and the new combined Array regression passed.
+Compared with the approved smaller archive Round 5, 24 existing failures
+now pass. Every previously passing test still passes. The comparison tracks
+the retired builder-only test's replacement with the staged compiler inventory
+test, and the added Array test.
+
+The run took 20.454 seconds less than Round 3 and 11.986 seconds more than the
+approved smaller archive. It is below M24's 600-second growth cutoff and the
+630-second budget. Matched passing median times against Round 3 went from
+2.704 to 2.613 seconds in CLI, 1.691 to 1.633 in JVM and 0.235 to 0.245 in
+typechecker. The position and ordering test now runs a positive path and
+reaches its later rejection checks, taking 7.327 seconds versus 1.115. The
+scalar assertion case now executes an optional Integer guard and checks its
+preserved diagnostics, taking 9.031 seconds versus 1.452.
+
+The 16 final focused JVM cases passed. The documented examples and discrete
+Measure and Range replays ran against the clean staged compiler and explicit
+historical pins. The staged scan excluded the 169 retired paths, three
+numeric metadata paths and 166 non-license payload digests. Both trees matched
+all 1,181 frozen input hashes. The three historical runtime digests matched
+before and after the run. Independent Round 4 approved this resource
+retirement for local closure on the unmerged branch.
+
+[Frozen inputs, wrapper log, XML, test and timing comparisons, artifact scans and replays](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-4-20261203/evidence>)

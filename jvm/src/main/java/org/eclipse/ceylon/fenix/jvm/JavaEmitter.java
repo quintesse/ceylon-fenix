@@ -1,7 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.*;
-import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 
@@ -115,19 +114,6 @@ final class JavaEmitter {
         return "Callable<?" + argument + "> " + callback.binding();
     }
 
-    static Output emitInitializationError(VerifiedInitializationError error) {
-        var emitter = new JavaEmitter();
-        emitter.line("/* Copyright (c) 2011-2017 Red Hat Inc. and/or its affiliates and others", null);
-        emitter.line(" * SPDX-License-Identifier: Apache-2.0 */", null);
-        emitter.line("package ceylon.language;", null);
-        emitter.line("public class InitializationError extends " + emitter.reference(LanguageRuntime.ASSERTION_ERROR) + " {", null);
-        emitter.line("    public InitializationError(" + emitter.reference("java.lang.String") + " description) {", null);
-        emitter.line("        super(description);", new Location(VerifiedInitializationError.SOURCE,
-                error.delegationLine(), error.delegationColumn()));
-        emitter.line("    }", null);
-        emitter.line("}", null);
-        return emitter.output();
-    }
     static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
             NativeCallableSlots nativeSlots, PublishedProtocols protocols) {
         var output = new TreeMap<String, Output>();
@@ -233,36 +219,43 @@ final class JavaEmitter {
         line("}", null);
     }
     private void emitRuntimeProtocolDefaults(SourceLibrarySymbols.DeclarationShape owner, PublishedProtocols protocols) {
-        for (var parent : owner.physicalParents()) {
-            var companion = protocols.companion(parent.erasure());
-            if (companion == null) continue;
+        var defaults = owner.physicalParents().stream().map(parent -> protocols.companion(parent.erasure()))
+                .filter(Objects::nonNull).toList();
+        emitRuntimeProtocolDefaults(owner.name(), defaults, (name, arity) ->
+                library.implementations().values().stream().anyMatch(member ->
+                        member.owner().equals(owner.binaryName()) && member.javaName().equals(name)
+                                && member.parameters().size() == arity));
+    }
+
+    private void emitRuntimeProtocolDefaults(String owner, List<PublishedProtocols.Companion> defaults,
+            java.util.function.BiPredicate<String, Integer> refined) {
+        var generated = new HashSet<String>();
+        for (var companion : defaults) {
             var implementation = reference(companion.owner());
             var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
-            var companionType = implementation + "<" + owner.name() + ">";
+            var companionType = implementation + "<" + owner + ">";
             var field = companion.accessor();
             line("private final " + companionType + " " + field + " = new " + implementation + "<>("
-                    + descriptor + ".klass(" + owner.name() + ".class), this);", null);
+                    + descriptor + ".klass(" + owner + ".class), this);", null);
             line("@Override public " + companionType + " " + companion.accessor() + "() { return " + field + "; }", null);
             for (var method : companion.defaults()) {
                 var arguments = new ArrayList<String>();
                 var parameters = new ArrayList<String>();
                 for (int i = 0; i < method.arguments().size(); i++) {
                     var kind = method.arguments().get(i);
-                    var parameter = kind.equals(new Reference(parent.erasure())) ? owner.name() : type(kind);
+                    var parameter = kind.equals(new Reference(method.owner())) ? owner : type(kind);
                     arguments.add("argument" + i);
                     parameters.add(parameter + " " + arguments.getLast());
                 }
-                boolean refined = library.implementations().values().stream().anyMatch(member ->
-                        member.owner().equals(owner.binaryName()) && member.javaName().equals(method.name())
-                                && member.parameters().size() == parameters.size());
-                if (refined) continue;
-                var result = method.result().equals(new Reference(parent.erasure())) ? owner.name() : type(method.result());
+                if (refined.test(method.name(), parameters.size())
+                        || !generated.add(method.name() + parameters)) continue;
+                var result = method.result().equals(new Reference(method.owner())) ? owner : type(method.result());
                 line("@Override public " + result + " " + method.name() + "(" + String.join(", ", parameters)
                         + ") { return " + field + "." + method.name() + "(" + String.join(", ", arguments) + "); }", null);
             }
             if (companion.binarySet()) {
                 line("@Override public boolean set$bit(long index) { return " + field + ".set$bit(index); }", null);
-                line("@Override public " + owner.name() + " set(long index) { return set(index, set$bit(index)); }", null);
+                line("@Override public " + owner + " set(long index) { return set(index, set$bit(index)); }", null);
             }
         }
     }
@@ -328,7 +321,7 @@ final class JavaEmitter {
         var at = closure.location();
         var signature = closure.signature();
         var result = signature.result().carrier();
-        var resultBox = reference(UpstreamCallable.box(result));
+        var resultBox = upstreamBoxType(result);
         var inputs = closure.body().parameters();
         line((standalone ? "final class " : "private static final class ") + closure.binding() + " extends "
                 + reference(LanguageRuntime.ABSTRACT_CALLABLE) + "<" + resultBox + "> {", at);
@@ -387,32 +380,40 @@ final class JavaEmitter {
     private String erasedUnbox(Kind kind, String value) {
         if (kind instanceof UnionValue)
             return value + " instanceof " + reference(LanguageRuntime.STRING) + " text ? text.toString() : " + value;
-        var cast = "((" + reference(UpstreamCallable.box(kind)) + ")(" + value + "))";
+        var cast = "((" + upstreamBoxType(kind) + ")(" + value + "))";
         if (kind == Kind.BOOLEAN) return cast + ".booleanValue()";
         if (kind == Kind.INTEGER) return cast + ".longValue()";
+        if (kind == Kind.BYTE) return cast + ".byteValue()";
+        if (kind == Kind.FLOAT) return cast + ".doubleValue()";
         if (kind == Kind.CHARACTER) return cast + ".intValue()";
         if (kind == Kind.STRING) return cast + ".toString()";
         if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + cast + ".toString()";
         if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
                 && !optional.runtimeBox())
-            return value + " == null ? null : new " + boxName(Kind.INTEGER) + "(" + cast + ".longValue())";
+            return library == null ? cast : value + " == null ? null : java.lang.Long.valueOf(" + cast + ".longValue())";
         return cast;
     }
 
     private String erasedBox(Kind kind, String value) {
-        var owner = reference(UpstreamCallable.box(kind));
-        if (kind == Kind.INTEGER || kind == Kind.CHARACTER || kind == Kind.STRING || kind == Kind.BOOLEAN)
+        var owner = upstreamBoxType(kind);
+        if (kind == Kind.INTEGER || kind == Kind.BYTE || kind == Kind.FLOAT || kind == Kind.CHARACTER || kind == Kind.STRING || kind == Kind.BOOLEAN)
             return owner + ".instance(" + value + ")";
         if (kind == Kind.NULLABLE_STRING) return value + " == null ? null : " + owner + ".instance(" + value + ")";
         if (kind instanceof OptionalValue optional && optional.present() == Kind.INTEGER
-                && !optional.runtimeBox())
-            return value + " == null ? null : " + owner + ".instance(" + value + ".$value)";
+                && !optional.runtimeBox() && library != null)
+            return value + " == null ? null : " + owner + ".instance(" + value + ".longValue())";
         return value;
     }
 
     private String descriptor(String owner, String... parameters) {
-        return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".klass(" + reference(owner) + ".class"
+        var name = owner.contains(".") ? reference(owner) : type(new Reference(owner));
+        return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".klass(" + name + ".class"
                 + (parameters.length == 0 ? "" : ", " + String.join(", ", parameters)) + ")";
+    }
+
+    private String upstreamBoxType(Kind kind) {
+        var owner = UpstreamCallable.box(kind);
+        return owner.contains(".") ? reference(owner) : type(new Reference(owner));
     }
 
     private void libraryMember(Function function, boolean iface) {
@@ -471,7 +472,12 @@ final class JavaEmitter {
     private String conditionName() { return library == null ? "condition" : "$condition"; }
     private boolean narrowsAppliedResult;
 
+    private boolean historicalRuntime;
+    private boolean readsErasedBoolean;
+    private boolean testsErasedBoolean;
+
     Output emit(Application app) {
+        historicalRuntime = app.historicalRuntime();
         line("package org.eclipse.ceylon.fenix.generated;", null);
         line("public final class Program {", null);
         emitCondition();
@@ -484,26 +490,29 @@ final class JavaEmitter {
                     .toList();
             line("private interface " + signature.binding() + " { " + String.join(" ", slots) + " }", null);
         }
-        for(var box:app.boxes()) {
-            var name=boxName(box.primitive());
-            line("private static final class "+name+" implements "+reference(box.primitive()==Kind.BYTE?"org.eclipse.ceylon.fenix.runtime.ByteValue":"org.eclipse.ceylon.fenix.runtime.NumericValue")
-                +(box.interfaces().isEmpty()?"":", "+String.join(", ",box.interfaces().stream().map(this::type).toList()))+" {",null);
-            line("private final "+type(box.primitive())+" $value;",null);
-            line("private "+name+"("+type(box.primitive())+" value) { $value=value; }",null);
-            if(box.primitive()==Kind.BYTE) line("public byte $byte() { return $value; }",null);
-            else line("public boolean $integer() { return "+(box.primitive()==Kind.INTEGER)+"; }",null);
-            line("public long $long() { return (long)$value; }",null);
-            line("public double $double() { return (double)$value; }",null);
-            for(var member:box.members()) function(member,false,false);
-            line("}",null);
-        }
         var elementNullability = app.objects().stream().filter(ObjectType::formal)
                 .flatMap(object -> object.members().stream())
                 .anyMatch(member -> member.binding().equals(SEQUENCE_ADMITS_NULL) && member.bodyKind() != BodyKind.ABSTRACT);
+        var elementDescriptors = app.objects().stream().filter(ObjectType::formal)
+                .flatMap(object -> object.members().stream())
+                .anyMatch(member -> member.binding().equals(SEQUENCE_ELEMENT_DESCRIPTOR));
         if (app.closures().stream().anyMatch(closure -> closure.resultNullability() != null)
                 || app.producers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)
-                || app.listedProducers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)) {
-            line("private interface $ReifiedCallback { boolean " + CALLABLE_RESULT_ADMITS_NULL + "(); }", null);
+                || app.listedProducers().stream().anyMatch(producer -> producer.elementNullability() instanceof RuntimeCall)
+                || elementDescriptors) {
+            line("private interface $ReifiedCallback {", null);
+            line("boolean " + CALLABLE_RESULT_ADMITS_NULL + "();", null);
+            if (elementDescriptors) {
+                var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
+                line("default " + descriptor + " " + CALLABLE_RESULT_DESCRIPTOR + "() { return "
+                        + CALLABLE_RESULT_ADMITS_NULL + "() ? " + descriptor(LanguageRuntime.ANYTHING)
+                        + " : " + descriptor(UpstreamIteration.OBJECT_DESCRIPTOR_OWNER) + "; }", null);
+                line("}", null);
+                line("private static " + descriptor + " " + CALLABLE_RESULT_DESCRIPTOR + "(java.lang.Object callback) {", null);
+                line("return callback instanceof $ReifiedCallback reified ? reified." + CALLABLE_RESULT_DESCRIPTOR
+                        + "() : " + descriptor(LanguageRuntime.ANYTHING) + ";", null);
+            }
+            line("}", null);
             line("private static boolean " + CALLABLE_RESULT_ADMITS_NULL + "(java.lang.Object callback) {", null);
             line("return callback instanceof $ReifiedCallback reified && reified." + CALLABLE_RESULT_ADMITS_NULL + "();", null);
             line("}", null);
@@ -523,6 +532,9 @@ final class JavaEmitter {
             line("}", null);
             if (closure.resultNullability() != null) line("public boolean " + CALLABLE_RESULT_ADMITS_NULL
                     + "() { return " + expression(closure.resultNullability()) + "; }", closure.location());
+            if (elementDescriptors && closure.resultNullability() != null && closure.nativeResultDescriptor() != null)
+                line("public " + reference(LanguageRuntime.TYPE_DESCRIPTOR) + " " + CALLABLE_RESULT_DESCRIPTOR
+                        + "() { return " + expression(closure.nativeResultDescriptor()) + "; }", closure.location());
             instance = closure.ownerCapture() ? "this.$owner" : "this";
             function(closure.body(), false, false);
             for (var shorter : closure.shorterBodies()) function(shorter, false, false);
@@ -531,7 +543,6 @@ final class JavaEmitter {
         }
         for (var producer : app.producers()) producer(producer, elementNullability);
         for (var producer : app.listedProducers()) listedProducer(producer);
-        if (app.array() != null) array(app.array());
         if (app.fixedTuple() != null) fixedTuple(app.fixedTuple());
         var extended = new HashSet<Reference>();
         for (var object : app.objects()) if (object.superclass() != null) extended.add(object.superclass());
@@ -540,14 +551,20 @@ final class JavaEmitter {
             reference(CeylonJvmCompiler.MAIN_CLASS);
             var declaration = object.formal() ? "interface " : object.abstractClass() ? "abstract class "
                     : extended.contains(object.type()) ? "class " : "final class ";
-            line("private static " + declaration + name
+            var appliedSelf = object.formal() && object.interfaces().stream()
+                    .anyMatch(contract -> contract.arguments().contains(PROTOCOL_SELF));
+            var parameters = appliedSelf ? "<$Self extends " + name + "<$Self>>" : "";
+            line("private static " + declaration + name + parameters
                     + (object.superclass() == null ? "" : " extends " + type(object.superclass()))
                     + (object.interfaces().isEmpty() ? "" : (object.formal() ? " extends " : " implements ")
-                            + String.join(", ", object.interfaces().stream().map(this::type).toList())) + " {", object.location());
+                            + String.join(", ", object.interfaces().stream().map(this::implementedInterface).toList())) + " {", object.location());
             if (!object.formal()) {
                 objectConstructor(object, name, "private ", object.parameters().stream()
                         .map(p -> type(p.type()) + " " + p.binding()).toList());
                 for (var state : object.state()) if (state.getter() != null) function(state.getter(), false, false);
+                emitRuntimeProtocolDefaults(name, object.protocolDefaults(), (method, arity) ->
+                        object.members().stream().anyMatch(member -> member.binding().equals(method)
+                                && member.parameters().size() == arity));
             }
             streamAbsence(object);
             for (var f : object.members()) function(f, false, object.formal());
@@ -564,10 +581,23 @@ final class JavaEmitter {
         for (var value : app.values()) topLevelValue(value);
         if (app.privateIterationDispatch() != null) emitIterationSources(app.privateIterationDispatch(), false);
         if (app.privateCursorDispatch() != null) emitIterationSources(app.privateCursorDispatch(), true);
-        for (var bridge : app.iterationBridges()) emitIterationBridge(bridge, elementNullability);
+        for (var bridge : app.iterationBridges()) emitIterationBridge(bridge, elementNullability, elementDescriptors);
+        for (var bridge : app.arrayInputs()) arrayInputBridge(bridge, app.privateIterationDispatch());
         if (narrowsAppliedResult) {
             line("@java.lang.SuppressWarnings(\"unchecked\")", null);
             line("private static <T> T $narrowApplied(java.lang.Object value) { return (T) value; }", null);
+        }
+        if (readsErasedBoolean) {
+            line("private static boolean $readBoolean(" + reference("java.lang.Object") + " value) {", null);
+            line("return value instanceof " + reference(LanguageRuntime.BOOLEAN) + " boxed ? boxed.booleanValue() : ("
+                    + reference("java.lang.Boolean") + ") value;", null);
+            line("}", null);
+        }
+        if (testsErasedBoolean) {
+            line("private static boolean $isBoolean(" + reference("java.lang.Object") + " value) {", null);
+            line("return value instanceof " + reference(LanguageRuntime.BOOLEAN) + " || value instanceof "
+                    + reference("java.lang.Boolean") + ";", null);
+            line("}", null);
         }
         var storeArguments = app.readsProcessArguments()
                 ? reference("org.eclipse.ceylon.compiler.java.Util") + ".storeArgs(args); " : "";
@@ -575,6 +605,13 @@ final class JavaEmitter {
                 + storeArguments + app.entry() + "(); }", null);
         line("}", null);
         return output();
+    }
+
+    private String implementedInterface(Reference contract) {
+        var type = type(contract);
+        if (contract.arguments().isEmpty() || !type.equals(contract.binding())) return type;
+        return type + "<" + contract.arguments().stream().map(this::type)
+                .collect(java.util.stream.Collectors.joining(", ")) + ">";
     }
     private void emitIterationSources(Reference privateOwner, boolean cursor) {
         var absence = reference(LanguageRuntime.NULL);
@@ -611,7 +648,75 @@ final class JavaEmitter {
         }
     }
 
-    private void emitIterationBridge(IterationBridge bridge, boolean elementNullability) {
+    private void arrayInputBridge(ArrayInputBridge bridge, Reference privateIteration) {
+        var iterable = reference(LanguageRuntime.ITERABLE);
+        var iterator = reference(LanguageRuntime.ITERATOR);
+        var object = reference("java.lang.Object");
+        var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
+        var integer = reference(LanguageRuntime.INTEGER);
+        line("private static " + iterable + " " + bridge.binding() + "(" + type(bridge.iterable())
+                + " source, " + descriptor + " element) {", null);
+        if (privateIteration != null)
+            line("if (source instanceof $PrivateIterationView view) return view.$source;", null);
+        if (bridge.sequenceOwner() != null)
+            line("if (source instanceof " + type(bridge.sequenceOwner()) + " sequence) return sequence."
+                    + bridge.sequenceListField() + ";", null);
+        // A private checked List must reach Array's size-first constructor path.
+        for (var list : bridge.lists()) {
+            line("if (source instanceof " + type(list) + " values) {", null);
+            line("return new " + reference("ceylon.language.impl.BaseList") + "<" + object + ">(element) {", null);
+            line("public long getSize() { return values." + bridge.sizeSlot() + "(); }", null);
+            line("public " + integer + " getLastIndex() { long size = getSize(); return size == 0 ? null : "
+                    + integer + ".instance(size - 1); }", null);
+            line("public " + object + " getFromFirst(long index) { var item = values." + bridge.indexSlot()
+                    + "(index); return " + arrayInputElement(bridge, "item") + "; }", null);
+            arrayInputCursor(bridge, iterator, object);
+            line("};", null);
+            line("}", null);
+        }
+        line("return new " + reference(UpstreamIteration.BASE_ITERABLE) + "<" + object + ", " + object + ">(element, "
+                + descriptor(LanguageRuntime.NULL) + ") {", null);
+        arrayInputCursor(bridge, iterator, object);
+        line("};", null);
+        line("}", null);
+    }
+
+    private void arrayInputCursor(ArrayInputBridge bridge, String iterator, String object) {
+        line("public " + iterator + "<" + object + "> iterator() {", null);
+        line("var cursor = source." + bridge.iteratorSlot() + "();", null);
+        line("return new " + reference(UpstreamIteration.BASE_ITERATOR) + "<" + object + ">(element) {", null);
+        line("public " + object + " next() { var item = cursor." + bridge.nextSlot() + "(); return "
+                + arrayInputElement(bridge, "item") + "; }", null);
+        line("};", null);
+        line("}", null);
+    }
+
+    private String arrayInputElement(ArrayInputBridge bridge, String item) {
+        if (!bridge.box().equals("java.lang.Object")) return arrayInputBox(bridge.box(), item, item);
+        // Open private cursor slots can return host values or already-boxed runtime values.
+        var result = item;
+        for (var owner : List.of(LanguageRuntime.STRING, LanguageRuntime.INTEGER, LanguageRuntime.FLOAT,
+                LanguageRuntime.BYTE, LanguageRuntime.BOOLEAN, LanguageRuntime.CHARACTER))
+            result = arrayInputBox(owner, item, result);
+        return result;
+    }
+
+    private String arrayInputBox(String owner, String item, String otherwise) {
+        var box = reference(owner);
+        var host = switch (owner) {
+            case LanguageRuntime.INTEGER -> "java.lang.Long";
+            case LanguageRuntime.FLOAT -> "java.lang.Double";
+            case LanguageRuntime.BYTE -> "java.lang.Byte";
+            case LanguageRuntime.BOOLEAN -> "java.lang.Boolean";
+            case LanguageRuntime.CHARACTER -> "java.lang.Integer";
+            case LanguageRuntime.STRING -> "java.lang.String";
+            default -> throw new IllegalStateException("Unsupported Array input box " + owner);
+        };
+        return item + " instanceof " + reference(host) + " ? " + box + ".instance((" + host + ") "
+                + item + ") : " + otherwise;
+    }
+
+    private void emitIterationBridge(IterationBridge bridge, boolean elementNullability, boolean elementDescriptors) {
         var object = reference("java.lang.Object");
         var publicOwner = reference(bridge.cursor() ? LanguageRuntime.ITERATOR : LanguageRuntime.ITERABLE);
         var privateOwner = type(bridge.privateOwner());
@@ -621,7 +726,7 @@ final class JavaEmitter {
         var publicElement = reference(UpstreamCallable.box(bridge.element()));
         var suffix = bridge.cursor() ? "CursorView" : "IterationView";
         int elementCarrier = bridge.element() instanceof OptionalValue optional ? (optional.runtimeBox() ? 2 : 1)
-                : bridge.element() == Kind.STRING ? 3 : 0;
+                : bridge.element() == Kind.STRING ? 3 : bridge.element() == Kind.NULLABLE_STRING ? 4 : 0;
         if (bridge.toPublic() && !bridge.cursor()) line("@java.lang.SuppressWarnings(\"unchecked\")", null);
         line("private static " + result + " " + bridge.binding() + "(" + input + " source) {", null);
         if (bridge.privateEmpty() != null) {
@@ -656,6 +761,9 @@ final class JavaEmitter {
             if (bridge.nonempty()) line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
             if (elementNullability && bridge.element() instanceof OptionalValue)
                 line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return true; }", null);
+            if (elementDescriptors)
+                line("public " + reference(LanguageRuntime.TYPE_DESCRIPTOR) + " " + SEQUENCE_ELEMENT_DESCRIPTOR
+                        + "() { return " + element + "; }", null);
         }
         for (var read : bridge.reads()) emitIterationRead(bridge, read, publicElement, object);
         line("};", null);
@@ -677,17 +785,17 @@ final class JavaEmitter {
     }
 
     private void emitIterationElement(IterationBridge bridge, String publicElement) {
+        boolean text = bridge.element() == Kind.STRING || bridge.element() == Kind.NULLABLE_STRING;
         if (bridge.toPublic()) {
             line("if (item instanceof " + publicElement + " boxed) return boxed;", null);
-            var unbox = bridge.element() == Kind.STRING ? "(" + reference("java.lang.String") + ") item"
-                    : "((" + boxName(Kind.INTEGER) + ") item).$value";
-            line("return " + publicElement + ".instance(" + unbox + ");", null);
-        } else if (bridge.element() == Kind.STRING) {
+            var host = text ? reference("java.lang.String") : reference("java.lang.Long");
+            line("return " + publicElement + ".instance((" + host + ") item);", null);
+        } else if (text) {
             line("return ((" + publicElement + ") item).toString();", null);
         } else if (bridge.element() instanceof OptionalValue optional && optional.runtimeBox()) {
             line("return (" + publicElement + ") item;", null);
         } else {
-            line("return new " + boxName(Kind.INTEGER) + "(((" + publicElement + ") item).longValue());", null);
+            line("return " + (library == null ? "item" : "java.lang.Long.valueOf(((" + publicElement + ") item).longValue())") + ";", null);
         }
     }
 
@@ -863,187 +971,6 @@ final class JavaEmitter {
         line("}", null);
         line("}", null);
     }
-    private void array(ArrayOwner array) {
-        var name = type(array.type());
-        var cursor = type(array.iterator());
-        var finished = singleton(array.finished());
-        var interfaces = array.indexedList() == null ? "" : " implements " + type(array.indexedList());
-        line("private static final class " + name + interfaces + " {", array.constructor());
-        line("private final java.lang.Object[] elements;", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null || !array.elementReads().isEmpty()) line("private final int size;", array.constructor());
-        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
-            line("private static final Object[] EMPTY_ARRAY = new Object[0];", array.constructor());
-            line("private final Object array;", array.constructor());
-            line("private final boolean $reifiedElement;", array.constructor());
-        }
-        if (array.retainsElementNullability())
-            line("private final boolean permitsNull;", array.constructor());
-        for (var copy : array.listCopies()) {
-            var body = copy.body();
-            line("private static Object $copiedList(" + type(copy.source()) + " " + body.parameter() + ") {", body.location());
-            var symbols = Map.of("getSize", copy.sizeSlot(), "iterator", array.iteratorSlot(), "next", array.nextSlot(),
-                    "Iterator", cursor, "Util", NativeArraySource.UTILITY_OWNER, "$elementClass", "Object.class");
-            emitBoundArrayBody(body, body.rebound(name, symbols), false);
-        }
-        var nullability = array.retainsElementNullability() ? ", boolean permitsNull" : "";
-        if (array.actualCopy() != null) {
-            var body = array.actualCopy();
-            var source = body.parameter();
-            line("private " + name + "(" + name + " " + source + nullability + ") {", array.constructor());
-            line("this(" + (array.retainsElementNullability() ? "permitsNull" : "false") + ", $copiedArray(" + source + "));", body.location());
-            line("}", body.location());
-            line("private static Object $copiedArray(" + name + " " + source + ") {", body.location());
-            var symbols = Map.of("getSize", ArrayOwner.SIZE, "getFromFirst", ArrayOwner.INDEXED,
-                    "Util", NativeArraySource.UTILITY_OWNER, "$elementClass", "Object.class");
-            emitBoundArrayBody(body, body.rebound(name, symbols), false);
-        }
-        line("private " + name + "(" + type(array.iterable()) + " source" + nullability + ") {", array.constructor());
-        if (array.retainsElementNullability()) line("this.permitsNull = permitsNull;", array.constructor());
-        if (!array.listCopies().isEmpty()) {
-            var copy = array.listCopies().getFirst();
-            if (array.indexedList() != null && array.actualCopy() != null) {
-                line("if (source instanceof " + name + " values) {", array.constructor());
-                line("elements = (java.lang.Object[]) $copiedArray(values);", array.actualCopy().location());
-                line("} else ", array.constructor());
-            }
-            line("if (source instanceof " + type(copy.source()) + " values) {", array.constructor());
-            line("elements = (java.lang.Object[]) $copiedList(values);", copy.body().location());
-            line("} else {", array.constructor());
-        }
-        line("final java.util.ArrayList<java.lang.Object> list = new java.util.ArrayList<>();", array.constructor());
-        line(cursor + " iterator = source." + array.iteratorSlot() + "();", array.constructor());
-        line("java.lang.Object elem;", array.constructor());
-        line("while ((elem = iterator." + array.nextSlot() + "()) != " + finished + ") {", array.constructor());
-        line("list.add(elem);", array.constructor());
-        line("}", null);
-        line("elements = list.toArray();", array.constructor());
-        if (!array.listCopies().isEmpty()) line("}", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null || !array.elementReads().isEmpty()) line("size = elements.length;", array.constructor());
-        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || array.ordering() != null) {
-            line("array = elements;", array.constructor());
-            line("$reifiedElement = " + (array.retainsElementNullability() ? "permitsNull" : "false") + ";", array.constructor());
-        }
-        line("}", null);
-        line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
-        line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
-        if (array.retainsElementNullability())
-            line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return permitsNull; }", array.constructor());
-        line("public " + cursor + " " + ArrayOwner.ITERATOR + "() { return new ArrayIterator(); }", array.cursor());
-        if (array.listSlots() != null) {
-            var slots = array.listSlots();
-            line("public " + cursor + " " + array.iteratorSlot() + "() { return " + ArrayOwner.ITERATOR + "(); }", array.cursor());
-            line("public long " + slots.size() + "() { return " + ArrayOwner.SIZE + "(); }", array.size());
-            line("public boolean " + slots.empty() + "() { return " + ArrayOwner.EMPTY + "(); }", array.empty());
-            line("public Object " + slots.indexed() + "(long index) { return " + ArrayOwner.INDEXED + "(index); }", array.indexed());
-        }
-        if (array.indexed() != null) {
-            line("public java.lang.Object " + ArrayOwner.INDEXED + "(long index) {", array.indexed());
-            line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
-            line("}", null);
-        }
-        if (!array.predicates().isEmpty() || array.ordering() != null || !array.elementReads().isEmpty()) {
-            line("@SuppressWarnings(\"unchecked\") private <Element> Element unsafeItem(int index) {", array.constructor());
-            line("return (Element) elements[index];", array.constructor());
-            line("}", array.constructor());
-        }
-        for (var read : array.elementReads()) {
-            var body = read.source();
-            line("private Object " + read.slot() + "() {", body.location());
-            emitBoundArrayBody(body, body.rebound(name));
-        }
-        if (!array.predicates().isEmpty()) {
-            line("private interface $Predicate<Element> { java.lang.Boolean $call$(Element element); }", array.constructor());
-            for (var predicate : array.predicates()) {
-                var source = predicate.source();
-                var origin = source.location();
-                line("private Object " + predicate.slot() + "(" + type(array.predicateType()) + " test) {", origin);
-                line("return " + predicate.slot() + "$original(element -> test.$invoke(element));", origin);
-                line("}", origin);
-                line("private <Element> Element " + predicate.slot() + "$original($Predicate<Element> " + source.parameter() + ")", origin);
-                var lines = source.body().split("\\R");
-                for (int i = 0; i < lines.length; i++)
-                    line(lines[i].strip(), new Location(origin.source(), origin.line() + i, i == 0 ? origin.column() : 1));
-            }
-        }
-        if (!array.slices().isEmpty() || !array.listCopies().isEmpty() || array.actualCopy() != null || (array.ordering() != null && array.ordering().snapshot() != null)) {
-            line("private " + name + "(boolean metadata, Object storage) {", array.constructor());
-            line("array = storage;", array.constructor());
-            line("elements = (Object[]) storage;", array.constructor());
-            line("size = elements.length;", array.constructor());
-            line("$reifiedElement = metadata;", array.constructor());
-            if (array.retainsElementNullability()) line("permitsNull = metadata;", array.constructor());
-            line("}", array.constructor());
-            for (var method : array.slices()) {
-                var source = method.source();
-                var at = source.location();
-                var inputs = source.parameters().stream().map(parameter -> "long " + parameter.name()).toList();
-                var operands = source.parameters().stream().map(NativeArraySource.Parameter::name).toList();
-                line("private " + name + " " + method.slot() + "(" + String.join(", ", inputs) + ") {", at);
-                line("return " + method.sourceName() + "(" + String.join(", ", operands) + ");", at);
-                line("}", at);
-                var parameters = source.parameters().stream()
-                        .map(parameter -> (parameter.type().equals("Integer") ? "Long " : "long ") + parameter.name()).toList();
-                line("private " + name + " " + method.sourceName() + "(" + String.join(", ", parameters) + ") {", at);
-                var java = source.rebound(name);
-                reference(LanguageRuntime.OVERFLOW_EXCEPTION);
-                var lines = java.split("\\R");
-                for (int i = 1; i < lines.length; i++)
-                    line(lines[i].strip(), new Location(at.source(), at.line() + i, 1));
-            }
-        }
-        if (array.ordering() != null) {
-            var ordering = array.ordering();
-            var source = ordering.source();
-            var at = source.location();
-            var storage = ordering.storage();
-            var position = storage.parameters().getFirst().name();
-            var element = storage.parameters().getLast().name();
-            line("private <Element> Object " + ordering.storageName() + "(long " + position + ", Element " + element + ") {",
-                    storage.location());
-            emitBoundArrayBody(storage, storage.rebound(name, Map.of("objectArray", "elements",
-                    "AssertionError", reference(LanguageRuntime.ASSERTION_ERROR))));
-            line("private <Element> void " + ordering.slot() + "(" + type(ordering.callback()) + " " + source.parameter() + ") {", at);
-            var bindings = new LinkedHashMap<String, String>();
-            bindings.put("Comparison", type(ordering.comparison()));
-            bindings.put("$call$", "$invoke");
-            ordering.cases().forEach((symbol, value) -> bindings.put(symbol, singleton(value)));
-            emitBoundArrayBody(source, source.rebound(name, bindings));
-            if (ordering.snapshot() != null) {
-                var snapshot = ordering.snapshot();
-                var copyAt = snapshot.copy().location();
-                line("private Object " + snapshot.copyName() + "() {", copyAt);
-                emitBoundArrayBody(snapshot.copy(), snapshot.copy().rebound(name));
-                line("private " + name + " " + snapshot.cloneName() + "() {", snapshot.cloneBody().location());
-                emitBoundArrayBody(snapshot.cloneBody(), snapshot.cloneBody().rebound(name));
-                var snapshotAt = snapshot.body().location();
-                line("private <Element> " + type(snapshot.sequential()) + " " + snapshot.slot() + "(" + type(ordering.callback()) + " "
-                        + snapshot.body().parameter() + ") {", snapshotAt);
-                var scoped = Map.of("getEmpty", ArrayOwner.EMPTY, "empty_", singleton(snapshot.empty()),
-                        "Sequential", type(snapshot.sequential()), "ArraySequence", type(snapshot.sequence()),
-                        "ArraySequence metadata", "", ordering.mutationName(), ordering.slot());
-                emitBoundArrayBody(snapshot.body(), snapshot.body().rebound(name, scoped));
-            }
-        }
-        line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
-        line("private int index = 0;", array.cursor());
-        line("public java.lang.Object " + array.nextSlot() + "() {", array.cursor());
-        line("if (index < elements.length) {", array.cursor());
-        line("return elements[index++];", array.cursor());
-        line("} else {", null);
-        line("return " + finished + ";", array.cursor());
-        line("}", null);
-        line("}", null);
-        line("}", null);
-        line("}", null);
-    }
-    private void checkedInt(String result, String expression, Location at) {
-        var wide = result + "$wide";
-        line("long " + wide + " = " + expression + ";", at);
-        line("int " + result + " = (int) " + wide + ";", at);
-        line("if (" + result + " != " + wide + ") throw new " + reference("ceylon.language.OverflowException")
-                + "(" + wide + " + \" cannot be safely converted into a 32-bit integer\");", at);
-    }
-
     private void producer(Producer p, boolean elementNullability) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         // The verified map comprehension retains its Iterable receiver as $owner.
@@ -1054,6 +981,7 @@ final class JavaEmitter {
             line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         if (elementNullability && p.elementNullability() != null)
             line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return " + expression(p.elementNullability()) + "; }", p.location());
+        emitProducerDescriptor(p.elementDescriptor(), p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
         line("public "+type(p.iterator())+" "+librarySlot(p.iteratorSlot())+"() {",p.location());
         var initialization=expression(p.initialization());
@@ -1082,11 +1010,17 @@ final class JavaEmitter {
         var yielded=expression(p.yielded());line("return "+yielded+";",p.yielded().location());
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
+    private void emitProducerDescriptor(Expr element, Location at) {
+        if (element != null) line("public " + reference(LanguageRuntime.TYPE_DESCRIPTOR) + " "
+                + SEQUENCE_ELEMENT_DESCRIPTOR + "() { return " + expression(element) + "; }", at);
+    }
+
     private void listedProducer(ListedProducer p) {
         producerConstructor(p.binding(),p.iterable(),p.captures(),p.location());
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", p.location());
         if (p.elementNullability() != null)
             line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return " + expression(p.elementNullability()) + "; }", p.location());
+        emitProducerDescriptor(p.elementDescriptor(), p.location());
         line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() { return new $cursor(); }",p.location());
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
         line("private int $position;",p.location());
@@ -1173,7 +1107,7 @@ final class JavaEmitter {
         if (k instanceof OptionalValue p) {
             if (p.runtimeBox()) return reference(publicNumericBox(p.present()).binding());
             if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
-            if (numeric(p.present())) return library != null ? hostScalarBox(p.present()) : boxName(p.present());
+            if (numeric(p.present())) return library != null ? hostScalarBox(p.present()) : reference(publicNumericBox(p.present()).binding());
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
         }
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
@@ -1192,7 +1126,7 @@ final class JavaEmitter {
             if (UpstreamCallable.accepts(c))
                 return reference(LanguageRuntime.CALLABLE) + "<"
                         + (c.result().carrier() == Kind.BOOLEAN ? "? extends " : "")
-                        + reference(UpstreamCallable.box(c.result().carrier())) + ">";
+                        + upstreamBoxType(c.result().carrier()) + ">";
             reference(CeylonJvmCompiler.MAIN_CLASS);
             return c.binding();
         }
@@ -1209,6 +1143,8 @@ final class JavaEmitter {
         if (PublicAppliedTypes.entry(k)) return reference(PublicAppliedTypes.ENTRY) + "<?, ?>";
         if (k == OBJECT) return reference(OBJECT.binding());
         if (k instanceof Reference r) {
+            if (r.binding().equals(LanguageRuntime.TYPE_DESCRIPTOR + "$Generic"))
+                return reference(LanguageRuntime.TYPE_DESCRIPTOR) + ".Generic";
             if (r.equals(UpstreamIteration.CHARACTER_RANGE))
                 return reference(r.binding()) + "<" + reference(LanguageRuntime.CHARACTER) + ">";
             if (r.binding().equals(UpstreamIteration.BASE_ITERABLE) || r.binding().equals(UpstreamIteration.BASE_ITERATOR))
@@ -1416,11 +1352,15 @@ final class JavaEmitter {
             case CaseTest x -> {
                 var operand=expression(x.operand());
                 if(x.tested()==Kind.NULL) yield "("+operand+(x.negative()?" != null)":" == null)");
+                if (historicalRuntime && x.tested() == Kind.BOOLEAN) {
+                    testsErasedBoolean = true;
+                    yield (x.negative() ? "!" : "") + "$isBoolean(" + operand + ")";
+                }
                 var boxed = x.operand().type() instanceof OptionalValue optional && optional.runtimeBox()
                         ? optional.present() : runtimeUnionBox(x.operand().type());
                 var carrier=boxed == x.tested()
                         ? reference(publicNumericBox(boxed).binding())
-                        : numeric(x.tested())?boxName(x.tested())
+                        : numeric(x.tested())?reference(publicNumericBox(x.tested()).binding())
                     :x.tested()==Kind.BOOLEAN?reference("java.lang.Boolean")
                     :x.tested()==Kind.CHARACTER?reference(LanguageRuntime.CHARACTER):type(x.tested());
                 yield (x.negative()?"!(":"(")+"("+reference("java.lang.Object")+")("+operand+") instanceof "+carrier+")";
@@ -1478,7 +1418,7 @@ final class JavaEmitter {
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, directTarget(x.binding()) + "(" + arguments(x.arguments()) + ")");
             case NominalDescriptor x -> mapped(x, reference(LanguageRuntime.TYPE_DESCRIPTOR)
-                    + ".klass(" + reference(x.owner()) + ".class"
+                    + ".klass(" + (x.owner().contains(".") ? reference(x.owner()) : type(new Reference(x.owner()))) + ".class"
                     + (x.arguments().isEmpty() ? "" : ", " + arguments(x.arguments())) + ")");
             case RuntimeField x -> mapped(x, reference(x.owner()) + "." + x.field());
             case DeferredFloat x -> {
@@ -1499,9 +1439,7 @@ final class JavaEmitter {
                 if (x.type().equals(x.storedResult())) yield mapped(x, call);
                 if (numeric(x.type())) {
                     var number = publicNumericBox(x.type());
-                    yield mapped(x, number.equals(x.storedResult())
-                            ? "((" + reference(number.binding()) + ")(" + call + "))." + publicNumericRead(x.type()) + "()"
-                            : "((" + boxName(x.type()) + ")(" + call + ")).$value");
+                    yield mapped(x, "((" + reference(number.binding()) + ")(" + call + "))." + publicNumericRead(x.type()) + "()");
                 }
                 yield mapped(x, "((" + type(x.type()) + ")(" + call + "))");
             }
@@ -1554,10 +1492,11 @@ final class JavaEmitter {
                 if (source instanceof OptionalValue optional && optional.runtimeBox() && target == optional.present())
                     yield mapped(x, "(" + value + ")." + publicNumericRead(target) + "()");
                 if(numeric(source) && !numeric(target)) yield mapped(x, library != null
-                        ? hostScalarBox(source) + ".valueOf(" + value + ")" : "new "+boxName(source)+"("+value+")");
+                        ? hostScalarBox(source) + ".valueOf(" + value + ")"
+                        : reference(publicNumericBox(source).binding()) + ".instance(" + value + ")");
                 if(!numeric(source) && numeric(target)) yield mapped(x, library != null
                         ? "((" + hostScalarBox(target) + ")(" + value + "))." + hostScalarRead(target) + "()"
-                        : "(("+boxName(target)+")("+value+")).$value");
+                        : "((" + reference(publicNumericBox(target).binding()) + ")(" + value + "))." + publicNumericRead(target) + "()");
                 yield mapped(x,"(("+type(target)+")("+value+"))");
             }
             case CharacterCast x -> {
@@ -1567,6 +1506,10 @@ final class JavaEmitter {
                         ? "((" + owner + ")(" + value + ")).intValue()" : owner + ".instance(" + value + ")");
             }
             case CastExpr x -> {
+                if (historicalRuntime && x.type() == Kind.BOOLEAN && x.operand().type() != Kind.BOOLEAN) {
+                    readsErasedBoolean = true;
+                    yield mapped(x, "$readBoolean(" + expression(x.operand()) + ")");
+                }
                 if (PublicAppliedTypes.map(x.type())) {
                     narrowsAppliedResult = true;
                     yield mapped(x, "Program.<" + type(x.type()) + ">$narrowApplied(" + expression(x.operand()) + ")");
@@ -1582,27 +1525,12 @@ final class JavaEmitter {
         };
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
-    private void emitBoundArrayBody(NativeArraySource.Body source, String java) {
-        emitBoundArrayBody(source, java, true);
-    }
-
-    private void emitBoundArrayBody(NativeArraySource.Body source, String java, boolean mapBlankLines) {
-        var at = source.location();
-        var lines = java.split("\\R");
-        for (int i = 1; i < lines.length; i++) {
-            var statement = lines[i].strip();
-            var origin = mapBlankLines || !statement.isEmpty() ? new Location(at.source(), at.line() + i, 1) : null;
-            line(statement, origin);
-        }
-    }
-
     private String hostScalarBox(Kind kind) {
         return reference(kind == Kind.INTEGER ? "java.lang.Long" : kind == Kind.FLOAT ? "java.lang.Double" : "java.lang.Byte");
     }
     private static String hostScalarRead(Kind kind) {
         return kind == Kind.INTEGER ? "longValue" : kind == Kind.FLOAT ? "doubleValue" : "byteValue";
     }
-    private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
     private String tupleExpression(TupleExpr tuple) {
         var owner = type(FIXED_TUPLE);
         var prefix = "new " + reference("java.lang.Object") + "[]{" + arguments(tuple.prefix()) + "}, new boolean[]{"

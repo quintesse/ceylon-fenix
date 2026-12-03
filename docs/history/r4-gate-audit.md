@@ -6189,3 +6189,201 @@ increment locally and remains unmerged.
 The clean wrapper exited 1 in 553.3015594 seconds. It reported 663 passes,
 97 failures and zero skips. The remaining suite failures and removal of the
 JVM resource tree belong to the still-open M24 work. [Completion evidence](development-feedback.md#m24-smaller-language-archive-retirement)
+
+### 2026-12-03 M24 JVM resource retirement
+
+The second increment starts from the approved smaller archive retirement
+`0d1da5c3`. It removes the complete JVM resource root, including 148 library
+resources, 21 numeric resources and its empty directories. Gradle no longer
+generates the Integer, Float and Byte ABI metadata classfiles from that tree.
+The source-checking bootstrap and retained import notices stay in the compiler.
+
+Generated applications and ordinary source libraries link language errors
+and first-access initialization failures to the supplied historical language
+JAR. Application code still owns its initialization state and transaction.
+The language JAR supplies numeric boxes and numerical protocol implementations.
+Fenix implements source-defined refinements with the historical JVM slots and
+delegates inherited defaults through the supplied companions. Direct smallest
+and largest calls reuse the historical runtime's reified entry points.
+
+The unchanged mixed Numeric, Integral, Binary and Scalable fixture produced
+the 23-line historical trace, including signed bounds and the order of the
+factor, receiver and scale effects. Its classfile calls the historical
+Integral, Exponentiable, Binary and Scalable slots. Its output contains only
+the generated application and source-defined classes. The unchanged Comparable
+fixture matched its trace. Across independent application loaders the same
+historical Comparable interface and companion handle the applications'
+distinct source classes.
+
+Array construction, indexed reads, copying, predicates, slicing and sorting
+use the historical Array and List operations. Generated adapters supply the
+checked element descriptor and bridge private source iterators and callbacks
+to the runtime interfaces. Focused class-directory and JAR runs exercised
+the signed slice bounds, snapshot isolation, stable sorting, the same
+callback failure object and a range size overflow before the first comparison.
+The README range example and the independently built Callable producer,
+consumer and Java observer also ran against the pinned classpath.
+
+#### JVM resource retirement Round 1 frozen evidence
+
+The sibling-free snapshot contains 1,181 non-Markdown inputs under manifest
+SHA-256 `0c9b94f5ae2f998338b741ddc84937c08a7c5f5f04502bf1e921bedf1005ce0d`.
+The clean staged compiler contains none of the 169 retired resource paths,
+the three generated numeric ABI paths or the 166 retired non-license payload
+digests. The supplied language, common and model JARs remain separate. The
+checker bootstrap and the compiler are present in the stage.
+
+The timed wrapper exited 1 in 536.366 seconds with 610 passes, 150 failures
+and zero skips. Round 1 is open for independent review. The case-by-case
+comparison records 56 previously passing cases that now fail, including
+old copied-body and private-layout assertions to migrate and genuine
+lowering failures. Confirmed defects include authentic Boolean values
+reaching a host unbox in streams, a rejected print of a concretely reified
+callback result, a prepared-checker diagnostic crash on a cyclic source
+interface and remaining public/private range and Iterable transport gaps.
+[Runtime and complete test comparison](development-feedback.md#m24-jvm-resource-retirement)
+
+#### JVM resource retirement Round 2 corrections
+
+The round addressed the prior-green failures and exercised surviving
+assertions after each first blocker. Stream crossings now unbox historical
+Boolean values while preserving compiler-owned carriers where needed.
+Authenticated Iterable slots handle retained reified calls, virtual
+sequence refinements and the checked public/private stream boundaries.
+The checked range and sequential transports retain index clipping,
+reflection-visible error ownership, receiver order and lazy cursor behavior.
+
+The prepared checker path now reports cyclic inheritance with explicit
+runtime inputs. Reified callback results retain their checked print
+operation, and genuinely open generic stringification still receives a
+located refusal. Unit tests that instrument the checker use the same
+prepared-input entry point as the ordinary compiler.
+
+Application and source-library callers supply the historical JARs wherever
+their generated code needs them. Moved assertions check observable source behavior,
+historical class owners and original failure identity. Former refusal
+inputs verified to execute correctly now exercise their accepted behavior.
+
+The frozen snapshot matched 1,181 input hashes under manifest SHA-256
+`9d363bad7a1ac8b781d001cb397647f1ebea8bf749060c2ffddadd59d725201f`.
+All 56 cases that newly failed in Round 1 passed, with 668 passes, 92
+failures and no skips in 469.385 seconds. The 92 cases also failed in the
+approved smaller archive baseline. [Timing, JUnit XML and artifact checks](development-feedback.md#jvm-resource-retirement-round-2)
+
+Independent Round 2 required changes. The saved Measure case reached Java
+emission and exposed a new first blocker. Its narrowed historical `Empty`
+receiver was assigned a call to a private Fenix iterator slot. The original
+saved Measure trace and canonical Empty identity were still blocked there.
+Several already failing range, stream and diagnostic fixtures also reached
+assertions that still described the retired implementation.
+
+#### Reassessment against the historical runtime
+
+The full `everyPair` producer still fails admission of its `Character?`
+stream element. A separate direct native-String case compiles with both the
+approved smaller archive and resource retirement Round 2. Both execute the
+same failing cast from the historical String iterator to a private generated
+iterator. The fixed Tuple value and tag at literal indices execute and print
+`7` and `tag`. The typed suffix and open-tail reversal still get located
+refusals. These are candidates for the next recovery decision. The replay
+evidence also keeps fixed unary source-library Callable admission, Sequence
+composition and independently compiled source-library interoperation visible.
+[Frozen independent replay evidence](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-2-20261203/evidence/reassessment>)
+
+#### JVM resource retirement Round 3 corrections
+
+The lowered loop recognizes a value with the historical `Empty` carrier as
+an authentic Iterable receiver. The loop invokes `Iterable.iterator()` and
+`Iterator.next()`, preserving ordinary exhaustion and the loop `else`
+branch. A statically absent element keeps its bottom type in that loop.
+
+The reviewer's minimal `replay(3:0)` prints `finished`. The unmodified saved
+Measure source reproduces all 28 lines, including zero and negative lengths,
+independent traversals and the distinct sequence and range cases. A separate
+Java observer confirms the factory returns the same historical `empty_`
+instance for zero and negative lengths and receives the historical
+`finished_` from its cursor. A source-defined method that returns a
+`Range<Integer>|[]` replays the empty and nonempty paths and catches an
+abrupt endpoint in the original order.
+
+An independent replay also reached two historical slice failures behind earlier
+test blockers. A checked element read on a public Sequential now calls the
+verified List slot. A same-element nonempty guard on a public Sequential tests
+the historical Sequence interface. Both original witnesses execute, and the
+extended replay observes receiver and bound order, the present indexed value,
+absence, and both outcomes of the nonempty test.
+
+The original packaged Range fixture reached its separate FormatterInputs
+source-library compilation after its application trace and Java iteration
+observer passed. The same standalone source-library compile fails with the
+same located import and type diagnostics on the approved smaller archive and
+resource retirement Round 2. That admission gap still blocks the Java observer
+of the formatter's public signatures.
+
+The frozen snapshot matched 1,181 input hashes under manifest SHA-256
+`f899fee695bd4edc36d5ca92ac1591e0d490c2c1d9e8ef85cf4fd8db142d00a1`.
+The 585.741-second wrapper ran 760 tests with 681 passes, 79 failures and
+zero skips. It recovered 13 previously failing cases and all previously
+passing cases still pass. Independent Round 3 required migration of Array
+rejection fixtures whose exact inputs now compile and run.
+[Timing, XML, artifact checks and full replay evidence](development-feedback.md#jvm-resource-retirement-round-3)
+
+#### JVM resource retirement Round 4 corrections
+
+The Array fixture now executes the six verified slice forms, direct ordering,
+in-place mutation, constructor snapshot, nullable widening and the checked
+Iterable and index boundaries. It checks values, endpoint evaluation order
+and genuine Array member descriptors. Focused rejection cases still exercise
+unsupported bound operations, receivers and callbacks. The source-defined
+`collect` test now observes its actual override. The audited Stream and
+assertion tests execute their verified positive cases and retain genuine
+diagnostic and publication checks.
+
+A retained `iterator` on a checked `Range<Integer>|[]` now calls the same
+historical interface as a direct invocation. The original stored Measure
+reference compiles, and its consumed form prints `1`. Its extended witness
+evaluates the receiver once, opens two independent cursors and observes
+historical exhaustion for both a consumed Measure and a zero-length Measure.
+The member call remains `ceylon.language.Iterable.iterator()`.
+
+#### JVM resource retirement Round 4 approval and closure
+
+Independent review approved the completed resource retirement on 2026-12-03.
+The reviewer ran the packaged Array and Measure applications against the
+three historical JARs. Both matched their 19-line oracles. The inherited
+cursor method retains the historical Iterable owner. The approved
+smaller-archive retirement remains recorded in `0d1da5c3`.
+
+The reviewed Round 4 manifest
+`ae15d3b7a5d2f8544fc8b40b72808aa6b41fb0c38265165389fb8617be7e5916`
+identifies 1,181 non-Markdown inputs. The 565.287286-second clean wrapper
+exited 1 with 688 passes, 73 failures and zero skips. Six existing cases
+recovered and the new Array check passed. The staged compiler excludes all
+169 retired paths, the three generated numeric metadata entries and the 166
+retired non-license payload digests. Both retirements are approved for the
+local branch. M24 remains open for recovery and the branch remains unmerged.
+[Final wrapper, test comparison and artifact evidence](development-feedback.md#jvm-resource-retirement-round-4)
+
+The final staged baseline repeated the diagnostic probes with the explicit
+historical pins. The direct String `everyPair` program compiles with exit 0.
+Its JVM run exits 1 with the same cast from the historical
+`String$StringIterator` to a generated cursor seen on the smaller archive
+baseline. The full producer still stops at source-library admission of its
+`Character?` stream element, before the independent callback observer.
+
+The fixed Tuple literal index control compiles and runs with exit 0, printing
+`7` and `tag`. The typed suffix and open-tail reversal compile with exit 1
+at 1:63 and 1:56, respectively, and publish no application. Closed and open
+Tuple slice operations, joined Sequence reads and split results remain
+recovery candidates. The case comparisons retain separate Iterable reified
+member and refinement gaps, opaque owner checks and mixed rejection fixtures.
+
+The Java-only Float probe compiled and exited 0 with the three supplied JARs.
+The plain Iterable minimum is 8 and the Array minimum is −3. Both produce
+sum 11, product −192 and maximum 8. The maintained Float source-library
+observer still expects the mathematical minimum and remains blocked by
+its earlier admission checks. FormatterInputs and fixed unary Callable
+likewise leave their later Java observer assertions blocked by admission.
+The 73 failures count test cases, and the per-case evidence records each
+first reached blocker.
+[Final baseline probes](<E:/fenix-validation/bootstrap-m24-jvm-resource-retirement-round-4-20261203/evidence/reassessment/final-replay.log>)
