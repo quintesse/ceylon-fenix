@@ -13,7 +13,16 @@ disabled. It publishes the JAR after compiling the pinned native sources. Choose
 fresh output path. An existing destination is preserved. In Java code the same
 build is available as `org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder.build(Path)`.
 
-The M24 builder produces the pinned native `ceylon.language.className_` implementation, its checked annotation projections, metadata and licenses. The archive records the upstream revision and source SHA-256 digests in `META-INF/ceylon-fenix/library-sources.tsv`. An isolated Java consumer can invoke `className(null)` and `className("sample")` and observe `ceylon.language.null_` and `java.lang.String`.
+The M24 builder produces the pinned native `ceylon.language.className_`
+implementation and checked public owners for Finished, ordering,
+selected numeric interfaces, and the original `runtime` and `system`
+objects. The two objects expose canonical Java accessors
+`ceylon.language.runtime_.get_()` and `ceylon.language.system_.get_()`.
+The original stored properties initialize once per defining loader.
+The clocks, default environment settings and JVM version are read by
+their original checked getters. The archive records its source digests
+in `META-INF/ceylon-fenix/library-sources.tsv` and the entry checksums
+in `META-INF/ceylon-fenix/library-entries.tsv`.
 
 ## Historical M23 runtime profiles
 

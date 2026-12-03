@@ -219,7 +219,11 @@ final class ScalarIr {
     record FloatLiteral(double value, Location location) implements Expr {
         public Kind type() { return Kind.FLOAT; }
     }
-    record NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location) implements Expr {
+    record NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location,
+                      Long constantInteger) implements Expr {
+        NativeCall(Kind type, Kind owner, String method, List<Expr> arguments, Location location) {
+            this(type, owner, method, arguments, location, null);
+        }
         NativeCall { arguments=List.copyOf(arguments); }
     }
     record BooleanLiteral(boolean value, Location location) implements Expr {

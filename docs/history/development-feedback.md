@@ -19223,3 +19223,34 @@ from both classes and an executable JAR under `java.base` with
 `-Xverify:all` in a relocated directory with spaces. The original
 checker reports its statically-null warning at application line 8.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence/status-vs-finished-platform.json>) · [Stock class and JAR trace](<E:/fenix-validation/bootstrap-m24-range-position-preview-20261203/stock-r3-with spaces/matched-trace.txt>)
+
+### Checked runtime and system object publication
+
+The final focused wrapper succeeded in 44 seconds. It reported eight
+passing CLI cases, two passing range controls, and reused seven passing
+bootstrap results from the preceding focus. The maintained runtime
+object case verifies the full Java consumer, source and field receipts,
+all listed archive-entry checksums and transactional failures. The
+prior Finished, Boolean-box, checked JVM leaf and self-protocol cases
+also passed.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-runtime-objects-preview-20261203/focus-runtime-objects-final.log>)
+
+The sibling-free tree `8636cf0e5ec7bc197ecffcef344574c538edf77a`
+ran on Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 445.175 seconds. Of 736 tests, 626 passed,
+110 failed and zero skipped. CLI passed 97 of 132, JVM passed 355
+of 430 and the typechecker passed all 174. All 1,961 frozen inputs
+and three runtime JAR pins matched. One maintained runtime case
+recovered. Three preserved CLI assertions still expect application-owned
+error classes from a linked archive that now owns them. No remaining
+failure changed classification.
+
+Separate frozen compiler preparation exited 0 in 1.298 seconds.
+The two frozen archive builds match SHA-256
+`2918a6123cc2f039204347bbac6bf7764438e2b3d7d515cc4b359352c5428bf4`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence/status-vs-range.json>)

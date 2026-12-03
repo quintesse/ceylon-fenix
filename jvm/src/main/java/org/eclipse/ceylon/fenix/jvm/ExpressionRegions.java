@@ -125,7 +125,7 @@ final class ExpressionRegions {
             case PackExpr x -> sequence(x.elements(), v -> new PackExpr(x.type(), v, location));
             case ObjectArray x -> sequence(x.elements(), v -> new ObjectArray(v, location));
             case FloatLiteral x -> new Region(List.of(), x);
-            case NativeCall x -> sequence(x.arguments(), v -> new NativeCall(type,x.owner(),x.method(),v,location));
+            case NativeCall x -> sequence(x.arguments(), v -> new NativeCall(type, x.owner(), x.method(), v, location, x.constantInteger()));
             case IntegerLiteral x -> new Region(List.of(), x);
             case CharacterLiteral x -> new Region(List.of(), x);
             case BooleanLiteral x -> new Region(List.of(), x);

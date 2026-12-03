@@ -10,7 +10,9 @@ import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.semantic.CheckedUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
@@ -77,6 +79,7 @@ public final class LanguageLibraryBuilder {
             }
             var emitted = addCheckedDeclarations(checked, sources, javaFiles, provenance);
             recordJvmOrigins(checked, emitted, classes);
+            recordNativeObjects(checked, emitted, classes);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), diagnostics, writer, manager -> manager))
@@ -114,11 +117,26 @@ public final class LanguageLibraryBuilder {
             units.add(body.unit());
             provenance.put(body.leaf().upstream(), body.leaf().digest());
         }
+        for (var object : checked.runtimeObjects()) {
+            units.add(object.unit());
+            var source = Arrays.stream(VerifiedRuntimeObjects.Source.values())
+                    .filter(candidate -> candidate.path().equals(object.unit().sourceName())).findFirst().orElseThrow();
+            provenance.put(source.upstream(), source.digest());
+        }
         var lowering = new ScalarLowering(diagnostics);
         var application = lowering.lowerVerifiedLibrary(checked, units);
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
         var emitted = JavaEmitter.emitLibrary(application, symbols);
+        if (application.objects().stream().anyMatch(object -> object.singleton() instanceof ScalarIr.FirstAccessObject)) {
+            emitted.put(LanguageRuntime.INITIALIZATION_ERROR, JavaEmitter.emitInitializationError(checked.initializationError()));
+            var support = NativeNumbers.stage(root, Set.of(LanguageRuntime.ASSERTION_ERROR));
+            for (var adapted : support)
+                provenance.put("jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/numeric/" + adapted.getFileName(),
+                        NativeNumbers.digest(Files.readAllBytes(adapted)));
+            javaFiles.addAll(support);
+            provenance.put("language/src/ceylon/language/InitializationError.ceylon", VerifiedInitializationError.SHA256);
+        }
         var protocolOwners = new TreeMap<String, CheckedUnit>();
         for (var protocol : checked.numericProtocols()) if (units.contains(protocol.unit()))
             protocolOwners.put(protocol.declaration().getQualifiedNameString().replace("::", "."), protocol.unit());
@@ -182,13 +200,47 @@ public final class LanguageLibraryBuilder {
         write(metadata.resolve("jvm-leaf-source-map.tsv"), mappings.toString().getBytes(StandardCharsets.UTF_8));
     }
 
+    private static void recordNativeObjects(VerifiedLanguageSlice checked, Map<String, JavaEmitter.Output> emitted,
+            Path root) throws IOException {
+        var bindings = new StringBuilder("declaration\tbackend\tform\towner\tmember\tdescriptor\n");
+        var platform = new StringBuilder("owner\tmember\tdescriptor\tform\n");
+        var mapping = new StringBuilder();
+        for (var object : checked.runtimeObjects()) {
+            var checkedName = object.header().getDeclarationModel().getName();
+            var owner = object.unit().packageName() + "." + SourceLibrarySymbols.ownerName(checkedName, false);
+            bindings.append(checkedName).append("\tjvm\tsingleton\t").append(owner).append("\tget_\t()L")
+                    .append(owner.replace('.', '/')).append(";\n");
+            for (var property : object.properties()) {
+                var member = property.getDeclarationModel();
+                var form = property.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression
+                        ? "computed" : "stored";
+                bindings.append(checkedName).append('.').append(member.getName())
+                        .append(member.isNativeImplementation() ? "\tjvm\t" : "\tshared\t").append(form)
+                        .append('\t').append(owner).append('\t').append(CheckedLibraryExports.memberName(member))
+                        .append('\t').append(CheckedLibraryExports.descriptor(List.of(), CheckedLibraryExports.carrier(member.getType())))
+                        .append('\n');
+            }
+            object.platform().values().stream().distinct()
+                    .sorted(Comparator.comparing((PlatformJavaMembers.Member target) -> target.key().owner())
+                            .thenComparing(target -> target.key().name()).thenComparing(target -> target.key().descriptor()))
+                    .forEach(target -> platform.append(target.key().owner()).append('\t').append(target.key().name())
+                            .append('\t').append(target.key().descriptor()).append('\t')
+                            .append(target.field() ? "field" : target.property() ? "bean" : "method").append('\n'));
+            mapping.append(Objects.requireNonNull(emitted.get(owner)).sourceMap());
+        }
+        var metadata = root.resolve("META-INF/ceylon-fenix");
+        write(metadata.resolve("runtime-object-bindings.tsv"), bindings.toString().getBytes(StandardCharsets.UTF_8));
+        write(metadata.resolve("runtime-platform-bindings.tsv"), platform.toString().getBytes(StandardCharsets.UTF_8));
+        write(metadata.resolve("runtime-object-source-map.tsv"), mapping.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
     private static void recordEntries(Path root) throws IOException {
         var entries = new TreeMap<String, byte[]>();
         try (var files = Files.walk(root)) {
             for (var file : files.filter(Files::isRegularFile).toList())
                 entries.put(root.relativize(file).toString().replace(File.separatorChar, '/'), Files.readAllBytes(file));
         }
-        var record = new StringBuilder();
+        var record = new StringBuilder("path\tbytes\tsha256\n");
         entries.forEach((name, bytes) -> record.append(name).append('\t').append(bytes.length).append('\t')
                 .append(NativeNumbers.digest(bytes)).append('\n'));
         write(root.resolve("META-INF/ceylon-fenix/library-entries.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));

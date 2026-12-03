@@ -21,22 +21,17 @@ public record VerifiedRuntimeObjects(CheckedUnit unit, Tree.ObjectDefinition hea
     }
 
     public enum Source {
-        RUNTIME("runtime", 6441, "7919b732232ef16a5a6888c9f50b3806add6ee92aeede2ee0694b41f2d0e30ef",
-                List.of("type", "name", "version", "integerSize", "integerAddressableSize", "minIntegerValue",
-                        "maxIntegerValue", "maxArraySize", "maxFloatValue", "minFloatValue", "epsilon", "maxExactIntegralFloat", "string")),
-        SYSTEM("system", 3270, "da40ad49b4ee99cf3d8bf97125d9f290cfadc5f466d9eb842d1fc6f27b1faf3a",
-                List.of("milliseconds", "nanoseconds", "timezoneOffset", "locale", "characterEncoding", "string"));
+        RUNTIME("runtime", 6441, "7919b732232ef16a5a6888c9f50b3806add6ee92aeede2ee0694b41f2d0e30ef"),
+        SYSTEM("system", 3270, "da40ad49b4ee99cf3d8bf97125d9f290cfadc5f466d9eb842d1fc6f27b1faf3a");
 
         private final String name;
         final int bytes;
         private final String sha256;
-        private final List<String> properties;
 
-        Source(String name, int bytes, String sha256, List<String> properties) {
+        Source(String name, int bytes, String sha256) {
             this.name = name;
             this.bytes = bytes;
             this.sha256 = sha256;
-            this.properties = properties;
         }
 
         public String declaration() { return name; }
@@ -44,7 +39,6 @@ public record VerifiedRuntimeObjects(CheckedUnit unit, Tree.ObjectDefinition hea
         public String path() { return LanguageBootstrap.ROOT + "ceylon/language/" + name + ".ceylon"; }
         public String upstream() { return "language/src/ceylon/language/" + name + ".ceylon"; }
         public String digest() { return sha256; }
-        public List<String> properties() { return properties; }
     }
 
     private static final List<Request> RUNTIME = List.of(
@@ -115,9 +109,6 @@ public record VerifiedRuntimeObjects(CheckedUnit unit, Tree.ObjectDefinition hea
                 }
                 properties.add(property);
             }
-            if (!properties.stream().map(property -> property.getDeclarationModel().getName()).toList().equals(source.properties))
-                implementation.addError("Unexpected merged JVM property set for " + source.name);
-
             var selected = new IdentityHashMap<Declaration, PlatformJavaMembers.Member>();
             for (var request : source == Source.RUNTIME ? RUNTIME : SYSTEM) {
                 var declaration = model.declaration(request.key());

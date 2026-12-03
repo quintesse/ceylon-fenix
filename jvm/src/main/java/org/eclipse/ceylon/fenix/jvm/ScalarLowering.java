@@ -2970,8 +2970,9 @@ final class ScalarLowering {
     private boolean identityValue(Expr value) {
         return value.type() == Identity.IDENTIFIABLE
                 || value.type() instanceof Reference r
-                    && referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
-                    && c.getType().isSubtypeOf(unit.getIdentifiableType());
+                    && (linkedRuntimeObjects.values().stream().anyMatch(r::equals)
+                        || referenceModels.get(r) instanceof org.eclipse.ceylon.model.typechecker.model.Class c
+                            && c.getType().isSubtypeOf(unit.getIdentifiableType()));
     }
     private CaughtFailure caughtFailure(Type type) {
         return type == null ? null : caughtFailure(type.resolveAliases().getDeclaration());
@@ -3856,6 +3857,7 @@ final class ScalarLowering {
 
     private final Map<Declaration, org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member> publishedPlatform = new IdentityHashMap<>();
     private final Set<Declaration> publishedNative = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Map<ClassOrInterface, VerifiedRuntimeObjects> nativeObjects = new IdentityHashMap<>();
 
     Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units) {
         for (var body : certificate.publishedJvmDeclarations()) {
@@ -3864,6 +3866,15 @@ final class ScalarLowering {
             metadataSites.add(implemented);
             publishedNative.add(implemented.getDeclarationModel());
             publishedPlatform.putAll(body.symbols());
+        }
+        for (var object : certificate.runtimeObjects()) {
+            var implementation = object.implementation();
+            selectedOwners.put(object.unit(), Set.of(implementation));
+            nativeObjects.put(implementation.getAnonymousClass(), object);
+            publishedNative.add(implementation.getDeclarationModel());
+            metadataSites.add(implementation);
+            metadataSites.addAll(object.properties());
+            publishedPlatform.putAll(object.platform());
         }
 
         var comparison = certificate.comparison();
@@ -3942,7 +3953,46 @@ final class ScalarLowering {
     private final Set<CheckedUnit> publishedUnits = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Declaration, RuntimeTopLevels.Binding> publishedFunctions = new IdentityHashMap<>();
 
-    private final Map<Declaration, String> linkedRuntimeProperties = new IdentityHashMap<>();
+    private record LinkedObjectProperty(Reference receiver, String getter, Kind result) {}
+    private final Map<Declaration, LinkedObjectProperty> linkedRuntimeProperties = new IdentityHashMap<>();
+
+    private void selectLinkedRuntimeObjects(List<CheckedUnit> units, LanguageRuntime runtime) {
+        if (runtime == null) return;
+        var demand = new Visitor() {
+            @Override public void visit(Tree.AnnotationList ignored) {}
+            @Override public void visit(Tree.StaticMemberOrTypeExpression member) {
+                bindObject(member.getDeclaration());
+                super.visit(member);
+            }
+            @Override public void visit(Tree.ImportMemberOrType member) {
+                bindObject(member.getDeclarationModel());
+                super.visit(member);
+            }
+            private void bindObject(Declaration declaration) {
+                if (!(declaration instanceof Value value) || !RuntimeTopLevels.header(value) || linkedRuntimeObjects.containsKey(value)
+                        || value.getType() == null
+                        || !(value.getType().getDeclaration() instanceof ClassOrInterface model)
+                        || !model.isAnonymous()) return;
+                var receiver = RuntimeTopLevels.singleton(value, runtime.members());
+                if (receiver == null) return;
+                linkedRuntimeObjects.put(value, receiver);
+                references.put(model, receiver);
+                referenceModels.put(receiver, model);
+                for (var member : model.getMembers()) {
+                    if (!(member instanceof Value property) || !property.isShared() || property.isVariable()) continue;
+                    var result = CheckedLibraryExports.carrier(property.getType());
+                    var getter = CheckedLibraryExports.memberName(property);
+                    var descriptor = CheckedLibraryExports.descriptor(List.of(), result);
+                    if (!runtime.members().contains(receiver.binding(), getter, descriptor)
+                            && property.getRefinedDeclaration() == property.getUnit().getObjectDeclaration().getDirectMember("string", null, false))
+                        getter = "toString";
+                    if (runtime.members().contains(receiver.binding(), getter, descriptor))
+                        linkedRuntimeProperties.put(property, new LinkedObjectProperty(receiver, getter, result));
+                }
+            }
+        };
+        for (var source : units) visitDemand(source, demand);
+    }
 
     private boolean selectPublishedOrdering(TypecheckResult checked, LanguageRuntime runtime, List<CheckedUnit> units,
             boolean implementationDemand) {
@@ -4223,6 +4273,7 @@ final class ScalarLowering {
                 units.add(comparison.unit());
             }
         }
+        selectLinkedRuntimeObjects(units, runtime);
         return lowerUnits(units, entry);
     }
 
@@ -4402,6 +4453,19 @@ final class ScalarLowering {
                 registerPrivateIterationOverrides(model, d.getUnit());
             }
             registerObjectMembers(model, body);
+            var nativeObject = nativeObjects.get(model);
+            if (nativeObject != null) {
+                bind(d.getDeclarationModel());
+                for (var property : nativeObject.properties()) {
+                    var value = property.getDeclarationModel();
+                    var header = value.isNativeImplementation() ? ModelUtil.getNativeHeader(value) : value;
+                    members.add(value);
+                    members.add(header);
+                    memberRoots.putIfAbsent(value, value);
+                    memberRoots.put(header, value);
+                    if (value.getRefinedDeclaration() == objectString) registerString(model, value);
+                }
+            }
             if (appliedClassBodies.containsKey(model)) registerAppliedClassContracts(model);
             if (d instanceof Tree.ClassDefinition klass && klass.getParameterList() != null)
                 for (var parameter : klass.getParameterList().getParameters())
@@ -6342,6 +6406,17 @@ final class ScalarLowering {
         };
         if(method==null) reject(n,"Unsupported native numeric operator");
         var result=nativeOperation(method,left,List.of(right),scalar(n.getTypeModel(),n),n);
+        if (result instanceof NativeCall call && n instanceof Tree.PowerOp
+                && left instanceof IntegerLiteral base && right instanceof IntegerLiteral exponent && exponent.value() >= 0
+                && n.getLeftTerm().getTypeModel().isExactly(unit.getIntegerType())
+                && n.getRightTerm().getTypeModel().isExactly(unit.getIntegerType())
+                && n.getTypeModel().isExactly(unit.getIntegerType())) {
+            // The checked native Integer operation wraps each multiplication to one JVM word.
+            var modulus = java.math.BigInteger.ONE.shiftLeft(Long.SIZE);
+            long constant = java.math.BigInteger.valueOf(base.value())
+                    .modPow(java.math.BigInteger.valueOf(exponent.value()), modulus).longValue();
+            return new NativeCall(call.type(), call.owner(), call.method(), call.arguments(), call.location(), constant);
+        }
         return n instanceof Tree.NotEqualOp?new UnaryExpr(Kind.BOOLEAN,UnaryOperator.NOT,result,loc(n)):result;
     }
     private Expr nativeOperation(String method, Expr receiver, List<Expr> args, Kind result, Node site) {
@@ -7366,12 +7441,18 @@ final class ScalarLowering {
         }
         if(t instanceof Tree.This && primitiveReceiver!=null) return primitiveReceiver;
         if (t instanceof Tree.QualifiedMemberExpression read) {
+            if (linkedRuntimeProperties.get(read.getDeclaration()) instanceof LinkedObjectProperty slot
+                    && read.getMemberOperator() instanceof Tree.MemberOp) {
+                var receiver = expr(read.getPrimary());
+                if (!slot.receiver().equals(receiver.type())) reject(read, "Native object read requires its checked JVM receiver");
+                return adapt(new RuntimeMemberCall(slot.result(), receiver, slot.getter(), List.of(), loc(read)), read.getTypeModel(), read);
+            }
             var property = detachedNativeProperty(read);
             if (property != null) return property;
         }
-        if (t instanceof Tree.QualifiedMemberExpression member
-                && platformStaticMember(member) instanceof org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target
-                && target.field())
+        if (t instanceof Tree.StaticMemberOrTypeExpression member
+                && platformMember(member) instanceof org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target
+                && (target.field() || target.property()))
             return platformAccess(member, target, List.of(), t.getTypeModel());
         if (linkedCharacter != null && t instanceof Tree.QualifiedMemberExpression member) {
             var binding = member.getDeclaration() instanceof Value ? linkedCharacter.resolve(member) : null;
@@ -7438,6 +7519,8 @@ final class ScalarLowering {
                 return new DirectCall(scalar(((Value)d).getType(), t), bind(d), List.of(), loc(t));
             if (members.contains(d) || (objectString != null && d == objectString))
                 return property(d, memberSelf(d, t), t, t.getTypeModel());
+            if (linkedRuntimeObjects.get(d) instanceof Reference linkedSingleton)
+                return new RuntimeCall(linkedSingleton, linkedSingleton.binding(), "get_", List.of(), loc(t));
             if (languageRuntime != null && d instanceof Value && RuntimeTopLevels.header(d)) {
                 var slot = languageRuntime.topLevels.resolve(d);
                 if (slot != null) return new RuntimeCall(slot.result(), slot.owner(), slot.member(), List.of(), loc(t));
@@ -8346,9 +8429,9 @@ final class ScalarLowering {
                 reject(c, "Scoped class construction requires an empty initializer");
             return constructLocalObject(nested, nested.getDeclarationModel(), nested.getClassBody());
         }
-        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member
-                && platformStaticMember(member) instanceof org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target
-                && !target.field()) {
+        if (c.getPrimary() instanceof Tree.StaticMemberOrTypeExpression member
+                && platformMember(member) instanceof org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target
+                && !target.field() && !target.property()) {
             var positional = c.getPositionalArgumentList();
             if (positional == null || positional.getPositionalArguments().size() != target.parameterTypes().size()
                     || !positional.getPositionalArguments().stream().allMatch(Tree.ListedArgument.class::isInstance))
@@ -9105,16 +9188,25 @@ final class ScalarLowering {
         return null;
     }
 
-    private org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member platformStaticMember(Tree.QualifiedMemberExpression member) {
+    private org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member platformMember(Tree.StaticMemberOrTypeExpression member) {
         var target = publishedPlatform.get(member.getDeclaration());
-        return target != null && target.isStatic() && member.getStaticMethodReference()
-                && member.getMemberOperator() instanceof Tree.MemberOp
-                && member.getPrimary() instanceof Tree.BaseTypeExpression qualifier
+        if (target == null) return null;
+        if (member instanceof Tree.BaseMemberExpression) return target.isStatic() ? target : null;
+        if (!(member instanceof Tree.QualifiedMemberExpression qualified)
+                || !(qualified.getMemberOperator() instanceof Tree.MemberOp)) return null;
+        if (!target.isStatic()) return qualified.getStaticMethodReference() ? null : target;
+        return qualified.getStaticMethodReference() && qualified.getPrimary() instanceof Tree.BaseTypeExpression qualifier
                 && qualifier.getDeclaration() == member.getDeclaration().getContainer() ? target : null;
     }
 
-    private Expr platformAccess(Tree.QualifiedMemberExpression member,
+    private Expr platformAccess(Tree.StaticMemberOrTypeExpression member,
             org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member target, List<Tree.Expression> arguments, Type result) {
+        Expr receiver = null;
+        if (!target.isStatic()) {
+            receiver = expr(((Tree.QualifiedMemberExpression) member).getPrimary());
+            if (!receiver.type().equals(new Reference(target.key().owner())))
+                reject(member, "Checked Java platform receiver has no matching published carrier");
+        }
         var values = new ArrayList<Expr>();
         for (int i = 0; i < arguments.size(); i++) {
             var argument = arguments.get(i);
@@ -9128,10 +9220,13 @@ final class ScalarLowering {
                 values.add(boundary(value, parameter, argument));
             }
         }
-        var kind = scalar(result, member);
-        if (kind != platformCarrier(target.resultType(), member))
+        var physical = platformCarrier(target.resultType(), member);
+        var kind = physical instanceof Reference nominal && result.getDeclaration().isJava()
+                && result.getDeclaration().getQualifiedNameString().replace("::", ".").equals(nominal.binding())
+                ? physical : scalar(result, member);
+        if (!kind.equals(physical))
             reject(member, "Checked Java platform result has no matching published carrier");
-        return new PlatformAccess(kind, target, null, values, loc(member.getIdentifier()));
+        return new PlatformAccess(kind, target, receiver, values, loc(member.getIdentifier()));
     }
 
     private Kind platformCarrier(String descriptor, Node site) {
@@ -9141,6 +9236,8 @@ final class ScalarLowering {
             case "Ljava/lang/Object;" -> Kind.ERASED;
             case "Ljava/lang/String;" -> Kind.STRING;
             default -> {
+                if (descriptor.startsWith("L") && descriptor.endsWith(";"))
+                    yield new Reference(descriptor.substring(1, descriptor.length() - 1).replace('/', '.'));
                 reject(site, "No supported checked Java platform carrier for " + descriptor);
                 throw new AssertionError();
             }
@@ -10394,8 +10491,7 @@ final class ScalarLowering {
         var binding = slot == objectString && receiver.type() instanceof Reference ref
                 && LanguageRuntime.standaloneReference(ref.binding()) ? "getString"
                 : bind(slot);
-        var raw = new MemberCall(physical, receiver,
-                linkedRuntimeProperties.getOrDefault(d, binding), List.of(), loc(n));
+        var raw = new MemberCall(physical, receiver, binding, List.of(), loc(n));
         if (n instanceof Tree.QualifiedMemberExpression qualified
                 && qualified.getPrimary().getTypeModel().resolveAliases().isUnion()
                 && receiver.type() instanceof Reference ref && classRepresentations.containsKey(ref)) {
@@ -11226,7 +11322,8 @@ final class ScalarLowering {
                 reject(syntax, "Local objects require an implicit superclass");
             boolean ordinaryObject = local == null && singleton != null && singleton.getExtendedType() == null;
             boolean enumeratedCase = local == null && singleton != null && !ordinaryObject;
-            if (ordinaryObject && (!sourceOwners.contains(owner) || singleton.getSatisfiedTypes() != null
+            var nativeObject = nativeObjects.get(model);
+            if (ordinaryObject && (!sourceOwners.contains(owner) && nativeObject == null || singleton.getSatisfiedTypes() != null
                     || model.getExtendedType().getDeclaration() != unit.getBasicDeclaration()))
                 reject(singleton, "Ordinary objects require an implicit Basic superclass and no interfaces");
             Reference superclass = null;
@@ -11334,9 +11431,10 @@ final class ScalarLowering {
                     reject(iface, "Only plain direct interfaces are executable");
                 body = iface.getInterfaceBody();
             }
-            if (body.getImportList() != null) reject(body, "Object body imports are unsupported");
+            if (body.getImportList() != null && nativeObject == null) reject(body, "Object body imports are unsupported");
             var selected = appliedClassMembers.get(model);
-            List<? extends Tree.Statement> statements = selected == null ? body.getStatements()
+            List<? extends Tree.Statement> statements = nativeObject != null ? nativeObject.properties()
+                    : selected == null ? body.getStatements()
                     : body.getStatements().stream().filter(selected::contains).toList();
             // Register every direct eager field before lowering member bodies. Frontend
             // identity/initialization checks have already run over the complete batch.

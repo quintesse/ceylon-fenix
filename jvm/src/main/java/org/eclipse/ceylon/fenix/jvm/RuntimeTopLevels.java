@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.Type;
@@ -11,6 +12,7 @@ import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
 import org.eclipse.ceylon.model.typechecker.model.Unit;
 import org.eclipse.ceylon.model.typechecker.model.Value;
 import static org.eclipse.ceylon.fenix.jvm.ScalarIr.Kind;
+import static org.eclipse.ceylon.fenix.jvm.ScalarIr.Reference;
 
 /** Links native top-level headers to the public static ABI in the selected runtime. */
 final class RuntimeTopLevels {
@@ -60,6 +62,15 @@ final class RuntimeTopLevels {
         var index = inspected.computeIfAbsent(owner, key -> new JvmInstanceMembers(Map.of(key, owners.get(key))));
         return index.containsStatic(owner, name, descriptor.toString())
                 ? new Binding(owner, name, result, List.copyOf(parameters)) : null;
+    }
+
+    static Reference singleton(Value value, JvmInstanceMembers members) {
+        if (!header(value) || value.isVariable() || value.getType() == null
+                || !(value.getType().getDeclaration() instanceof ClassOrInterface object)
+                || !object.isAnonymous() || object.getContainer() != value.getContainer()) return null;
+        var owner = value.getQualifiedNameString().replace("::", ".") + "_";
+        var descriptor = "()L" + owner.replace('.', '/') + ";";
+        return members.containsStatic(owner, "get_", descriptor) ? new Reference(owner) : null;
     }
 
     private static Kind carrier(Type type, Unit unit) {

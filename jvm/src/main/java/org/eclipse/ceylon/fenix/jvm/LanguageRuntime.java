@@ -80,15 +80,23 @@ final class LanguageRuntime {
     private static final Map<String, Pin> NATIVE_PINS = Map.ofEntries(
             Map.entry("META-INF/ceylon-fenix/jvm-leaf-bindings.tsv", new Pin(287, "e2e4c857ea830e43e2fcbb11fdfd11f2aa204b76f99241c9789582b542e35d74")),
             Map.entry("META-INF/ceylon-fenix/jvm-leaf-source-map.tsv", new Pin(914, "7794e90a8a18cd79a6e9f6285b99ca4cd4ea1976b10642506a4cceca8df28c7e")),
-            Map.entry("META-INF/ceylon-fenix/library-entries.tsv", new Pin(3675, "799f0c8a7e239553f85d614f6d5b620f0c9687692ad323091a44b67ef8757b38")),
-            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(2419, "90ac93c55a3241cc6a998eb46a34498a63ce65e731ece970a26ac4256c59c13f")),
+            Map.entry("META-INF/ceylon-fenix/library-entries.tsv", new Pin(4802, "2f4cc524014a0935748dabdec0ed751a436f815b101505159f2b952f4bc062c3")),
+            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(2902, "f3b7c9aa4805f97c67e04548277aeeeb89019ee9a90fe36be31973c385a6ed33")),
+            Map.entry("META-INF/ceylon-fenix/runtime-object-bindings.tsv", new Pin(1792, "729c9f83ec805a6f38a3b37679b9c8d94313c91f56465a9a8133a0be9a171c1e")),
+            Map.entry("META-INF/ceylon-fenix/runtime-object-source-map.tsv", new Pin(6707, "2fee73ada12cf6184490c02781c5b5adef603e20e78812a490f22727ee5ce8c5")),
+            Map.entry("META-INF/ceylon-fenix/runtime-platform-bindings.tsv", new Pin(736, "9fc0e3271219f3451987ebfdec06beeecc82c14207acb870ded818109f3f1aec")),
+            Map.entry("META-INF/ceylon-language-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
             Map.entry("META-INF/licenses/language-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
             Map.entry("META-INF/licenses/model-LICENSE", new Pin(11358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")),
+            Map.entry("ceylon/language/$FirstAccess.class", new Pin(2019, "e4d5c1ceefeaf9c914dbb3a87f05bdccdcd8ea7937c151ee720276dff16d0de8")),
+            Map.entry("ceylon/language/AssertionError.class", new Pin(923, "3c561867faa8013c452bd45eb7b4218caaa3c7006cff03b95e819be719e047ec")),
             Map.entry("ceylon/language/Binary$impl.class", new Pin(1194, "9597e60c14514de6bbe6c41facfd92c78814cf155470a0c270b61f4de6b15d5a")),
             Map.entry("ceylon/language/Binary.class", new Pin(1031, "e70b8fd2ac00488763a7ed0a5e9171f4800a65503a9ce8854ae40ac0d2d8f757")),
             Map.entry("ceylon/language/Comparable.class", new Pin(1172, "8cbadd5fc3d1776196019bd57882cbe7951b43f7699fe37a5e9513c39f8316bf")),
-            Map.entry("ceylon/language/Comparison.class", new Pin(653, "99703e933fdcb22c4d8fffbfcf11d5ae35c6b6692c8e8f4b0f022886ce2f5800")),
+            Map.entry("ceylon/language/Comparison.class", new Pin(653, "c4ec7454f1ff058097886374081bada5b0895737164fb5eebfc0699601630f7d")),
+            Map.entry("ceylon/language/FinalAnnotation$annotation$.class", new Pin(478, "33b1394914e9e1512e46951124ead6d7b2c79464104c6c1f7b530eaa74b66adf")),
             Map.entry("ceylon/language/Finished.class", new Pin(313, "c675e5bc3bac81c8936840b9615cf5fa0ccbf3b2584a38158e615c5921e502d3")),
+            Map.entry("ceylon/language/InitializationError.class", new Pin(265, "0e219d5f551ef990356af5da1b1801c6d84c495635b0162ad3457d99b82b5050")),
             Map.entry("ceylon/language/Invertible$impl.class", new Pin(866, "de2dd216944d47908f538d38bed89a86da2dd0e467c2fc08d79395dc391ddd33")),
             Map.entry("ceylon/language/Invertible.class", new Pin(636, "bad6e6b91faa5a9628a7f0ec36d95f110cd25b8dec8b319d4e9e19c406ed9aeb")),
             Map.entry("ceylon/language/NativeAnnotation$annotation$.class", new Pin(615, "c41e21e65a8fa80891b3486b725d36fe79ba5bd654adc691c53c82ec7a183cd0")),
@@ -105,9 +113,11 @@ final class LanguageRuntime {
             Map.entry("ceylon/language/larger_$$t3$holder.class", new Pin(427, "d8420e51629e820848243665432191a7f3d230206a065838828da7871480facf")),
             Map.entry("ceylon/language/larger_.class", new Pin(872, "d1a482723b5c3e9a3c9fe31cd2ba5204da8da28c73d52354a8a3e87a1bdcbeba")),
             Map.entry("ceylon/language/largest_.class", new Pin(817, "669965cd4bd08c81c91e967ddd45fce1f751c10ff53edac5d408d07e09c20307")),
+            Map.entry("ceylon/language/runtime_.class", new Pin(3730, "bb7170a9d25840c35756247eaecf0aad6e8c56d0946dc983a021037ff03ccf31")),
             Map.entry("ceylon/language/smaller_$$t2$holder.class", new Pin(431, "01e65159b7eebf6c55b883336fa2c056786a71e5f32d1d7f4b1d1711fbb72deb")),
             Map.entry("ceylon/language/smaller_.class", new Pin(876, "69d7facff87849b22fc105ffac1e39da4467ad6379e62dc1d902507021a77f26")),
             Map.entry("ceylon/language/smallest_.class", new Pin(821, "61d8eb68fcd215e0294ec8e8b1d5658dfdb9d4d2bd0044c375afe635a40e71e8")),
+            Map.entry("ceylon/language/system_.class", new Pin(2646, "57ba85d5f2b14ab522d06ce63063d14fb7345d8e023c0a9b1ad437b3b8932bee")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Ceylon.class", new Pin(486, "08dbe57d89f6ab3534d42fc638fd9ec6b1528531c25e6c68fa5f9ab32a19963a")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Ignore.class", new Pin(377, "174302a3b550fc65018f2623943d5ccb56cfe8491f7ddb8293fede86e3fdea52")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Method.class", new Pin(405, "d9b860e29907b2072eb3827ffa463b9f40535b021d76b77b40259ab34b52bbd9")),
@@ -212,8 +222,9 @@ final class LanguageRuntime {
         if (!expected.isEmpty())
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
-        var memberOwners = Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
-                BYTE, FLOAT, INTEGER, STRING, LIST, TUPLE, EMPTY_SINGLETON);
+        var memberOwners = new HashSet<>(Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
+                BYTE, FLOAT, INTEGER, STRING, LIST, TUPLE, EMPTY_SINGLETON));
+        memberOwners.addAll(RUNTIME_SINGLETONS);
         var memberFiles = new TreeMap<String, byte[]>();
         var holders = new TreeMap<String, byte[]>();
         // Index the same bytes that were verified, independent of subsequent path changes.
@@ -225,8 +236,13 @@ final class LanguageRuntime {
                         "language runtime binary");
                 owners.add(name);
                 var owner = binaryName(name);
-                if (memberOwners.contains(owner)) memberFiles.put(owner, zip.readAllBytes());
-                else if (RuntimeTopLevels.holder(owner)) holders.put(owner, zip.readAllBytes());
+                boolean members = memberOwners.contains(owner);
+                boolean holder = RuntimeTopLevels.holder(owner);
+                if (members || holder) {
+                    var contents = zip.readAllBytes();
+                    if (members) memberFiles.put(owner, contents);
+                    if (holder) holders.put(owner, contents);
+                }
             }
         }
         if (!memberFiles.keySet().equals(memberOwners)) throw invalid(supplied, "missing upstream JVM member metadata");

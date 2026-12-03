@@ -120,7 +120,7 @@ public final class VerifiedLanguageSlice {
         var protocols = VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name),
-                false, false, false, false, false, false, protocols, LanguageBootstrap::loadForPublication);
+                false, true, false, false, false, false, protocols, LanguageBootstrap::loadForPublication);
     }
 
     /** Checks the usual bundle with the supplied, byte-pinned Comparison source stream. */

@@ -37,7 +37,7 @@ final class LanguageBootstrap {
     }
 
     static Model loadForPublication(Resources resources) {
-        return load(resources, JvmDeclarations.PUBLISH, false, false, false, false, false,
+        return load(resources, JvmDeclarations.PUBLISH, true, false, false, false, false,
                 PlatformJavaMembers::resolveRequests, false);
     }
 

@@ -5378,3 +5378,64 @@ programs pass in the focused replay alongside the missing-refinement refusal.
 Independent review approved the matching third frozen tree
 `3f77e2ba9e8fc9a9f3cb7cef5e60ef7e6ea6b5c3`. The branch remains on hold.
 [Round 1 evidence](<E:/fenix-validation/bootstrap-m24-range-round-1-20261203/evidence>) · [Approved round 3 evidence](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-range-positions-20261203/independent review>)
+
+### M24 demand recovery for checked runtime and system objects
+
+The initial ranking predicted one complete maintained CLI case,
+`linkedRuntimeObjectsPreserveOriginalStorageAndReadTheCurrentJvmEnvironment`.
+It exercises storage, linked ownership, live JVM reads, a separate Java
+consumer and transactional rejection of modified inputs.
+
+The public library writer uses the authenticated checked JVM definitions
+and merged header properties. The checked initializer specifier controls
+whether a property stores a field or executes its getter body at each read.
+The three eager properties follow the original constructor order. A checked
+constant Integer power can be written into a standalone library initializer
+without requiring a numeric owner. Application emission still uses the
+verified native operation. The existing pinned AssertionError adaptation
+and checked InitializationError constructor supply first-access failure
+semantics. The archive records the adaptation's actual source path and
+digest alongside the upstream source pins.
+
+Application aliases bind to the authenticated static owner getter and
+verified virtual property signatures. The original host getters reach JDK
+clocks, default timezone, locale, charset and VM version. The timezone
+offset uses the checked integer-to-long JVM conversion. A transitive
+checked Span size call uses the published runtime bound when the archive
+supplies it. The external Ceylon and Java consumers also match the result
+from an executable JAR and preserve one singleton per defining loader.
+
+Initial focused checks caught two compatibility issues. Native Boolean
+cases need their existing scalar carrier before authenticated boxing, and
+an application literal power must retain its established native Integer
+owner. The corrected nominal singleton proof uses the authenticated index
+of actual decoded classes. The optional constant annotation belongs to
+library emission. The shared entry index uses its descriptive header so
+the maintained consumer can verify every listed entry.
+
+The shared runtime fixture builds one archive and copies those bytes for
+each test. The maintained runtime-object case checks disjoint application
+and archive class entries, and its Java observer loads the public
+InitializationError from that archive. Three earlier tests expect the
+same archive to lack one or both error classes.
+
+- `exactAssertionErrorCatchRunsWithEmbeddedAndLinkedOwners` checks for
+  an application-owned AssertionError when the Fenix archive is present.
+- `topLevelFirstAccessAcrossFilesAndDefiningLoaders` checks for that
+  duplicate class and selects the application loader as its expected
+  error owner.
+- `ordinaryObjectFirstAccessSharesValueFailureAndLoaderOwnership`
+  checks for both error classes in the application and expects both
+  defining loaders to be the application loader.
+
+These ownership assertions remain active. The archive-backed catch and
+first-access paths use the authenticated classes available in their
+parent loader. Embedded applications still emit their own required
+owners.
+
+Independent review approved the matching frozen tree
+`8636cf0e5ec7bc197ecffcef344574c538edf77a`. The complete control traces
+match across embedded, Fenix-linked, and pinned upstream execution.
+Both linked modes define the error classes in the runtime loader. The
+checker and JVM statuses remain unchanged, and the branch stays on hold.
+[Approved frozen evidence](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence>)

@@ -1298,7 +1298,11 @@ final class JavaEmitter {
             case PackExpr x -> "new " + type(x.type().element()) + "[]{" + arguments(x.elements()) + "}";
             case ObjectArray x -> "new " + reference("java.lang.Object") + "[]{" + arguments(x.elements()) + "}";
             case FloatLiteral x -> "java.lang.Double.longBitsToDouble("+Long.toString(Double.doubleToRawLongBits(x.value()))+"L)";
-            case NativeCall x -> mapped(x,reference(x.owner()==Kind.INTEGER?LanguageRuntime.INTEGER:x.owner()==Kind.BYTE?LanguageRuntime.BYTE:LanguageRuntime.FLOAT)+"."+x.method()+"("+arguments(x.arguments())+")");
+            case NativeCall x -> library != null && x.constantInteger() != null
+                    ? mapped(x, x.constantInteger() + "L")
+                    : mapped(x, reference(x.owner() == Kind.INTEGER ? LanguageRuntime.INTEGER
+                            : x.owner() == Kind.BYTE ? LanguageRuntime.BYTE : LanguageRuntime.FLOAT)
+                            + "." + x.method() + "(" + arguments(x.arguments()) + ")");
             case IntegerLiteral x -> Long.toString(x.value()) + "L";
             case CharacterLiteral x -> mapped(x, java.lang.Integer.toString(x.codePoint()));
             case BooleanLiteral x -> Boolean.toString(x.value());

@@ -12,6 +12,7 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
+import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 import org.eclipse.ceylon.model.typechecker.model.TypeParameter;
 import org.eclipse.ceylon.model.typechecker.model.TypedDeclaration;
@@ -110,7 +111,8 @@ final class CheckedLibraryExports {
                 .filter(entry -> method.implementation().equals(entry.getValue()))
                 .map(Map.Entry::getKey).filter(TypedDeclaration.class::isInstance).map(TypedDeclaration.class::cast)
                 .filter(member -> member.getContainer() instanceof ClassOrInterface container
-                        && (owner == container || owner.getType().getSupertype(container) != null))
+                        && (owner == container || owner.getType().getSupertype(container) != null
+                            || owner.isNativeImplementation() && ModelUtil.getNativeHeader(owner) == container))
                 .findFirst().orElse(null);
         var shape = declarations.get(owner);
         var signature = declared == null ? provider(owner, method, shape)
