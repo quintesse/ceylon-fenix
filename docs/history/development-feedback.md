@@ -19306,3 +19306,27 @@ runtime JAR digests matched. Every prior test status and diagnostic
 classification held. The rebuilt archive SHA-256 was
 `b1068d11314a465029104720cb57dbf21f50e2e16c307f21d880ec1b3a095b5a`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence/status-vs-iterator.json>)
+
+### Public Category membership defaults
+
+Focused validation passed the expanded Category and Iterable witness
+and three independent Iterator and self-protocol neighbors. The
+membership observer checked both short-circuit paths, true and false
+over empty input, and the identity of a thrown source failure after its
+first preceding successful pull.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`c2bc045f95b6eeb39c3aa98c54e3d3b1a298de42` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 442.883 seconds. Of 738 tests, 628 passed,
+110 failed and zero skipped. CLI passed 99 of 134, JVM passed 355 of
+430 and the typechecker passed all 174. All 1,972 inputs and three pinned
+runtime JAR digests matched. Every prior test status and diagnostic
+classification held. Archive SHA-256 was
+`65566f42f3b85b7475f07c583bbbfbf3d7f9db33e4189081873d1347ed36cd96`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence/status-vs-iterable-reads.json>)

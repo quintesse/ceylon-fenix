@@ -182,7 +182,7 @@ final class CheckedLibraryExports {
     }
 
     private static TypeUse erased(TypeUse checked) {
-        if (checked.javaName().equals(checked.erasure())) return checked;
+        if (checked.javaName().equals(checked.erasure()) || !checked.references().isEmpty()) return checked;
         return new TypeUse(checked.erasure(), checked.erasure(), checked.logical(), Set.of(checked.erasure()));
     }
 

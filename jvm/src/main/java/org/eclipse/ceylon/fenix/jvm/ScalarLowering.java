@@ -3905,7 +3905,9 @@ final class ScalarLowering {
                         .filter(declaration -> !skippedPublicMembers.contains(declaration.getDeclarationModel()))
                         .filter(declaration -> declaration.getDeclarationModel().isFormal()
                                 || declaration.getDeclarationModel() instanceof Value value && value.isShared() && !value.isVariable()
-                                    && !(CheckedLibraryExports.carrier(value.getType()) instanceof Reference))
+                                    && !(CheckedLibraryExports.carrier(value.getType()) instanceof Reference)
+                                || declaration.getDeclarationModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
+                                    && publicIterationInput(method))
                         .toList();
                 streamBodies.put(protocol.getDeclarationModel(), roots);
                 streamMetadata.addAll(roots);
@@ -3952,6 +3954,12 @@ final class ScalarLowering {
         for (var function : certificate.extrema()) metadataSites.add(function.method());
         libraryUnits.addAll(units);
         return lowerUnits(units, null);
+    }
+
+    private boolean publicIterationInput(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        return method.isShared() && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
+                && method.getFirstParameterList().getParameters().stream().anyMatch(parameter ->
+                        parameter.getType().resolveAliases().getDeclaration() == originalIterable);
     }
 
     private void selectNothing(TypecheckResult checked, List<CheckedUnit> units) {

@@ -5506,3 +5506,26 @@ diagnostic multiset counts. No previously measured test changed status
 or failure class. The new combined probe passes and the branch stays
 on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-public-iterable-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-iterable-20261203/independent review>)
+
+### M24 demand recovery for public Category membership defaults
+
+Publication now checks ordinary interface methods with a checked
+Iterable input. Both original Category membership bodies lower through
+the shared traversal path. The public writer preserves the typed
+Iterable input and recovers the generic element at the true virtual
+membership call. The authenticated classfile interface slot links a
+separately compiled Ceylon reader to an independent Java actual.
+
+The stock Java observer checks both decisive-element stops, canonical
+exhaustion and original callback failure identity. Existing Iterable and
+Iterator ownership checks still pass. The independent reviewer approved
+the matching frozen tree `c2bc045f95b6eeb39c3aa98c54e3d3b1a298de42`.
+Individual replay confirmed equivalent transactional failures across
+three already-red compound CLI reports and equivalent multisets across
+three already-red JVM reports. Historical assertions remain active.
+
+Separately, a prototype ran the checked Iterable.map body, its genuine
+producer and original membership callbacks with authenticated pinned
+native dependencies. The release archive still awaits its own Callable
+dependency and producer closure. The branch remains on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence>) · [Independent replay and exploratory source probes](<E:/fenix-validation/bootstrap-m24-public-iterable-20261203/independent review>)

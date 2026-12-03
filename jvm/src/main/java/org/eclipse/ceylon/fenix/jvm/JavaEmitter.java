@@ -26,6 +26,7 @@ final class JavaEmitter {
     private String companionSelf;
     private Set<String> companionSupertypes = Set.of();
     private String genericReturn;
+    private String publicOwner;
     private SourceLibrarySymbols.Linkage library;
     private boolean checkPlatformResult;
     private boolean directReturns;
@@ -177,6 +178,7 @@ final class JavaEmitter {
     }
     private static String visibility(boolean shared) { return shared ? "public " : ""; }
     private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures) {
+        publicOwner = owner.binaryName();
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
@@ -375,6 +377,7 @@ final class JavaEmitter {
     }
 
     private void libraryCompanion(ObjectType object, SourceLibrarySymbols.DeclarationShape owner) {
+        publicOwner = owner.binaryName();
         var name = owner.name() + "$impl";
         line(visibility(owner.shared()) + "final class " + SourceLibrarySymbols.applied(name, owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList()) + " {", object.location());
@@ -1029,7 +1032,8 @@ final class JavaEmitter {
             var parameter = signature.parameters().get(i);
             var emitted = expression(value);
             if (value.type() == Kind.ERASED && parameter.references().isEmpty()
-                    && parameter.javaName().equals(parameter.erasure()))
+                    && (parameter.javaName().equals(parameter.erasure())
+                        || signature.owner().equals(publicOwner) && parameter.erasure().equals("java.lang.Object")))
                 emitted = "(" + logicalType(parameter) + ") (" + emitted + ")";
             result.add(emitted);
         }

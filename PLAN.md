@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `b7bad19d2b5aff3e9f97ebd287d6bf9438f68158`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `c2bc045f95b6eeb39c3aa98c54e3d3b1a298de42`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -47,8 +47,11 @@ The approved runtime and system cohort publishes original checked JVM bodies, ma
 The approved public Iterator cohort publishes the checked interface and original empty iterator, with independent Ceylon and Java producers and consumers. The clean suite ran 737 cases in 457.218 seconds with 627 passes and 110 failures. The new linkage witness passed.
 [Iterator publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-iterator-and-emptyiterator) · [Frozen iteration evidence](docs/history/development-feedback.md#public-iterator-and-emptyiterator)
 
-The approved public Iterable reads cohort publishes Category's membership formal, Iterable's iterator formal, and the original empty, first and last bodies. The independently compiled Java and Ceylon observers pass, including the original nonempty assertion and covariant virtual override. The clean suite ran 738 cases in 441.749 seconds with 628 passes and 110 failures. Next are original membership defaults, the native Callable and sequence dependencies, and public producer classes for checked map.
+The approved public Iterable reads cohort publishes Category's membership formal, Iterable's iterator formal, and the original empty, first and last bodies. The independently compiled Java and Ceylon observers pass, including the original nonempty assertion and covariant virtual override. The clean suite ran 738 cases in 441.749 seconds with 628 passes and 110 failures.
 [Iterable publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-category-and-iterable-reads) · [Frozen Iterable evidence](docs/history/development-feedback.md#public-category-and-iterable-reads)
+
+The approved Category membership checkpoint publishes the original containsAny and containsEvery bodies and links them through independently compiled Ceylon and Java. The clean suite ran 738 cases in 442.883 seconds with 628 passes and 110 failures. Next are native Callable and its checked nominal dependencies and consumers, followed by public producer classes for checked map.
+[Membership publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-category-membership-defaults) · [Frozen membership evidence](docs/history/development-feedback.md#public-category-membership-defaults)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

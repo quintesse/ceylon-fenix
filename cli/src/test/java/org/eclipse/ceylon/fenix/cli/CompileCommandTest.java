@@ -9452,7 +9452,8 @@ class CompileCommandTest {
     @Test void linksCheckedIterableReadsAndCategoryAcrossIndependentArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("real/Views.ceylon", "bag/Checking.ceylon", "passing/Navigation.ceylon",
-                "missing/LegalButDeferred.ceylon", "ObserveIterableCore.java", "ObserveCeylonIterable.java")) {
+                "missing/LegalButDeferred.ceylon", "ObserveIterableCore.java", "ObserveCeylonIterable.java",
+                "ObserveCategoryPredicates.java")) {
             var path = root.resolve(file);
             Files.createDirectories(path.getParent());
             try (var input = getClass().getResourceAsStream("/programs/language-slice/public-iterable/" + file)) {
@@ -9486,10 +9487,15 @@ class CompileCommandTest {
             var origins = jarText(archive, "META-INF/ceylon-fenix/library-source-map.tsv");
             assertTrue(origins.lines().anyMatch(line -> line.startsWith("ceylon.language.Iterable\t")
                     && line.contains("/Iterable.ceylon\t242\t13")), origins);
+            assertTrue(origins.lines().anyMatch(line -> line.startsWith("ceylon.language.Category\t")
+                    && line.contains("/Category.ceylon\t90\t18")), origins);
+            assertTrue(origins.lines().anyMatch(line -> line.startsWith("ceylon.language.Category\t")
+                    && line.contains("/Category.ceylon\t105\t17")), origins);
         }
         var classPath = String.join(File.pathSeparator, runtime.toString(), "views.jar", "reader.jar", "category.jar");
         Files.createDirectory(dir.resolve("empty"));
-        assertBatchExit("", compileObserver(classPath, "sources/ObserveIterableCore.java", "sources/ObserveCeylonIterable.java"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveIterableCore.java", "sources/ObserveCeylonIterable.java",
+                "sources/ObserveCategoryPredicates.java"));
         var launch = List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
         var coreArgs = new ArrayList<>(launch);
         coreArgs.add("ObserveIterableCore");
@@ -9499,6 +9505,10 @@ class CompileCommandTest {
         linkageArgs.addAll(List.of("ObserveCeylonIterable", runtime.toString(), "views.jar", "reader.jar", "category.jar"));
         assertBatchExit("separate Ceylon producers and consumers preserve checked Null/Nothing and virtual Category ownership\n",
                 process("java", linkageArgs));
+        var predicatesArgs = new ArrayList<>(launch);
+        predicatesArgs.add("ObserveCategoryPredicates");
+        assertBatchExit("checked Category aggregates preserve virtual membership, pull order and empty identity\n",
+                process("java", predicatesArgs));
         var missing = command("--library", "--source-root", "sources", "--out", "missing.jar", "--language-runtime",
                 runtime.toString(), "sources/missing/LegalButDeferred.ceylon");
         assertEquals(1, missing.exit(), missing.err());

@@ -434,7 +434,9 @@ On exhaustion, the original `first` body uses the producer's checked
 An authored concrete `Iterable` supplies its actual `contains` while the
 original Iterable membership default remains pending. Callers can also
 use a separately compiled `Category` with its ordinary checked
-implementation. See the independent source libraries and Java observers
+implementation. The original `containsAny` and `containsEvery` defaults
+use that implementation virtually and stop at the decisive element.
+See the independent source libraries and Java observers
 for matching examples.
 [Public Iterable fixtures](../../cli/src/test/resources/programs/language-slice/public-iterable)
 
