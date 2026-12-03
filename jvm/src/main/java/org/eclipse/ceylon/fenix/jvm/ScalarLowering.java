@@ -2846,7 +2846,7 @@ final class ScalarLowering {
         }
         if (d == unit.getIntegerDeclaration()) return Kind.INTEGER;
         if (d == unit.getNullDeclaration() || d == unit.getNullValueDeclaration().getType().getDeclaration()) return Kind.NULL;
-        if (sourceLibrary && d == unit.getObjectDeclaration()) return OBJECT;
+        if ((sourceLibrary || publishedIterationOwners.contains(owner)) && d == unit.getObjectDeclaration()) return OBJECT;
         if (sourceLibrary && d == unit.getAnythingDeclaration()) return Kind.ERASED;
         if (language(d,"Byte")) return Kind.BYTE;
         if (nativeNumbers!=null && d==nativeNumbers.floating()) return Kind.FLOAT;
@@ -3090,7 +3090,8 @@ final class ScalarLowering {
                 reject(n, "JVM callable publication requires a supported public calling convention");
             var input = scalar(types.getFirst(), n);
             var result = scalar(unit.getCallableReturnType(t), n);
-            if (!publicCallableReference(input) || !publicCallableReference(result))
+            if (!publicCallableReference(input) || !(publicCallableReference(result)
+                    || result == Kind.BOOLEAN && publishedProtocols.nativeBooleanBox()))
                 reject(n, "JVM callable publication requires checked reference carriers");
             return new Callable(PUBLIC_UNARY_CALLABLE, new Logical(result, List.of()), List.of(new Logical(input, List.of())));
         }
@@ -3448,7 +3449,7 @@ final class ScalarLowering {
                 reject(n, "Closure capture exceeds JVM constructor parameter-slot limit");
             closures.add(new Closure(name, signature, fields,
                     new Function("$invoke", functionResult, parameters, body, loc(n)), frame.owner, loc(n),
-                    sourceLibrary ? required(references.get(owner)) : null, List.of()));
+                    (sourceLibrary || publishedIterationOwners.contains(owner)) ? required(references.get(owner)) : null, List.of()));
             return new ConstructExpr(signature, name, values, loc(n));
         } finally {
             frames.pop(); functionResult = savedResult; loops.clear(); loops.addAll(savedLoops); initializerContext = savedInitializer;
@@ -3899,7 +3900,21 @@ final class ScalarLowering {
     private final Map<ClassOrInterface, VerifiedRuntimeObjects> nativeObjects = new IdentityHashMap<>();
     private final Set<ClassOrInterface> publishedSingletons = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    private final Map<Declaration, Integer> publishedNativeConstructorArities = new IdentityHashMap<>();
+
     Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units, Set<Declaration> skippedPublicMembers) {
+        for (var checkedUnit : certificate.booleanUnits()) if (units.contains(checkedUnit)) {
+            for (var item : checkedUnit.compilationUnit().getDeclarations()) {
+                if (!(item instanceof Tree.ClassDefinition syntax) || syntax.getExtendedType() == null) continue;
+                var base = syntax.getDeclarationModel().getExtendedType().getDeclaration();
+                if (!base.isNative() || !base.getQualifiedNameString().replace("::", ".").equals(LanguageRuntime.EXCEPTION)) continue;
+                var reference = new Reference(LanguageRuntime.EXCEPTION);
+                references.put(base, reference);
+                referenceModels.put(reference, base);
+                publishedNativeConstructorArities.put(base, 1);
+                metadataSites.add(syntax);
+            }
+        }
         var cursor = certificate.iterator();
         if (units.contains(cursor.unit())) {
             originalIterator = cursor.declaration();
@@ -3926,10 +3941,15 @@ final class ScalarLowering {
                                 || declaration.getDeclarationModel() instanceof Value value && value.isShared() && !value.isVariable()
                                     && !(CheckedLibraryExports.carrier(value.getType()) instanceof Reference)
                                 || declaration.getDeclarationModel() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
-                                    && publicIterationInput(method))
+                                    && (publicIterationInput(method) || publishedCallbackMember(method)))
                         .toList();
                 streamBodies.put(protocol.getDeclarationModel(), roots);
-                streamMetadata.addAll(roots);
+                for (var root : roots) root.visit(new Visitor() {
+                    @Override public void visit(Tree.Declaration child) {
+                        streamMetadata.add(child);
+                        super.visit(child);
+                    }
+                });
             }
         }
         var publishedVirtualRoots = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
@@ -4021,6 +4041,17 @@ final class ScalarLowering {
         return new Function(binding, result, parameters, List.of(), loc(site), BodyKind.ABSTRACT, binding);
     }
 
+    private boolean publishedCallbackMember(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (!method.isShared() || method.getParameterLists().size() != 1
+                || method.getFirstParameterList().getParameters().size() != 1) return false;
+        var argument = parameterType(method.getFirstParameterList().getParameters().getFirst());
+        var unit = method.getUnit();
+        return argument.isExactly(unit.getObjectType()) && method.getType().isExactly(unit.getBooleanType())
+                || argument.getDeclaration() == unit.getCallableDeclaration()
+                    && unit.getCallableArgumentTypes(argument).size() == 1
+                    && (method.getType().isExactly(unit.getBooleanType()) || projectionResult(method));
+    }
+
     private boolean publicIterationInput(org.eclipse.ceylon.model.typechecker.model.Function method) {
         return method.isShared() && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
                 && method.getFirstParameterList().getParameters().stream().anyMatch(parameter ->
@@ -4104,6 +4135,7 @@ final class ScalarLowering {
                         || value.getType() == null
                         || !(value.getType().getDeclaration() instanceof ClassOrInterface model)
                         || !model.isAnonymous()) return;
+                if (value.getType().isSubtypeOf(value.getUnit().getBooleanType())) return;
                 var receiver = RuntimeTopLevels.singleton(value, runtime.members());
                 if (receiver == null) return;
                 linkedRuntimeObjects.put(value, receiver);
@@ -6392,7 +6424,8 @@ final class ScalarLowering {
                 || value.type() == expected || expected == ThrowableValue.OPTIONAL
                     && (value.type() == Kind.NULL || value.type() == ThrowableValue.PRESENT))) return;
         if (expected != Kind.NULLABLE_STRING) nonNull(value, n);
-        if (expected == OBJECT && objectTransport(value.type())) return;
+        if (expected == OBJECT && (objectTransport(value.type())
+                || value.type() == Kind.ERASED && publishedIterationOwners.contains(owner))) return;
         if (expected == Identity.IDENTIFIABLE) {
             if (!identityValue(value)) reject(n, "Identifiable requires an admitted non-null source instance or proven parameter");
             return;
@@ -7781,6 +7814,15 @@ final class ScalarLowering {
             if (op == null) reject(t, "Unsupported binary operator");
             var left = expr(b.getLeftTerm()); var right = expr(b.getRightTerm());
             nonNull(left, b.getLeftTerm()); nonNull(right, b.getRightTerm());
+            if ((op == BinaryOperator.EQUAL || op == BinaryOperator.NOT_EQUAL)
+                    && publishedIterationOwners.contains(owner)
+                    && b.getLeftTerm().getTypeModel().isSubtypeOf(unit.getObjectType())
+                    && b.getRightTerm().getTypeModel().isSubtypeOf(unit.getObjectType())
+                    && (left.type() == Kind.ERASED || left.type().equals(OBJECT))
+                    && (right.type() == Kind.ERASED || right.type().equals(OBJECT))) {
+                var equality = new RuntimeMemberCall(Kind.BOOLEAN, left, "equals", List.of(right), loc(t));
+                return op == BinaryOperator.EQUAL ? equality : new UnaryExpr(Kind.BOOLEAN, UnaryOperator.NOT, equality, loc(t));
+            }
             if (left.type() != right.type()) reject(t, "Binary operands must have the same scalar type");
             boolean valid = switch (op) {
                 case EQUAL, NOT_EQUAL -> left.type() == Kind.INTEGER || left.type() == Kind.BOOLEAN
@@ -9411,7 +9453,10 @@ final class ScalarLowering {
             var actual = member.getTarget().getTypedParameter(formal).getFullType();
             var value = valueForParameter(source, formal);
             consume(value, appliedParameter(formal, actual, source), source);
-            value = boundary(value, slot.arguments().get(formals.indexOf(formal)), source);
+            var carrier = slot.arguments().get(formals.indexOf(formal));
+            if (!(value.type() instanceof Callable callback && callback.binding().equals(PUBLIC_UNARY_CALLABLE)
+                    && carrier.equals(new Reference(LanguageRuntime.CALLABLE))))
+                value = boundary(value, carrier, source);
             values.put(formal, snapshotArgument(value, prelude));
         }
         var inputs = formals.subList(0, values.size()).stream().map(values::get).toList();
@@ -9523,6 +9568,8 @@ final class ScalarLowering {
                     // Null already has its public JVM representation.
                 } else if (languageRuntime.isUpstream()) {
                     value = upstreamObjectValue(value, site);
+                } else if (value.type() == Kind.BOOLEAN && PublishedProtocols.nativeBooleanBox(languageRuntime)) {
+                    value = upstreamBoxedObject(value, site);
                 } else if (supplied.getKey().getType().isExactly(unit.getIdentifiableType())
                         && identityValue(value)) {
                     // Proven references already carry the object's identity.
@@ -10283,6 +10330,9 @@ final class ScalarLowering {
     private Expr indirectCall(Callable signature, Expr callee, List<Expr> arguments, Node site) {
         if (signature.binding().equals(PUBLIC_UNARY_CALLABLE)) {
             var call = new RuntimeMemberCall(Kind.ERASED, callee, "$call$", arguments, loc(site));
+            if (signature.result().carrier() == Kind.BOOLEAN)
+                return new RuntimeMemberCall(Kind.BOOLEAN, new CastExpr(new Reference(LanguageRuntime.BOOLEAN), call, loc(site)),
+                        "booleanValue", List.of(), loc(site));
             return boundary(call, signature.result().carrier(), site);
         }
         return new IndirectCall(signature.result().carrier(), callee, arguments, loc(site));
@@ -11370,6 +11420,11 @@ final class ScalarLowering {
         var extended = syntax.getExtendedType();
         var base = syntax.getDeclarationModel().getExtendedType().getDeclaration();
         var invocation = extended.getInvocationExpression();
+        if (publishedNativeConstructorArities.containsKey(base) && libraryUnits.contains(current)) {
+            if (invocation == null || !(invocation.getPrimary() instanceof Tree.ExtendedTypeExpression primary)
+                    || primary.getDeclaration() != base) reject(extended, "The checked native parent requires positional construction");
+            return required(references.get(base));
+        }
         if (!sourceClass(owner) || !sourceClass(base)
                 || invocation == null || !(invocation.getPrimary() instanceof Tree.ExtendedTypeExpression primary)
                 || primary.getDeclaration() != base
@@ -11386,7 +11441,14 @@ final class ScalarLowering {
         incomingSuperParameters = incoming;
         try {
             var args = arguments(invocation);
-            consumeArguments(args, base.getParameterList().getParameters(), invocation);
+            var arity = publishedNativeConstructorArities.get(base);
+            if (arity == null) consumeArguments(args, base.getParameterList().getParameters(), invocation);
+            else {
+                var formals = base.getParameterList().getParameters();
+                if (args.size() != arity || formals.subList(arity, formals.size()).stream().anyMatch(parameter -> !parameter.isDefaulted()))
+                    reject(invocation, "The checked native constructor requires its published positional arity");
+                for (int i = 0; i < arity; i++) consume(args.get(i), scalar(formals.get(i).getType(), invocation), invocation);
+            }
             return new SuperInvocation(args, List.of(), loc(invocation));
         } finally { incomingSuperParameters = null; }
     }

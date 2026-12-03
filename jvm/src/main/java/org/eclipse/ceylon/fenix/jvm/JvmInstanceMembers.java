@@ -8,7 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Public instance slots read from the selected, authenticated JVM classfiles. */
 final class JvmInstanceMembers {
-    private record Slot(String name, String descriptor, boolean staticMethod) {}
+    record Slot(String name, String descriptor, boolean staticMethod) {}
     private final Map<String, byte[]> classfiles;
     private final Map<String, Map<Slot, Boolean>> owners = new ConcurrentHashMap<>();
     private final boolean publicOwners;
@@ -55,6 +55,11 @@ final class JvmInstanceMembers {
 
     boolean containsStatic(String owner, String name, String descriptor) {
         return contains(owner, name, descriptor, true);
+    }
+
+    java.util.List<Slot> abstractMethods(String owner) {
+        return slots(owner).entrySet().stream().filter(entry -> entry.getValue() && !entry.getKey().staticMethod())
+                .map(Map.Entry::getKey).sorted(java.util.Comparator.comparing(Slot::name).thenComparing(Slot::descriptor)).toList();
     }
 
     boolean abstractInstance(String owner, String name, String descriptor) {

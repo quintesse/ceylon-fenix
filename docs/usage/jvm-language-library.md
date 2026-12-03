@@ -431,11 +431,11 @@ copying its values. Both null and a first payload remain ordinary data.
 On exhaustion, the original `first` body uses the producer's checked
 `Null` or `Nothing` absence and enforces the nonempty contract.
 
-An authored concrete `Iterable` supplies its actual `contains` while the
-original Iterable membership default remains pending. Callers can also
-use a separately compiled `Category` with its ordinary checked
-implementation. The original `containsAny` and `containsEvery` defaults
-use that implementation virtually and stop at the decisive element.
+An authored concrete `Iterable` can inherit the original membership
+default or supply its own actual `contains`. Callers can also use a
+separately compiled `Category` with its ordinary checked implementation.
+The original `containsAny` and `containsEvery` defaults use that
+implementation virtually and stop at the decisive element.
 See the independent source libraries and Java observers
 for matching examples.
 [Public Iterable fixtures](../../cli/src/test/resources/programs/language-slice/public-iterable)
@@ -452,9 +452,20 @@ An independent Ceylon `--library` consumer can receive an externally
 supplied fixed unary callback with admitted reference input and result
 types. The abbreviated and explicit type spellings use the same
 authenticated `Callable.$call$(Object)` slot. Null and reference identity
-cross directly. Authored closures and additional logical calling forms
-remain open.
+cross directly. A compiler-authored, fixed unary reference closure can capture
+parameters and instance state in an expression body. Reference results
+keep their identity and Boolean results use the native runtime cases.
 [Native Callable and source consumer fixture](../../cli/src/test/resources/programs/language-slice/public-callable)
+
+The archive publishes the original `Iterable.map`, `contains`, `any`
+and `every` implementations. `map` creates a lazy view with a fresh
+cursor per acquisition and invokes the supplied callable only after
+receiving a data element. The native Boolean owners and the checked
+`ParseException` subclass also support stock Java calls to
+`Boolean.parse`. The current public projection uses the checked
+fixed unary reference carrier. Canonical Empty and Singleton default
+refinements and additional calling forms remain open.
+[Public map, closure and native Boolean fixtures](../../cli/src/test/resources/programs/language-slice/public-map)
 
 ## Read the JVM runtime and system objects
 

@@ -19356,3 +19356,29 @@ runtime JAR digests matched. Every prior test status and diagnostic
 classification held. The standalone archive SHA-256 was
 `025ee3b429e1ecf5aecb3ede4bc24285b63b8d2d3227f6bf29bdc8e9d959e0a7`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence/status-vs-category-membership.json>)
+
+### Native Boolean and public Iterable projection
+
+The final focused run passed the new stock Java and Ceylon map witness
+and its unchanged native Callable neighbor in 11 seconds. The observer
+executes the original lazy cursor and membership bodies, captures two
+independently authored source closures, checks real Boolean parse
+outcomes and verifies Boolean identity across the archive boundary.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`1b9db46278a2b3c2df5009e683c6f1fc554ea5cf` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 460.432 seconds. Of 740 tests, 626 passed,
+114 failed and zero skipped. CLI passed 97 of 136, JVM passed 355 of
+430 and the typechecker passed all 174. All 1,979 inputs and three pinned
+runtime JAR digests matched. The new witness passed and four preserved
+CLI expectations crossed a published availability or ownership boundary.
+Diagnostic classifications of existing failures held. Independent
+review approved the matching candidate. The standalone archive SHA-256
+was `c2476ebf335e64ac11c2ce1ccd3facde302cadaf8a20b4e2569d5f6ea3beaea7`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence/status-vs-native-callable.json>)

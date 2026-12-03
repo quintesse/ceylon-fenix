@@ -26,6 +26,10 @@ public final class VerifiedLanguageSlice {
     public static final String ANYTHING_SHA256 = "5e4bb8de30adf3bebfa85c66208311e4f0c3d3e38b9cd5b9e0eb6e671f91efdb";
     public static final VerifiedLanguageFunction.Descriptor EVERY_PAIR = VerifiedLanguageFunction.DESCRIPTORS.stream()
             .filter(descriptor -> descriptor.name().equals("everyPair")).findFirst().orElseThrow();
+    public static final List<VerifiedSequences.Pin> BOOLEAN_SOURCES = List.of(
+            new VerifiedSequences.Pin("Boolean", 1425, "6c563f8f649501ce4e093bc6beb4d08c2cbc8c002df21e01bdcc3c086b0d4d7c"),
+            new VerifiedSequences.Pin("ParseException", 719, "2d9bd921e2041f865d1b7da510ac10e0ac7f1a8128d43d0a5ec83b1982a385bf"),
+            new VerifiedSequences.Pin("Exception", 1439, "ed4a859dc3e4737cc3ccead06928ca7f385ebbbe2747b5378a27f0fb817c4ad1"));
     public static final String CALLABLE = LanguageBootstrap.ROOT + PACKAGE + "Callable.ceylon";
     public static final String CALLABLE_SHA256 = "fcd655d09666490794a01474d0eb272bfb7362b27a236427598ec2acd8118b2e";
     private static final Map<String, String> PINS = Map.of(
@@ -55,6 +59,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedStreamUnit iterable;
     private final CheckedUnit iterationParent;
     private final List<CheckedUnit> callableContracts;
+    private final List<CheckedUnit> booleanUnits;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
     private final List<VerifiedNumericUnit> numericProtocols;
@@ -81,7 +86,7 @@ public final class VerifiedLanguageSlice {
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations,
             List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects, CheckedUnit iterationParent,
-            List<CheckedUnit> callableContracts,
+            List<CheckedUnit> callableContracts, List<CheckedUnit> booleanUnits,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedSequences.Owner emptyIterator,
@@ -102,6 +107,7 @@ public final class VerifiedLanguageSlice {
         this.iterable = streams.getLast();
         this.iterationParent = iterationParent;
         this.callableContracts = List.copyOf(callableContracts);
+        this.booleanUnits = List.copyOf(booleanUnits);
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
         this.numericProtocols = List.copyOf(numericProtocols);
@@ -128,6 +134,7 @@ public final class VerifiedLanguageSlice {
         var protocols = VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)
                 .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
         protocols.add(CALLABLE);
+        BOOLEAN_SOURCES.forEach(pin -> protocols.add(pin.source()));
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name),
                 false, true, false, false, false, false, protocols, LanguageBootstrap::loadForPublication);
     }
@@ -375,6 +382,10 @@ public final class VerifiedLanguageSlice {
         if (characterRuntime) projections.add(project(annotations, "FinalAnnotation", null));
         if (selected.contains(VerifiedNativeNumbers.BYTE.source())) projections.add(project(annotations, "AliasesAnnotation", "aliases"));
         if (emptySequence) verifyCallable(language.units());
+        if (selected.contains(BOOLEAN_SOURCES.getFirst().source())) {
+            projections.add(project(annotations, "StaticAnnotation", null));
+            projections.add(project(annotations, "AbstractAnnotation", null));
+        }
         var everyPair = selected.contains(EVERY_PAIR.source()) ? language.executable().stream()
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
@@ -383,6 +394,8 @@ public final class VerifiedLanguageSlice {
                     unit.compilationUnit().getUnit() == language.streams().getLast().declaration().getSatisfiedTypes().getFirst()
                             .getDeclaration().getUnit()).findFirst().orElseThrow(),
                 selected.contains(CALLABLE) ? callableContracts(language.units()) : List.of(),
+                language.units().stream().filter(unit -> selected.contains(unit.sourceName())
+                        && BOOLEAN_SOURCES.stream().anyMatch(pin -> pin.source().equals(unit.sourceName()))).toList(),
                 language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -550,6 +563,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedStreamUnit iterable() { return iterable; }
     public CheckedUnit iterationParent() { return iterationParent; }
     public List<CheckedUnit> callableContracts() { return callableContracts; }
+    public List<CheckedUnit> booleanUnits() { return booleanUnits; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }

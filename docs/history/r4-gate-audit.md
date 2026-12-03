@@ -5559,3 +5559,41 @@ refusals, Java name resolution advancing past Callable, and one
 unordered diagnostic print. Existing test assertions remain active.
 The original Ceylon sources remain intact, and the branch stays on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-callable-20261203/independent review>)
+
+### M24 demand recovery for native Boolean and public Iterable projection
+
+The archive builds the original native Boolean, true and false classes
+alongside the checked ParseException subclass. Verified public Boolean
+boxing uses those case singletons at the object boundary and scalars
+still evaluate with the existing Boolean carrier.
+
+The archive also executes the original Iterable map, contains, any and
+every bodies. The projection cursor maps to Iterable.ceylon at 409:37
+and invokes the real native Callable slot. Independent observers
+verified fresh cursors, nullable data, repoll after Finished, deferred
+callback effects, virtual `any` dispatch and throwable identity.
+Separately compiled Ceylon closures capture typed references and use the
+same native Callable interface as supplied stock Java implementations.
+The source-callable slice covers fixed unary reference inputs,
+reference or Boolean results and expression-bodied closures. Canonical
+Empty, Singleton's own map and general callable argument sequences
+remain pending. Stock Java Boolean.parse verifies the native parsing
+branch. The separate Ceylon parse helper and its historical exact
+archive inventory assertion remain pending.
+
+Independent review approved matching tree
+`1b9db46278a2b3c2df5009e683c6f1fc554ea5cf`. The maintained witness
+passed. Four preserved expectations account for the pass-to-fail
+transitions. The sparse Boolean identity fixture expects the now
+authenticated Boolean object to be absent. The grouped boxed name
+fixture expects `className(true)` to fail. The Iterable witness
+expects its concrete class without an actual contains to be rejected.
+The overflow fixture expects an application-local Exception class even
+with the authenticated ParseException parent present. Independent
+replay ran these effects and the unaffected arms, including the pinned
+runtime variants. Six raw already-red differences reflect stack line
+numbers, test order, the previously blocked producer now passing while
+its consumer stays located, and Java name resolution finding only the
+new nominal TypeDescriptor dependencies. Existing assertions remain
+active and the branch stays on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-boolean-20261203/independent review>)

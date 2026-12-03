@@ -3532,3 +3532,25 @@ the caller's reified descriptor. Established descriptors preserve
 their physical array components. Heterogeneous snapshots use Object
 reference storage within the new route.
 [Contract](specs/r4-checked-variadic-argument-sequences.md)
+
+## M24 native Boolean and checked ParseException publication
+
+The standalone archive compiles the original Boolean.java, true_.java and
+false_.java from language/runtime/ceylon/language at upstream revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. It also compiles the exact
+ReifiedType interface and metadata annotations from the upstream model sources.
+The archive's library-sources.tsv records the pins. The original Ceylon
+Boolean and ParseException files are unchanged. The compiler emits the checked
+ParseException constructor and invokes the existing bounded native Exception
+adapter for its checked description argument. That adapter supplies the Java
+exception superclass and constructor boundary. Its repository source digest
+is recorded separately from the original Ceylon Exception and ParseException
+pins.
+
+The repository-local TypeDescriptor projection has SHA-256
+`12cd5124eb49e8c087cf52bc17c61ed81814c7fcfa1a23b02fb430aa4e1573e3`.
+It preserves closed nominal owners, ordered type arguments, supported arity and
+classloader identity for the native Boolean cases. Union and intersection
+descriptors, subtype queries, arrays and metamodel conversion remain outside
+this projection. The original Iterable map and membership bodies are compiled
+from unchanged Ceylon sources and retain their original source locations.

@@ -51,12 +51,16 @@ final class SourceLibraryCompiler {
         if (hasErrors(diagnostics)) return CeylonJvmCompiler.failure(diagnostics);
         var linkage = lowering.libraryLinkage(symbols);
         if (!library.functions().isEmpty() || !library.signatures().isEmpty()
-                || !library.closures().isEmpty() || !library.producers().isEmpty() || !library.listedProducers().isEmpty()
+                || library.closures().stream().anyMatch(closure -> !closure.signature().binding().equals(ScalarIr.PUBLIC_UNARY_CALLABLE))
+                || !library.producers().isEmpty() || !library.listedProducers().isEmpty()
                 || !library.boxes().isEmpty()
                 || library.array() != null || library.fixedTuple() != null || library.entry() != null)
             throw new IllegalStateException("Unsupported application machinery reached library lowering");
         Map<String, JavaEmitter.Output> emitted;
-        try (var phase = CompilerPhase.start("emission")) { emitted = JavaEmitter.emitLibrary(library, linkage); }
+        try (var phase = CompilerPhase.start("emission")) {
+            var nativeSlots = library.closures().isEmpty() ? null : NativeCallableSlots.read(runtime.members());
+            emitted = JavaEmitter.emitLibrary(library, linkage, nativeSlots);
+        }
         if (library.usesFirstAccess() && (runtime == null || !runtime.owns(LanguageRuntime.INITIALIZATION_ERROR)))
             emitted.put(LanguageRuntime.INITIALIZATION_ERROR,
                     JavaEmitter.emitInitializationError(Objects.requireNonNull(checked.executableInitializationError())));

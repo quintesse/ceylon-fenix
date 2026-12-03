@@ -174,7 +174,7 @@ final class CheckedLibraryExports {
     private Member signature(DeclarationShape owner, TypedDeclaration declaration, boolean eraseParameters) {
         var root = declaration.getRefinedDeclaration();
         var parameters = declaration instanceof Function method
-                ? method.getFirstParameterList().getParameters().stream().map(formal -> type(formal.getType())).toList()
+                ? method.getFirstParameterList().getParameters().stream().map(formal -> type(formalType(formal))).toList()
                 : List.<TypeUse>of();
         var publicParameters = eraseParameters ? parameters.stream().map(CheckedLibraryExports::erased).toList() : parameters;
         var result = declaration instanceof Function method && method.isDeclaredVoid()
@@ -194,6 +194,12 @@ final class CheckedLibraryExports {
                 for (var bound : parameter.getSatisfiedTypes()) references.addAll(type(bound).references());
         }
         return references.stream().allMatch(reference -> !reference.startsWith("ceylon.language.") || owners.contains(reference));
+    }
+
+    static Type formalType(org.eclipse.ceylon.model.typechecker.model.Parameter formal) {
+        return formal.getModel() instanceof Function && formal.getDeclaration() instanceof Function method
+                ? method.getTypedReference().getTypedParameter(formal).getFullType()
+                : formal.getType();
     }
 
     private static TypeUse erased(TypeUse checked) {
@@ -229,6 +235,12 @@ final class CheckedLibraryExports {
                     ? binaryName(parameter.getSatisfiedTypes().getFirst()) : "java.lang.Object";
             return new TypeUse(parameter.getName(), erased, parameter.getName(), Set.of());
         }
+        if (type.getDeclaration() == unit.getCallableDeclaration()) {
+            var result = unit.getCallableReturnType(type);
+            var physical = result.isExactly(unit.getBooleanType()) ? LanguageRuntime.BOOLEAN : type(result).javaName();
+            return new TypeUse(LanguageRuntime.CALLABLE + "<" + physical + ">", LanguageRuntime.CALLABLE,
+                    type.asString(), Set.of(LanguageRuntime.CALLABLE));
+        }
         var binary = binaryName(type);
         var arguments = type.getTypeArgumentList().stream().map(CheckedLibraryExports::argumentType).toList();
         var references = new java.util.LinkedHashSet<String>();
@@ -256,7 +268,7 @@ final class CheckedLibraryExports {
 
     static List<ScalarIr.Kind> argumentCarriers(TypedDeclaration declaration) {
         return declaration instanceof Function method
-                ? method.getFirstParameterList().getParameters().stream().map(parameter -> carrier(parameter.getType())).toList()
+                ? method.getFirstParameterList().getParameters().stream().map(parameter -> carrier(formalType(parameter))).toList()
                 : List.of();
     }
 

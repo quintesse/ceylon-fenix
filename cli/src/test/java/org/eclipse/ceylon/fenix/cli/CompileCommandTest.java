@@ -9449,6 +9449,84 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksOriginalPublicMapAndNativeBooleanAcrossArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        var observers = List.of("ObserveCheckedPublicMap.java", "ObserveCompiledClosures.java", "ObserveNativeTruth.java");
+        var inputs = new ArrayList<>(observers);
+        inputs.add("cycle/Cycle.ceylon");
+        for (var file : inputs) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/public-map/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("relocated public projection").resolve("language.jar");
+        copyRuntimeFixture(runtime);
+        var consumer = dir.resolve("consumer.jar");
+        assertBatchExit("Compiled library to " + consumer + System.lineSeparator(),
+                command("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime",
+                        runtime.toString(), "sources/cycle/Cycle.ceylon"));
+        assertTrue(jarClassDigests(consumer).keySet().stream().allMatch(entry -> entry.startsWith("cycle/")));
+        try (var archive = new JarFile(runtime.toFile());
+             var artifact = new JarFile(consumer.toFile())) {
+            var origins = jarText(archive, "META-INF/ceylon-fenix/library-source-map.tsv");
+            var producers = origins.lines().filter(line -> line.contains("/Iterable.ceylon\t409\t37"))
+                    .map(line -> line.split("\t")[0]).distinct().toList();
+            assertEquals(1, producers.size(), origins);
+            var cursor = jarBytes(archive, producers.getFirst().replace('.', '/') + "$$cursor.class");
+            assertTrue(invocations(cursor).stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Callable.$call$(Ljava/lang/Object;)Ljava/lang/Object;")));
+            var calls = invocations(jarBytes(artifact, "cycle/Cycle.class"));
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Iterable.map(Lceylon/language/Callable;)Lceylon/language/Iterable;")),
+                    calls::toString);
+            var sources = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            assertTrue(sources.contains("823ac45b6a25d637614bc2e3d112f69929f33bde12444be16d9508f243a42afa"
+                    + "\tlanguage/runtime/ceylon/language/Boolean.java"), sources);
+            assertTrue(sources.contains("2d9bd921e2041f865d1b7da510ac10e0ac7f1a8128d43d0a5ec83b1982a385bf"
+                    + "\tlanguage/src/ceylon/language/ParseException.ceylon"), sources);
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), consumer.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, observers.stream().map(file -> "sources/" + file).toArray(String[]::new)));
+        var expected = List.of("checked public projection calls the actual native Callable and original membership body\n",
+                "separately compiled closures retain exact caller values\n",
+                "true and false retain native identity and original parse outcomes\n");
+        for (int i = 0; i < observers.size(); i++)
+            assertBatchExit(expected.get(i), process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                    classPath + File.pathSeparator + "observer", observers.get(i).replace(".java", ""), runtime.toString())));
+        Files.writeString(root.resolve("identity.ceylon"), """
+                Boolean invert(Boolean input) => !input;
+                Integer fingerprint(Boolean input) => identityHash(input);
+                shared void run() {
+                    print(invert(false));
+                    print(invert(true));
+                    print(fingerprint(true) == identityHash(true));
+                    print(fingerprint(false) == identityHash(false));
+                }
+                """);
+        var identity = command("--out", "identity", "--entry", "run", "--language-runtime",
+                runtime.toString(), "sources/identity.ceylon");
+        assertEquals(0, identity.exit(), identity.err());
+        var program = "org.eclipse.ceylon.fenix.generated.Program";
+        var fingerprint = invocations(Files.readAllBytes(dir.resolve("identity/classes").resolve(program.replace('.', '/') + ".class")))
+                .stream().map(CompileCommandTest::memberKey).toList();
+        var hash = "ceylon/language/identityHash_.identityHash(Ljava/lang/Object;)J";
+        assertEquals(3, Collections.frequency(fingerprint, hash));
+        for (int i = 0; i < fingerprint.size(); i++) if (fingerprint.get(i).equals(hash))
+            assertEquals("ceylon/language/Boolean.instance(Z)Lceylon/language/Boolean;", fingerprint.get(i - 1));
+        assertBatchExit("true\nfalse\ntrue\ntrue\n", process("java", List.of("--limit-modules", "java.base",
+                "-Xverify:all", "-cp", runtime + File.pathSeparator + "identity/classes", program)));
+        var tampered = dir.resolve("tampered-boolean.jar");
+        rewriteRuntime(runtime, tampered, "ceylon/language/Boolean.class", new byte[]{0});
+        var rejected = command("--library", "--source-root", "sources", "--out", "rejected.jar", "--language-runtime",
+                tampered.toString(), "sources/cycle/Cycle.ceylon");
+        assertEquals(2, rejected.exit(), rejected.err());
+        assertTrue(rejected.err().contains("ceylon/language/Boolean.class"), rejected.err());
+        assertFalse(Files.exists(dir.resolve("rejected.jar")));
+    }
+
     @Test void linksOriginalNativeCallableAndCheckedSequenceContractsAcrossArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("cycle/Cycle.ceylon", "ObserveCallableContracts.java")) {

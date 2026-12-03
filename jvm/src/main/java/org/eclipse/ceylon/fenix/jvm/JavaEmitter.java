@@ -26,6 +26,8 @@ final class JavaEmitter {
     private String companionSelf;
     private Set<String> companionSupertypes = Set.of();
     private String genericReturn;
+    private Set<String> publishedProducerNames = Set.of();
+    private NativeCallableSlots nativeCallableSlots;
     private String publicOwner;
     private SourceLibrarySymbols.Linkage library;
     private boolean checkPlatformResult;
@@ -130,12 +132,22 @@ final class JavaEmitter {
         return emitter.output();
     }
     static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library) {
+        return emitLibrary(app, library, null);
+    }
+
+    static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
+            NativeCallableSlots nativeSlots) {
         var output = new TreeMap<String, Output>();
         var cells = new TreeSet<String>();
+        var producerNames = app.producers().stream().map(Producer::binding)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
         for (var object : app.objects()) {
             var owner = Objects.requireNonNull(library.objects().get(object.type()), "No source symbol for " + object.type() + " at " + object.location());
             var emitter = libraryEmitter(library, owner.packageName());
-            var closures = app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
+            emitter.publishedProducerNames = producerNames;
+            emitter.nativeCallableSlots = nativeSlots;
+            var closures = nativeSlots != null && owner.shape() == SourceLibrarySymbols.Shape.INTERFACE ? List.<Closure>of()
+                    : app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
             emitter.libraryObject(object, owner, closures);
             output.put(owner.binaryName(), emitter.output());
             if (library.companions().contains(owner.binaryName())) {
@@ -144,6 +156,21 @@ final class JavaEmitter {
                 output.put(owner.binaryName() + "$impl", companion.output());
             }
             if (object.singleton() instanceof FirstAccessObject) cells.add(owner.packageName());
+        }
+        if (nativeSlots != null) for (var closure : app.closures()) {
+            var owner = library.objects().get(closure.libraryOwner());
+            if (owner == null || owner.shape() != SourceLibrarySymbols.Shape.INTERFACE) continue;
+            var emitter = libraryEmitter(library, owner.packageName());
+            emitter.nativeCallableSlots = nativeSlots;
+            emitter.publicFixedClosure(closure, false);
+            output.put(owner.packageName() + "." + closure.binding(), emitter.output());
+        }
+        for (var producer : app.producers()) {
+            var owner = Objects.requireNonNull(library.objects().get(producer.iterable()));
+            var emitter = libraryEmitter(library, owner.packageName());
+            emitter.nativeCallableSlots = nativeSlots;
+            emitter.producer(producer, false);
+            output.put(owner.packageName() + "." + producer.binding(), emitter.output());
         }
         for (var value : app.values()) {
             var owner = Objects.requireNonNull(library.values().get(value.initializer().binding()));
@@ -210,7 +237,11 @@ final class JavaEmitter {
             libraryMember(member, iface, owner, library.companions().contains(owner.binaryName()));
         for (var defaults : library.defaults().getOrDefault(owner.binaryName(), List.of()))
             libraryDefaultOverloads(defaults);
-        for (var closure : closures) erasedClosure(closure, false);
+        for (var closure : closures) {
+            if (nativeCallableSlots != null && closure.signature().binding().equals(PUBLIC_UNARY_CALLABLE))
+                publicFixedClosure(closure, true);
+            else erasedClosure(closure, false);
+        }
         if (checkPlatformResult) {
             line("private static <T> T $checkPlatformResult(T result) {", null);
             line("if (result == null) throw new " + reference(LanguageRuntime.ASSERTION_ERROR)
@@ -230,6 +261,51 @@ final class JavaEmitter {
             line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
         if (object.streamAbsence() == StreamAbsence.NONEMPTY)
             line((object.formal() ? "public default boolean " : "public boolean ") + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
+    }
+
+    private void publicFixedClosure(Closure closure, boolean nested) {
+        var at = closure.location();
+        var result = closure.body().result();
+        var boxed = result == Kind.BOOLEAN ? reference(LanguageRuntime.BOOLEAN) : type(result);
+        var inputs = closure.body().parameters();
+        if (nativeCallableSlots.methods().stream().filter(slot -> slot.acceptsFixedArity(inputs.size())).count() != 1)
+            throw new IllegalStateException("No unique native Callable slot for the checked closure arity");
+        line((nested ? "private static " : "") + "final class " + closure.binding() + " implements " + reference(LanguageRuntime.CALLABLE)
+                + "<" + boxed + "> {", at);
+        emitCondition();
+        for (var capture : closure.captures())
+            line("private final " + type(capture.type()) + " " + capture.binding() + ";", at);
+        line(closure.binding() + "(" + String.join(", ", closure.captures().stream()
+                .map(capture -> type(capture.type()) + " " + capture.binding()).toList()) + ") {", at);
+        for (var capture : closure.captures())
+            line("this." + capture.binding() + " = " + capture.binding() + ";", at);
+        line("}", null);
+        for (var slot : nativeCallableSlots.methods()) {
+            var input = new ArrayList<String>();
+            var recovered = new ArrayList<String>();
+            for (int i = 0; i < slot.parameters().size(); i++) {
+                var name = "argument" + i;
+                input.add(slot.parameters().get(i) + " " + name);
+                if (slot.acceptsFixedArity(inputs.size())) recovered.add("(" + type(inputs.get(i).type()) + ")(" + name + ")");
+            }
+            var output = slot.result().equals("short") ? slot.result() : boxed;
+            line("@Override public " + output + " " + slot.name() + "(" + String.join(", ", input) + ") {", at);
+            if (slot.acceptsFixedArity(inputs.size())) {
+                line("var result = $invoke(" + String.join(", ", recovered) + ");", at);
+                line("return " + (result == Kind.BOOLEAN ? erasedBox(result, "result") : "result") + ";", at);
+            } else if (slot.result().equals("short")) {
+                line("return -1;", at);
+            } else {
+                line("throw new java.lang.UnsupportedOperationException();", at);
+            }
+            line("}", null);
+        }
+        line("@Override public String toString() { return " + quote(UpstreamCallable.logical(closure.signature())) + "; }", at);
+        instance = closure.ownerCapture() ? "this.$owner" : "this";
+        functionBody(closure.body(), "private " + type(result) + " $invoke(" + String.join(", ", inputs.stream()
+                .map(input -> type(input.type()) + " " + input.binding()).toList()) + ")", false);
+        instance = "this";
+        line("}", null);
     }
 
     private void erasedClosure(Closure closure, boolean standalone) {
@@ -917,16 +993,16 @@ final class JavaEmitter {
         if (elementNullability && p.elementNullability() != null)
             line("public boolean " + SEQUENCE_ADMITS_NULL + "() { return " + expression(p.elementNullability()) + "; }", p.location());
         instance=p.ownerCapture()?"this.$owner":"this";
-        line("public "+type(p.iterator())+" "+p.iteratorSlot()+"() {",p.location());
+        line("public "+type(p.iterator())+" "+librarySlot(p.iteratorSlot())+"() {",p.location());
         var initialization=expression(p.initialization());
         line("return new $cursor("+initialization+");",p.initialization().location());
         line("}",null);
         line("private final class $cursor implements "+type(p.iterator())+" {",p.location());
         line("private final "+type(p.iterator())+" $source;",p.location());
         line("private $cursor("+type(p.iterator())+" source) { $source=source; }",p.location());
-        line("public java.lang.Object "+p.nextSlot()+"() {",p.location());
+        line("public java.lang.Object "+librarySlot(p.nextSlot())+"() {",p.location());
         line("while (true) {",p.location());
-        line("java.lang.Object $pulled=$source."+p.nextSlot()+"();",p.location());
+        line("java.lang.Object $pulled=$source."+librarySlot(p.nextSlot())+"();",p.location());
         line("if ($pulled == "+singleton(p.finished())+") return $pulled;",p.location());
         instance=p.ownerCapture()?p.binding()+".this.$owner":p.binding()+".this";
         var recovered=expression(p.recovery());
@@ -967,9 +1043,9 @@ final class JavaEmitter {
         line("}",null);line("}",null);line("}",null);line("}",null);instance="this";
     }
     private void producerConstructor(String binding,Reference iterable,List<Parameter> captures,Location location) {
-        line("private static final class "+binding+" implements "+type(iterable)+" {",location);
+        line((library == null ? "private static " : "") + "final class "+binding+" implements "+type(iterable)+" {",location);
         for(var capture:captures)line("private final "+type(capture.type())+" "+capture.binding()+";",location);
-        line("private "+binding+"("+String.join(", ",captures.stream().map(c->type(c.type())+" "+c.binding()).toList())+") {",location);
+        line((library == null ? "private " : "") + binding+"("+String.join(", ",captures.stream().map(c->type(c.type())+" "+c.binding()).toList())+") {",location);
         for(var capture:captures)line("this."+capture.binding()+" = "+capture.binding()+";",location);
         line("}",null);
     }
@@ -1074,6 +1150,9 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
+            if (nativeCallableSlots != null && !UpstreamCallable.accepts(c))
+                return reference(LanguageRuntime.CALLABLE) + "<?>";
+
             if (c.binding().equals(PUBLIC_UNARY_CALLABLE))
                 return reference(LanguageRuntime.CALLABLE) + "<?>";
 
@@ -1357,7 +1436,9 @@ final class JavaEmitter {
                 yield concatenation(x, parts);
             }
             case PresentExpr x -> "(" + expression(x.operand()) + " != null)";
-            case ConstructExpr x -> mapped(x, "new " + (library != null && !UpstreamCallable.accepts(x.type()) ? type(x.type())
+            case ConstructExpr x -> mapped(x, "new " + (library != null && !publishedProducerNames.contains(x.binding())
+                    && !(nativeCallableSlots != null && x.type() instanceof Callable)
+                    && !UpstreamCallable.accepts(x.type()) ? type(x.type())
                     : x.binding().contains(".") ? reference(x.binding()) : x.binding()) + "(" + arguments(x.arguments()) + ")");
             case TupleExpr x -> tupleExpression(x);
             case DirectCall x -> mapped(x, directTarget(x.binding()) + "(" + arguments(x.arguments()) + ")");
@@ -1394,6 +1475,13 @@ final class JavaEmitter {
             case SuperCall x -> mapped(x, type(x.owner()) + ".super." + x.binding() + "(" + arguments(x.arguments()) + ")");
             case IndirectCall x -> {
                 var callee = "(" + expression(x.callable()) + ")";
+                if (nativeCallableSlots != null && x.callable().type() instanceof Callable signature
+                        && !UpstreamCallable.accepts(signature)) {
+                    var call = callee + ".$call$(" + arguments(x.arguments()) + ")";
+                    if (x.type() == Kind.BOOLEAN)
+                        yield mapped(x, "((" + reference(LanguageRuntime.BOOLEAN) + ") " + call + ").booleanValue()");
+                    yield mapped(x, call);
+                }
                 if (UpstreamCallable.accepts(x.callable().type())) {
                     var signature = (Callable) x.callable().type();
                     var operands = new ArrayList<String>();

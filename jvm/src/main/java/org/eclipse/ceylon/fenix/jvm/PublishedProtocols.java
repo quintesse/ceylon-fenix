@@ -19,6 +19,7 @@ final class PublishedProtocols {
     private final Map<ClassOrInterface, String> owners = new IdentityHashMap<>();
     private final Map<Declaration, Slot> slots = new IdentityHashMap<>();
     private boolean unaryCallable;
+    private boolean nativeBooleanBox;
     private final Map<Declaration, ScalarIr.Reference> singletons = new IdentityHashMap<>();
 
     static PublishedProtocols resolve(TypecheckResult checked, LanguageRuntime runtime) {
@@ -26,6 +27,7 @@ final class PublishedProtocols {
         if (runtime == null) return result;
         result.unaryCallable = !runtime.isUpstream() && runtime.members().contains(LanguageRuntime.CALLABLE,
                 "$call$", "(Ljava/lang/Object;)Ljava/lang/Object;");
+        result.nativeBooleanBox = nativeBooleanBox(runtime);
         for (var protocol : checked.executableNumericUnits()) {
             var declaration = protocol.declaration();
             if (declaration.getSelfType() != null) result.index(declaration, runtime);
@@ -80,6 +82,12 @@ final class PublishedProtocols {
     }
 
     boolean unaryCallable() { return unaryCallable; }
+    boolean nativeBooleanBox() { return nativeBooleanBox; }
+    static boolean nativeBooleanBox(LanguageRuntime runtime) {
+        return !runtime.isUpstream()
+                && runtime.members().contains(LanguageRuntime.BOOLEAN, "booleanValue", "()Z")
+                && runtime.members().containsStatic(LanguageRuntime.BOOLEAN, "instance", "(Z)Lceylon/language/Boolean;");
+    }
 
     String owner(Declaration declaration) { return owners.get(declaration); }
     Slot slot(Declaration declaration) { return slots.get(declaration); }

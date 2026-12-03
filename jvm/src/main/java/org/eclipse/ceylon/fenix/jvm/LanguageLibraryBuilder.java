@@ -37,6 +37,24 @@ public final class LanguageLibraryBuilder {
             metadata("TypeParameter", "792d978fd6fa44e7b7d1e667a3f4aa276fee3719db72257b727f1b3c1969f36f"),
             metadata("TypeParameters", "1cab5454f45045f9f65f8aa86777ada38a607b98320f8c1bae1a29337bb8fe51"),
             metadata("Variance", "29dae379077539e605c5541922a6fb7f0103b2936540850238b361e69bf5dd92"),
+            new Pin("ceylon/language/Boolean.java", "language/runtime/ceylon/language/Boolean.java",
+                    "823ac45b6a25d637614bc2e3d112f69929f33bde12444be16d9508f243a42afa"),
+            new Pin("ceylon/language/true_.java", "language/runtime/ceylon/language/true_.java",
+                    "3f07830624750c3a832f6fb9a5f993dc238228981641d4366014e3b3e7afbc69"),
+            new Pin("ceylon/language/false_.java", "language/runtime/ceylon/language/false_.java",
+                    "768351f7cd4d314c24b7c8495d8a4b4189be9fa3184eceed55902d889be48502"),
+            new Pin("org/eclipse/ceylon/compiler/java/runtime/model/ReifiedType.java",
+                    "model/src/org/eclipse/ceylon/compiler/java/runtime/model/ReifiedType.java",
+                    "fc0281752b11e9fe1be4466a81c4689cc9807ff10ef8d84b5f04b78876b066b4"),
+            new Pin("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java",
+                    "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java",
+                    "12cd5124eb49e8c087cf52bc17c61ed81814c7fcfa1a23b02fb430aa4e1573e3"),
+            metadata("CaseTypes", "0e00ac61fc18ddaba20e187789c26be2ce45d62e91b54ec4fc2e5529010ebce8"),
+            metadata("Class", "bf249116d80cb9ef0470180afc2749017a72406c6ba68faad74e5bac5e488b52"),
+            metadata("Object", "2e52aa7db6791a0c9295f44bd940e5bfef9862757e8c937897f3e475e545b985"),
+            metadata("SatisfiedTypes", "0f8c13749c170f521f1a144581fca65e82dba88697e3d3131ae266a9572f706e"),
+            metadata("Transient", "1ebe1c040d98dfc1892b62ebee9b0f2f580ec81eff65eba8421eb9aa7e2fb76b"),
+            metadata("ValueType", "c7300fb779f919ce5ade9dddf234b092124407768b860dc25ad95c9ad1594769"),
             metadata("TypeInfo", "4d988d2ec2b3ac151ced14ec33194f82cdd194ef031de605751e3b1d7133206f"),
             new Pin("META-INF/licenses/language-LICENSE", "language/LICENSE", LICENSE_HASH),
             new Pin("META-INF/licenses/model-LICENSE", "model/LICENSE", LICENSE_HASH));
@@ -123,6 +141,18 @@ public final class LanguageLibraryBuilder {
         units.add(checked.iterator().unit());
         units.add(checked.emptyIterator().unit());
         units.addAll(checked.callableContracts());
+        for (var unit : checked.booleanUnits()) {
+            var source = VerifiedLanguageSlice.BOOLEAN_SOURCES.stream().filter(pin -> pin.source().equals(unit.sourceName()))
+                    .findFirst().orElseThrow();
+            provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
+            if (unit.compilationUnit().getDeclarations().stream().anyMatch(declaration -> !declaration.getDeclarationModel().isNative()))
+                units.add(unit);
+        }
+        for (var nativeSource : NativeNumbers.stage(root, Set.of(LanguageRuntime.EXCEPTION))) {
+            provenance.put("jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/numeric/" + nativeSource.getFileName(),
+                    NativeNumbers.digest(Files.readAllBytes(nativeSource)));
+            javaFiles.add(nativeSource);
+        }
         provenance.put("language/src/ceylon/language/Callable.ceylon", VerifiedLanguageSlice.CALLABLE_SHA256);
         for (var source : VerifiedSequences.PINS) if (checked.callableContracts().stream().anyMatch(unit -> unit.sourceName().equals(source.source())))
             provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
@@ -155,7 +185,8 @@ public final class LanguageLibraryBuilder {
         } while (skipped.addAll(lowering.rejectedPublicMembers()));
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
-        var emitted = JavaEmitter.emitLibrary(application, symbols);
+        var emitted = JavaEmitter.emitLibrary(application, symbols,
+                NativeCallableSlots.read(root.resolve("ceylon/language/Callable.java")));
         var contracts = new StringBuilder("owner\tview\tparent\n");
         symbols.objects().values().stream().filter(shape -> !shape.parents().isEmpty())
                 .sorted(Comparator.comparing(SourceLibrarySymbols.DeclarationShape::binaryName)).forEach(shape -> {

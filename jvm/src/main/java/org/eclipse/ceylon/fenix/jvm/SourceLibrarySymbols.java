@@ -383,7 +383,10 @@ final class SourceLibrarySymbols {
                     || !unit.getCallableTuple(type).isExactly(unit.getTupleType(formals, null, -1)))
                 reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
             var inputType = type(formals.getFirst(), owner, model, exported, site);
-            var result = type(unit.getCallableReturnType(type), owner, model, exported, site);
+            var logicalResult = unit.getCallableReturnType(type);
+            var result = logicalResult.isExactly(unit.getBooleanType()) && protocols.nativeBooleanBox()
+                    ? new TypeUse(LanguageRuntime.BOOLEAN, LanguageRuntime.BOOLEAN, "Boolean", Set.of(LanguageRuntime.BOOLEAN))
+                    : type(logicalResult, owner, model, exported, site);
             if (inputType.references().isEmpty() || result.references().isEmpty())
                 reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
             return new TypeUse(applied(LanguageRuntime.CALLABLE, List.of(result.javaName())), LanguageRuntime.CALLABLE,
@@ -454,7 +457,7 @@ final class SourceLibrarySymbols {
                 var member = memberShape(inherited);
                 if (member == null || !member.shared()) continue;
                 signature(occupied, erased(member), inherited, owner.syntax());
-                if (inherited instanceof Function method) {
+                if (inherited instanceof Function method && method.getTypeParameters().isEmpty()) {
                     var reference = parent.getTypedReference(method, List.of());
                     var parameters = method.getFirstParameterList().getParameters().stream()
                             .map(parameter -> type(reference.getTypedParameter(parameter).getFullType(),
@@ -484,7 +487,7 @@ final class SourceLibrarySymbols {
         if (exported == null) return null;
         var parameters = declaration instanceof Function method
                 ? method.getFirstParameterList().getParameters().stream()
-                    .map(parameter -> CheckedLibraryExports.type(parameter.getType())).toList()
+                    .map(parameter -> CheckedLibraryExports.type(CheckedLibraryExports.formalType(parameter))).toList()
                 : List.<TypeUse>of();
         return new Member(exported.owner(), exported.name(), true, declaration.getName(),
                 CheckedLibraryExports.type(((TypedDeclaration)declaration).getType()), parameters,
@@ -603,6 +606,16 @@ final class SourceLibrarySymbols {
             case Tree.StringLiteral ignored -> {}
             case Tree.NaturalLiteral ignored -> {}
             case Tree.This ignored -> {}
+            case Tree.FunctionArgument lambda -> {
+                if (!protocols.unaryCallable() || lambda.getParameterLists().size() != 1
+                        || lambda.getParameterLists().getFirst().getParameters().size() != 1
+                        || !(lambda.getParameterLists().getFirst().getParameters().getFirst() instanceof Tree.ValueParameterDeclaration)
+                        || lambda.getExpression() == null)
+                    reject(lambda, "Source library closures require an authenticated fixed unary expression body");
+                var parameter = lambda.getParameterLists().getFirst().getParameters().getFirst().getParameterModel();
+                parameters.add(parameter.getModel());
+                typedExpression(lambda.getExpression(), lambda.getUnit().getCallableReturnType(lambda.getTypeModel()));
+            }
             case Tree.AssignOp assignment when assignment.getLeftTerm() instanceof Tree.BaseMemberExpression member
                     && member.getDeclaration() instanceof Value value && value.isVariable()
                     && members.containsKey(value) && !value.isShared() -> {
