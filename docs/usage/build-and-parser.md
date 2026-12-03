@@ -1,7 +1,7 @@
 # Building and parsing
 
 Run every command from the **ceylon-fenix project root**, not this directory.
-[Quick start](../../README.md) · [Typechecking](typechecking.md) · [Current plan](../../PLAN.md) · [History](../history/README.md)
+[Quick start](../../README.md) · [Typechecking](typechecking.md) · [Status](../../STATUS.md)
 
 Install a local JDK 25 and set `JAVA_HOME` to its installation directory (and put its `bin` on `PATH`). Confirm `java -version` reports 25. No automatic JDK download is configured. The tested Windows installation is Temurin 25.0.4.1+1; no global environment changes are needed.
 

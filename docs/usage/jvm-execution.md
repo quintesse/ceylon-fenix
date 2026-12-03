@@ -55,7 +55,7 @@ have no main class or artifacts.
 ### Run the upstream range application
 
 Use the three verified local JARs from the
-[upstream bootstrap build](../history/r4-gate-audit.md#2026-11-29-upstream-134-bootstrap).
+upstream bootstrap build.
 Provision byte-for-byte copies of the supplied bootstrap JARs and set
 `FENIX_BOOTSTRAP_LIB` to their directory. The compiler checks all three
 archive hashes. The Ant commands document their origin. Archive timestamps
@@ -500,7 +500,7 @@ list. Supply `JavaDependencyInputs` in the two-argument constructor to
 validate additional inputs. Supply the verified runtime JAR path as the third
 argument for shared nullable Iterator linkage. A successful result has one artifact, the JAR,
 and a null main class. The bounded source and binary contract is in
-[spec 134](../../specs/134-source-libraries-and-reference-bridges.md).
+spec 134.
 
 ## Current behavior
 
@@ -509,22 +509,22 @@ current compiler behavior.
 
 | Family and test owner | Implemented behavior |
 | --- | --- |
-| JvmCompilerTest — [003](../../specs/003-jvm-scalar-execution.md) | Integer/Boolean/String, functions, recursion, locals, assignment, if/while, lazy Boolean operators, Unicode/literals/templates |
-| JavaInteropCompilerTest — [004](../../specs/004-java-interop.md), [005](../../specs/005-java-text-effects.md) | Explicit static Java utilities, long/boolean/String/void, effects, exceptions and linkage |
-| NullableTextCompilerTest — [006](../../specs/006-nullable-text-results.md) | Optional/unchecked text transport, exists snapshots, mutation and post-guard views |
-| LoopCompilerTest — [007](../../specs/007-bounded-loops.md) | Bounded literal spans, both directions, break/continue and nearest targets |
-| ReferenceObjectCompilerTest — [008](../../specs/008-reference-objects.md), [020](../../specs/020-reference-identity.md), [021](../../specs/021-finished-singleton.md), [022](../../specs/022-comparison.md), [147](../../specs/147-exhaustive-singleton-switch-statements.md) | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
-| InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — [009](../../specs/009-interface-implementations.md), [010](../../specs/010-interface-properties.md) | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
-| InterfaceChainCompilerTest — [011](../../specs/011-interface-chains.md) | Single-parent chains, lexical body owners and transitive reference transport |
-| ConditionalExpressionCompilerTest — [012](../../specs/012-conditional-expressions.md), [148](../../specs/148-exhaustive-singleton-switch-expressions.md), [163](../../specs/163-optional-reference-expressions.md), [164](../../specs/164-exhaustive-type-case-switches.md) | Lazy conditional expressions, exhaustive singleton and type-case switches, text and optional source-reference defaulting, branch-local narrowing |
-| GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
-| InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
-| InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
-| SourceLibraryCompilerTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
-| JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — [136](../../specs/136-typed-catch-and-throw.md) | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
-| CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md), [141](../../specs/141-positional-default-arguments.md), [142](../../specs/142-named-specified-arguments.md) | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state, positional defaults and ordered named arguments |
-| GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |
-| OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — [017](../../specs/017-original-not.md), [018](../../specs/018-original-and-or.md), [019](../../specs/019-string-transport.md) | Unchanged original not/and/or bodies on non-null source references and String |
+| JvmCompilerTest — 003 | Integer/Boolean/String, functions, recursion, locals, assignment, if/while, lazy Boolean operators, Unicode/literals/templates |
+| JavaInteropCompilerTest — 004, 005 | Explicit static Java utilities, long/boolean/String/void, effects, exceptions and linkage |
+| NullableTextCompilerTest — 006 | Optional/unchecked text transport, exists snapshots, mutation and post-guard views |
+| LoopCompilerTest — 007 | Bounded literal spans, both directions, break/continue and nearest targets |
+| ReferenceObjectCompilerTest — 008, 020, 021, 022, 147 | Construction, source references, virtual properties, reference identity, stateless singletons, enumerated bases and exhaustive singleton switch statements |
+| InterfaceImplementationCompilerTest, InterfacePropertyCompilerTest — 009, 010 | Inherited methods/getters, exact actual refinements and virtual dispatch on the original receiver |
+| InterfaceChainCompilerTest — 011 | Single-parent chains, lexical body owners and transitive reference transport |
+| ConditionalExpressionCompilerTest — 012, 148, 163, 164 | Lazy conditional expressions, exhaustive singleton and type-case switches, text and optional source-reference defaulting, branch-local narrowing |
+| GenericReferenceCompilerTest — 013 | Generic forwarding/containers, reference properties, covariant producers and result bridges |
+| InstanceStateCompilerTest — 014 | Ordered initialization, private parameters/fields and owner mutation |
+| InstanceStateCompilerTest and CompileCommandTest — 132, 133 | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
+| SourceLibraryCompilerTest and CompileCommandTest — 134 | Entryless source JARs, generic reference bridges and separately compiled Java callers |
+| JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — 136 | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
+| CallableCompilerTest — 015, 135, 141, 142 | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state, positional defaults and ordered named arguments |
+| GenericCallableCompilerTest — 016 | Exact generic callback substitution, capture and required currying |
+| OriginalNotCompilerTest, OriginalAndOrCompilerTest, TextPredicateCompilerTest — 017, 018, 019 | Unchanged original not/and/or bodies on non-null source references and String |
 
 Integer operations use long wraparound, truncating division and signed remainder.
 Literals are checked with exact arithmetic, including the immediate decimal
@@ -562,7 +562,7 @@ returns `5`. The call evaluates the supplied positional arguments from left
 to right, evaluates omitted defaults in formal order and then enters the
 body. Each default can read earlier parameter values. An explicit argument
 bypasses its default. A failure propagates before later expressions or the
-body execute. [Spec 141](../../specs/141-positional-default-arguments.md)
+body execute. Spec 141
 
 ## Direct calls with named arguments
 
@@ -573,7 +573,7 @@ supplied expressions in written order, evaluates omitted defaults in
 parameter order, then enters the body. Named arguments use the same
 argument types as positional calls. Duplicate names and missing required
 arguments produce source checker diagnostics.
-[Spec 142](../../specs/142-named-specified-arguments.md)
+Spec 142
 
 ## Direct calls with listed Integer variadics
 
@@ -584,14 +584,14 @@ A non-generic top-level application function can declare a trailing
 two-element sequences. The compiler evaluates the supplied expressions
 once, left to right, before entering the function. The body can traverse
 the same saved sequence more than once.
-[Spec 143](../../specs/143-listed-integer-variadic-calls.md)
+Spec 143
 
 Use a trailing `Integer+` parameter when at least one tail argument is
 required. For `Integer head(Integer+ values) => values.first;`, `head(2)`
 and `head(2, 3)` both return `2`. The body sees `values.first` as an
 `Integer` and can traverse the sequence repeatedly. Calling `head()`
 produces a located checker error for the missing nonempty tail.
-[Spec 144](../../specs/144-listed-nonempty-integer-variadic-calls.md)
+Spec 144
 
 For a trailing `Integer*` parameter, an expression of checked type
 `Integer[]` can be the final positional argument with a `*` prefix.
@@ -600,7 +600,7 @@ receives `3, 4`, and `tally(10, 2, *saved)` receives `2, 3, 4`.
 All fixed arguments must be listed. The spread expression evaluates once,
 after the fixed arguments and any listed tail elements. A spread without
 a listed tail passes the saved sequence directly, including an empty
-sequence. [Spec 145](../../specs/145-final-spread-integer-variadic-calls.md)
+sequence. Spec 145
 
 For a trailing `Integer+` parameter, the final spread can supply a
 checked `[Integer+]` such as `[Integer+] sure = [2, 3];`.
@@ -608,7 +608,7 @@ checked `[Integer+]` such as `[Integer+] sure = [2, 3];`.
 tail element also permits a final spread of a checked `Integer[]`,
 including a saved empty sequence. A call with only a possibly empty
 spread in the tail produces a located checker error.
-[Spec 146](../../specs/146-nonempty-spread-and-variadic-batch-exit.md)
+Spec 146
 
 ## Original predicates and text transport
 
@@ -737,21 +737,21 @@ defaulted parameters, extra base state/initializer statements, unrelated
 reference getters and arbitrary class inheritance receive located unsupported
 diagnostics before emission. Direct abstract construction and missing formal
 implementations retain semantic errors. Print/templates still require scalars.
-See [accepted spec 022](../../specs/022-comparison.md) for the exact boundary.
+See accepted spec 022 for the exact boundary.
 
 An exhaustive switch statement can select an exact admitted source enumerated
 base or the original Comparison. Name each singleton once in a separate arm.
 The selector runs once and the matching singleton selects one arm by identity.
 The packaged Comparison fixture also runs `switch (read(c))` with an imported
 case alias, printing `read` before each of `down`, `same` and `up`.
-[Spec 147](../../specs/147-exhaustive-singleton-switch-statements.md)
+Spec 147
 
 The same exhaustive singleton cases can supply the value of a switch
 expression with a non-null Integer, Boolean or String result. The selected
 arm evaluates in place, so argument ordering and short-circuit behavior
 are preserved. The packaged Comparison fixture prints the selector,
 selected arm and result as three separate lines for each case.
-[Spec 148](../../specs/148-exhaustive-singleton-switch-expressions.md)
+Spec 148
 
 An exhaustive type-case switch accepts a non-null union of two disjoint
 alternatives from `Integer` and admitted concrete nongeneric source classes.
@@ -760,7 +760,7 @@ For a call such as `switch (read(flag))`, use `case (Integer)` and
 the checked case narrows that name inside the arm, so it can be used in
 Integer arithmetic or as a source-class receiver. Switch expressions use
 the same non-null Integer, Boolean and String result carriers.
-[Spec 164](../../specs/164-exhaustive-type-case-switches.md)
+Spec 164
 
 ## Original Comparable defaults
 
@@ -794,8 +794,8 @@ Operands evaluate once, left before right; skipped Boolean branches stay lazy.
 Integer and Float comparisons use their native scalar paths, including genuine
 Comparison cases for three-way comparison. String relations, chained comparison syntax and broader constrained generic algorithms
 remain outside this domain and receive located diagnostics before generation.
-See [spec 023](../../specs/023-comparable.md) and
-[spec 024](../../specs/024-comparison-operators.md).
+See spec 023 and
+spec 024.
 
 ## Original natural-order functions
 
@@ -809,7 +809,7 @@ the first input on a tie. A genuine source Boolean equals(Object) refinement is
 executed even for self-comparison; implicit Basic equality uses identity.
 
 The [runnable fixture](../../cli/src/test/resources/programs/comparable/run.ceylon)
-appends both [spec 025](../../specs/025-natural-order-functions.md) output blocks
+appends both spec 025 output blocks
 to the named-call/operator examples. The ordinary compile, class-directory and
 executable-JAR commands above apply. The compiler selects each requested owner from the intact multi-declaration
 original file, or the sole method
@@ -869,7 +869,7 @@ independently. Plain and projected owners may coexist in their one checked
 unit; metadata and unselected key/item algorithms add no execution dependencies.
 Identity alone selects no Comparable/Comparison body. The integrated
 [runnable fixture](../../cli/src/test/resources/programs/comparable/run.ceylon)
-appends both exact [spec 026](../../specs/026-projected-comparators.md) traces to
+appends both exact spec 026 traces to
 the earlier comparison examples, using the ordinary class/JAR commands above.
 
 ## Validation
@@ -939,7 +939,7 @@ Original `plus<Self>(x,y)` requires Summable; original `times<Self>(x,y)` requir
 Numeric. Direct calls may infer Self; function values require explicit fully
 closed type arguments, for example `value multiply=times<Whole>;`. Ordinary
 same-shaped constrained functions and renamed bounded self hierarchies also
-execute. See the complete [example and contract](../../specs/028-numeric-hierarchy.md).
+execute. See the complete example and contract.
 
 Native String generic witnesses, projected protocol views,
 parameterized concrete witnesses, open function references, overlapping ancestor
@@ -957,7 +957,7 @@ sign and compare bodies execute through virtual dispatch; exact Number/ancestor
 views preserve their checked signatures. Compare binds subtraction once and
 tests its actual result; a class compare override also governs operators and
 Comparable's ordering defaults. Magnitude preserves receiver identity on its
-nonnegative branch. See [the executable example](../../specs/029-number.md).
+nonnegative branch. See the executable example.
 
 The bounded expression extension supports one simple immutable eager `let`
 binding of an admitted non-null scalar/reference or proven self value, exact
@@ -984,7 +984,7 @@ Label choose(Boolean available, Label item) =>
 The optional expression runs once. A present result keeps the original
 instance and skips the fallback. An absent result evaluates the fallback
 once. The fallback may also be an admitted direct `Nothing` operation
-such as a function that always throws. See [spec 163](../../specs/163-optional-reference-expressions.md).
+such as a function that always throws. See spec 163.
 
 ## Practical Integer and Float
 
@@ -1002,7 +1002,7 @@ modulus. Equality is symmetric across numeric types and checks the original
 strict ±2^53 Integer interval. Ordering accepts II or FF, with genuine original
 Comparison cases for `<=>`; mixed ordering and mixed named arithmetic are checker
 errors. NaN Boolean ordering is false and three-way comparison throws language
-Exception. The [complete matrix](../../specs/030-practical-numbers.md) lists every
+Exception. The complete matrix lists every
 admitted property/method and the pinned JVM boundary outcomes.
 
 Numeric mutable locals support `+= -= *= /=`, Integer `%=` and prefix/postfix
@@ -1022,7 +1022,7 @@ Exact `Integer?` and `Float?` values support optional scalar transport and
 positive `exists` narrowing. [Bounded heterogeneous unions](#reducing-exact-streams) ·
 [Optional scalar transport](#element-access-and-search)
 
-The [numeric application](../../specs/030-practical-numbers.md#acceptance-program)
+The numeric application
 uses the explicit historical runtime classpath above. Its class directory or JAR
 contains the compiled application. The runtime supplies numerical utilities and
 language exceptions. `source-map.tsv` retains Ceylon call sites and selected
@@ -1036,20 +1036,20 @@ On failure the original assertion class reports the condition source
 text and the tested and untested statuses. Direct scalar comparisons
 also report the captured operands. The historical runtime supplies the
 assertion class.
-[Spec 152](../../specs/152-ordered-scalar-boolean-assertions.md)
+Spec 152
 
 A single positive `assert (exists label = readLabel())` can bind a
 checked `String?` input as `String` in an executable block. The checker
 can also narrow an existing immutable name with `assert (exists label)`.
 Following statements and admitted closures use the saved value.
-[Spec 153](../../specs/153-exists-assertion-text-bindings.md)
+Spec 153
 
 One assertion can mix scalar Boolean conditions, positive `exists` on
 exact checked `String?`, and positive `is Integer` on exact checked
 `Integer|String`. A successful binding is available in later conditions
 and following statements in the same block. The first failure stops
 later conditions and statements.
-[Spec 154](../../specs/154-ordered-mixed-assertion-conditions.md)
+Spec 154
 
 ### Explicit throw and typed catch
 
@@ -1070,19 +1070,19 @@ targeting an inner loop and explicit throws caught inside the cleanup are
 supported. A nested protected block inside the cleanup can use both exact
 handlers. Resources, union and other catch types, bare throw and direct control
 transfers out of the cleanup are outside this scope.
-[Cleanup scope](../../specs/139-typed-catch-finally.md) ·
-[Spec 165](../../specs/165-multiple-exact-catches.md)
+Cleanup scope ·
+Spec 165
 
 The application uses the owners in the supplied historical language JAR.
 `OverflowException` uses its Ceylon Exception superclass.
 `AssertionError` is an existing runtime class extending `java.lang.Error`.
-[Spec 155](../../specs/155-exact-assertion-error-catch.md)
+Spec 155
 
 An application can also use `try { ... } finally { ... }` without a
 catch. Cleanup runs once on fallthrough, return, loop transfer or
 failure of the protected block. Nested cleanups run from the innermost
 block outward. A failure raised during cleanup replaces a pending
-transfer or failure. [Spec 156](../../specs/156-catchless-try-finally.md)
+transfer or failure. Spec 156
 
 ### Throwable transport and resource protocol calls
 
@@ -1097,7 +1097,7 @@ protocol dispatches to its source implementation. The `destroy` and
 `release` methods accept a nullable cause. These protocol interfaces
 are private to the application. The failure classes come from the historical
 runtime.
-[Spec 166](../../specs/166-throwable-transport-and-resource-protocols.md)
+Spec 166
 
 ### Single Destroyable resource
 
@@ -1108,7 +1108,7 @@ normal completion or control transfer, and with the primary failure
 on unwind. A distinct cleanup failure becomes suppressed when a
 primary failure is pending. User catch and finally clauses see the
 outcome after resource cleanup and also cover acquisition failure.
-[Spec 167](../../specs/167-single-destroyable-resource.md)
+Spec 167
 
 ### Single Obtainable resource
 
@@ -1118,7 +1118,7 @@ block. After a successful obtain, `release(Throwable?)` runs
 on the same reference with the cleanup rules above. A failed
 obtain skips the body and release, and can be caught by a user
 handler around the statement.
-[Spec 168](../../specs/168-single-obtainable-resource.md)
+Spec 168
 
 ### Ordered resource lists
 
@@ -1128,17 +1128,17 @@ later initializers can refer to earlier immutable bindings. Only
 successfully acquired resources clean up, in reverse order. If a
 later constructor or obtain fails, earlier cleanup runs before user
 catch and finally.
-[Spec 169](../../specs/169-ordered-resource-lists.md)
+Spec 169
 
 The packaged R3 witness combines these resource paths with optional
 reference selection and type-case switches. Run its class directory or JAR
 with the historical runtime classpath.
 [Fixture](../../cli/src/test/resources/programs/r3-resource-exit.ceylon) ·
-[Closure audit](../history/r3-exit-audit.md)
+Closure audit
 
 ## Numerical protocols and Byte
 
-The approved [M31 contract](../../specs/031-numerical-protocols.md) is implemented.
+The approved M31 contract is implemented.
 Exact Ordinal, Enumerable, Integral, Exponentiable, Binary and Scalable applications
 execute original defaults and source overrides. The exponent and scale factor may
 be independent types. `s ** v` saves the factor before evaluating the vector and
@@ -1224,7 +1224,7 @@ support positive exists narrowing before their non-null use. These
 conditions also work in existing scalar/text if expressions, with branch-local
 payload recovery after the test. General reference/union conditional results
 remain outside the executable result domain. The complete
-[accepted example](../../specs/032-source-streams.md#acceptance-program) is also
+accepted example is also
 maintained as [one shared fixture](../../jvm/src/test/resources/programs/streams/success.ceylon)
 for API and isolated CLI classes/JAR tests using the commands above.
 
@@ -1265,7 +1265,7 @@ spellings with the same checked signature. Inline callbacks keep exact input
 positions and use the expected member result.
 Unselected Iterable members such as `flatMap` receive unsupported diagnostics
 even in unused user bodies. See
-[spec 033](../../specs/033-stream-fold.md) for the bounded contract.
+spec 033 for the bounded contract.
 
 
 ### Lazy filter and bounded comprehensions
@@ -1306,7 +1306,7 @@ support remain outside this boundary. Concrete admitted source references, inclu
 domain even when the class itself satisfies Iterable. A nested producer may be
 consumed to an admitted scalar/reference within a yield expression; yielding the
 producer itself remains outside the logical element domain. String remains an
-admitted scalar despite its language-level Iterable supertype. See [spec 034](../../specs/034-lazy-filter.md)
+admitted scalar despite its language-level Iterable supertype. See spec 034
 and the shared stream fixture for implemented traces and transport examples.
 
 ### Lazy map and length bounds
@@ -1323,7 +1323,7 @@ retained signatures support storage, argument passing, return and capture.
 For a nullable mapped result, a direct or retained call can use an inline
 mapper that always returns null, such as `stream.map<String?>((Integer n)=>null)`.
 
-The [stateful map witness](../../specs/137-lazy-map-capture-and-throw.md)
+The stateful map witness
 updates a captured local Integer before calling a helper that throws on the
 second input. The typed handler around traversal sees both completed updates.
 The first mapped result is yielded, and traversal stops before pulling the
@@ -1342,7 +1342,7 @@ blocks. `longerThan(-1)` and `shorterThan(0)` decide before acquiring an iterato
 Other bounds pull only until the result is known, including on infinite streams.
 Null elements count toward the length and Finished ends the traversal. Direct
 and retained bound methods dispatch to a source actual when present.
-[Spec 035](../../specs/035-stream-map.md)
+Spec 035
 
 ### Element access and search
 
@@ -1372,7 +1372,7 @@ if (exists match=stream.find((Integer n)=>n>10)) {
 
 In an `if` statement without else, `if (exists item=optional, predicate(item))`
 evaluates the optional once and calls the predicate only after a present value
-has been bound. [Spec 036](../../specs/036-stream-element-access.md)
+has been bound. Spec 036
 
 ### Coalescing nullable streams
 
@@ -1389,7 +1389,7 @@ use computed getters, eager fields or shared constructor parameters. Ordinary
 callbacks such as `filter` and `fold` receive
 the original nullable element. A mapper can produce null and a fold can accept
 or return it with an exact nullable accumulator. The class-directory and JAR
-example is in [spec 037](../../specs/037-stream-coalesced.md).
+example is in spec 037.
 
 
 ### Reducing exact streams
@@ -1414,8 +1414,8 @@ distinct admitted scalar or concrete source-reference cases, with optional
 null. A single `is` or `!is` guard can test an exact case, evaluate the input
 once and bind the narrowed value. The complement remains available in the other
 branch. Element, Result and their combined accumulator and final result must
-each fit the same two-case bound. [Spec 038](../../specs/038-heterogeneous-reduce.md) ·
-[Spec 039](../../specs/039-listed-stream-defaults.md)
+each fit the same two-case bound. Spec 038 ·
+Spec 039
 
 ### Nonempty streams
 
@@ -1457,8 +1457,8 @@ and `sequence()` materializes it as `[String?+]`. When a nonempty source is
 passed through a same-element `{E*}` reference, `map` and
 `defaultNullElements` preserve its runtime nonempty guarantee. The original
 `filter` and `coalesced` can produce empty streams.
-[Approved nonempty stream scope](../../specs/jvm-nonempty-streams-next-batch.md) ·
-[Nonempty map scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m58--preserve-nonempty-stream-projection)
+Approved nonempty stream scope ·
+Nonempty map scope
 
 ### Materializing an Array
 
@@ -1488,7 +1488,7 @@ Use exact Array types with `empty`, `size`, `iterator()`, or a direct
 `for` loop. An exhausted Array iterator continues to return `finished`.
 The Array and Finished implementation classes come from the supplied
 historical language JAR.
-[Approved materialization scope](../../specs/jvm-sequence-next-batch.md#m47--eagerly-materialize-an-array-from-a-finite-stream)
+Approved materialization scope
 
 ### Immutable sequences
 
@@ -1515,7 +1515,7 @@ The supported Iterable slots dispatch to the original sequence or empty
 refinement on the actual receiver. Other existing producers keep their
 own implementations at the same call sites. The reachable operations
 and their owners are listed in the approved scope.
-[Sequence refinement scope](../../specs/jvm-sequence-next-batch.md#m48-refinement-closure-approved-after-the-dispatch-probe)
+Sequence refinement scope
 
 Call `source.sequence()` to materialize an admitted Iterable directly.
 The original inherited method opens one iterator and consumes the
@@ -1531,7 +1531,7 @@ A retained call such as `value freeze = source.sequence;` captures
 its receiver once. Each invocation dispatches virtually. Calling
 `sequence()` on an existing sequence returns that sequence through its
 original refinement, including through a same-element Iterable alias.
-[Inherited materialization scope](../../specs/jvm-sequence-next-batch.md#m49--run-the-unchanged-iterablesequence-body)
+Inherited materialization scope
 
 ### Eager stream projection
 
@@ -1548,13 +1548,13 @@ receiver still evaluates the factory and returns without invoking its
 callback. Materialized ArraySequence and Empty use their original
 collect refinements, including when passed to a `{E*}` parameter. Exact
 Array uses its original List.collect path.
-[Iterable.collect scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m59--original-iterablecollect)
+Iterable.collect scope
 
 Direct and retained collect calls on Subsequence and Reverse use the
 original Sequence.collect body, including through direct typed
 `{E*}` and `{E+}` helpers. The callback visits the elements once in
 view order. The returned sequence replays the saved results.
-[Sequence view scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+Sequence view scope
 
 ### Materialized sequence access
 
@@ -1576,7 +1576,7 @@ stored nulls and object identity. They evaluate the receiver before the
 key, with no traversal. Retaining `get` captures the receiver once.
 Use `values.get(i) else -1` to supply an Integer fallback. The fallback
 evaluates only when the lookup yields null.
-[Indexed sequence scope](../../specs/jvm-indexed-selection-batch.md#m50--read-an-immutable-sequence-by-integer-index)
+Indexed sequence scope
 
 Read `values.lastIndex` as Integer on a definitely nonempty sequence
 or as Integer? on a maybe-empty sequence. Exact Empty yields Null.
@@ -1592,7 +1592,7 @@ whole input returns that sequence. Both signed extremes cover the
 whole input for a nonempty materialized sequence. Exact Empty returns
 itself. A retained window method evaluates the receiver at capture
 and the length expression at invocation.
-[Sequence boundary and window scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m60--immutable-sequence-boundaries-and-one-ended-windows)
+Sequence boundary and window scope
 
 Use `values.firstIndexWhere(predicate)` or `values.lastIndexWhere(predicate)`
 to find the matching index in the chosen direction. The original List loops
@@ -1602,7 +1602,7 @@ returns Null after evaluating the predicate expression and has a
 Nothing-input callback. Retained queries capture the receiver once and
 perform the search at invocation. A retained Empty query can be returned
 with its checked `Null(Boolean(Nothing))` signature.
-[Matching index scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m61--first-and-last-matching-index)
+Matching index scope
 
 `values.indexesWhere(predicate)` yields matching indexes in ascending
 order as a lazy Integer stream. Creating the stream evaluates the
@@ -1611,7 +1611,7 @@ present elements and invokes the predicate until a match or Finished.
 Each new iterator starts at index zero. Materialize with `sequence()`
 to replay the saved indexes without running the predicate again.
 Exact Empty evaluates the predicate expression and returns itself.
-[Lazy matching indexes scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m62--lazy-matching-indexes)
+Lazy matching indexes scope
 
 `values.trimLeading(predicate)` and `values.trimTrailing(predicate)`
 eagerly remove matching elements and nulls at the scanned edge.
@@ -1620,7 +1620,7 @@ stops the scan. Interior nulls remain in the saved sequence, whose
 replay reads the stored elements. Exact Empty evaluates the
 predicate expression and returns itself. A retained trim method
 captures the receiver and performs the scan at invocation.
-[One-sided trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m63--one-sided-eager-trim)
+One-sided trim scope
 
 `values.trim(predicate)` searches from the leading edge and then the
 trailing edge. Each search stops at the first present element for which
@@ -1628,7 +1628,7 @@ the predicate returns false. Exhausting either search produces Empty.
 The same surviving element can reach the predicate once in each
 direction. A stateful predicate can choose the final endpoints in
 descending order, and the result follows that span order.
-[Two-ended trim scope](../../specs/jvm-stream-projection-and-sequence-navigation-batch.md#m64--two-ended-eager-trim)
+Two-ended trim scope
 
 `values.sort(compare)` eagerly orders an immutable sequence or admitted view using
 a two-argument callback returning Comparison. Equal elements keep
@@ -1642,7 +1642,7 @@ the receiver once and accepts the comparator at invocation. Exact Empty
 retains the checked
 `[](Comparison(Nothing,Nothing))` signature.
 An admitted view can also reach sort through `sequence()` in a
-direct typed helper. [Sequence view sort scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+direct typed helper. Sequence view sort scope
 
 ### Subsequence views
 
@@ -1667,7 +1667,7 @@ captured-owner indexes and calls that owner's `span`. Crossed endpoints can
 select elements outside the visible view. `sublist` applies the owner's
 sublist bounds instead. Index queries and predicate searches use the visible
 view's zero-based indexes. Sort accepts the materialized slice results.
-[Subsequence navigation scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+Subsequence navigation scope
 
 ### Reverse views
 
@@ -1707,7 +1707,7 @@ each invocation. Dispatch honors source refinements of `select`,
 `filter` and `sequence`. The exact Empty refinement evaluates the
 callback argument and returns the canonical empty sequence without
 invoking the predicate.
-[Eager selection scope](../../specs/jvm-indexed-selection-batch.md#m51--execute-the-original-eager-iterableselect)
+Eager selection scope
 
 ### Null replacement
 
@@ -1721,7 +1721,7 @@ evaluates its receiver and then its non-null fallback once. The inherited map
 uses that fallback on null payloads during traversal. For a retained method
 write `value replace = input.defaultNullElements<String>;`. Exact source
 refinements dispatch through the bound or direct call. The resulting element
-type must fit the two-case bound. [Spec 039](../../specs/039-listed-stream-defaults.md)
+type must fit the two-case bound. Spec 039
 
 ### Saved integer spans
 
@@ -1747,7 +1747,7 @@ succeed. A singleton at either `Integer` limit finishes after yielding that
 endpoint.
 
 Direct literal-span loops retain their original JVM distance check.
-[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+Approved scope
 
 ### Saved integer measures
 
@@ -1819,7 +1819,7 @@ For example, a Measure of size greater than one raises its original
 size assertion on `spanTo(0)`. Preparing a sort snapshot raises the
 original overflow when the requested size cannot fit in a signed
 32-bit integer.
-[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+Approved scope
 
 ## Fixed listed tuples
 
@@ -1891,7 +1891,7 @@ sequence. Recovered tails support reads, traversal and repacking through
 immutable locals and direct typed helpers. Application calls have a separate
 [spread rule for saved Integer sequences](#direct-calls-with-listed-integer-variadics).
 
-[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review)
+Approved scope
 
 ### Nonempty sequence-to-tuple conversion
 
@@ -1930,8 +1930,8 @@ a wider `Iterable` helper, slicing it or reading its `exceptLast` property trigg
 a JVM admission diagnostic. Run the example with the historical runtime
 classpath. General tuple serialization and
 a standalone Tuple runtime ABI remain open.
-[Approved scope](../../specs/jvm-sequence-views-range-tuple-proposal.md#milestones-for-review) ·
-[M79 conversion tests and review](../history/milestone-79-tuple-conversion.md)
+Approved scope ·
+M79 conversion tests and review
 
 ### Lazy chaining of integer streams
 
@@ -1963,7 +1963,7 @@ call, an existing single-generator comprehension, and transport through
 immutable locals and direct typed parameters or results. The other
 wrapper bodies, including `any`, `size` and `findLast`, receive a JVM
 diagnostic when a chain can reach them.
-[M80 implementation and validation](../history/milestone-80-lazy-iterable-chain.md)
+M80 implementation and validation
 
 
 ### Appending and prepending saved sequences
@@ -1991,7 +1991,7 @@ A saved join supports size, first, last, indexed lookup, repeated traversal,
 direct iterator reads and further joins. Immutable locals and direct typed
 sequence helpers carry these uses. Tuple values are outside prepend
 and cannot be used as an append argument.
-[M81 implementation and validation](../history/milestone-81-joined-sequences.md)
+M81 implementation and validation
 
 Use `sublist(from,to)` for an inclusive, clipped view of a saved join. The
 same view can be reversed, held in an immutable local, or passed to a
@@ -2012,7 +2012,7 @@ shared void run() {
 This prints `3`, `2` and `0`. The view defers element access until a read
 or traversal. The Array constructor eagerly copies an admitted Integer
 or nullable Integer view into an independent array.
-[M86 implementation and validation](../history/milestone-86-joined-sequence-views.md)
+M86 implementation and validation
 
 For an inclusive span of a saved join, use `xs[from..to]` or
 `xs.span(from,to)`. A span ending at the seam can return the left input
@@ -2032,7 +2032,7 @@ shared void run() {
 
 This prints `3`, `2`, `1`, `2` and `0` on separate lines. A direct
 typed helper can read the size or elements and traverse a saved result.
-[M87 implementation and validation](../history/milestone-87-joined-sequence-spans.md)
+M87 implementation and validation
 
 Use `xs[...to]` or `xs.spanTo(to)` for a prefix and `xs[from...]` or
 `xs.spanFrom(from)` for a suffix. Use `xs[from:length]` or
@@ -2044,7 +2044,7 @@ and `xs[2...]` return the left and right sequences respectively.
 `xs[1:2]` traverses `2`, `3`. A measured span with length zero or
 less is empty. The original joined defaults retain the owner and
 overflow behavior of the Sequence methods they call.
-[M88 implementation and validation](../history/milestone-88-joined-directional-slices.md)
+M88 implementation and validation
 
 
 ### Appending to a Tuple
@@ -2073,4 +2073,4 @@ also creates a fresh Tuple. With a nonempty terminal, the Tuple
 keeps its prefix and delegates append to that terminal. A direct
 nonempty Integer sequence helper can receive an ordinary sequence
 or a converted Tuple and dispatch to the physical owner.
-[M82 implementation and validation](../history/milestone-82-native-tuple-append.md)
+M82 implementation and validation

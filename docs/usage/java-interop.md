@@ -1,7 +1,7 @@
 # Explicit Java utilities and nullable text
 
 Run every command from the **ceylon-fenix project root**, not this directory.
-[Quick start](../../README.md) · [Current plan](../../PLAN.md) · [History](../history/README.md)
+[Quick start](../../README.md) · [Status](../../STATUS.md)
 
 Select JDK 25 and stage the compiler as described in [building and parsing](build-and-parser.md).
 
@@ -9,7 +9,7 @@ Select JDK 25 and stage the compiler as described in [building and parsing](buil
 
 `typecheck.java` and `compile.java` accept repeatable `--java-dependency <jar-or-class-directory>`. Each option supplies one local root. The compiler launch classpath still contains only its five JARs; dependencies must be supplied separately again when running the application. `parse.java` stays syntax-only and has no dependency option.
 
-The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods accepting exact `long`, `boolean` or `java.lang.String`, and returning exact `long`, `boolean`, `java.lang.String` or `void` (specs 005/006). Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See [spec 004](../../specs/004-java-interop.md) for the exact naming and admission rules.
+The supported owners are public final top-level nongeneric Java utility classes directly extending Object, with no interfaces and only public static nonnative methods accepting exact `long`, `boolean` or `java.lang.String`, and returning exact `long`, `boolean`, `java.lang.String` or `void` (specs 005/006). Every public/protected nonconstructor member is checked, even unused methods. Overloads, fields, instance methods, nested types, other signatures, throws clauses and JavaBean/reserved names are rejected. Only explicit class imports (including aliases) and direct calls are admitted; Java types, construction, callable values, wildcard/static imports and metamodel uses are outside this boundary. Private implementation members remain private. See spec 004 for the exact naming and admission rules.
 
 For the ordinary javac-built `demo.Numbers` fixture, from the project root (choose fresh output directories on reruns):
 
@@ -47,7 +47,7 @@ Windows/JDK 25 is the exercised platform.
 
 ## Java text arguments and effects
 
-[Milestone 5](../../specs/005-java-text-effects.md) added String parameters and void results to the explicit utility boundary. [Milestone 6](../../specs/006-nullable-text-results.md) extends it with String results and bounded nullable text. Scalar Strings pass directly to Java, including literals, templates, source-function results and locals. Java results may be discarded. Void calls execute in statements and declared-void expression bodies; they cannot supply executable values.
+Milestone 5 added String parameters and void results to the explicit utility boundary. Milestone 6 extends it with String results and bounded nullable text. Scalar Strings pass directly to Java, including literals, templates, source-function results and locals. Java results may be discarded. Void calls execute in statements and declared-void expression bodies; they cannot supply executable values.
 
 Unannotated Java String parameters are modeled as `String?` and now accept nullable text and null at execution. A String result retains the genuine String model with unchecked-null state. It can flow into `String?` storage/parameters/results or Java String arguments, or through `exists` narrowing. Non-null declarations/assignments, non-null source arguments/results, print, templates and operators reject possibly-null text before javac, explaining that nullable storage or exists narrowing is required. Ordinary typechecking may still accept these fence-requiring uses. No implicit null fence or null-to-text conversion is added.
 
@@ -100,13 +100,13 @@ explicit source results, forwarding, assignment and returns. Successful
 `exists` bindings permit scalar operations. In an executable block,
 `assert (exists label = readLabel())` can bind an exact checked
 `String?` as a local `String`. The checker can also narrow an
-existing immutable name. [Spec 153](../../specs/153-exists-assertion-text-bindings.md)
+existing immutable name. Spec 153
 
 The binding can appear with scalar Boolean conditions and positive
 `is Integer` bindings from exact checked `Integer|String` in the same
 assertion. Each condition runs in order and exposes its successful
 binding to later conditions in that assertion.
-[Spec 154](../../specs/154-ordered-mixed-assertion-conditions.md)
+Spec 154
 
 Optional Integer and Boolean, explicit Null and Nothing declarations,
 standalone inferred null locals, arbitrary unions, negated optional-text
@@ -122,5 +122,5 @@ scope.
 Use the [integrated suite](development-feedback.md) for Java text/effects,
 nullable provenance and generic-boundary regressions. No standalone infrastructure
 or milestone runner is required. Historical commands and results remain in the
-[M4](../history/milestone-04-java-interop.md), [M5](../history/milestone-05-java-text-effects.md)
-and [M6](../history/milestone-06-nullable-text.md) records.
+M4, M5
+and M6 records.

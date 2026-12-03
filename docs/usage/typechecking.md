@@ -1,7 +1,7 @@
 # Source typechecking and inspection
 
 Run every command from the **ceylon-fenix project root**, not this directory.
-[Quick start](../../README.md) · [Current plan](../../PLAN.md) · [History](../history/README.md)
+[Quick start](../../README.md) · [Status](../../STATUS.md)
 
 Select JDK 25 as described in [building and parsing](build-and-parser.md).
 
@@ -71,4 +71,4 @@ Without dependency options, only explicitly supplied source packages and the emb
 
 
 M2 is closed after independent review. Commands, counts and validation limits
-are in the [M2 record](../history/milestone-02-typechecker.md), sections 2.4–2.6.
+are in the M2 record, sections 2.4–2.6.

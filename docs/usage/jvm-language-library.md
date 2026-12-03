@@ -39,4 +39,4 @@ result. Direct String parameters and results on ordinary source-library
 methods use `java.lang.String`.
 
 The former Fenix-built archive and its profiles are documented in the
-[historical cutover record](../history/r4-gate-audit.md#first-version-runtime-and-resource-removal).
+historical cutover record.

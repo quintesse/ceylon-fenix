@@ -1,7 +1,0 @@
-# R4 M208 Float parser prerequisites
-
-M208 selects the JVM implementation in the unchanged pinned `parseFloat.ceylon` and checks the complete source unit. The trusted Java binding must match the public static `java.lang.Double.parseDouble(Ljava/lang/String;)D` member of `java.base`, including its measured unchecked `java.lang.NumberFormatException` declaration. The other trusted members keep their existing exception rules.
-
-The successor runtime executes the checked private character suffix switch, including its original assertion text, and the selected private JVM conversion leaf. Ordinary checked Ceylon expressions use the pinned String containment, iteration, and measure operations. String iteration and measurement count Unicode code points. A checked Character range evaluates its middle once and short-circuits the upper comparison. Inferred `catch (e)` uses the established JVM Exception boundary and reads the message through the original `Util.throwableMessage` fallback.
-
-Acceptance covers all ten suffixes and an invalid suffix, supplementary traversal and slicing, range evaluation order and short circuit, signed zero, overflow, underflow, actual platform exception text, absent and cause-only Java exception messages, and Error escaping inferred catch. Verify exact owner and descriptors, refusal of mismatched trusted leaf selection and a tampered successor runtime, preservation of predecessor products, and the fresh canonical suite with runtime growth review. M209 owns the parser state machine and both public entry points.

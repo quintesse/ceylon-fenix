@@ -6,17 +6,15 @@ use ordinary class directories and JARs, with explicit local dependencies.
 There is no automatic Ceylon repository lookup, `.car` requirement, JBoss Modules
 or forked Java compiler.
 
-The maintained compiler suite runs with one offline command (after dependencies
-are provisioned):
+Run the test suite offline (after dependencies are provisioned):
 
 ~~~powershell
-.\gradlew.bat test --rerun --offline --no-build-cache --console=plain --parallel --max-workers=4
+.\gradlew.bat test --offline --console=plain
 ~~~
 
-This freshly executes behavior, real CLI and packaging tests. A required clean
-offline check already executes the full suite and counts as the timed completion
-run. For focused feedback, see the
-[development validation guide](docs/usage/development-feedback.md).
+See the [development validation guide](docs/usage/development-feedback.md) for
+focused runs. The JVM backend is being replaced by a port of the legacy code
+generator; see [STATUS.md](STATUS.md).
 
 ## Current capabilities
 
@@ -78,11 +76,11 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 | Compile a source library JAR and call it from separately compiled Java | [Source libraries](docs/usage/jvm-execution.md#compile-and-use-a-source-library) |
 | Link the pinned historical runtime and call Ceylon source libraries from Java | [Historical JVM runtime](docs/usage/jvm-language-library.md) |
 | Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
-| Current status, approved next action and unresolved decisions | [Implementation plan](PLAN.md) |
-| Historical commands, results, reviews and approvals | [Project history](docs/history/README.md) |
+| Current status, goal and open decisions | [STATUS.md](STATUS.md) |
+| JVM backend design (port of the legacy transformers) | [Transformer backend](docs/design/transformer-backend.md) |
+| Plan, specs and history of the previous backend | Removed; see commit `d774f553` (`PLAN.md`, `specs/`, `docs/history/`) |
 | Project rules and source preservation | [AGENTS.md](AGENTS.md) |
 | Imported source inventory, provenance and adaptations | [IMPORTS.md](IMPORTS.md) |
 
-Exact execution contracts and investigations live in [specs/](specs).
 Generated files, applications, caches and validation logs belong under ignored
 build directories. Read the relevant usage guide for command options and limits.
