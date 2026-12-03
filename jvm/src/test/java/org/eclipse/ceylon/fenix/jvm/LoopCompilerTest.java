@@ -597,6 +597,30 @@ class LoopCompilerTest {
                 && d.message().contains("A sequence result requires its checked executable refinement"));
     }
 
+    @Test void retainedRangeOrderComposesWithWidenedPositionalDispatch() throws Exception {
+        var result = helper.compile("""
+                Integer[] clip(Integer[] items) => items.span(0,1);
+                Comparison compare(Integer left, Integer right) {
+                    print(left);
+                    print(right);
+                    return left <=> right;
+                }
+                shared void run() {
+                    value range = 3..1;
+                    value clipped = range[0..1];
+                    value order = clipped.sort;
+                    print("retained");
+                    for (n in order(compare)) { print(n); }
+                    for (n in clip(clipped)) { print(n); }
+                }
+                """);
+        var classes = helper.classes(result);
+        var run = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("retained\n2\n3\n2\n3\n3\n2\n", run.output());
+    }
+
     @Test void integerRangeDerivedSliceMethodsMatchBracketSyntax() throws Exception {
         var result = helper.compile("""
             void emit(Integer[] xs) { for (x in xs) { print(x); } }

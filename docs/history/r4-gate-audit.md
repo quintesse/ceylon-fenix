@@ -5880,3 +5880,49 @@ and verifies trimming with native indexed List projection in one
 application. Previously supported stored Range clipping remains active.
 Independent review approved frozen tree `ef53d885f40aa848b64322a434ccb3d8c37f59ba`.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-checked-subsequence-trim-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-subsequence-evidence-20261203/independent review>)
+
+### M24 mixed Range and Sequence projection
+
+On 2026-12-03, the compiler placed checked Range and materialized
+ArraySequence values on the same virtual positional contract only when
+the application proved the receivers. Exact mixed views execute the
+original List.get, Sequence and Range refinements, signed bounds,
+reverse, trim and ordering where admitted. Same-object sequence
+refinements execute checked original bodies for proven nonempty
+and Empty receivers. The source-owned Range widening and ordinary
+sequence visits no longer demand unrelated Iterable implementations.
+
+The original Sequence.collect traverses via checked positional
+getElement reads, invokes the caller's callback and constructs an
+ArraySequence through the genuine local List and selected native Array
+copy. The local List retains its original lastIndex refinement and its
+eager size initialization. Ordinary ArraySequence still takes its
+own actual List path. Embedded and pinned stock probes separately
+verified nullable result metadata, repeatability, exact callback and
+index-failure order and zero enclosing iterator acquisitions. Unsafe
+unrepresented receiver combinations remain located before publication.
+True-upstream Range result composition remains outside these bounds.
+
+Four full unchanged historical test IDs recovered. Two historical
+negative assertions remain active and now conflict with supported
+behavior. The first rejects the original checked exceptLast view of
+a widened slice, which now returns the expected Subsequence. The
+second rejects direct full-width Range.sequence(), which now returns
+the same Range without an eager pull or offset calculation. The
+retained-only form remains located in isolation. The existing mixed
+Span/ArraySequence reads and cursor trace passed separately. The
+already-red Range group now executes its direct sequence, widened
+exceptLast and retained span arms, while the independent original
+retained-sort arm again executes the proven inherited default.
+
+The first freeze exposed a real regression in native Range sort
+selection. The replacement proves numeric positional operands
+independently of the retained checked ordering slot and composes
+both paths without changing any historical assertion. An initial run
+of the replacement froze tree `3a581e65d2b8cb062120967e95d911c91771bef2` but was invalidated by host
+native-memory allocation failures in a Gradle test process and the
+CLI stock JVM. The clean retry used identical checked inputs after
+freeing host commit capacity.
+
+[Exact Range, projection, identity and rejection observations](<E:/fenix-validation/bootstrap-m24-range-collect-evidence-20261203/independent review>)
+[Final freeze and integrated XML](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-retry-20261203/evidence>)

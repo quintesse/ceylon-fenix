@@ -3649,3 +3649,12 @@ the original primitive Integer static bodies when demanded. The
 private List and sequence representations reuse the authenticated
 native Array copy and indexing dependencies. No new runtime source
 or legacy loader was introduced.
+
+## M24 mixed Range and Sequence projection source ownership
+
+The pinned Range, Span, Measure, Sequence, Sequential, List, Empty
+and ArraySequence sources remain unchanged. The bounded virtual
+projection executes the checked original bodies, including the
+Sequence collector's local List, its original cursor, and the same
+authenticated native Array copy. No new runtime source or archive
+owner was introduced.

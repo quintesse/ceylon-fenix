@@ -19585,3 +19585,27 @@ The wrapper exited 1 in 495.482 seconds. Of 756 tests, 649 passed,
 three runtime pins matched. Two new tests and one historic test passed.
 No previous pass or same-status diagnostic class was lost.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-checked-subsequence-trim-round-3-20261203/evidence>)
+
+### Mixed Range and Sequence projection
+
+Ten final focused selectors passed, including both historical signed
+Range tests, both historical Sequence projection tests, the new retained
+ordering and widened positional regression, and prior view, trimming,
+native List-copy and capture checks. The matching clean check ran in a
+sibling-free snapshot of tree `3a581e65d2b8cb062120967e95d911c91771bef2` on Windows 11 Pro build 26200,
+Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The validated wrapper exited 1 in 486.379 seconds. Of 757 tests,
+652 passed, 105 failed and zero were skipped. The exact input
+and three runtime-pin digests matched. Four historical tests and the
+new regression passed. The two preserved historical rejection conflicts
+and any unchanged-status diagnostic differences are recorded in the
+review evidence. The first attempt of the same freeze was invalidated
+by host native-memory allocation failures and is preserved separately.
+
+[Validated wrapper and report](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-retry-20261203/evidence>)
+[Invalidated host-stall run](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-20261203/evidence>)
