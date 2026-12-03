@@ -1771,6 +1771,63 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("A sequence view"));
     }
 
+    @Test void checkedViewTrimComposesWithNativeListProjection() throws Exception {
+        var fixture = """
+                String render(Integer item) => item.string;
+                Boolean zero(Integer item) => item == 0;
+                shared void run() {
+                    value reversed = {0,2,7,0}.sequence().reversed;
+                    for (n in reversed.trim(zero)) { print(n); }
+                    value items = Array({8,9});
+                    for (text in items.collect(render)) { print(text); }
+                }
+                """;
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("trim-list.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("trim-list")));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("7\n2\n8\n9\n", run.output());
+        var sources = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(sources.contains("Sequential.ceylon\t103\t"));
+        assertTrue(sources.contains("List.ceylon\t465\t"));
+        assertTrue(sources.contains("List.ceylon\t640\t"));
+    }
+
+    @Test void checkedSubsequenceRetainsNullableReadsAndReplay() throws Exception {
+        var fixture = """
+                void show(Integer?[] values) { for (item in values) { print(item else -1); } }
+                shared void run() {
+                    value source = {null,6,null,8}.sequence();
+                    value view = source.sublist(1,2);
+                    show(view);
+                    show(view);
+                    value taken = source.take(3).sequence();
+                    value skipped = source.skip(2).sequence();
+                    print(taken.first else -2);
+                    print(skipped.first else -3);
+                    show(taken);
+                    show(skipped);
+                    print(source.take(-9223372036854775808).empty);
+                    print(source.skip(9223372036854775807).empty);
+                }
+                """;
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("checked-subsequence.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), temp.resolve("checked-subsequence")));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("6\n-1\n6\n-1\n-2\n-3\n-1\n6\n-1\n-1\n8\ntrue\ntrue\n", run.output());
+        var sources = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(sources.contains("Sequence.ceylon\t104\t"));
+        assertTrue(sources.contains("Sequence.ceylon\t370\t"));
+        assertTrue(sources.contains("Iterable.ceylon\t1026\t"));
+        assertTrue(sources.contains("Iterable.ceylon\t1058\t"));
+        assertTrue(sources.contains("Integer.ceylon\t135\t"));
+    }
+
     @Test void checkedReverseRetainsItsSequenceAndRoutesDirectAndBoundSpans() throws Exception {
         var fixture = """
                 Integer?[](Integer,Integer) spanOf(Integer?[] source) => source.span;

@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `c2011722b92940d2df0facd5dce15bc2d02297b2`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `ef53d885f40aa848b64322a434ccb3d8c37f59ba`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -82,6 +82,9 @@ The approved List projection checkpoint runs the original sized List copy, the n
 
 The approved member-class checkpoint executes the original Sequence.Reverse with an enclosing sequence captured per instance. The verified paths cover independent replay, positional and endpoint reads, and bracket, named and retained spans. The clean suite ran 754 tests in 470.433 seconds with 646 passes and 108 failures.
 [Checked member classes and Reverse](docs/history/r4-gate-audit.md#m24-checked-member-classes-and-reverse) · [Frozen Reverse evidence](docs/history/development-feedback.md#checked-member-classes-and-reverse)
+
+The approved Subsequence and trimming checkpoint compiles the original clipped views, cursor dependencies, and checked Sequential and List defaults. It recovered the existing reverse-slice test and added two independent regression tests. The clean suite ran 756 tests in 495.482 seconds with 649 passes and 107 failures.
+[Subsequence and trimming](docs/history/r4-gate-audit.md#m24-checked-subsequence-and-trimming) · [Frozen sequence evidence](docs/history/development-feedback.md#checked-subsequence-and-trimming)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

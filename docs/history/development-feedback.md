@@ -19565,3 +19565,23 @@ The wrapper exited 1 in 470.433 seconds. Of 754 tests, 646 passed,
 three runtime pins matched. Two new tests passed. No prior status
 or failure classification changed.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-checked-reverse-views-round-2-20261203/evidence>)
+
+### Checked Subsequence and trimming
+
+The ten final focused selectors passed in 30 seconds. They cover
+Subsequence and Reverse, nullable replay, original inherited trimming,
+native List projection in the same application, preserved Range slicing,
+source objective captures and pinned sequence decoding. The matching
+clean check ran in a sibling-free checkout of tree `ef53d885f40aa848b64322a434ccb3d8c37f59ba` with
+Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 495.482 seconds. Of 756 tests, 649 passed,
+107 failed and zero were skipped. CLI passed 102 of 140, JVM passed
+373 of 442 and the typechecker passed all 174. All 1,986 inputs and
+three runtime pins matched. Two new tests and one historic test passed.
+No previous pass or same-status diagnostic class was lost.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-checked-subsequence-trim-round-3-20261203/evidence>)

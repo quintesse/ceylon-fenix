@@ -23,11 +23,13 @@ public final class VerifiedNativeNumbers {
     private final Value infinity;
     private final CheckedUnit unit;
     private final List<SourceGetter> getters;
+    private final Map<Declaration, SourceMethod> methods;
     public record SourceGetter(CheckedUnit unit, Tree.AttributeDeclaration declaration) {}
+    public record SourceMethod(CheckedUnit unit, Tree.AnyMethod declaration) {}
 
     private VerifiedNativeNumbers(ClassOrInterface integer, ClassOrInterface floating, Value infinity,
-            CheckedUnit unit, List<SourceGetter> getters) {
-        this.integer=integer; this.floating=floating; this.infinity=infinity; this.unit=unit; this.getters=List.copyOf(getters);
+            CheckedUnit unit, List<SourceGetter> getters, Map<Declaration, SourceMethod> methods) {
+        this.integer=integer; this.floating=floating; this.infinity=infinity; this.unit=unit; this.getters=List.copyOf(getters); this.methods=methods;
     }
     public ClassOrInterface bytes() { return (ClassOrInterface)integer.getUnit().getLanguageModuleDeclaration("Byte"); }
     public ClassOrInterface integer() { return integer; }
@@ -44,6 +46,8 @@ public final class VerifiedNativeNumbers {
         return getters.stream().filter(getter -> getter.declaration().getDeclarationModel() == member)
                 .findFirst().orElse(null);
     }
+    public SourceMethod sourceMethod(Declaration member) { return methods.get(member); }
+
     static VerifiedNativeNumbers verified(List<CheckedUnit> units, Module module) {
         var pkg=module.getPackage("ceylon.language");
         var integer=(ClassOrInterface)pkg.getDirectMember("Integer",null,false);
@@ -65,20 +69,26 @@ public final class VerifiedNativeNumbers {
         var integerUnit = units.stream().filter(x -> VerifiedLanguageSourceSet.matchesSource(x, PINS.getFirst().source()))
                 .findFirst().orElseThrow();
         var getters = new ArrayList<SourceGetter>();
-        collectGetters(integerUnit, integer, getters);
-        collectGetters(u, floating, getters);
-        collectGetters(byteUnits.getFirst(), bytes, getters);
+        var methods = new IdentityHashMap<Declaration, SourceMethod>();
+        collectMembers(integerUnit, integer, getters, methods);
+        collectMembers(u, floating, getters, methods);
+        collectMembers(byteUnits.getFirst(), bytes, getters, methods);
         var infinity=(Value)pkg.getDirectMember("infinity",null,false);
         require(infinity.isNative() && infinity.isShared() && infinity.getType().getDeclaration()==floating);
-        return new VerifiedNativeNumbers(integer,floating,infinity,u,getters);
+        return new VerifiedNativeNumbers(integer,floating,infinity,u,getters,methods);
     }
 
-    private static void collectGetters(CheckedUnit unit, ClassOrInterface owner, List<SourceGetter> getters) {
+    private static void collectMembers(CheckedUnit unit, ClassOrInterface owner, List<SourceGetter> getters,
+            Map<Declaration, SourceMethod> methods) {
         require(unit.compilationUnit().getDeclarations().getFirst() instanceof Tree.ClassDefinition definition
                 && definition.getDeclarationModel() == owner);
         var definition = (Tree.ClassDefinition) unit.compilationUnit().getDeclarations().getFirst();
         for (var statement : definition.getClassBody().getStatements()) {
-            if (statement instanceof Tree.AttributeDeclaration getter) {
+            if (statement instanceof Tree.AnyMethod method) {
+                var member = method.getDeclarationModel();
+                if (member.isStatic() && member.isShared() && !member.isNative() && !member.isFormal())
+                    methods.put(member, new SourceMethod(unit, method));
+            } else if (statement instanceof Tree.AttributeDeclaration getter) {
                 var member = getter.getDeclarationModel();
                 if (member.isShared() && !member.isNative() && !member.isVariable() && !member.isLate()
                         && getter.getSpecifierOrInitializerExpression() instanceof Tree.LazySpecifierExpression)

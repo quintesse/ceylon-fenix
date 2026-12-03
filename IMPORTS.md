@@ -3638,3 +3638,14 @@ reference is captured by the same construction machinery used by
 ordinary source member classes. The exact native Array.java endpoint
 bodies bind physical object-array storage and map to their original
 source lines. Existing byte pins and public declarations remain intact.
+
+## M24 Subsequence and trimming source ownership
+
+The pinned Sequence.ceylon, Sequential.ceylon, List.ceylon,
+Iterable.ceylon and Integer.ceylon sources remain unchanged.
+The checked implementation selects Sequence.Subsequence, Iterable
+cursor views, the original Sequential and List trim bodies, and
+the original primitive Integer static bodies when demanded. The
+private List and sequence representations reuse the authenticated
+native Array copy and indexing dependencies. No new runtime source
+or legacy loader was introduced.

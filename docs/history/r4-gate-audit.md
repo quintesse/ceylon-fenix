@@ -5852,3 +5852,31 @@ The second freeze restored the original List proof and scoped
 endpoint and view-body demand. Independent review approved frozen
 tree `c2011722b92940d2df0facd5dce15bc2d02297b2`. Both new tests passed, with all prior statuses intact.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-checked-reverse-views-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-checked-views-evidence-20261203/independent review>)
+
+### M24 checked Subsequence and trimming
+
+The checked Subsequence initializer captures its actual enclosing
+sequence and uses the original clipping and signed Integer static
+methods. The first cursor opens and discards the original prefix
+through Iterable.take and skip. Tests observe separate physical
+enclosing references, eager and deferred effects, exact thrown
+objects, repeated Finished, and checked nullable markers even when
+observed elements happen to be present.
+
+The checked Sequential trimming defaults invoke the declared List
+super body. The original signed range factories handle computed loop
+bounds, and List uses virtual indexed reads and the checked sequence
+refinements. An independent retained predicate and a native List
+projection in the same application keep their evaluation order.
+The stock linked callback adapts both authenticated public Integer
+boxes and the private scalar representation at the checked boundary.
+
+The first freeze exposed a wider projection calling an unrepresented
+Sequence override and a pinned scalar callback failure. The later
+origin checks retain those projection uses as located refusals until
+the corresponding Sequence body can be selected. The final freeze also
+restores the original diagnostic for unrelated positional predicates
+and verifies trimming with native indexed List projection in one
+application. Previously supported stored Range clipping remains active.
+Independent review approved frozen tree `ef53d885f40aa848b64322a434ccb3d8c37f59ba`.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-checked-subsequence-trim-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-subsequence-evidence-20261203/independent review>)

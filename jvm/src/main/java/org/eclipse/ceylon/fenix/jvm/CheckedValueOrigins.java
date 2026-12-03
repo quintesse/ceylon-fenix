@@ -101,70 +101,79 @@ final class CheckedValueOrigins {
     }
 
     Tree.Term unproven(Tree.Term value, Predicate<Tree.Term> known) {
-        return find(value, known, null, Collections.newSetFromMap(new IdentityHashMap<>()), false);
+        return find(value, new OriginSearch(known, false), null, Collections.newSetFromMap(new IdentityHashMap<>()), false);
     }
 
-    private Tree.Term find(Tree.Term value, Predicate<Tree.Term> known, Frame frame, Set<Tree.Term> path, boolean recursive) {
+    Tree.Term matching(Tree.Term value, Predicate<Tree.Term> match) {
+        return find(value, new OriginSearch(match, true), null, Collections.newSetFromMap(new IdentityHashMap<>()), false);
+    }
+
+    private record OriginSearch(Predicate<Tree.Term> predicate, boolean matching) {
+        Tree.Term unknown(Tree.Term term) { return matching ? null : term; }
+    }
+
+    private Tree.Term find(Tree.Term value, OriginSearch search, Frame frame, Set<Tree.Term> path, boolean recursive) {
         if (value == null) return null;
         value = term(value);
         if (!path.add(value)) {
             // Call-specific bindings may change on a recursive edge. Revisit
             // the cycle once with every checked argument association.
             return recursive || frame == null ? null
-                    : find(value, known, null, Collections.newSetFromMap(new IdentityHashMap<>()), true);
+                    : find(value, search, null, Collections.newSetFromMap(new IdentityHashMap<>()), true);
         }
         try {
-            if (known.test(value)) return null;
+            if (search.predicate().test(value)) return search.matching() ? value : null;
             return switch (value) {
                 case Tree.StaticMemberOrTypeExpression member -> {
                     var model = member.getDeclaration();
                     var supplied = frame;
                     while (supplied != null && !supplied.formals().containsKey(model)) supplied = supplied.caller();
                     if (supplied != null)
-                        yield find(supplied.formals().get(model), known, supplied.caller(), path, recursive);
+                        yield find(supplied.formals().get(model), search, supplied.caller(), path, recursive);
                     var candidates = new ArrayList<>(definitions.getOrDefault(model, List.of()));
                     candidates.addAll(arguments.getOrDefault(model, List.of()));
-                    yield candidates.isEmpty() ? value : first(candidates, known, frame, path, recursive);
+                    yield candidates.isEmpty() ? search.unknown(value) : first(candidates, search, frame, path, recursive);
                 }
                 case Tree.InvocationExpression call -> {
                     var targets = functions(term(call.getPrimary()), Collections.newSetFromMap(new IdentityHashMap<>()));
-                    Tree.Term source = targets.isEmpty() ? value : null;
+                    Tree.Term source = targets.isEmpty() ? search.unknown(value) : null;
                     for (var target : targets) {
                         var returns = definitions.getOrDefault(target, List.of());
                         if (returns.isEmpty()) {
-                            source = value;
-                            break;
+                            source = search.unknown(value);
+                            if (source != null) break;
+                            continue;
                         }
                         var bound = recursive ? null : new Frame(actuals(call, target), frame);
-                        source = first(returns, known, bound, path, recursive);
+                        source = first(returns, search, bound, path, recursive);
                         if (source != null) break;
                     }
                     yield source;
                 }
                 case Tree.IfExpression conditional -> first(List.of(conditional.getIfClause().getExpression(),
-                        conditional.getElseClause().getExpression()), known, frame, path, recursive);
+                        conditional.getElseClause().getExpression()), search, frame, path, recursive);
                 case Tree.SwitchExpression choice -> {
                     var cases = choice.getSwitchCaseList();
                     var branches = new ArrayList<Tree.Term>();
                     cases.getCaseClauses().forEach(branch -> branches.add(branch.getExpression()));
                     if (cases.getElseClause() != null) branches.add(cases.getElseClause().getExpression());
-                    yield first(branches, known, frame, path, recursive);
+                    yield first(branches, search, frame, path, recursive);
                 }
-                case Tree.LetExpression let -> find(let.getLetClause().getExpression(), known, frame, path, recursive);
-                case Tree.DefaultOp choices -> first(List.of(choices.getLeftTerm(), choices.getRightTerm()), known, frame, path, recursive);
-                case Tree.ThenOp conditional -> find(conditional.getRightTerm(), known, frame, path, recursive);
-                case Tree.OfOp ascription -> find(ascription.getTerm(), known, frame, path, recursive);
-                case Tree.AssignOp set -> find(set.getRightTerm(), known, frame, path, recursive);
-                default -> value;
+                case Tree.LetExpression let -> find(let.getLetClause().getExpression(), search, frame, path, recursive);
+                case Tree.DefaultOp choices -> first(List.of(choices.getLeftTerm(), choices.getRightTerm()), search, frame, path, recursive);
+                case Tree.ThenOp conditional -> find(conditional.getRightTerm(), search, frame, path, recursive);
+                case Tree.OfOp ascription -> find(ascription.getTerm(), search, frame, path, recursive);
+                case Tree.AssignOp set -> find(set.getRightTerm(), search, frame, path, recursive);
+                default -> search.unknown(value);
             };
         } finally {
             path.remove(value);
         }
     }
 
-    private Tree.Term first(List<Tree.Term> candidates, Predicate<Tree.Term> known, Frame frame, Set<Tree.Term> path, boolean recursive) {
+    private Tree.Term first(List<Tree.Term> candidates, OriginSearch search, Frame frame, Set<Tree.Term> path, boolean recursive) {
         for (var candidate : candidates) {
-            var found = find(candidate, known, frame, path, recursive);
+            var found = find(candidate, search, frame, path, recursive);
             if (found != null) return found;
         }
         return null;
