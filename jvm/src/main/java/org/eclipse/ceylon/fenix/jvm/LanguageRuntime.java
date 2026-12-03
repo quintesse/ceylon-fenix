@@ -261,7 +261,7 @@ final class LanguageRuntime {
             throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
         var memberOwners = new HashSet<>(Set.of(ITERABLE, PublicAppliedTypes.MAP, PublicAppliedTypes.ENTRY, CHARACTER,
-                BYTE, FLOAT, INTEGER, STRING, LIST, TUPLE, EMPTY_SINGLETON, COMPARISON));
+                BYTE, FLOAT, INTEGER, STRING, LIST, TUPLE, EMPTY_SINGLETON, COMPARISON, UpstreamIteration.RANGE_OWNER));
         memberOwners.addAll(COMPARISON_CASES);
         memberOwners.addAll(RUNTIME_SINGLETONS);
         var memberFiles = new TreeMap<String, byte[]>();

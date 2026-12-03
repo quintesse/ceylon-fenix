@@ -526,11 +526,16 @@ final class ScalarLowering {
                     nonempty = new SequenceShape(shape.element(), StreamAbsence.MAY_BE_EMPTY);
                 if (emptySequenceType(resolved, candidate)) empty = true;
             }
-            if (empty) return nonempty;
+            if (empty && nonempty != null) return nonempty;
             var supertype = t.getSupertype(candidate.sequence().declaration());
             if (!sequenceCompositionSlots.isEmpty() && supertype != null
                     && t.getCaseTypes().stream().allMatch(part -> sequenceShape(part, candidate) != null))
                 return sequenceShape(supertype, candidate);
+            if (rangeSequenceSurface && owner instanceof ClassOrInterface currentOwner && storedRangeOwner(currentOwner)
+                    && sequenceTransportOwners.contains(currentOwner)) {
+                var sequential = t.getSupertype(candidate.sequential().declaration());
+                if (sequential != null) return sequenceShape(sequential, candidate);
+            }
         }
         return null;
     }
@@ -2021,7 +2026,8 @@ final class ScalarLowering {
                 var slot = deferred.get(statement);
                 var member = VerifiedSequences.declaration(statement);
                 var applications = member == null ? null : sourceClassApplications.get(streamClassBodies.get(member.getContainer()));
-                boolean sequenceSlot = member != null && verifiedSequenceStreamClass((Declaration) member.getContainer())
+                boolean sequenceSlot = composedViewDispatch && member != null
+                        && verifiedSequenceStreamClass((Declaration) member.getContainer())
                         && (sequenceAggregateSlots.contains(slot) || scopedViewSlots.contains(slot));
                 if ((sequenceSlot || selected.contains(slot) && demandedStreamRefinement(slot, applications)
                         || bodies.containsKey(slot) && slot.isFormal()) && examined.add(statement)) {
@@ -2550,7 +2556,15 @@ final class ScalarLowering {
     }
 
     private final Map<Declaration, ArraySlice> nativeArraySlices = new LinkedHashMap<>();
-    private static final Reference MATERIALIZED_ARRAY_SEQUENCE = new Reference("$materializedArraySequence");
+    private Reference sequenceSlotCarrier(Declaration slot) {
+        return materializedSequenceSlots.contains(slot) && !sequenceOrderDefaults.contains(slot)
+                ? new Reference("$sequenceSlot" + bind(slot)) : SEQUENTIAL;
+    }
+
+    private List<Reference> sequenceSlotCarriers(Collection<Declaration> slots) {
+        return slots.stream().sorted(Comparator.comparing(Declaration::getQualifiedNameString))
+                .map(this::sequenceSlotCarrier).filter(carrier -> !carrier.equals(SEQUENTIAL)).distinct().toList();
+    }
     private final Set<Tree.Term> privateArraySequenceReceivers = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private boolean scopedViewDispatch;
@@ -3198,6 +3212,15 @@ final class ScalarLowering {
         if (!rangeOrderReceivers.isEmpty())
             slots.add(originalIterable.getDirectMember("size", null, false));
         selectRangeMembers(slots);
+        for (var placement : placements) for (var slot : slots) {
+            var owner = (ClassOrInterface) placement.getDeclaration();
+            var member = owner.getMember(slot.getName(), null, false);
+            if (member != null && member.getRefinedDeclaration() == slot && !member.isFormal()
+                    && (member.getContainer() == sequences.sequence().declaration()
+                        || member.getContainer() == sequences.sequential().declaration()
+                        || member.getContainer() == sequences.list().declaration()))
+                rangeDependencies.add(member);
+        }
         selectSequenceDefaultDependencies(slots);
         selectedStreamSlots.addAll(slots.stream().filter(this::streamMember).toList());
         selectRangeMembers(slots);
@@ -4053,6 +4076,7 @@ final class ScalarLowering {
 
     // Identity has a distinct logical kind and is admitted only at this bounded parameter site.
     private Kind parameterKind(org.eclipse.ceylon.model.typechecker.model.Parameter p, Node n) {
+        if (publicSequenceFormals.contains(p.getModel())) return UpstreamIteration.PUBLIC_SEQUENTIAL;
         var iterationCarrier = publicIterationFormals.get(p.getModel());
         if (iterationCarrier != null) return iterationCarrier;
         if (upstreamBoundRefinement(p.getDeclaration()) != null) {
@@ -4404,6 +4428,10 @@ final class ScalarLowering {
         if (array != null && sourceType.getDeclaration() == array.declaration())
             reject(input, "Array supports direct traversal");
         var source = privateIterationSource(expr(input), sourceType, input);
+        if (nativeIterableReceiver(source) && applied.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType())) {
+            source = iterationValue(publicIterable(source, input), required(references.get(originalIterable)),
+                    sourceType, sourceType, input);
+        }
         if (!admittedTraversalSource(sourceType, source))
             reject(input, "Comprehension requires an exact admitted Iterable source");
         var initialization = new MemberCall(references.get(originalIterator), source,
@@ -5576,6 +5604,7 @@ final class ScalarLowering {
         selectStoredRanges(checked.executableSpan(), units);
         selectSourceAppliedHierarchies(checked.units());
         selectPublicIterationFormals(checked.units());
+        selectPublicSequenceCarriers(checked.units());
         selectStreams(checked,units);
         checkSequenceProjectionTransport(checked.units());
         selectNumeric(checked, units);
@@ -5809,7 +5838,7 @@ final class ScalarLowering {
         return new FixedTupleOwner(NONEMPTY_SEQUENCE, SEQUENTIAL, EMPTY_SEQUENCE, references.get(originalIterator),
                 sequenceReadBinding("getFromFirst"),
                 sequenceReadBinding("iterator"), memberBinding(originalIterator.getDirectMember("next", null, false)),
-                SEQUENCE_ADMITS_NULL, cardinality);
+                SEQUENCE_ADMITS_NULL, cardinality, publicTupleTailCursor);
     }
     private String sequenceReadBinding(String name) {
         return memberBinding(originalIterable.getDirectMember(name, null, false));
@@ -6154,12 +6183,13 @@ final class ScalarLowering {
             addSequenceQueryContracts(listDefaults, common, declaration.syntax());
             var collection = indexedListRoots.isEmpty() ? required(references.get(originalIterable)) : INDEXED_LIST;
             objects.add(sequenceInterface(SEQUENTIAL, List.of(collection), listDefaults, at));
-            if (!materializedSequenceSlots.isEmpty()) {
+            for (var slot : materializedSequenceSlots.stream()
+                    .sorted(Comparator.comparing(Declaration::getQualifiedNameString)).toList()) {
+                var carrier = sequenceSlotCarrier(slot);
+                if (carrier.equals(SEQUENTIAL)) continue;
                 var physical = new ArrayList<Function>();
-                var physicalSlots = new HashSet<>(materializedSequenceSlots);
-                physicalSlots.removeAll(sequenceOrderDefaults);
-                addSequenceQueryContracts(physical, physicalSlots, declaration.syntax());
-                objects.add(sequenceInterface(MATERIALIZED_ARRAY_SEQUENCE, List.of(SEQUENTIAL), physical, at));
+                addSequenceQueryContracts(physical, Set.of(slot), declaration.syntax());
+                objects.add(sequenceInterface(carrier, List.of(SEQUENTIAL), physical, at));
             }
             nonemptyDefaults.addAll(sequenceMembers(sequences.sequence()));
             addSequenceQueryContracts(nonemptyDefaults, nonemptySequenceQueries.stream().filter(this::nonemptyOnlyQuery)
@@ -6175,7 +6205,8 @@ final class ScalarLowering {
             var empty = sequenceMembers(sequences.empty());
             empty.addAll(sequenceMembers(sequences.list(), body -> localSequenceBody(body, QueryReceiver.EMPTY)));
             empty.addAll(sequenceMembers(declaration, body -> localSequenceBody(body, QueryReceiver.EMPTY)));
-            var emptyInterfaces = materializedSequenceSlots.isEmpty() ? List.of(SEQUENTIAL) : List.of(MATERIALIZED_ARRAY_SEQUENCE);
+            var emptyInterfaces = sequenceSlotCarriers(materializedSequenceSlots);
+            if (emptyInterfaces.isEmpty()) emptyInterfaces = List.of(SEQUENTIAL);
             objects.add(new ObjectType(EMPTY_SEQUENCE,false,false,null,emptyInterfaces,
                     null,List.of(),List.of(),
                     List.of(),empty,StreamAbsence.NONE,loc(sequences.emptyObject().syntax()),SingletonHolder.INSTANCE));
@@ -6337,6 +6368,7 @@ final class ScalarLowering {
     }
     private Kind functionResult(org.eclipse.ceylon.model.typechecker.model.Function model, int list, Node n) {
         if (nonReturningFunctions.contains(model)) return NonReturning.INSTANCE;
+        if (publicSequenceResults.contains(model)) return UpstreamIteration.PUBLIC_SEQUENTIAL;
         Kind result = model.isDeclaredVoid() ? Kind.VOID : scalar(model.getType(), n);
         if (list >= model.getParameterLists().size()) return result;
         Logical logical = closed(model.getType(), n);
@@ -7048,7 +7080,8 @@ final class ScalarLowering {
             if (fixedTupleTransportType(d.getType(), unit) && d.isVariable())
                 reject(a, "Fixed Tuple storage requires an immutable local");
             var init = lowerValue(initializer, publicStringSequence(d.getType(), unit) ? UpstreamIteration.STRING_SEQUENCE : null);
-            Kind k = localKind(d, a.getType(), initializer, init, a);
+            Kind k = !d.isVariable() && init.type().equals(UpstreamIteration.PUBLIC_SEQUENTIAL)
+                    && integerSequential(d.getType(), unit) ? init.type() : localKind(d, a.getType(), initializer, init, a);
             if (a.getType() instanceof Tree.ValueModifier && d.hasUncheckedNullType() && k == Kind.STRING)
                 k = Kind.NULLABLE_STRING;
             exactStreams(initializer,d.getType(),a);
@@ -8655,7 +8688,7 @@ final class ScalarLowering {
                 || !target.equals(UpstreamIteration.PUBLIC_ITERABLE) && !target.equals(UpstreamIteration.PUBLIC_CURSOR)) return false;
         if (target.equals(UpstreamIteration.PUBLIC_ITERABLE)
                 && (UpstreamIteration.RANGE.equals(from) || UpstreamIteration.CHARACTER_RANGE.equals(from)
-                    || UpstreamIteration.STRING_SEQUENCE.equals(from))) return true;
+                    || UpstreamIteration.STRING_SEQUENCE.equals(from) || UpstreamIteration.PUBLIC_SEQUENTIAL.equals(from))) return true;
         var model = referenceModels.get(reference);
         if (!(model instanceof ClassOrInterface owner)) return false;
         var base = upstreamLinkedIterationBase(owner, unit);
@@ -8684,11 +8717,84 @@ final class ScalarLowering {
         return view;
     }
 
+    private final Set<Declaration> publicSequenceFormals = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> publicSequenceResults = Collections.newSetFromMap(new IdentityHashMap<>());
+    private String publicTupleTailCursor;
+
+    private boolean integerSequential(Type type, Unit checking) {
+        if (type == null) return false;
+        var sequence = type.getSupertype(checking.getSequentialDeclaration());
+        return sequence != null && sequence.getVarianceOverrides().isEmpty()
+                && sequence.getTypeArgumentList().getFirst().isExactly(checking.getIntegerType());
+    }
+
+    private String checkedPublicRangeRead(Tree.Term term) {
+        if (!upstreamRuntime || sourceLibrary || !(term instanceof Tree.QualifiedMemberExpression read)
+                || !ReifiedIterableMembers.direct(read) || !(read.getDeclaration() instanceof Value value)
+                || !UpstreamIteration.integerRange(read.getPrimary().getTypeModel(), read.getUnit())
+                || !integerSequential(read.getTypeModel(), read.getUnit())
+                || read.getTypeModel().getSupertype(read.getUnit().getSequenceDeclaration()) == null) return null;
+        var accessor = SourceLibrarySymbols.getter(value.getName());
+        return upstreamScalarMembers.contains(UpstreamIteration.RANGE_OWNER, accessor, "()Lceylon/language/Sequence;")
+                ? accessor : null;
+    }
+
+    private boolean linkedSequenceOrigin(Tree.Term term) {
+        return term instanceof Tree.IndexExpression index && upstreamInclusiveBounds(index) != null
+                || checkedPublicRangeRead(term) != null;
+    }
+
+    private void selectPublicSequenceCarriers(List<CheckedUnit> units) {
+        if (!upstreamRuntime || sourceLibrary) return;
+        var origins = new CheckedValueOrigins(units);
+        var calls = new LinkedHashMap<org.eclipse.ceylon.model.typechecker.model.Function,List<Tree.InvocationExpression>>();
+        var direct = Collections.newSetFromMap(new IdentityHashMap<Tree.BaseMemberExpression,Boolean>());
+        var references = new ArrayList<Tree.BaseMemberExpression>();
+        for (var unit : units) visitDemand(unit, new Visitor() {
+            @Override public void visit(Tree.AnnotationList ignored) {}
+            @Override public void visit(Tree.InvocationExpression invocation) {
+                if (invocation.getPrimary() instanceof Tree.BaseMemberExpression use
+                        && use.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
+                        && method.isToplevel()) {
+                    direct.add(use);
+                    calls.computeIfAbsent(method, unused -> new ArrayList<>()).add(invocation);
+                }
+                super.visit(invocation);
+            }
+            @Override public void visit(Tree.BaseMemberExpression use) {
+                references.add(use);
+                super.visit(use);
+            }
+        });
+        var retained = references.stream().filter(use -> !direct.contains(use))
+                .map(Tree.BaseMemberExpression::getDeclaration).collect(java.util.stream.Collectors.toSet());
+        for (var entry : calls.entrySet()) {
+            var method = entry.getKey();
+            if (retained.contains(method) || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                    || !integerSequential(method.getType(), method.getUnit())) continue;
+            var parameters = method.getFirstParameterList().getParameters();
+            if (parameters.stream().anyMatch(parameter -> parameter.isDefaulted() || parameter.isSequenced())) continue;
+            var inputs = parameters.stream().filter(parameter -> integerSequential(parameter.getType(), method.getUnit())).toList();
+            if (inputs.isEmpty() || entry.getValue().stream().anyMatch(call -> {
+                var arguments = CheckedArguments.written(call, parameters);
+                return arguments == null || inputs.stream().anyMatch(parameter -> !arguments.containsKey(parameter)
+                        || origins.unproven(arguments.get(parameter), this::linkedSequenceOrigin) != null)
+                        || origins.unproven(call, this::linkedSequenceOrigin) != null;
+            })) continue;
+            for (var parameter : inputs) publicSequenceFormals.add(parameter.getModel());
+            publicSequenceResults.add(method);
+        }
+    }
+
     private Tree.ElementRange upstreamInclusiveBounds(Tree.IndexExpression index) {
         if (!upstreamRuntime || sourceLibrary || index.getAssigned()
                 || !(index.getElementOrRange() instanceof Tree.ElementRange bounds)
                 || bounds.getLowerBound() == null || bounds.getUpperBound() == null || bounds.getLength() != null
-                || !UpstreamIteration.integerRange(index.getPrimary().getTypeModel(), index.getUnit())) return null;
+                || !(UpstreamIteration.integerRange(index.getPrimary().getTypeModel(), index.getUnit())
+                    || linkedSequenceOrigin(ungroup(index.getPrimary())))
+                || !integerSequential(index.getTypeModel(), index.getUnit())
+                || !upstreamScalarMembers.contains(LanguageRuntime.LIST, "span",
+                    "(Lceylon/language/Integer;Lceylon/language/Integer;)Lceylon/language/List;")) return null;
         return bounds;
     }
 
@@ -8840,13 +8946,23 @@ final class ScalarLowering {
             var argument = publicProtocolArgument(expr(key), lookup.arguments().getFirst(), key);
             return adapt(publishedProtocolInvocation(lookup, receiver, List.of(argument), index), index.getTypeModel(), index);
         }
+        var publicRangeAccessor = checkedPublicRangeRead(t);
+        if (publicRangeAccessor != null) {
+            var member = (Tree.QualifiedMemberExpression) t;
+            var receiver = expr(member.getPrimary());
+            consume(receiver, UpstreamIteration.RANGE, member.getPrimary());
+            return new RuntimeMemberCall(UpstreamIteration.PUBLIC_SEQUENTIAL, receiver, publicRangeAccessor, List.of(), loc(t));
+        }
         if (t instanceof Tree.IndexExpression index && upstreamInclusiveBounds(index) instanceof Tree.ElementRange bounds) {
             var receiver = expr(index.getPrimary());
-            if (!UpstreamIteration.RANGE.equals(receiver.type()))
+            if (!UpstreamIteration.RANGE.equals(receiver.type()) && !UpstreamIteration.PUBLIC_SEQUENTIAL.equals(receiver.type()))
                 reject(index, "Slicing requires a Sequential, Sequence or Empty receiver");
             var first = upstreamObjectValue(expr(bounds.getLowerBound()), bounds.getLowerBound());
             var last = upstreamObjectValue(expr(bounds.getUpperBound()), bounds.getUpperBound());
-            return new RuntimeMemberCall(UpstreamIteration.PUBLIC_ITERABLE, receiver, "span", List.of(first, last), loc(index));
+            var at = loc(index);
+            var view = new CastExpr(PUBLIC_LIST, receiver, at);
+            var slice = new RuntimeMemberCall(PUBLIC_LIST, view, "span", List.of(first, last), at);
+            return new CastExpr(UpstreamIteration.PUBLIC_SEQUENTIAL, slice, at);
         }
         if (t instanceof Tree.IndexExpression index && linkedIndexed(index)) {
             var receiver = expr(index.getPrimary());
@@ -9845,6 +9961,55 @@ final class ScalarLowering {
         return linkedBoxedRead(raw, kind, site);
     }
 
+    private final Set<Tree.InvocationExpression> publicBinaryStreamResults =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private boolean publicBinaryStreamOrigin(Tree.Term value) {
+        if (linkedSequenceOrigin(value) || publicBinaryStreamResults.contains(value)) return true;
+        if (value instanceof Tree.RangeOp)
+            return UpstreamIteration.integerRange(value.getTypeModel(), value.getUnit());
+        if (value instanceof Tree.SequenceEnumeration source && source.getSequencedArgument() != null)
+            return source.getSequencedArgument().getPositionalArguments().stream().allMatch(argument ->
+                    argument instanceof Tree.ListedArgument || argument instanceof Tree.Comprehension);
+        return false;
+    }
+
+    private Expr upstreamBinaryStreamApplication(Tree.InvocationExpression call, Tree.QualifiedMemberExpression access) {
+        if (!upstreamApplication() || !ReifiedIterableMembers.direct(access) || access.getTarget() == null
+                || !(access.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+                || method.getContainer() != originalIterable || !multipleTypeMember(method)) return null;
+        var parameters = method.getTypeParameters();
+        var input = CheckedArguments.single(call);
+        var formals = method.getFirstParameterList().getParameters();
+        if (input == null || formals.size() != 1 || sourceValueOrigins == null
+                || sourceValueOrigins.unproven(access.getPrimary(), this::publicBinaryStreamOrigin) != null
+                || sourceValueOrigins.unproven(input, this::publicBinaryStreamOrigin) != null
+                || !parameters.getLast().getType().isSubtypeOf(unit.getNullType())
+                || !parameterType(formals.getFirst()).isExactly(originalIterable.appliedType(null,
+                    List.of(parameters.getFirst().getType(), parameters.getLast().getType())))) return null;
+        var result = method.getType().getSupertype(originalIterable);
+        if (result == null || !openVirtualUnion(result.getTypeArgumentList().getFirst())
+                || !openVirtualAbsence(result.getTypeArgumentList().getLast())) return null;
+        var arguments = access.getTarget().getTypeArgumentList();
+        if (arguments.size() != 2 || !arguments.getFirst().isExactly(unit.getIntegerType())
+                || !arguments.getLast().isNothing() && !arguments.getLast().isExactly(unit.getNullType())
+                || !unit.getIntegerType().isExactly(UpstreamIteration.element(access.getPrimary().getTypeModel(), unit))) return null;
+        var name = method.getName();
+        var descriptor = "L" + LanguageRuntime.TYPE_DESCRIPTOR.replace('.', '/') + ";";
+        var stream = "L" + LanguageRuntime.ITERABLE.replace('.', '/') + ";";
+        if (!upstreamScalarMembers.contains(LanguageRuntime.ITERABLE, name, "(" + descriptor + descriptor + stream + ")" + stream))
+            return null;
+        var receiver = upstreamIterableReceiver(access.getPrimary());
+        var other = upstreamIterableReceiver(input);
+        var at = loc(call);
+        Expr absent = arguments.getLast().isNothing()
+                ? new RuntimeField(Kind.ERASED, LanguageRuntime.TYPE_DESCRIPTOR, "NothingType", at)
+                : new NominalDescriptor(LanguageRuntime.NULL, at);
+        publicBinaryStreamResults.add(call);
+        return new RuntimeMemberCall(UpstreamIteration.PUBLIC_ITERABLE, publicIterable(receiver, access),
+                name, List.of(new NominalDescriptor(LanguageRuntime.INTEGER, at), absent, publicIterable(other, input)), at);
+    }
+
     private Expr upstreamOrdinaryCall(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member,
             ReifiedIterableMembers.Binding binding, Expr source) {
         var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
@@ -10166,6 +10331,10 @@ final class ScalarLowering {
         if (c.getPrimary() instanceof Tree.BaseMemberExpression member
                 && appliedFunctionBodies.containsKey(member.getDeclaration()))
             return appliedFunctionCall(c, member, statement);
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member) {
+            var original = upstreamBinaryStreamApplication(c, member);
+            if (original != null) return original;
+        }
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && ReifiedIterableMembers.direct(member)
                 && checkedArrayPredicate(member.getDeclaration())) return nativeArrayPredicate(c, member);
         if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && ReifiedIterableMembers.direct(member)
@@ -10639,6 +10808,11 @@ final class ScalarLowering {
     private Expr checkDirectArgument(Expr value, Tree.Expression expression,
             org.eclipse.ceylon.model.typechecker.model.Parameter formal, Tree.BaseMemberExpression member, Node site) {
         var parameter = parameterKind(formal, site);
+        if (parameter.equals(UpstreamIteration.PUBLIC_SEQUENTIAL)) {
+            exactStreams(expression, formal.getType(), expression);
+            consume(value, parameter, expression);
+            return value;
+        }
         if (parameter == Identity.IDENTIFIABLE && !expression.getTypeModel().isSubtypeOf(unit.getIdentifiableType()))
             reject(expression, "Identity argument lacks checked Identifiable subtype proof");
         var applied = required(member.getTarget()).getTypedParameter(formal).getFullType();
@@ -10825,7 +10999,7 @@ final class ScalarLowering {
         if (!materializedSequenceSlots.contains(slot) && !resolvedSequenceViews.containsKey(slot)
                 || !sequenceContracts.containsKey(slot) || !members.contains(slot))
             reject(site, "Sequence slicing requires its checked executable refinement");
-        var receiver = materializedSequenceSlots.contains(slot) ? MATERIALIZED_ARRAY_SEQUENCE : SEQUENTIAL;
+        var receiver = sequenceSlotCarrier(slot);
         return new MemberCall(SEQUENTIAL, new CastExpr(receiver, source, loc(site)),
                 memberBinding(slot), positions, loc(site));
     }
@@ -10894,7 +11068,7 @@ final class ScalarLowering {
         var contextual = (org.eclipse.ceylon.model.typechecker.model.Function) body;
         var raw = contextual.getFirstParameterList().getParameters().getFirst();
         var operand = checkedCallableOperand(supplied, parameterKind(raw, site), parameterType(raw), applied, site);
-        var carrier = rangeOrder ? SEQUENTIAL : MATERIALIZED_ARRAY_SEQUENCE;
+        var carrier = sequenceSlotCarrier(slot);
         return new MemberCall(SEQUENTIAL, new CastExpr(carrier, source, loc(member)),
                 memberBinding(slot), List.of(operand), loc(site));
     }
@@ -11984,6 +12158,12 @@ final class ScalarLowering {
         if (!hasTupleOwner(type, unit) && sequenceShape(type) == null)
             reject(expression, "Tuple tail requires an admitted Sequential, Sequence, Empty or Tuple");
         var value = expr(expression);
+        if (value.type().equals(UpstreamIteration.PUBLIC_SEQUENTIAL) && integerSequential(type, unit)
+                && upstreamScalarMembers.contains(LanguageRuntime.LIST, "getFromFirst", "(J)Ljava/lang/Object;")
+                && upstreamScalarMembers.contains(LanguageRuntime.LIST, "getSize", "()J")) {
+            publicTupleTailCursor = iterationBridge(new IterationBridgeKey(false, true, false, Kind.INTEGER)).binding();
+            return value;
+        }
         consume(value, SEQUENTIAL, expression);
         return convertResult(value, SEQUENTIAL, expression);
     }
@@ -12024,11 +12204,12 @@ final class ScalarLowering {
                 reject(index, "Sequence-valued Tuple pairs require a checked [0] or [1] read");
             return boundary(raw, SEQUENTIAL, index);
         }
-        if (!(shape instanceof Tree.NaturalLiteral)) return adapt(raw, index.getTypeModel(), index);
+        if (!(shape instanceof Tree.NaturalLiteral)) return sequenceValueBoundary(raw, scalar(index.getTypeModel(), index), index);
         var position = literalValue(argument);
         var tuple = tupleShape(index.getPrimary());
         var positions = tuple.positions();
-        if (position >= positions.size() && tuple.terminal() != null) return adapt(raw, index.getTypeModel(), index);
+        if (position >= positions.size() && tuple.terminal() != null)
+            return sequenceValueBoundary(raw, scalar(index.getTypeModel(), index), index);
         var element = position < 0 || position >= positions.size() ? unit.getNullType() : positions.get((int) position);
         if (!sameTuplePosition(index.getTypeModel(), element))
             reject(index, "Fixed Tuple index requires its checked positional type");
@@ -12692,14 +12873,32 @@ final class ScalarLowering {
         if (!possibleReceiver(application, receiver.type())) return false;
         if (receiver.origin() == null || sourceValueOrigins == null || storedSpan == null
                 || application.getSupertype(storedSpan.range()) == null) return true;
-        return sourceValueOrigins.unproven(receiver.origin(), producer -> {
-            if (producer instanceof Tree.SequenceEnumeration || producer instanceof Tree.Tuple) return true;
-            if (producer instanceof Tree.ObjectExpression || producer instanceof Tree.InvocationExpression call
-                    && call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression target
-                    && target.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class)
-                return producer.getTypeModel().getSupertype(storedSpan.range()) == null;
-            return false;
-        }) != null;
+        return sourceValueOrigins.unproven(receiver.origin(), producer ->
+                nonRangeSource(producer, Collections.newSetFromMap(new IdentityHashMap<>()))) != null;
+    }
+
+    private boolean nonRangeSource(Tree.Term producer, Set<Tree.Term> visited) {
+        if (producer instanceof Tree.SequenceEnumeration || producer instanceof Tree.Tuple
+                || materializedArrayOrigin(producer, true)
+                || sequences != null && materializedDerivedProjection(producer, sequences)) return true;
+        if (!visited.add(producer)) return false;
+        if (producer instanceof Tree.ObjectExpression || producer instanceof Tree.InvocationExpression call
+                && call.getPrimary() instanceof Tree.StaticMemberOrTypeExpression target
+                && target.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Class)
+            return producer.getTypeModel().getSupertype(storedSpan.range()) == null;
+
+        try {
+            var access = producer instanceof Tree.QualifiedMemberExpression read ? read
+                    : producer instanceof Tree.InvocationExpression call
+                        && call.getPrimary() instanceof Tree.QualifiedMemberExpression read ? read : null;
+            if (access != null && (checkedSequenceViews.contains(access) || checkedSequenceIdentityCalls.contains(producer)))
+                return sourceValueOrigins.unproven(access.getPrimary(), value -> nonRangeSource(value, visited)) == null;
+            return producer instanceof Tree.IndexExpression index
+                    && index.getElementOrRange() instanceof Tree.ElementRange bounds && checkedSlice(index, bounds) != null
+                    && sourceValueOrigins.unproven(index.getPrimary(), value -> nonRangeSource(value, visited)) == null;
+        } finally {
+            visited.remove(producer);
+        }
     }
 
     private void checkPartialIterableWidening(ClassOrInterface model, Type application, Node site) {
@@ -12754,6 +12953,7 @@ final class ScalarLowering {
     }
 
     private Expr adapt(Expr raw, Type semanticType, Node n) {
+        if (raw.type().equals(UpstreamIteration.PUBLIC_SEQUENTIAL) && integerSequential(semanticType, unit)) return raw;
         var target = scalar(semanticType, n);
         if (target.equals(SEQUENTIAL) && raw instanceof MemberCall member && raw.type().equals(references.get(originalIterable))
                 && !checkedSequenceResult(member, n))
@@ -13936,7 +14136,8 @@ final class ScalarLowering {
             SingletonOwnership ownership = ordinaryObject ? new FirstAccessObject(singleton.getDeclarationModel().getName())
                     : enumeratedCase ? SingletonHolder.INSTANCE : null;
             if (rangeSequenceSurface && !abstractClass && storedRangeOwner(model))
-                for (var slot : materializedSequenceSlots) {
+                for (var slot : rangeSequenceSlots) {
+                    if (!materializedSequenceSlots.contains(slot)) continue;
                     var actual = model.getMember(slot.getName(), null, false);
                     boolean inherited = sequenceOrderDefaults.contains(slot) && actual != null
                             && actual.getRefinedDeclaration() == slot
@@ -13947,17 +14148,18 @@ final class ScalarLowering {
                         reject(syntax, "Range view requires its checked executable refinement of " + slot.getName());
                 }
             if (abstractClass && sequenceTransportOwners.contains(model) && !typeActuals.isEmpty()) {
-                if (rangeSequenceSurface && !materializedSequenceSlots.isEmpty()) interfaces.add(MATERIALIZED_ARRAY_SEQUENCE);
+                if (rangeSequenceSurface) interfaces.addAll(sequenceSlotCarriers(rangeSequenceSlots));
                 addAppliedSequenceContracts(model, lowered, syntax);
                 if (interfaces.contains(NONEMPTY_SEQUENCE)) addSequenceSuperBridges(lowered, syntax);
             }
             if (sequences != null && !materializedSequenceSlots.isEmpty()) {
                 if (model == sequences.arraySequence().declaration()) {
                     if (scopedViewDispatch) addScopedViewContracts(model, lowered, syntax, scopedViewDefaults);
-                    interfaces.add(MATERIALIZED_ARRAY_SEQUENCE);
-                } else if (scopedViewDispatch && (scopedSequenceClasses.containsKey(model) || verifiedSequenceStreamClass(model))) {
+                    interfaces.addAll(sequenceSlotCarriers(materializedSequenceSlots));
+                } else if (scopedViewDispatch && (scopedSequenceClasses.containsKey(model)
+                        || composedViewDispatch && verifiedSequenceStreamClass(model))) {
                     addScopedViewContracts(model, lowered, syntax, materializedSequenceSlots);
-                    interfaces.add(MATERIALIZED_ARRAY_SEQUENCE);
+                    interfaces.addAll(sequenceSlotCarriers(materializedSequenceSlots));
                 }
             }
             return new ObjectType(required(references.get(owner)), formalOwner, abstractClass, superclass, interfaces, superInvocation,

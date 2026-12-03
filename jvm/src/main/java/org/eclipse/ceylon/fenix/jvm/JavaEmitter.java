@@ -912,19 +912,26 @@ final class JavaEmitter {
         var sequence = type(tuple.sequential());
         var nonempty = type(tuple.sequence());
         var empty = singleton(tuple.empty());
+        boolean nativeTail = tuple.publicTailCursor() != null;
+        var terminal = nativeTail ? reference("java.lang.Object") : sequence;
+        var publicList = reference(LanguageRuntime.LIST);
+        var privateTail = nativeTail ? "((" + sequence + ") terminal)" : "terminal";
         line("private static final class " + owner + " implements " + nonempty + " {", null);
         line("private final " + element + "[] prefix;", null);
         line("private final boolean[] nullable;", null);
-        line("private final " + sequence + " terminal;", null);
+        line("private final " + terminal + " terminal;", null);
         line("private " + owner + "(" + element + "[] prefix, boolean[] nullable) { this(prefix, nullable, " + empty + "); }", null);
-        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable, " + sequence + " terminal) {", null);
-        line("if (prefix.length == 0 && terminal == " + empty + ") throw new " + reference("ceylon.language.AssertionError")
+        line("private " + owner + "(" + element + "[] prefix, boolean[] nullable, " + terminal + " terminal) {", null);
+        var vacant = "prefix.length == 0 && terminal == " + empty;
+        // The native Tuple constructor checks the combined cardinality before publishing a retained tail.
+        if (nativeTail) vacant = "terminal instanceof " + publicList + " tail ? prefix.length + tail.getSize() == 0 : " + vacant;
+        line("if (" + vacant + ") throw new " + reference("ceylon.language.AssertionError")
                 + "(\"Tuple may not have zero elements\");", null);
         line("this.prefix = prefix;", null);
         line("this.nullable = nullable;", null);
         line("this.terminal = terminal;", null);
         line("}", null);
-        line("private static " + owner + " pack(" + element + "[] prefix, boolean[] nullable, " + sequence + " terminal) {", null);
+        line("private static " + owner + " pack(" + element + "[] prefix, boolean[] nullable, " + terminal + " terminal) {", null);
         line("if (terminal instanceof " + owner + " tail) {", null);
         line("int length = prefix.length;", null);
         line("prefix = " + array + ".copyOf(prefix, length + tail.prefix.length);", null);
@@ -936,18 +943,29 @@ final class JavaEmitter {
         line("return new " + owner + "(prefix, nullable, terminal);", null);
         line("}", null);
         line("public " + element + " " + tuple.index() + "(long index) {", null);
-        line("return index < 0 ? null : index < prefix.length ? prefix[(int) index] : terminal."
-                + tuple.index() + "(index - prefix.length);", null);
+        line("if (index < 0) return null;", null);
+        line("if (index < prefix.length) return prefix[(int) index];", null);
+        if (nativeTail)
+            line("if (terminal instanceof " + publicList + " tail) return tail.getFromFirst(index - prefix.length);", null);
+        line("return " + privateTail + "." + tuple.index() + "(index - prefix.length);", null);
         line("}", null);
-        if (tuple.cardinality() != null)
-            line("public long " + tuple.cardinality() + "() { return prefix.length + (terminal == " + empty
+        if (tuple.cardinality() != null) {
+            line("public long " + tuple.cardinality() + "() {", null);
+            if (nativeTail)
+                line("if (terminal instanceof " + publicList + " tail) return prefix.length + tail.getSize();", null);
+            line("return prefix.length + (terminal == " + empty
                     + " ? 0 : ((" + nonempty + ") terminal)." + tuple.cardinality() + "()); }", null);
+        }
         line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", null);
         line("public boolean " + tuple.admitsNull() + "() {", null);
         line("for (boolean position : nullable) if (position) return true;", null);
         line("return terminal instanceof " + nonempty + " tail && tail." + tuple.admitsNull() + "();", null);
         line("}", null);
-        line("public " + iterator + " " + tuple.open() + "() { return new " + cursor + "(prefix, terminal." + tuple.open() + "()); }", null);
+        line("public " + iterator + " " + tuple.open() + "() {", null);
+        if (nativeTail)
+            line("if (terminal instanceof " + publicList + " tail) return new " + cursor
+                    + "(prefix, " + tuple.publicTailCursor() + "(tail.iterator()));", null);
+        line("return new " + cursor + "(prefix, " + privateTail + "." + tuple.open() + "()); }", null);
         line("}", null);
         line("private static final class " + cursor + " implements " + iterator + " {", null);
         line("private final " + element + "[] prefix;", null);

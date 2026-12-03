@@ -4816,6 +4816,45 @@ class CompileCommandTest {
         assertPackagedStreamFixtures("batch-exit", "fixed-tuple", "stream-chain");
     }
 
+    @Test void linkedTupleValidatesTheBorrowedSequenceBeforeTraversal() throws Exception {
+        fixture("""
+                Integer[] relay(Integer[] input) => input;
+                shared void run() {
+                    value tail = relay((3..1).reversed[0..1]);
+                    value small = ["label",*tail];
+                    for (item in small) {
+                        if (is String item) { print(item); }
+                        else { print(item); }
+                    }
+                    value indexed = [0,*tail];
+                    print(indexed[1] else -1);
+                    Integer dynamicIndex = 2;
+                    print(indexed[dynamicIndex] else -1);
+                    value wide = -9223372036854775808..9223372036854775807;
+                    value nativeTail = relay(wide.reversed);
+                    print("before tuple");
+                    try {
+                        value tuple = ["unchecked",*nativeTail];
+                        print("constructed");
+                        for (item in tuple) {
+                            if (is String item) { print(item); }
+                            else { print(item); }
+                        }
+                    } catch (OverflowException failure) {
+                        print("checked before traversal");
+                    }
+                }
+                """);
+        var runtime = stageUpstreamRuntime();
+        var linked = command(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
+        assertEquals(0, linked.exit, linked.err);
+        assertEquals("", linked.err);
+        var execution = process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                "linked/classes" + File.pathSeparator + upstreamRuntimeClassPath(runtime),
+                "org.eclipse.ceylon.fenix.generated.Program"));
+        assertBatchExit("label\n1\n2\n1\n2\nbefore tuple\nchecked before traversal\n", execution);
+    }
+
     @Test void sequenceViewsRangesAndJoinsRunInClassesAndJars() throws Exception {
         assertPackagedStreamFixtures("view-stage-exit", "range-tuple-batch-exit", "joined-sequence");
     }
