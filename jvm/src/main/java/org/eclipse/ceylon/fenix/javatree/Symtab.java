@@ -18,6 +18,7 @@ public final class Symtab {
         ceylonAbstractIteratorType = maker.qualified("org.eclipse.ceylon.compiler.java.language.AbstractIterator");
         ceylonAbstractTypeConstructorType = maker.qualified("org.eclipse.ceylon.compiler.java.language.AbstractTypeConstructor");
         ceylonArrayIterableType = maker.qualified("org.eclipse.ceylon.compiler.java.language.ArrayIterable");
+        ceylonLazyIterableType = maker.qualified("org.eclipse.ceylon.compiler.java.language.LazyIterable");
         ceylonArrayType = maker.qualified("ceylon.language.Array");
         ceylonAssertionErrorType = maker.qualified("ceylon.language.AssertionError");
         ceylonAtAliasType = maker.qualified("org.eclipse.ceylon.compiler.java.metadata.Alias");
@@ -168,6 +169,7 @@ public final class Symtab {
     public final JCExpression ceylonAbstractIteratorType;
     public final JCExpression ceylonAbstractTypeConstructorType;
     public final JCExpression ceylonArrayIterableType;
+    public final JCExpression ceylonLazyIterableType;
     public final JCExpression ceylonArrayType;
     public final JCExpression ceylonAssertionErrorType;
     public final JCExpression ceylonAtAliasType;

@@ -17,16 +17,17 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.Iterator;
 
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.typechecker.model.Annotation;
 import org.eclipse.ceylon.model.typechecker.model.Function;
 import org.eclipse.ceylon.model.typechecker.model.FunctionOrValue;

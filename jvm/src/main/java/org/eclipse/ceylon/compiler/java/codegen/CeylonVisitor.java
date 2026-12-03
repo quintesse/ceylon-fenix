@@ -18,13 +18,15 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.FINAL;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PRIVATE;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PUBLIC;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.STATIC;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.TRANSIENT;
+import static org.eclipse.ceylon.fenix.javatree.Flags.FINAL;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PRIVATE;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PUBLIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.STATIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.TRANSIENT;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -43,15 +45,15 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Return;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Statement;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.compiler.typechecker.util.NativeUtil;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAssign;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewClass;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAssign;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewClass;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.loader.NamingBase;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
 import org.eclipse.ceylon.model.loader.model.OutputElement;
@@ -463,7 +465,7 @@ public class CeylonVisitor extends Visitor {
             stmts.add(
                     gen.make().Throw(gen.make().NewClass(null,
                             List.<JCExpression>nil(),
-                            gen.make().QualIdent(gen.syms().ceylonUninvokableErrorType.tsym),
+                            TreeTools.typeName(gen.make(), gen.syms().ceylonUninvokableErrorType),
                             List.<JCExpression>nil(),
                             null)));
         }

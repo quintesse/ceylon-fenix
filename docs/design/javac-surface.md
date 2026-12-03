@@ -41,14 +41,14 @@ also have factories and compile/run coverage (`Skip`, `Assert`, `Parens`, `Synch
 | `Modifiers` | 69 | With and without annotations |
 | `NewArray` | 45 | Matching syntax factory and Java source |
 | `NewClass` | 33 | Matching syntax factory and Java source |
-| `QualIdent` | 47 | Expression / qualified Name; `.tsym` sites adapt in task 2 |
+| `QualIdent` | 47 | Expression / qualified Name; qualified names replace `.tsym` |
 | `Return` | 81 | Matching syntax factory and Java source |
 | `Select` | 9 | Matching syntax factory and Java source |
 | `Switch` | 5 | Matching syntax factory and Java source |
 | `Throw` | 16 | Matching syntax factory and Java source |
 | `TopLevel` | 1 | Matching syntax factory and Java source |
 | `Try` | 1 | With and without resources |
-| `Type` | 149 | Syntax expression identity; semantic Type uses adapt in task 2 |
+| `Type` | 149 | Syntax expression identity; semantic queries use checked Ceylon models |
 | `TypeApply` | 22 | Matching syntax factory and Java source |
 | `TypeArray` | 31 | Matching syntax factory and Java source |
 | `TypeBoundKind` | 7 | Matching syntax factory and Java source |
@@ -71,11 +71,11 @@ Paths below are relative to `org.eclipse.ceylon.langtools.tools.javac`. Parenthe
 | --- | --- |
 | `code.BoundKind` (2) | EXTENDS / SUPER / UNBOUND |
 | `code.Flags` (11) | Historical flag bits; Java modifiers, varargs; internal bits are not printed |
-| `code.Scope.ImportScope` (1), `code.Scope.StarImportScope` (1) | Javac import attribution plumbing: remove in task 2 |
-| `code.Symbol.ClassSymbol` (1), `code.Symbol.PackageSymbol` (1), `code.Symbol.TypeSymbol` (1), `code.Type` (1) | No semantic javac model: use named type expressions; task 2 adapts Symbol/Type operations |
+| `code.Scope.ImportScope` (1), `code.Scope.StarImportScope` (1) | Deleted; compilation units retain syntax, source file and line map |
+| `code.Symbol.ClassSymbol` (1), `code.Symbol.PackageSymbol` (1), `code.Symbol.TypeSymbol` (1), `code.Type` (1) | No semantic javac model: use named type expressions; No semantic javac model; checked declarations and qualified names |
 | `code.Symtab` (2) | All members in the table below are JCExpression type names |
 | `code.TypeTag` (5) | Primitive, literal and remaining historical type tags |
-| `jvm.ClassWriter` (1), `jvm.Target` (2), `main.Option` (3) | Fork target/options/classwriter plumbing: remove during task 2 |
+| `jvm.ClassWriter` (1), `jvm.Target` (2), `main.Option` (3) | Fork target/options/classwriter plumbing: Deleted in Task 2 |
 | `tree.JCTree` (20) | Tree hierarchy, positions, tags and visitor dispatch |
 | `tree.JCTree.Factory` (2), `tree.JCTree.LetExpr` (2), `tree.JCTree.Tag` (3), `tree.JCTree.TypeBoundKind` (1) | Factory, Tag, LetExpr, TypeBoundKind mirror the syntax API |
 | `tree.JCTree.JCAnnotation` (28), `tree.JCTree.JCArrayAccess` (1), `tree.JCTree.JCArrayTypeTree` (1), `tree.JCTree.JCAssert` (1), `tree.JCTree.JCAssign` (4), `tree.JCTree.JCAssignOp` (1), `tree.JCTree.JCBinary` (4), `tree.JCTree.JCBlock` (8) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
@@ -85,11 +85,11 @@ Paths below are relative to `org.eclipse.ceylon.langtools.tools.javac`. Parenthe
 | `tree.JCTree.JCNewClass` (6), `tree.JCTree.JCParens` (1), `tree.JCTree.JCPrimitiveTypeTree` (3), `tree.JCTree.JCReturn` (4), `tree.JCTree.JCSkip` (1), `tree.JCTree.JCStatement` (14), `tree.JCTree.JCSwitch` (3), `tree.JCTree.JCSynchronized` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
 | `tree.JCTree.JCThrow` (6), `tree.JCTree.JCTry` (2), `tree.JCTree.JCTypeApply` (1), `tree.JCTree.JCTypeCast` (1), `tree.JCTree.JCTypeParameter` (6), `tree.JCTree.JCUnary` (3), `tree.JCTree.JCVariableDecl` (13), `tree.JCTree.JCWhileLoop` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
 | `tree.JCTree.JCWildcard` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
-| `tree.Pretty` (1) | Only JavaPositionsRetriever; replace with JavaPrinter in task 2 |
-| `tree.TreeCopier` (1) | Only BoxingDeclarationVisitor annotation cloning; adapt in task 2 |
+| `tree.Pretty` (1) | Pretty removed; output-offset instrumentation deferred (D1) |
+| `tree.TreeCopier` (1) | InitializerBuilder constructor copies use TreeTools; positions retained |
 | `tree.TreeMaker` (3) | All inventoried syntax factories and overloads |
 | `util.Context` (7), `util.List` (21), `util.ListBuffer` (24), `util.Name` (10), `util.Names` (3), `util.Position` (3), `util.Position.LineMap` (2) | Cons List, stable ListBuffer snapshots, interned Names, typed Context, positions and LineMap |
-| `util.Convert` (1), `util.DiagnosticSource` (1), `util.JCDiagnostic` (1), `util.Log` (2), `util.Options` (4) | Compiler logging/options/numeric conversion: adapt/remove during task 2 |
+| `util.Convert` (1), `util.DiagnosticSource` (1), `util.JCDiagnostic` (1), `util.Log` (2), `util.Options` (4) | Compiler logging/options/numeric conversion: adapt/Deleted in Task 2 |
 
 ## Every `syms().member`
 
@@ -120,9 +120,9 @@ qualified Select/Ident trees. Each member below carries its individual use count
 
 ## Utility and semantic uses
 
-| API | Uses | Coverage / task 2 adaptation |
+| API | Uses | Coverage / Task 2 adaptation |
 | --- | ---: | --- |
-| `Symbol` | 3 | Import qualifier tokens; TypeSymbol (4), ClassSymbol (2), PackageSymbol (2); `.tsym` (58); named types replace symbols in task 2 |
+| `Symbol` | 3 | Import qualifier tokens; TypeSymbol (4), ClassSymbol (2), PackageSymbol (2); `.tsym` (58); named syntax plus Ceylon-model lookups replace symbols |
 | `Type` | 17 | Javac Type: 16 fully qualified references plus Naming import; model Type is a separate API |
 | `Flags` | 196 | `ABSTRACT` (3), `ANNOTATION` (4), `FINAL` (51), `INTERFACE` (8), `NATIVE` (6), `PARAMETER` (1), `PRIVATE` (31), `PROTECTED` (4), `PUBLIC` (22), `STATIC` (18), `STRICTFP` (10), `SYNCHRONIZED` (5), `TRANSIENT` (7), `VARARGS` (7), `VOLATILE` (5), `toString` (3); historical bit values; printer handles declaration modifiers/varargs |
 | `TypeTag` | 34 | `BOOLEAN` (8), `BOT` (2), `BYTE` (2), `CHAR` (4), `DOUBLE` (2), `FLOAT` (2), `INT` (4), `LONG` (2), `SHORT` (2), `VOID` (1); literal/primitive tags |
@@ -133,15 +133,17 @@ qualified Select/Ident trees. Each member below carries its individual use count
 | `Position` | 17 | NOPOS/FIRSTPOS, makeLineMap, LineMap lookup with CRLF and optional tab expansion |
 | `Context` | 24 | Typed Key and Class service registration |
 
-Semantic adaptation sites: `AbstractTransformer.makeIdent`, `javacCeylonTypeToProducedType`,
-`javacJavaTypeToProducedType`, `javacJavaTypeDeclaration`, `makeJavaType`, annotation helpers; `Naming.makeIdent`;
-local `ceylonType` declarations in ExpressionTransformer/StatementTransformer; `.tsym` selections
-and compilation-unit package/import scopes. Task 2 must replace these with model/name operations.
-No semantic javac Type/Symbol/Scope or attribution engine is emulated in this syntax shim.
-The 13 `recovery/` files add only one Context import; the table scopes counts to `codegen/*.java`.
-The fully qualified TreeScanner base in TreeValidator also needs a syntax traversal adaptation in task 2.
-Explicit invocation type arguments need a qualified target (or this/super constructor); a bare
-method name with type arguments requires qualification during the port. Enum declaration trees
-are not in this inventory. LetExpr lowering and the compiler pipeline remain later tasks.
-The legacy empty-name root qualifier prints without its leading dot; stock Java has no root qualifier.
-Apply/NewClass normalize null type-argument lists just as legacy JCTree constructors do.
+Task 2 semantic adaptations (no javac Symbol/Type/Scope emulation):
+- `AbstractTransformer.makeIdent/makeJavaType`, `Naming.makeIdent`, annotation helpers and `.tsym` selections use fresh qualified syntax via `TreeTools.typeName`, at the current maker position.
+- `javacCeylonTypeToProducedType`, `javacJavaTypeToProducedType`, `javacJavaTypeDeclaration` query checked Ceylon model packages/declarations via `CeylonModelLoader`; missing models fail explicitly (D2).
+- ExpressionTransformer/StatementTransformer local `ceylonType`/`javaType` values are `JCExpression` names; TransformedType uses primitive syntax tags, not attributed symbols.
+- CeylonCompilationUnit has no javac package/import scopes. TreeValidator traverses syntax; InitializerBuilder copies syntax and every `pos` with TreeTools.
+- ClassWriter/FileObject fork wrappers, Target branches, javac options and repository/archive support are deleted. AssertionBuilder reads standard JavaFileObject text; CeylonLog retains source/position diagnostics.
+- The 13 `recovery/` files compile (only Errors needs a Context import change). Task 2 adds the omitted direct `syms.ceylonLazyIterableType`: **145** named fields total; its qualified name is tested.
+- The empty root qualifier prints without a leading dot. Apply/NewClass keep the approved shim's null argument-list normalization. LetExpr lowering and pipeline wiring remain Task 4.
+
+## Deferred
+
+- **D1 — JavaPositionsRetriever:** mapping printed Java offsets/lines back to Ceylon needs printer instrumentation; retrieval/output APIs throw `UnsupportedOperationException("Fenix: Java output position mapping needs printer instrumentation")`. Source-tree `pos`, line maps and source-node collection remain intact.
+- **D2 — unavailable checked models:** CeylonModelLoader and TypeFactory reject missing declarations/java.base/serialization/repeatable annotation containers with `UnsupportedOperationException("Fenix: ...")`. The frontend does not yet supply full JDK/dependency, serialization or compiler-runtime `Getter*` models. Supplied checked models resolve directly; classfile loading is not emulated.
+- **D3 — unqualified generic calls:** CallBuilder, default-argument delegates and generic setters use TreeTools.apply, which throws `UnsupportedOperationException("Fenix: unqualified generic invocation needs a model-derived receiver")` for bare explicit-type method calls. Qualified calls and this/super constructor calls retain their syntax; model-derived receiver selection remains to be ported.

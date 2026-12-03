@@ -17,13 +17,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.IdentityHashMap;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
 
-public class TreeValidator<P> extends org.eclipse.ceylon.langtools.tools.javac.tree.TreeScanner {
+public class TreeValidator<P>  {
 
     IdentityHashMap<JCTree , Object> trees = new IdentityHashMap<JCTree , Object>();
 
@@ -35,10 +36,20 @@ public class TreeValidator<P> extends org.eclipse.ceylon.langtools.tools.javac.t
     }
     public void scan(JCTree tree) {
         if(tree!=null) check(tree);
-        super.scan(tree);
+        // Fenix: syntax fields contain no Symbol/Type graph; traverse their children directly.
+        if (tree == null) return;
+        try {
+            for (java.lang.reflect.Field field : tree.getClass().getFields()) {
+                Object value = field.get(tree);
+                if (value instanceof JCTree child) scan(child);
+                else if (value instanceof Iterable<?> children)
+                    for (Object child : children) if (child instanceof JCTree node) scan(node);
+            }
+        } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+
     }
     public void visitTopLevel(JCTree.JCCompilationUnit tree) {
-        super.visitTopLevel(tree);
+        scan(tree);
     }
 
     

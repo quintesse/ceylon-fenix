@@ -17,6 +17,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.ArrayList;
@@ -28,9 +30,9 @@ import java.util.Set;
 import org.eclipse.ceylon.common.NonNull;
 import org.eclipse.ceylon.common.Nullable;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.typechecker.model.Class;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
@@ -210,7 +212,7 @@ public class AnnotationInvocation {
     public JCExpression makeAnnotation(
             ExpressionTransformer exprGen, 
             AnnotationInvocation ai, 
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> parameterPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> parameterPath) {
         ListBuffer<JCExpression> args = new ListBuffer<JCExpression>();
         for (AnnotationArgument aa : getAnnotationArguments()) {
             Parameter name = aa.getParameter();
@@ -238,7 +240,7 @@ public class AnnotationInvocation {
      */
     public JCExpression makeAnnotationArgument(ExpressionTransformer exprGen, AnnotationInvocation ai,
             Parameter bind,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath, AnnotationTerm term) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath, AnnotationTerm term) {
         
         return exprGen.make().Assign(
                 exprGen.naming.makeName(bind.getModel(), 
@@ -266,8 +268,8 @@ public class AnnotationInvocation {
             primary = gen.naming.makeName((Function)getPrimary(), Naming.NA_FQ | Naming.NA_WRAPPER);
         }
         JCAnnotation atInstantiation = gen.make().Annotation(
-                gen.make().Type(gen.syms().ceylonAtAnnotationInstantiationType),
-                org.eclipse.ceylon.langtools.tools.javac.util.List.<JCExpression>of(
+                TreeTools.typeName(gen.make(), gen.syms().ceylonAtAnnotationInstantiationType),
+                org.eclipse.ceylon.fenix.javatree.List.<JCExpression>of(
                         gen.make().Assign(
                                 gen.naming.makeUnquotedIdent("arguments"),
                                 gen.make().NewArray(null, null, arguments.toList())),
@@ -279,8 +281,8 @@ public class AnnotationInvocation {
             return atInstantiation;
         } else {
             return gen.make().Annotation(
-                    gen.make().Type(gen.syms().ceylonAtAnnotationInstantiationTreeType),
-                    org.eclipse.ceylon.langtools.tools.javac.util.List.<JCExpression>of(
+                    TreeTools.typeName(gen.make(), gen.syms().ceylonAtAnnotationInstantiationTreeType),
+                    org.eclipse.ceylon.fenix.javatree.List.<JCExpression>of(
                             gen.make().NewArray(null, null, instantiations.prepend(atInstantiation).toList())));
         }
     }
@@ -315,9 +317,9 @@ public class AnnotationInvocation {
         return result;
     }
 
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprAnnotations(ExpressionTransformer exprGen,
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprAnnotations(ExpressionTransformer exprGen,
             AnnotationInvocation toplevel,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath) {
         // Collect into groups according to their type
         Map<java.lang.Class<?>, List<AnnotationArgument>> groups = new LinkedHashMap<java.lang.Class<?>, List<AnnotationArgument>>(); 
         for (AnnotationArgument aa : getAnnotationArguments()) {
@@ -336,14 +338,14 @@ public class AnnotationInvocation {
             ListBuffer<JCAnnotation> valueAnnos = new ListBuffer<JCAnnotation>();
             for (AnnotationArgument aa : group) {
                 AnnotationTerm term = aa.getTerm();
-                org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> annos = term.makeExprAnnotations(exprGen, this, fieldPath.append(aa));
+                org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> annos = term.makeExprAnnotations(exprGen, this, fieldPath.append(aa));
                 if (annos != null) {
                     factory = group.get(0).getTerm();
                     valueAnnos.appendList(annos);
                 }
             }
             if (!valueAnnos.isEmpty()) {
-                org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> exprs = factory.makeExprs(exprGen, valueAnnos.toList());
+                org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> exprs = factory.makeExprs(exprGen, valueAnnos.toList());
                 if (exprs != null) {
                     exprsAnnos.appendList(exprs);
                 } else {

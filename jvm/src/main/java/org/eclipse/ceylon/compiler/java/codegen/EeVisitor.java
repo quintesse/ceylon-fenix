@@ -28,8 +28,6 @@ import java.util.Set;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Annotation;
-import org.eclipse.ceylon.langtools.tools.javac.main.Option;
-import org.eclipse.ceylon.langtools.tools.javac.util.Options;
 import org.eclipse.ceylon.model.loader.model.AnnotationProxyMethod;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Function;
@@ -57,32 +55,16 @@ public class EeVisitor extends Visitor {
     private Set<Package> eeModePackages = new HashSet<Package>();
     private Set<Module> eeModeModules = new HashSet<Module>();
 
-    public EeVisitor(Options options) {
-        this.eeOption = options.get(Option.CEYLONEE) != null;
-        if (options.getMulti(Option.CEYLONEEIMPORTS) != null) {
-            this.imports = new HashSet<String>(options.getMulti(Option.CEYLONEEIMPORTS));
-        } else {
-            // If you're updating this also update 
-            // https://ceylon-lang.org/documentation/1.3/reference/interoperability/ee-mode/#activating_ee_mode
-            imports = new HashSet<String>();
-            imports.add("javax.javaeeapi");
-            imports.add("maven:\"javax:javaee-api\"");
-        }
-        if (options.getMulti(Option.CEYLONEEANNOTATIONS) != null) {
-            this.annotations = new HashSet<String>(options.getMulti(Option.CEYLONEEANNOTATIONS));
-        } else {
-            // If you're updating this also update 
-            // https://ceylon-lang.org/documentation/1.3/reference/interoperability/ee-mode/#activating_ee_mode
-            annotations = new HashSet<String>();
-            annotations.add("javax.xml.bind.annotation.XmlAccessorType");
-            annotations.add("javax.persistence.Entity");
-            annotations.add("javax.persistence.Embeddable");
-            annotations.add("javax.inject.Inject");
-            annotations.add("javax.ejb.Stateless");
-            annotations.add("javax.ejb.Stateful");
-            annotations.add("javax.ejb.MessageDriven");
-            annotations.add("javax.ejb.Singleton");
-        }
+    public EeVisitor() {
+        // Fenix: Keep the legacy EE annotation defaults without javac command-line options.
+        this.eeOption = false;
+        imports = new HashSet<String>();
+        imports.add("javax.javaeeapi");
+        imports.add("maven:\"javax:javaee-api\"");
+        annotations = new HashSet<String>();
+        annotations.addAll(java.util.List.of("javax.xml.bind.annotation.XmlAccessorType",
+                "javax.persistence.Entity", "javax.persistence.Embeddable", "javax.inject.Inject",
+                "javax.ejb.Stateless", "javax.ejb.Stateful", "javax.ejb.MessageDriven", "javax.ejb.Singleton"));
     }
 
     private boolean containsEeAnnotation(List<Annotation> annotations2) {

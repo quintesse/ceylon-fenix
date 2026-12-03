@@ -18,12 +18,14 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.hasUncheckedNulls;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.FINAL;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PRIVATE;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PROTECTED;
+import static org.eclipse.ceylon.fenix.javatree.Flags.FINAL;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PRIVATE;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PROTECTED;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.appliedType;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.isForBackend;
 
@@ -42,11 +44,8 @@ import java.util.Stack;
 import java.util.TreeSet;
 
 import org.antlr.runtime.Token;
-import org.eclipse.ceylon.ceylondoc.Util;
-import org.eclipse.ceylon.cmr.impl.DefaultRepository;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.common.Backends;
-import org.eclipse.ceylon.common.Versions;
 import org.eclipse.ceylon.compiler.java.codegen.Naming.DeclNameFlag;
 import org.eclipse.ceylon.compiler.java.codegen.Naming.SyntheticName;
 import org.eclipse.ceylon.compiler.java.codegen.recovery.Errors;
@@ -61,42 +60,36 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Comprehension;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.ModuleDescriptor;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.PositionalArgument;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Term;
-import org.eclipse.ceylon.langtools.tools.javac.code.BoundKind;
-import org.eclipse.ceylon.langtools.tools.javac.code.Symtab;
-import org.eclipse.ceylon.langtools.tools.javac.code.TypeTag;
-import org.eclipse.ceylon.langtools.tools.javac.code.Symbol.TypeSymbol;
-import org.eclipse.ceylon.langtools.tools.javac.jvm.Target;
-import org.eclipse.ceylon.langtools.tools.javac.main.Option;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.TreeMaker;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.Factory;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBinary;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBlock;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCCase;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpressionStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCFieldAccess;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCIdent;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCLiteral;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodInvocation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewArray;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCSwitch;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCThrow;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCTypeParameter;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.LetExpr;
-import org.eclipse.ceylon.langtools.tools.javac.util.Context;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Log;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
-import org.eclipse.ceylon.langtools.tools.javac.util.Names;
-import org.eclipse.ceylon.langtools.tools.javac.util.Options;
-import org.eclipse.ceylon.langtools.tools.javac.util.Position;
-import org.eclipse.ceylon.langtools.tools.javac.util.Position.LineMap;
-import org.eclipse.ceylon.model.loader.AbstractModelLoader;
+import org.eclipse.ceylon.fenix.javatree.BoundKind;
+import org.eclipse.ceylon.fenix.javatree.Symtab;
+import org.eclipse.ceylon.fenix.javatree.TypeTag;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.TreeMaker;
+import org.eclipse.ceylon.fenix.javatree.JCTree.Factory;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBinary;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBlock;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCCase;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpressionStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCFieldAccess;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCIdent;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCLiteral;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodInvocation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewArray;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCSwitch;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCThrow;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCTypeParameter;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.LetExpr;
+import org.eclipse.ceylon.fenix.javatree.Context;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
+import org.eclipse.ceylon.fenix.javatree.Names;
+import org.eclipse.ceylon.fenix.javatree.Position;
+import org.eclipse.ceylon.fenix.javatree.Position.LineMap;
 import org.eclipse.ceylon.model.loader.LanguageAnnotation;
 import org.eclipse.ceylon.model.loader.NamingBase.Unfix;
 import org.eclipse.ceylon.model.typechecker.model.Annotation;
@@ -169,9 +162,9 @@ public abstract class AbstractTransformer implements Transformation {
     private TreeMaker make;
     private Names names;
     private Symtab syms;
-    private AbstractModelLoader loader;
+    private CeylonModelLoader loader;
     private TypeFactory typeFact;
-    protected Log log;
+    protected CeylonLog log;
     final Naming naming;
     private Errors errors;
     private Stack<java.util.List<TypeParameter>> typeParameterSubstitutions = new Stack<java.util.List<TypeParameter>>();
@@ -183,7 +176,7 @@ public abstract class AbstractTransformer implements Transformation {
     }
     public boolean simpleAnnotationModels;
 
-    private final Target target;
+    // Fenix: stock javac uses the fixed JDK 25 target.
 
     public AbstractTransformer(Context context) {
         this.context = context;
@@ -194,9 +187,8 @@ public abstract class AbstractTransformer implements Transformation {
         typeFact = TypeFactory.instance(context);
         log = CeylonLog.instance(context);
         naming = Naming.instance(context);
-        simpleAnnotationModels = Options.instance(context).get(Option.BOOTSTRAPCEYLON) != null;
-        target = Target.instance(context);
-        eeVisitor = new EeVisitor(Options.instance(context));
+        simpleAnnotationModels = false; // Fenix: the pinned runtime supplies metadata.
+        eeVisitor = new EeVisitor();
                 
     }
 
@@ -216,9 +208,7 @@ public abstract class AbstractTransformer implements Transformation {
         return make;
     }
     
-    public Target getTarget() {
-        return target;
-    }
+
 
     private static JavaPositionsRetriever javaPositionsRetriever = null;
     public static void trackNodePositions(JavaPositionsRetriever positionsRetriever) {
@@ -344,7 +334,7 @@ public abstract class AbstractTransformer implements Transformation {
     }
 
     @Override
-    public AbstractModelLoader loader() {
+    public CeylonModelLoader loader() {
         return loader;
     }
     
@@ -440,7 +430,7 @@ public abstract class AbstractTransformer implements Transformation {
         return naming.makeQuotedFQIdent(qualifiedName);
     }
 
-    JCExpression makeIdent(org.eclipse.ceylon.langtools.tools.javac.code.Type type) {
+    JCExpression makeIdent(JCExpression type) {
         return naming.makeIdent(type);
     }
 
@@ -511,11 +501,11 @@ public abstract class AbstractTransformer implements Transformation {
             } else if ("int".equals(underlyingType)) {
                 return make().Literal(0);
             } else if ("short".equals(underlyingType)) {
-                return make().TypeCast(make().Type(syms().shortType), make().Literal(0));
+                return make().TypeCast(TreeTools.typeName(make(), syms().shortType), make().Literal(0));
             } else if (type.isCharacter() && underlyingType == null) {
                 return make().Literal(0);
             } else if ("char".equals(underlyingType)) {
-                return make().TypeCast(make().Type(syms().charType), make().Literal(0));
+                return make().TypeCast(TreeTools.typeName(make(), syms().charType), make().Literal(0));
             } else if (type.isByte()) {
                 return makeByte((byte)0);
             }
@@ -642,17 +632,17 @@ public abstract class AbstractTransformer implements Transformation {
         JCExpression boxClass;
         boolean unboxed = CodegenUtil.isUnBoxed(declarationModel);
         if (unboxed && isCeylonBoolean(declarationModel.getType())) {
-            boxClass = make().Type(syms().ceylonVariableBoxBooleanType);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxBooleanType);
         } else if (unboxed && isCeylonInteger(declarationModel.getType())) {
-            boxClass = make().Type(syms().ceylonVariableBoxLongType);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxLongType);
         } else if (unboxed && isCeylonFloat(declarationModel.getType())) {
-            boxClass = make().Type(syms().ceylonVariableBoxDoubleType);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxDoubleType);
         } else if (unboxed && isCeylonCharacter(declarationModel.getType())) {
-            boxClass = make().Type(syms().ceylonVariableBoxIntType);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxIntType);
         } else if (unboxed && isCeylonByte(declarationModel.getType())) {
-            boxClass = make().Type(syms().ceylonVariableBoxByteType);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxByteType);
         } else {
-            boxClass = make().Ident(syms().ceylonVariableBoxType.tsym);
+            boxClass = TreeTools.typeName(make(), syms().ceylonVariableBoxType);
             int flags = unboxed ? 0 : JT_TYPE_ARGUMENT;
             boxClass = make().TypeApply(boxClass, 
                     List.<JCExpression>of(
@@ -1404,16 +1394,17 @@ public abstract class AbstractTransformer implements Transformation {
         return getPinnedType(declaration, pr.getType());
     }
 
-    private Type javacCeylonTypeToProducedType(org.eclipse.ceylon.langtools.tools.javac.code.Type t) {
-        return loader().getType(getLanguageModule(), t.tsym.packge().getQualifiedName().toString(), t.tsym.getQualifiedName().toString(), null);
+    // Fenix: resolve named Java types against the checked Ceylon model, not javac symbols.
+    private Type javacCeylonTypeToProducedType(JCExpression t) {
+        return loader().getType(getLanguageModule(), CeylonModelLoader.packageName(t), CeylonModelLoader.qualifiedName(t), null);
     }
 
-    Type javacJavaTypeToProducedType(org.eclipse.ceylon.langtools.tools.javac.code.Type t) {
-        return loader().getType(getJDKBaseModule(), t.tsym.packge().getQualifiedName().toString(), t.tsym.getQualifiedName().toString(), null);
+    Type javacJavaTypeToProducedType(JCExpression t) {
+        return loader().getType(getJDKBaseModule(), CeylonModelLoader.packageName(t), CeylonModelLoader.qualifiedName(t), null);
     }
     
-    Declaration javacJavaTypeDeclaration(org.eclipse.ceylon.langtools.tools.javac.code.Type t) {
-        return loader().getDeclaration(getJDKBaseModule(), t.tsym.packge().getQualifiedName().toString(), t.tsym.getQualifiedName().toString(), null);
+    Declaration javacJavaTypeDeclaration(JCExpression t) {
+        return loader().getDeclaration(getJDKBaseModule(), CeylonModelLoader.packageName(t), CeylonModelLoader.qualifiedName(t), null);
     }
 
     /**
@@ -1801,8 +1792,9 @@ public abstract class AbstractTransformer implements Transformation {
         }
     }
 
-    JCExpression makeJavaType(TypeSymbol tsym){
-        return make().QualIdent(tsym);
+    // Fenix: named runtime types are Java syntax, positioned at this use site.
+    JCExpression makeJavaType(JCExpression typeName){
+        return TreeTools.typeName(make(), typeName);
     }
     
     JCExpression makeJavaType(Type producedType) {
@@ -1945,7 +1937,7 @@ public abstract class AbstractTransformer implements Transformation {
         }
         
         if (type.isTypeConstructor()) {
-            return make().QualIdent(syms().ceylonAbstractTypeConstructorType.tsym);
+            return TreeTools.typeName(make(), syms().ceylonAbstractTypeConstructorType);
         }
         
         // ERASURE
@@ -1961,23 +1953,23 @@ public abstract class AbstractTransformer implements Transformation {
             if ((flags & JT_SATISFIES) != 0) {
                 return null;
             } else {
-                return make().Type(syms().objectType);
+                return TreeTools.typeName(make(), syms().objectType);
             }
         } else if (willEraseToAnnotation(type)) {
-            return make().Type(syms().annotationType);
+            return TreeTools.typeName(make(), syms().annotationType);
         } else if (willEraseToException(type)) {
             if ((flags & JT_CLASS_NEW) != 0
                     || (flags & JT_EXTENDS) != 0) {
                 return makeIdent(syms().ceylonExceptionType);
             } else {
-                return make().Type(syms().exceptionType);
+                return TreeTools.typeName(make(), syms().exceptionType);
             }
         } else if (willEraseToThrowable(type)) {
             if ((flags & JT_CLASS_NEW) != 0
                     || (flags & JT_EXTENDS) != 0) {
                 return makeIdent(syms().throwableType);
             } else {
-                return make().Type(syms().throwableType);
+                return TreeTools.typeName(make(), syms().throwableType);
             }
         } else if (willEraseToSequence(type)) {
             if ((flags & (JT_CLASS_NEW | JT_EXTENDS | JT_IS)) == 0) {
@@ -1992,7 +1984,7 @@ public abstract class AbstractTransformer implements Transformation {
         } else if ((flags & (JT_SATISFIES | JT_EXTENDS | JT_NO_PRIMITIVES | JT_CLASS_NEW)) == 0
                 && ((isCeylonBasicType(type) && !isOptional(type)) || isJavaString(type))) {
             if (isCeylonString(type) || isJavaString(type)) {
-                return make().Type(syms().stringType);
+                return TreeTools.typeName(make(), syms().stringType);
             } else if (isCeylonBoolean(type)) {
                 return make().TypeIdent(TypeTag.BOOLEAN);
             } else if (isCeylonInteger(type)) {
@@ -2540,13 +2532,13 @@ public abstract class AbstractTransformer implements Transformation {
                     //   Foo<Object> (see https://github.com/ceylon/ceylon-compiler/issues/633 for why)
                     if((flags & (JT_SATISFIES | JT_EXTENDS)) != 0){
                         if (ta.isExactlyNothing()) {
-                            jta = make().Type(syms().objectType);
+                            jta = TreeTools.typeName(make(), syms().objectType);
                         } else {
                             if (!tp.getSatisfiedTypes().isEmpty()) {
                                 // union or intersection: Use the common upper bound of the types
                                 jta = makeJavaType(tp.getSatisfiedTypes().get(0), JT_TYPE_ARGUMENT);
                             } else {
-                                jta = make().Type(syms().objectType);
+                                jta = TreeTools.typeName(make(), syms().objectType);
                             }
                         }
                     }else if (ta.isExactlyNothing()){
@@ -2562,9 +2554,9 @@ public abstract class AbstractTransformer implements Transformation {
                         } else if (tp.isCovariant() && !isDependedOn) {
                             // DO NOT trust use-site covariance for Nothing, because we consider "out Nothing" to be the same
                             // as "Nothing". Only look at declaration-site covariance
-                            jta = make().Wildcard(make().TypeBoundKind(BoundKind.EXTENDS), make().Type(syms().objectType));
+                            jta = make().Wildcard(make().TypeBoundKind(BoundKind.EXTENDS), TreeTools.typeName(make(), syms().objectType));
                         } else {
-                            jta = make().Type(syms().objectType);
+                            jta = TreeTools.typeName(make(), syms().objectType);
                         }
                     }else{
                         // - The Ceylon type Foo<T> appearing anywhere else results in the Java type
@@ -2960,26 +2952,26 @@ public abstract class AbstractTransformer implements Transformation {
         gen().disableAnnotations = value;
     }
 
-    private List<JCAnnotation> makeModelAnnotation(org.eclipse.ceylon.langtools.tools.javac.code.Type annotationType, List<JCExpression> annotationArgs) {
+    private List<JCAnnotation> makeModelAnnotation(JCExpression annotationType, List<JCExpression> annotationArgs) {
         if ((gen().disableAnnotations & CeylonTransformer.DISABLE_MODEL_ANNOS) != 0)
             return List.nil();
         return List.of(make().Annotation(makeIdent(annotationType), annotationArgs));
     }
     
-    private List<JCAnnotation> makeAnnoAnnotation(org.eclipse.ceylon.langtools.tools.javac.code.Type annotationType, List<JCExpression> annotationArgs) {
+    private List<JCAnnotation> makeAnnoAnnotation(JCExpression annotationType, List<JCExpression> annotationArgs) {
         return List.of(make().Annotation(makeIdent(annotationType), annotationArgs));
     }
 
-    private List<JCAnnotation> makeModelAnnotation(org.eclipse.ceylon.langtools.tools.javac.code.Type annotationType) {
+    private List<JCAnnotation> makeModelAnnotation(JCExpression annotationType) {
         return makeModelAnnotation(annotationType, List.<JCExpression>nil());
     }
 
     @SuppressWarnings("unused")
     List<JCAnnotation> makeAtCeylon() {
-        JCExpression majorAttribute = make().Assign(naming.makeUnquotedIdent("major"), make().Literal(Versions.JVM_BINARY_MAJOR_VERSION));
+        JCExpression majorAttribute = make().Assign(naming.makeUnquotedIdent("major"), make().Literal(8 /* Fenix: pinned 1.3.4 JVM ABI */));
         List<JCExpression> annotationArgs;
-        if(Versions.JVM_BINARY_MINOR_VERSION != 0){
-            JCExpression minorAttribute = make().Assign(naming.makeUnquotedIdent("minor"), make().Literal(Versions.JVM_BINARY_MINOR_VERSION));
+        if(1 /* Fenix: pinned 1.3.4 JVM ABI */ != 0){
+            JCExpression minorAttribute = make().Assign(naming.makeUnquotedIdent("minor"), make().Literal(1 /* Fenix: pinned 1.3.4 JVM ABI */));
             annotationArgs = List.<JCExpression>of(majorAttribute, minorAttribute);
         }else{
             // keep the minor implicit value of 0 to reduce bytecode size
@@ -3022,8 +3014,9 @@ public abstract class AbstractTransformer implements Transformation {
         return res;
     }
 
+    // Fenix: JDK module identity comes from the running JDK, without a repository provider.
     private String getImportVersionFromDescriptor(ModuleDescriptor moduleDescriptor, ModuleImport moduleImport, Module importedModule) {
-        if (loader.getJdkProvider().isJDKModule(importedModule.getNameAsString())) {
+        if (java.lang.module.ModuleFinder.ofSystem().find(importedModule.getNameAsString()).isPresent()) {
             for(Tree.ImportModule imported : moduleDescriptor.getImportModuleList().getImportModules()){
                 String name = imported.getName();
                 if (name != null 
@@ -3063,18 +3056,18 @@ public abstract class AbstractTransformer implements Transformation {
                 spec = List.<JCExpression>of(dependencyName);
             
             if (dependency.getNamespace() != null
-                    && !DefaultRepository.NAMESPACE.equals(dependency.getNamespace())) {
+                    && !"ceylon".equals(dependency.getNamespace())) {
                 JCExpression dependencyNamespace = make().Assign(naming.makeUnquotedIdent("namespace"),
                         make().Literal(dependency.getNamespace()));
                 spec = spec.append(dependencyNamespace);
             }
             
-            if (Util.getAnnotation(dependency, "shared") != null) {
+            if (dependency.isExport()) {
                 JCExpression exported = make().Assign(naming.makeUnquotedIdent("export"), make().Literal(true));
                 spec = spec.append(exported);
             }
             
-            if (Util.getAnnotation(dependency, "optional") != null) {
+            if (dependency.isOptional()) {
                 JCExpression exported = make().Assign(naming.makeUnquotedIdent("optional"), make().Literal(true));
                 spec = spec.append(exported);
             }
@@ -3347,7 +3340,7 @@ public abstract class AbstractTransformer implements Transformation {
     }
     
     List<JCAnnotation> makeAtDeprecated() {
-        return List.of(make().Annotation(make().Type(syms().deprecatedType), List.<JCExpression>nil()));
+        return List.of(make().Annotation(TreeTools.typeName(make(), syms().deprecatedType), List.<JCExpression>nil()));
     }
     
     List<JCAnnotation> makeAtJpa() {
@@ -3563,7 +3556,7 @@ public abstract class AbstractTransformer implements Transformation {
         return makeAtLocalDeclarations(locals, localInterfaces);
     }
 
-    private List<JCAnnotation> makeAtAnnotationValue(org.eclipse.ceylon.langtools.tools.javac.code.Type annotationType, String name, JCExpression values) {
+    private List<JCAnnotation> makeAtAnnotationValue(JCExpression annotationType, String name, JCExpression values) {
         if (name == null) {
             return makeAnnoAnnotation(annotationType, List.<JCExpression>of(values));
         } else {
@@ -3573,7 +3566,7 @@ public abstract class AbstractTransformer implements Transformation {
         }
     }
     
-    private List<JCAnnotation> makeAtAnnotationExprs(org.eclipse.ceylon.langtools.tools.javac.code.Type annotationType, List<JCExpression> value) {
+    private List<JCAnnotation> makeAtAnnotationExprs(JCExpression annotationType, List<JCExpression> value) {
         return makeAnnoAnnotation(annotationType, value);
     }
     
@@ -3866,11 +3859,11 @@ public abstract class AbstractTransformer implements Transformation {
     protected JCExpression javaBoxType(Type t) {
         t = simplifyType(t);
         if (t.isInteger()) {
-            return make().Type(syms().longObjectType);
+            return TreeTools.typeName(make(), syms().longObjectType);
         } else if (t.isFloat()) {
-            return make().Type(syms().doubleObjectType);
+            return TreeTools.typeName(make(), syms().doubleObjectType);
         } else if (t.isString()) {
-            return make().Type(syms().stringType);
+            return TreeTools.typeName(make(), syms().stringType);
         } else if (t.isByte()) {
             return makeQuotedQualIdentFromString("java.lang.Byte");
         } else if (t.isCharacter()) {
@@ -3878,7 +3871,7 @@ public abstract class AbstractTransformer implements Transformation {
         } else if (t.isBoolean()
                 || t.getDeclaration().isTrueValue()
                 || t.getDeclaration().isFalseValue()) {
-            return make().Type(syms().booleanObjectType);
+            return TreeTools.typeName(make(), syms().booleanObjectType);
         } else {
             Type elementType = t.getTypeArgumentList().get(0);
             if (t.getDeclaration().equals(typeFact().getListDeclaration())) {
@@ -3888,7 +3881,7 @@ public abstract class AbstractTransformer implements Transformation {
                 } else {
                     ta = makeJavaType(elementType, JT_TYPE_ARGUMENT);
                 }
-                return make().TypeApply(make().QualIdent(syms().listType.tsym), List.<JCExpression>of(ta));
+                return make().TypeApply(TreeTools.typeName(make(), syms().listType), List.<JCExpression>of(ta));
             } else if (t.getDeclaration().equals(typeFact().getSetDeclaration())) {
                 JCExpression ta;
                 if (isJavaBoxableType(elementType, true)) {
@@ -3896,7 +3889,7 @@ public abstract class AbstractTransformer implements Transformation {
                 } else {
                     ta = makeJavaType(elementType, JT_TYPE_ARGUMENT);
                 }
-                return make().TypeApply(make().QualIdent(syms().setType.tsym), List.<JCExpression>of(ta));
+                return make().TypeApply(TreeTools.typeName(make(), syms().setType), List.<JCExpression>of(ta));
             } else if (t.getDeclaration().equals(typeFact().getMapDeclaration())) {
                 JCExpression ta;
                 if (isJavaBoxableType(elementType, true)) {
@@ -3911,7 +3904,7 @@ public abstract class AbstractTransformer implements Transformation {
                 } else {
                     itemta = makeJavaType(itemType, JT_TYPE_ARGUMENT);
                 }
-                return make().TypeApply(make().QualIdent(syms().mapType.tsym), List.<JCExpression>of(ta,itemta));
+                return make().TypeApply(TreeTools.typeName(make(), syms().mapType), List.<JCExpression>of(ta,itemta));
             } else {
                 throw BugException.unhandledTypeCase(t);
             }
@@ -4054,7 +4047,7 @@ public abstract class AbstractTransformer implements Transformation {
         return makeBoxType(value, syms().ceylonBooleanType);
     }
     
-    private JCTree.JCMethodInvocation makeBoxType(JCExpression value, org.eclipse.ceylon.langtools.tools.javac.code.Type type) {
+    private JCTree.JCMethodInvocation makeBoxType(JCExpression value, JCExpression type) {
         return make().Apply(null, makeSelect(makeIdent(type), "instance"), List.<JCExpression>of(value));
     }
     
@@ -4164,7 +4157,7 @@ public abstract class AbstractTransformer implements Transformation {
         }
         return at(sequencedArgument).NewClass(null, 
                 List.<JCExpression>nil(), 
-                make().TypeApply(make().QualIdent(syms().ceylonConstantIterableType.tsym),
+                make().TypeApply(TreeTools.typeName(make(), syms().ceylonConstantIterableType),
                         List.of(makeJavaType(seqElemType, JT_TYPE_ARGUMENT),
                         makeJavaType(absentType, JT_TYPE_ARGUMENT))),
                 listed.toList()
@@ -4219,9 +4212,9 @@ public abstract class AbstractTransformer implements Transformation {
                 MethodDefinitionBuilder mdb = MethodDefinitionBuilder.systemMethod(this, Unfix.$evaluate$.toString());
                 mdb.isOverride(true);
                 mdb.modifiers(PROTECTED | FINAL);
-                mdb.resultType(new TransformedType(make().Type(syms().objectType)));
+                mdb.resultType(new TransformedType(TreeTools.typeName(make(), syms().objectType)));
                 mdb.parameter(ParameterDefinitionBuilder.systemParameter(this, Unfix.$index$.toString())
-                        .type(new TransformedType(make().Type(syms().intType))));
+                        .type(new TransformedType(TreeTools.typeName(make(), syms().intType))));
                 JCSwitch swtch;
                 try (SavedPosition sp = noPosition()) {
                     ListBuffer<JCCase> cases = new ListBuffer<JCCase>();
@@ -4236,7 +4229,7 @@ public abstract class AbstractTransformer implements Transformation {
                 mdb.body(swtch);
                 return at(sequencedArgument).NewClass(null, 
                         List.<JCExpression>nil(),//of(makeJavaType(seqElemType), makeJavaType(absentType)),
-                        make().TypeApply(make().QualIdent(syms.ceylonLazyIterableType.tsym),
+                        make().TypeApply(TreeTools.typeName(make(), syms.ceylonLazyIterableType),
                                 List.<JCExpression>of(makeJavaType(seqElemType, JT_TYPE_ARGUMENT), makeJavaType(absentType, JT_TYPE_ARGUMENT))), 
                                 List.of(makeReifiedTypeArgument(seqElemType),// td, 
                                         makeReifiedTypeArgument(absentType),//td
@@ -4253,7 +4246,7 @@ public abstract class AbstractTransformer implements Transformation {
                     mdb = MethodDefinitionBuilder.systemMethod(this, "$"+i);
                     i++;
                     mdb.modifiers(PRIVATE | FINAL);
-                    mdb.resultType(new TransformedType(make().Type(syms().objectType)));
+                    mdb.resultType(new TransformedType(TreeTools.typeName(make(), syms().objectType)));
                     mdb.body(expr);
                     methods.add(mdb.build());
                 }
@@ -4261,9 +4254,9 @@ public abstract class AbstractTransformer implements Transformation {
                 mdb = MethodDefinitionBuilder.systemMethod(this, Unfix.$evaluate$.toString());
                 mdb.isOverride(true);
                 mdb.modifiers(PROTECTED | FINAL);
-                mdb.resultType(new TransformedType(make().Type(syms().objectType)));
+                mdb.resultType(new TransformedType(TreeTools.typeName(make(), syms().objectType)));
                 mdb.parameter(ParameterDefinitionBuilder.systemParameter(this, Unfix.$index$.toString())
-                        .type(new TransformedType(make().Type(syms().intType))));
+                        .type(new TransformedType(TreeTools.typeName(make(), syms().intType))));
                 JCSwitch swtch;
                 try (SavedPosition sp = noPosition()) {
                     ListBuffer<JCCase> cases = new ListBuffer<JCCase>();
@@ -4276,7 +4269,7 @@ public abstract class AbstractTransformer implements Transformation {
                 mdb.body(swtch);
                 return at(sequencedArgument).NewClass(null, 
                         List.<JCExpression>nil(),//of(makeJavaType(seqElemType), makeJavaType(absentType)),
-                        make().TypeApply(make().QualIdent(syms.ceylonLazyIterableType.tsym),
+                        make().TypeApply(TreeTools.typeName(make(), syms.ceylonLazyIterableType),
                                 List.<JCExpression>of(makeJavaType(seqElemType, JT_TYPE_ARGUMENT), makeJavaType(absentType, JT_TYPE_ARGUMENT))), 
                                 List.of(makeReifiedTypeArgument(seqElemType),// td, 
                                         makeReifiedTypeArgument(absentType),//td
@@ -4302,7 +4295,7 @@ public abstract class AbstractTransformer implements Transformation {
                 // need to convert j.l.Iterable to a c.l.Iterable
                 jcExpression = expressionGen().transformExpression(expr, BoxingStrategy.BOXED, expr.getTypeModel());
                 if (willEraseToObject(expr.getTypeModel())) {
-                    jcExpression = make().TypeCast(make().Type(syms().iterableType), jcExpression);
+                    jcExpression = make().TypeCast(TreeTools.typeName(make(), syms().iterableType), jcExpression);
                 }
                 Type iteratedType = typeFact().getJavaIteratedType(expr.getTypeModel());
                 jcExpression = utilInvocation().toIterable(
@@ -4561,7 +4554,7 @@ public abstract class AbstractTransformer implements Transformation {
                 // be rejected by java. But can't just return false in this 
                 // case because of weird erasures of things like Error
                 // so upcase to Object before the instanceof to shut javac up.
-                varExpr = make().TypeCast(make().Type(syms().objectType), varExpr);
+                varExpr = make().TypeCast(TreeTools.typeName(make(), syms().objectType), varExpr);
             } 
             JCExpression rawTypeExpr = makeJavaType(testedType, JT_NO_PRIMITIVES | JT_RAW | JT_IS);
             return make().TypeTest(varExpr, rawTypeExpr);
@@ -5035,21 +5028,21 @@ public abstract class AbstractTransformer implements Transformation {
      */
     public JCExpression makeMetamodelInvocation(String methodName, List<JCExpression> arguments, List<JCExpression> typeArguments) {
         return make().Apply(typeArguments, 
-                            make().Select(make().QualIdent(syms().ceylonMetamodelType.tsym), 
+                            make().Select(TreeTools.typeName(make(), syms().ceylonMetamodelType),
                                           names().fromString(methodName)), 
                             arguments);
     }
 
     public JCExpression makeTypeDescriptorType(){
-        return makeJavaType(syms().ceylonTypeDescriptorType.tsym);
+        return makeJavaType(syms().ceylonTypeDescriptorType);
     }
 
     public JCExpression makeReifiedTypeType(){
-        return makeJavaType(syms().ceylonReifiedTypeType.tsym);
+        return makeJavaType(syms().ceylonReifiedTypeType);
     }
     
     public JCExpression makeSerializableType(){
-        return makeJavaType(syms().ceylonSerializableType.tsym);
+        return makeJavaType(syms().ceylonSerializableType);
     }
     
     public JCExpression makeNothingTypeDescriptor() {
@@ -5060,7 +5053,7 @@ public abstract class AbstractTransformer implements Transformation {
 
     private LetExpr makeIgnoredEvalAndReturn(JCExpression toEval, JCExpression toReturn){
         // define a variable of type j.l.Object to hold the result of the evaluation
-        JCVariableDecl def = makeVar(naming.temp(), make().Type(syms().objectType), toEval);
+        JCVariableDecl def = makeVar(naming.temp(), TreeTools.typeName(make(), syms().objectType), toEval);
         // then ignore this result and return something else
         return make().LetExpr(def, toReturn);
 
@@ -5945,7 +5938,7 @@ public abstract class AbstractTransformer implements Transformation {
      * Makes a {@code java.lang.Class<? extends UPPERBOUND>}
      */
     JCExpression makeJavaClassTypeBounded(Type upperBound) {
-        return make().TypeApply(make().QualIdent(syms().classType.tsym),
+        return make().TypeApply(TreeTools.typeName(make(), syms().classType),
                 List.<JCExpression>of(make().Wildcard(make().TypeBoundKind(BoundKind.EXTENDS), 
                             makeJavaType(upperBound))));
     }
@@ -5965,7 +5958,7 @@ public abstract class AbstractTransformer implements Transformation {
      */
     public JCExpression convertToIntForHashAttribute(JCExpression value) {
         SyntheticName tempName = naming.temp("hash");
-        JCExpression type = make().Type(syms().longType);
+        JCExpression type = TreeTools.typeName(make(), syms().longType);
         JCBinary combine = make().Binary(JCTree.Tag.BITXOR, makeUnquotedIdent(tempName.asName()), 
                 make().Binary(JCTree.Tag.USR, makeUnquotedIdent(tempName.asName()), makeInteger(32)));
         return make().TypeCast(syms().intType, makeLetExpr(tempName, null, type, value, combine));
@@ -6049,7 +6042,7 @@ public abstract class AbstractTransformer implements Transformation {
     public JCThrow makeThrowUnresolvedCompilationError(String exceptionMessage) {
         return make().Throw(make().NewClass(null, 
                 List.<JCExpression>nil(),
-                make().QualIdent(syms().ceylonUnresolvedCompilationErrorType.tsym),
+                TreeTools.typeName(make(), syms().ceylonUnresolvedCompilationErrorType),
                 List.<JCExpression>of(make().Literal(exceptionMessage)), null));
     }
     

@@ -2,6 +2,30 @@
 
 Imported from Eclipse Ceylon revision `060c4faecbcf0f334565832354683b4bb1d31e2c` in the legacy checkout. The checkout was read only during extraction; it is not a build or runtime input. Original copyright/license headers are preserved. Component Apache 2.0 licenses from `model/LICENSE`, `common/LICENSE`, and `typechecker/LICENSE` are in `licenses/`; the applicable ANTLR notice is extracted from `dist/NOTICE`. These are also included in project JARs. New integration code follows the same Apache 2.0 license.
 
+## Transformer codegen import (Task 2)
+
+All groups below use legacy revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+The unchanged codegen copy is commit `5b525026`; adaptations retain the original
+packages, headers and line endings. `licenses/compiler-java-LICENSE` is copied
+from `compiler-java/LICENSE` (GPLv2 with Classpath Exception).
+
+| Original path / group | Adaptation |
+| --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/*.java` (79 files) | Import unchanged first; replace langtools with Fenix syntax, qualified names and Ceylon model queries. Delete CeylonClassWriter and CeylonFileObject fork wrappers, options/Target/repository paths; explicit Deferred entries in javac-surface.md. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/recovery/*.java` (13 files) | Keep recovery logic; only Errors changes Context import. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/{TypeFactory,SourceDeclarationVisitor}.java` | Keep Unit/model helpers and source visitor; replace compiler Context bootstrap with explicit checked-model registration and Fenix Context/List. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/util/Util.java` | Retain quoting, copying and declaration helpers; delete archive/repository paths and fork ClassSymbol helpers. |
+| `common/src/org/eclipse/ceylon/common/{BooleanUtil,JVMModuleUtil,Nullable}.java` | Unchanged self-contained helpers, imported into jvm. |
+| `model/src/org/eclipse/ceylon/model/loader/{NamingBase,LanguageAnnotation,ModelCompleter,JvmBackendUtil}.java` | Keep naming/model behavior and completion contract; inline qualified metadata names instead of AbstractModelLoader constants; delete repository/static-metamodel I/O from JvmBackendUtil. |
+| `model/src/org/eclipse/ceylon/model/loader/mirror/*.java` (12 files) | Unchanged mirror interfaces/value types; no mirror implementation or classfile loader. |
+| `model/src/org/eclipse/ceylon/model/loader/model/{AnnotationProxyClass,AnnotationProxyMethod,FieldValue,JavaBeanValue,JavaMethod,JavaParameterValue,LazyClass,LazyClassAlias,LazyContainer,LazyFunction,LazyInterface,LazyInterfaceAlias,LazyTypeAlias,LazyValue,LocalDeclarationContainer,SetterWithLocalDeclarations}.java` | Keep model wrappers; replace loader metadata constants with qualified names; call the split annotation target helpers. No LazyModule/manager/package repository infrastructure. |
+| `model/src/org/eclipse/ceylon/model/loader/model/AnnotationTarget.java` (model-dependent helper methods) | Extract as AnnotationTargets in the same package under jvm so the existing model-core enum does not depend on jvm's lazy/mirror types. Original methods/behavior and Apache header retained. |
+
+Fenix-owned `CeylonModelLoader`, `CeylonLog` and `TreeTools` supply only the
+members used by the port: checked-model queries, source/position diagnostics,
+and syntax copying/naming. They do not emulate javac semantics. No build task
+reads the reference checkout. The old backend files are unchanged.
+
 ## Current JVM runtime provenance
 
 The pinned historical language, common and model JARs supply JVM language

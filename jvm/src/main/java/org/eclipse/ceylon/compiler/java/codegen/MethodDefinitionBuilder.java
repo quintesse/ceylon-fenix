@@ -18,30 +18,32 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.ABSTRACT;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.FINAL;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PUBLIC;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.STATIC;
-import static org.eclipse.ceylon.langtools.tools.javac.code.TypeTag.VOID;
+import static org.eclipse.ceylon.fenix.javatree.Flags.ABSTRACT;
+import static org.eclipse.ceylon.fenix.javatree.Flags.FINAL;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PUBLIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.STATIC;
+import static org.eclipse.ceylon.fenix.javatree.TypeTag.VOID;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.getInterveningRefinements;
 
 import java.util.Arrays;
 import java.util.Collections;
 
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBlock;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCTypeParameter;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBlock;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCTypeParameter;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.loader.JvmBackendUtil;
 import org.eclipse.ceylon.model.typechecker.model.Annotation;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
@@ -151,7 +153,7 @@ public class MethodDefinitionBuilder
         MethodDefinitionBuilder mdb = new MethodDefinitionBuilder(gen, false, "main")
             .modifiers(PUBLIC | STATIC);
         ParameterDefinitionBuilder pdb = ParameterDefinitionBuilder.systemParameter(mdb.gen, "args");
-        pdb.type(new TransformedType(gen.make().TypeArray(gen.make().Type(gen.syms().stringType))));
+        pdb.type(new TransformedType(gen.make().TypeArray(TreeTools.typeName(gen.make(), gen.syms().stringType))));
         return mdb.parameter(pdb);
     }
     
@@ -366,7 +368,7 @@ public class MethodDefinitionBuilder
         pdb.defaulted(decl.isDefaulted());
         if (isParamTypeLocalToMethod(decl,
                 nonWideningType)) {
-            pdb.type(new TransformedType(gen.make().Type(gen.syms().objectType), 
+            pdb.type(new TransformedType(TreeTools.typeName(gen.make(), gen.syms().objectType),
                     gen.makeJavaTypeAnnotations(decl.getModel()),
                     gen.makeNullabilityAnnotations(decl.getModel())));
         } else {
@@ -655,7 +657,7 @@ public class MethodDefinitionBuilder
     public MethodDefinitionBuilder block(JCBlock block) {
         if (block != null) {
             body.clear();
-            return body(block.getStatements());
+            return body(block.stats);
         } else {
             return noBody();
         }
@@ -664,7 +666,7 @@ public class MethodDefinitionBuilder
     public MethodDefinitionBuilder resultType(Function method, int flags) {
         if (method.isParameter()) {
             if (Decl.isUnboxedVoid(method) && !Strategy.useBoxedVoid(method)) {
-                return resultType(new TransformedType(gen.make().Type(gen.syms().voidType), 
+                return resultType(new TransformedType(TreeTools.typeName(gen.make(), gen.syms().voidType),
                         gen.makeJavaTypeAnnotations(method, false),
                         gen.makeNullabilityAnnotations(method)));
             } else {

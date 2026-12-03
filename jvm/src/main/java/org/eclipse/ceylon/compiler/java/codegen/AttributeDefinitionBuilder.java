@@ -18,6 +18,8 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.model.loader.NamingBase.getJavaAttributeName;
@@ -26,17 +28,17 @@ import org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.BoxingStrate
 import org.eclipse.ceylon.compiler.java.codegen.Naming.SyntheticName;
 import org.eclipse.ceylon.compiler.java.codegen.recovery.HasErrorException;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBlock;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCCatch;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCIf;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBlock;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCCatch;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCIf;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.loader.NamingBase;
 import org.eclipse.ceylon.model.typechecker.model.Class;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
@@ -414,7 +416,7 @@ public class AttributeDefinitionBuilder {
     private JCExpression attrType(){
         // make sure we generate int getters for hash
         if(this.isHash){
-            return owner.make().Type(owner.syms().intType);
+            return TreeTools.typeName(owner.make(), owner.syms().intType);
         }else{
             return owner.makeJavaType(attrType, typeFlags);
         }
@@ -483,7 +485,7 @@ public class AttributeDefinitionBuilder {
             return stmts.append(owner.make().VarDef(
                     owner.make().Modifiers(flags, owner.makeAtIgnore()),
                     owner.names().fromString(Naming.getInitializationFieldName(fieldName)),
-                    owner.make().Type(owner.syms().booleanType),
+                    TreeTools.typeName(owner.make(), owner.syms().booleanType),
                     owner.make().Literal(false)));
         }
 
@@ -555,7 +557,7 @@ public class AttributeDefinitionBuilder {
             } else {
                 expr = owner.makeJavaType(elementType, AbstractTransformer.JT_TYPE_ARGUMENT);
             }
-            return owner.make().TypeApply(owner.make().QualIdent(owner.syms().listType.tsym), List.of(expr));
+            return owner.make().TypeApply(TreeTools.typeName(owner.make(), owner.syms().listType), List.of(expr));
         }
         if (owner.typeFact().getSetDeclaration().equals(t.getDeclaration())) {
             Type elementType = t.getTypeArgumentList().get(0);
@@ -565,7 +567,7 @@ public class AttributeDefinitionBuilder {
             } else {
                 expr = owner.makeJavaType(elementType, AbstractTransformer.JT_TYPE_ARGUMENT);
             }
-            return owner.make().TypeApply(owner.make().QualIdent(owner.syms().setType.tsym), List.of(expr));
+            return owner.make().TypeApply(TreeTools.typeName(owner.make(), owner.syms().setType), List.of(expr));
         }
         if (owner.typeFact().getMapDeclaration().equals(t.getDeclaration())) {
             Type keyType = t.getTypeArgumentList().get(0);
@@ -582,7 +584,7 @@ public class AttributeDefinitionBuilder {
             } else {
                 itemexpr = owner.makeJavaType(itemType, AbstractTransformer.JT_TYPE_ARGUMENT);
             }
-            return owner.make().TypeApply(owner.make().QualIdent(owner.syms().mapType.tsym), List.of(keyexpr, itemexpr));
+            return owner.make().TypeApply(TreeTools.typeName(owner.make(), owner.syms().mapType), List.of(keyexpr, itemexpr));
         }
         return owner.javaBoxType(t);
     }
@@ -597,7 +599,7 @@ public class AttributeDefinitionBuilder {
         }
         if ((valueFieldModifiers() & Flags.STATIC) != 0
                 && attrType.isTypeParameter()) {
-            return owner.make().Type(owner.syms().objectType);
+            return TreeTools.typeName(owner.make(), owner.syms().objectType);
         }
         if (useJavaBox) {
             Type t = owner.simplifyType(attrType);
@@ -623,7 +625,7 @@ public class AttributeDefinitionBuilder {
         List<JCStatement> result = List.<JCStatement>of(owner.make().VarDef(
                 owner.make().Modifiers(exceptionFieldMods()),
                 owner.names().fromString(Naming.quoteIfJavaKeyword(Naming.getToplevelAttributeSavedExceptionName())),
-                owner.makeJavaType(owner.syms().throwableType.tsym),
+                owner.makeJavaType(owner.syms().throwableType),
                 null));
         return result.prependList(stmts);
     }
@@ -706,7 +708,7 @@ public class AttributeDefinitionBuilder {
         JCBlock handlerBlock = owner.make().Block(0, handlerStmts);
         
         // the catch block
-        JCExpression throwableType = owner.makeJavaType(owner.syms().throwableType.tsym);
+        JCExpression throwableType = owner.makeJavaType(owner.syms().throwableType);
         JCVariableDecl exceptionParam = owner.make().VarDef(owner.make().Modifiers(0), 
                 owner.naming.makeUnquotedName(exceptionName), 
                 throwableType , null);
@@ -858,7 +860,7 @@ public class AttributeDefinitionBuilder {
                         init,
                         owner.make().Block(0, stmts), 
                         owner.make().Block(0, List.<JCStatement>of(owner.make().Throw(owner.makeNewClass( 
-                                owner.make().Type(owner.syms().ceylonInitializationErrorType), 
+                                TreeTools.typeName(owner.make(), owner.syms().ceylonInitializationErrorType),
                                 List.<JCExpression>of(owner.make().Literal("Re-initialization of 'late' attribute"))))))));
         }
         return stmts;

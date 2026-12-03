@@ -18,18 +18,15 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.compiler.typechecker.context.PhasedUnit;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.CompilationUnit;
-import org.eclipse.ceylon.javax.tools.JavaFileObject;
-import org.eclipse.ceylon.langtools.tools.javac.code.Scope.ImportScope;
-import org.eclipse.ceylon.langtools.tools.javac.code.Scope.StarImportScope;
-import org.eclipse.ceylon.langtools.tools.javac.code.Symbol.PackageSymbol;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCCompilationUnit;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
+import javax.tools.JavaFileObject;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCCompilationUnit;
+import org.eclipse.ceylon.fenix.javatree.List;
 
 /**
  * Stupid wrapper to store a ceylon CU in a javac CU.
@@ -37,12 +34,12 @@ import org.eclipse.ceylon.langtools.tools.javac.util.List;
 public class CeylonCompilationUnit extends JCCompilationUnit {
 
     public final CompilationUnit ceylonTree;
-    public final PhasedUnit phasedUnit;
 
-    protected CeylonCompilationUnit(List<JCAnnotation> packageAnnotations, JCExpression pid, List<JCTree> defs, JavaFileObject sourcefile, PackageSymbol packge, ImportScope namedImportScope, StarImportScope starImportScope, Tree.CompilationUnit ceylonTree, PhasedUnit phasedUnit) {
-        super(packageAnnotations, pid, defs, sourcefile, packge, namedImportScope, starImportScope);
+    protected CeylonCompilationUnit(List<JCAnnotation> packageAnnotations, JCExpression pid, List<JCTree> defs, JavaFileObject sourcefile, Tree.CompilationUnit ceylonTree) {
+        super(packageAnnotations, pid, defs);
+        // Fenix: syntax carries source and Ceylon tree; no javac attribution scopes.
+        this.sourcefile = sourcefile;
         this.ceylonTree = ceylonTree;
-        this.phasedUnit = phasedUnit;
     }
 
 }

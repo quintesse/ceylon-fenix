@@ -17,6 +17,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.JT_CLASS_NEW;
@@ -32,20 +34,20 @@ import org.eclipse.ceylon.compiler.java.codegen.Naming.SyntheticName;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.QualifiedMemberOrTypeExpression;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCClassDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodInvocation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewClass;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCTypeParameter;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCClassDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodInvocation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewClass;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCTypeParameter;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
 import org.eclipse.ceylon.model.loader.NamingBase.Unfix;
 import org.eclipse.ceylon.model.loader.model.FieldValue;
@@ -1497,7 +1499,7 @@ public class CallableBuilder {
             } else {
                 spreadCallArgs.append(gen.make().Literal(0));
                 spreadCallArgs.append(gen.make().Literal(lb.size()));
-                spreadCallArgs.append(gen.make().NewArray(gen.make().QualIdent(gen.syms().objectType.tsym), List.<JCExpression>nil(), lb.toList()));
+                spreadCallArgs.append(gen.make().NewArray(TreeTools.typeName(gen.make(), gen.syms().objectType), List.<JCExpression>nil(), lb.toList()));
                 spreadCallArgs.append(makeParamIdent(gen, a));
             }
             args.append(makeRespread(spreadCallArgs.toList()));
@@ -1600,7 +1602,7 @@ public class CallableBuilder {
             } else {
                 spreadCallArgs.append(gen.make().Literal(0));
                 spreadCallArgs.append(gen.make().Literal(variadicElements.size()));
-                spreadCallArgs.append(gen.make().NewArray(gen.make().QualIdent(gen.syms().objectType.tsym), List.<JCExpression>nil(), variadicElements.toList()));
+                spreadCallArgs.append(gen.make().NewArray(TreeTools.typeName(gen.make(), gen.syms().objectType), List.<JCExpression>nil(), variadicElements.toList()));
                 spreadCallArgs.append(makeParamIdent(gen, a));
             }
             args.append(makeRespread(spreadCallArgs.toList()));
@@ -1828,7 +1830,7 @@ public class CallableBuilder {
         {
             ParameterDefinitionBuilder pdb = ParameterDefinitionBuilder.systemParameter(gen, "applied");
             pdb.modifiers(Flags.FINAL);
-            pdb.type(new TransformedType(gen.make().TypeArray(gen.make().Type(gen.syms().ceylonTypeDescriptorType))));
+            pdb.type(new TransformedType(gen.make().TypeArray(TreeTools.typeName(gen.make(), gen.syms().ceylonTypeDescriptorType))));
             rawApply.parameter(pdb);
         }
         rawApply.body(List.<JCStatement>of(
@@ -1846,7 +1848,7 @@ public class CallableBuilder {
         {
             ParameterDefinitionBuilder pdb = ParameterDefinitionBuilder.systemParameter(gen, "applied");
             pdb.modifiers(Flags.FINAL);
-            pdb.type(new TransformedType(gen.make().TypeArray(gen.make().Type(gen.syms().ceylonTypeDescriptorType))));
+            pdb.type(new TransformedType(gen.make().TypeArray(TreeTools.typeName(gen.make(), gen.syms().ceylonTypeDescriptorType))));
             typedApply.parameter(pdb);
         }
         ListBuffer<JCTypeParameter> typeParameters = new ListBuffer<JCTypeParameter>();
@@ -1856,7 +1858,7 @@ public class CallableBuilder {
             typeParameters.add(gen.makeTypeParameter(typeParameter, null));
             typedApply.body(gen.makeVar(Flags.FINAL, 
                     gen.naming.getTypeArgumentDescriptorName(typeParameter), 
-                    gen.make().Type(gen.syms().ceylonTypeDescriptorType), 
+                    TreeTools.typeName(gen.make(), gen.syms().ceylonTypeDescriptorType),
                     gen.make().Indexed(gen.makeUnquotedIdent("applied"),
                             gen.make().Literal(i))));
         }
@@ -1874,7 +1876,7 @@ public class CallableBuilder {
                 gen.make().Modifiers(0, List.<JCAnnotation>nil()),
                 n.asName(),//name,
                 typeParameters.toList(),
-                gen.make().QualIdent(gen.syms().ceylonAbstractTypeConstructorType.tsym),//extending
+                TreeTools.typeName(gen.make(), gen.syms().ceylonAbstractTypeConstructorType),//extending
                 List.<JCExpression>nil(),//implementing,
                 List.<JCTree>of(ctor.build(), rawApply.build(), typedApply.build()));
         result = gen.make().LetExpr(
