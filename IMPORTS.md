@@ -3602,3 +3602,15 @@ ArraySequence.ceylon and Sequence.ceylon remain byte-identical to their
 pinned sources. The compiler runs their original checked slices and
 selected position dependencies. Array.java is unchanged from the
 predicate slice. This checkpoint does not publish a public Array owner.
+
+## M24 native Array ordering
+
+The existing authenticated Array.java resource is unchanged. The
+private native binding retains the original sortInPlace, sort, clone
+and array copy bodies and maps them to their original source lines.
+The checked Object[] storage chooses the applicable branch of the
+original storage writer. The active checked callable slot supplies the
+two operands and result, and the original Comparison cases retain
+their owner identity. Comparison.ceylon and ArraySequence.ceylon are
+unchanged. Explicit upstream linkage proves the numeric comparator and
+case descriptors against the existing pinned archive.

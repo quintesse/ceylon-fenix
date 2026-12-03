@@ -1436,6 +1436,64 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
                 .contains("org.eclipse.ceylon.compiler.java.Util\tlanguage/runtime/org/eclipse/ceylon/compiler/java/Util.java"));
     }
 
+    @Test void nativeArrayOrderingUsesCheckedCasesAndKeepsTheOriginalCopy() throws Exception {
+        var source = new SourceUnit("ordering.ceylon", "", """
+            class Label(shared Integer rank, shared String text) {}
+            Integer rank(Label? label) {
+                if (exists label) { return label.rank; }
+                return 0;
+            }
+            Comparison compare(Label? left, Label? right) => rank(left) <=> rank(right);
+            Comparison fail(Label? left, Label? right) {
+                print("compare");
+                throw AssertionError("marker");
+            }
+            Array<Label?> receiver(Array<Label?> input) {
+                print("receiver");
+                return input;
+            }
+            Comparison(Label?,Label?) comparator() {
+                print("comparator");
+                return compare;
+            }
+            shared void run() {
+                value a = Label(3,"a");
+                value b = Label(1,"b");
+                value c = Label(3,"c");
+                value stored = Array<Label?>({a,null,b,c});
+                value ordered = receiver(stored).sort { comparing = comparator(); };
+                for (item in ordered) {
+                    if (exists item) { print(item.text); }
+                    else { print("null"); }
+                }
+                try { stored.sort(fail); } catch (AssertionError fault) { print("caught"); }
+                for (item in stored) {
+                    if (exists item) { print(item.text); }
+                    else { print("null"); }
+                }
+                stored.sortInPlace(compare);
+                for (item in stored) {
+                    if (exists item) { print(item.text); }
+                    else { print("null"); }
+                }
+                value vacant = Array<Integer>({ for (n in {1}) if (n>9) n });
+                print(vacant.sort((Integer x,Integer y) { print("unexpected"); return x<=>y; }).empty);
+            }
+            """);
+        var output = temp.resolve("array-ordering");
+        var compiled = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), output));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("receiver\ncomparator\nnull\nb\na\nc\ncompare\ncaught\na\nnull\nb\nc\nnull\nb\na\nc\ntrue\n",
+                run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t2472\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t1938\t"), map);
+    }
+
     @Test void bracketMeasureDemandsLastIndexAndSizeWithoutDirectCalls() throws Exception {
         var source = new SourceUnit("measure.ceylon", "", """
             shared void run() {

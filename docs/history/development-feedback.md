@@ -19499,3 +19499,26 @@ manifests and all three runtime pins matched. One prior green rejection
 group overlaps six genuinely supported calls. The complete historical
 assertions and all remaining tests stay enabled.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence/status-vs-eager-sequence-defaults.json>)
+
+### Native Array ordering and linked Comparison
+
+The six requested focused selectors passed in 25 seconds. They cover
+both pinned and Fenix packaged applications, classfile Comparator
+ownership, signed native slicing and the stock nominal ordering witness.
+
+The clean check and compiler preparation command ran in a sibling-free
+checkout of tree `637f638095ada6e18f5915cd9b21971ea6813d57` with Windows 11 Pro build 26200,
+Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 453.676 seconds. Of 748 tests, 640 passed, 108
+failed and zero were skipped. CLI passed 102 of 140, JVM passed 364 of
+434 and the typechecker passed all 174. All 1,986 inputs and the three
+runtime pins matched before and after the run. The old cross-loader
+Comparison test and two fresh tests passed. No previous pass was lost.
+Independent review audited 16 changed already-red messages and
+confirmed 26 fixture and mode combinations in classes and JARs.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence/status-vs-native-slices.json>)

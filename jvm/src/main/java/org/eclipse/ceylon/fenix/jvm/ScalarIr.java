@@ -1,6 +1,7 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.eclipse.ceylon.fenix.interop.JavaStaticTarget;
 
@@ -387,10 +388,18 @@ final class ScalarIr {
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
     record ArrayPredicate(String slot, NativeArraySource.Body source) {}
     record ArraySlice(String slot, String sourceName, NativeArraySource.Body source) {}
+    record ArrayOrdering(String slot, Callable callback, Reference comparison, Map<String, Reference> cases,
+                         String mutationName, NativeArraySource.Body source, String storageName, NativeArraySource.Body storage,
+                         ArrayOrderSnapshot snapshot) {
+        ArrayOrdering { cases = Map.copyOf(cases); }
+    }
+    record ArrayOrderSnapshot(String slot, String copyName, NativeArraySource.Body copy, String cloneName,
+                              NativeArraySource.Body cloneBody, NativeArraySource.Body body, Reference sequence,
+                              Reference sequential, Reference empty) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
                       Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability,
-                      Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices) {
+                      Callable predicateType, List<ArrayPredicate> predicates, List<ArraySlice> slices, ArrayOrdering ordering) {
         ArrayOwner {
             listCopies = List.copyOf(listCopies);
             predicates = List.copyOf(predicates);

@@ -750,6 +750,42 @@ class CompileCommandTest {
     }
 
     @Test
+    void upstreamArrayOrderingUsesAuthenticatedComparisonCases() throws Exception {
+        fixture("""
+                Comparison verdict(Integer left, Integer right) => left <=> right;
+                shared void run() {
+                    print(verdict(1,2) === smaller);
+                    value ordered = {3,1,2}.sequence().sort(verdict);
+                    for (n in ordered) { print(n); }
+                    value vacant = Array<Integer>({ for (n in {1}) if (n>9) n });
+                    print(vacant.sort((Integer x,Integer y) {
+                        print("unexpected");
+                        return x <=> y;
+                    }).empty);
+                }
+                """);
+        var language = upstreamLanguageJar();
+        var compiled = command(withUpstreamRuntime(language, "--out", "ordering", "--entry", "run", "test.ceylon"));
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var classes = dir.resolve("ordering/classes");
+        var calls = invocations(Files.readAllBytes(classes.resolve(UPSTREAM_PROGRAM + ".class")));
+        assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKESTATIC
+                && memberKey(call).equals("ceylon/language/Integer.compare(JJ)Lceylon/language/Comparison;")));
+        var runtime = upstreamRuntimePaths(language);
+        var manifest = Files.writeString(dir.resolve("ordering.mf"), "Manifest-Version: 1.0\nMain-Class: "
+                + UPSTREAM_PROGRAM.replace('/', '.') + "\nClass-Path: " + String.join(" ",
+                        runtime.stream().map(path -> path.toUri().toASCIIString()).toList()) + "\n\n");
+        assertBatchExit("", packFixture("ordering.jar", "ordering/classes", "--manifest", manifest.toString()));
+        var inventory = jarClassDigests(dir.resolve("ordering.jar"));
+        assertFalse(inventory.containsKey("ceylon/language/Integer.class"), inventory::toString);
+        assertFalse(inventory.containsKey("ceylon/language/Comparison.class"), inventory::toString);
+        assertFalse(inventory.containsKey("ceylon/language/smaller_.class"), inventory::toString);
+        assertBatchExit("true\n1\n2\n3\ntrue\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-jar", "ordering.jar")));
+    }
+
+    @Test
     void publicStringSequenceLiteralsKeepRuntimeCarrierAndEvaluationOrder() throws Exception {
         var fixture = prepareUpstreamApplication("upstream-word-count/argument-boundaries");
         Files.writeString(dir.resolve("sources/demo/run.ceylon"), """

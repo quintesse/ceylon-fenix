@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `3813ac0561e38b698361ec82b8ff577f4d3c40be`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `637f638095ada6e18f5915cd9b21971ea6813d57`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -73,6 +73,9 @@ The approved eager sequence checkpoint executes the original Iterable.select and
 
 The approved native slice checkpoint executes the original Array span and measure methods with signed bounds, plus the checked ArraySequence refinements. The clean suite ran 746 tests in 468.253 seconds with 637 passes and 109 failures. A preserved rejection test still expects six Array calls that now execute.
 [Native slice implementation and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-native-array-slices) · [Frozen native slice evidence](docs/history/development-feedback.md#native-array-and-checked-arraysequence-slices)
+
+The approved native ordering checkpoint uses the actual Array sort, clone and storage operations and runs the checked ArraySequence refinement. The boxed Comparison cross-loader test now passes. The clean suite ran 748 tests in 453.676 seconds with 640 passes and 108 failures.
+[Native ordering implementation and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-native-array-ordering) · [Frozen ordering evidence](docs/history/development-feedback.md#native-array-ordering-and-linked-comparison)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

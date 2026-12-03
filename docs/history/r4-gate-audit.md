@@ -5761,3 +5761,30 @@ stock classes/JAR pairs passed across embedded, Fenix and pinned
 runtime inputs. Native body tampering and missing bindings were
 rejected before publication. No same-red diagnostic classifier changed.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-slice-evidence-20261203/independent review>)
+
+### M24 demand recovery for native Array ordering
+
+A checked two-operand Comparison callback and the admitted receiver
+carrier identify the native ordering slots. Full native Array bodies
+supply in-place sorting, shallow copy, and checked storage mutation.
+The checked ArraySequence refinement invokes actual Array behavior.
+The active callable slot receives the genuine comparison values.
+Independent stock probes verify stable order, ordinary and nullable
+nominal identity, same callback failure, original partial mutation
+for in-place sorting, preserved input for copy-sort and canonical Empty.
+
+Authenticated upstream classfile slots supply public Comparison and
+its cases, including the native Integer comparator descriptor, rendering
+refinement and canonical cases. Fenix and embedded executions use their
+actual owners. Compiled application JARs keep runtime-owned classes
+outside the application. Numeric decoding occurs after cursor termination
+checks. Reused checked lambda syntax does not capture its own parameters.
+
+Independent review approved frozen tree `637f638095ada6e18f5915cd9b21971ea6813d57`. The maintained
+cross-loader Comparison fixture and both new tests pass. No old pass
+was lost and no same-status diagnostic classifier changed. Two old
+rejection arms now exercise legal native Array ordering. Their other
+19 arms and their assertions are unchanged. Retained native method
+values and unrepresented iterator/view defaults remain bounded by
+source-located diagnostics.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-native-array-ordering-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-order-evidence-20261203/independent review>)

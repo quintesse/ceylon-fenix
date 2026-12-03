@@ -965,8 +965,8 @@ final class JavaEmitter {
         var finished = singleton(array.finished());
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty()) line("private final int size;", array.constructor());
-        if (!array.slices().isEmpty()) {
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || array.ordering() != null) line("private final int size;", array.constructor());
+        if (!array.slices().isEmpty() || array.ordering() != null) {
             line("private static final Object[] EMPTY_ARRAY = new Object[0];", array.constructor());
             line("private final Object array;", array.constructor());
             line("private final boolean $reifiedElement;", array.constructor());
@@ -983,8 +983,8 @@ final class JavaEmitter {
         line("list.add(elem);", array.constructor());
         line("}", null);
         line("elements = list.toArray();", array.constructor());
-        if (!array.predicates().isEmpty() || !array.slices().isEmpty()) line("size = elements.length;", array.constructor());
-        if (!array.slices().isEmpty()) {
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty() || array.ordering() != null) line("size = elements.length;", array.constructor());
+        if (!array.slices().isEmpty() || array.ordering() != null) {
             line("array = elements;", array.constructor());
             line("$reifiedElement = " + (array.retainsElementNullability() ? "permitsNull" : "false") + ";", array.constructor());
         }
@@ -999,11 +999,13 @@ final class JavaEmitter {
             line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
             line("}", null);
         }
-        if (!array.predicates().isEmpty()) {
-            line("private interface $Predicate<Element> { java.lang.Boolean $call$(Element element); }", array.constructor());
+        if (!array.predicates().isEmpty() || array.ordering() != null) {
             line("@SuppressWarnings(\"unchecked\") private <Element> Element unsafeItem(int index) {", array.constructor());
             line("return (Element) elements[index];", array.constructor());
             line("}", array.constructor());
+        }
+        if (!array.predicates().isEmpty()) {
+            line("private interface $Predicate<Element> { java.lang.Boolean $call$(Element element); }", array.constructor());
             for (var predicate : array.predicates()) {
                 var source = predicate.source();
                 var origin = source.location();
@@ -1016,7 +1018,7 @@ final class JavaEmitter {
                     line(lines[i].strip(), new Location(origin.source(), origin.line() + i, i == 0 ? origin.column() : 1));
             }
         }
-        if (!array.slices().isEmpty()) {
+        if (!array.slices().isEmpty() || (array.ordering() != null && array.ordering().snapshot() != null)) {
             line("private " + name + "(boolean metadata, Object storage) {", array.constructor());
             line("array = storage;", array.constructor());
             line("elements = (Object[]) storage;", array.constructor());
@@ -1040,6 +1042,39 @@ final class JavaEmitter {
                 var lines = java.split("\\R");
                 for (int i = 1; i < lines.length; i++)
                     line(lines[i].strip(), new Location(at.source(), at.line() + i, 1));
+            }
+        }
+        if (array.ordering() != null) {
+            var ordering = array.ordering();
+            var source = ordering.source();
+            var at = source.location();
+            var storage = ordering.storage();
+            var position = storage.parameters().getFirst().name();
+            var element = storage.parameters().getLast().name();
+            line("private <Element> Object " + ordering.storageName() + "(long " + position + ", Element " + element + ") {",
+                    storage.location());
+            emitBoundArrayBody(storage, storage.rebound(name, Map.of("objectArray", "elements",
+                    "AssertionError", reference(LanguageRuntime.ASSERTION_ERROR))));
+            line("private <Element> void " + ordering.slot() + "(" + type(ordering.callback()) + " " + source.parameter() + ") {", at);
+            var bindings = new LinkedHashMap<String, String>();
+            bindings.put("Comparison", type(ordering.comparison()));
+            bindings.put("$call$", "$invoke");
+            ordering.cases().forEach((symbol, value) -> bindings.put(symbol, singleton(value)));
+            emitBoundArrayBody(source, source.rebound(name, bindings));
+            if (ordering.snapshot() != null) {
+                var snapshot = ordering.snapshot();
+                var copyAt = snapshot.copy().location();
+                line("private Object " + snapshot.copyName() + "() {", copyAt);
+                emitBoundArrayBody(snapshot.copy(), snapshot.copy().rebound(name));
+                line("private " + name + " " + snapshot.cloneName() + "() {", snapshot.cloneBody().location());
+                emitBoundArrayBody(snapshot.cloneBody(), snapshot.cloneBody().rebound(name));
+                var snapshotAt = snapshot.body().location();
+                line("private <Element> " + type(snapshot.sequential()) + " " + snapshot.slot() + "(" + type(ordering.callback()) + " "
+                        + snapshot.body().parameter() + ") {", snapshotAt);
+                var scoped = Map.of("getEmpty", ArrayOwner.EMPTY, "empty_", singleton(snapshot.empty()),
+                        "Sequential", type(snapshot.sequential()), "ArraySequence", type(snapshot.sequence()),
+                        "ArraySequence metadata", "", ordering.mutationName(), ordering.slot());
+                emitBoundArrayBody(snapshot.body(), snapshot.body().rebound(name, scoped));
             }
         }
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
@@ -1628,6 +1663,13 @@ final class JavaEmitter {
         };
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
+    private void emitBoundArrayBody(NativeArraySource.Body source, String java) {
+        var at = source.location();
+        var lines = java.split("\\R");
+        for (int i = 1; i < lines.length; i++)
+            line(lines[i].strip(), new Location(at.source(), at.line() + i, 1));
+    }
+
     private String hostScalarBox(Kind kind) {
         return reference(kind == Kind.INTEGER ? "java.lang.Long" : kind == Kind.FLOAT ? "java.lang.Double" : "java.lang.Byte");
     }
