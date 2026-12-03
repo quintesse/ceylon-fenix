@@ -5695,3 +5695,38 @@ status or diagnostic classification regressed. Reviewed raw changes
 reflect unordered diagnostics, actor ordering and removal of the prior
 coalescing refusal. The branch stays on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence>)
+
+### M24 demand recovery for eager sequence defaults
+
+The private checked Iterable defaults materialize their actual filter
+or map result by virtual dispatch. The generic projection forwards its
+own checked result parameter and the selected sequence carrier retains
+nullable and nonempty runtime witnesses. A source refinement can
+override filter, sequence or map and still receive the actual callback.
+Stock probes verify separate argument and callback effects, repeated
+traversal, failure suppression and canonical Empty.
+
+A checked receiver-origin proof traces written bindings, including
+named and positional arguments, conditionals, constructor storage and
+recursive forwarding. An unrelated size-only helper in the same
+application accepts materialized sequences. If the projection may need
+an unrepresented ArraySequence or Tuple refinement, the compiler
+reports the source location. Opaque callable and virtual sources can
+still require proof. The constructor field model joins checked values
+by their declaration and does not specialize individual instances.
+
+The maintained select fixture now runs its exact stdout and original
+virtual bodies. Its preserved assertion expects the old positional
+hidden Boolean argument on sequence. The current checked slot reads
+the materialized receiver's nullability marker and takes zero
+arguments. The new witness proves the observable virtual behavior
+and location-based rejection of a missing projection refinement.
+One also-preserved rejection arm expects a valid nonempty filter
+operation to fail. The original ArraySequence/List collect override
+and public eager projection crossings remain distinct pending work.
+
+Independent review approved frozen tree `f8d255bf652f43bf02199b8ed6f18b8931dcfb4c`. All prior
+passes held. The old select test moves from a located diagnostic to
+its preserved operand assertion. Other residual diagnostics keep
+their existing classifications. The branch stays on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-materializing-defaults-20261203/independent review>)

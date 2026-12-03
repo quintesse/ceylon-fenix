@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `0e148f2f88561b140283c3598198a957fa085bcf`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `f8d255bf652f43bf02199b8ed6f18b8931dcfb4c`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -67,6 +67,9 @@ The approved native cursor checkpoint builds the original Java array cursor subc
 
 The approved directional search checkpoint dispatches the checked chain searches through the actual operands and preserves the native Array delegates of a materialized sequence. Invalid slice receivers still report out-of-range literals at the written bounds. Both maintained tests recovered. The clean suite ran 743 cases in 453.192 seconds with 634 passes and 109 failures.
 [Directional search and slice diagnostic review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-directional-search-and-slice-literals) · [Frozen search evidence](docs/history/development-feedback.md#directional-search-and-slice-literals)
+
+The approved eager sequence checkpoint executes the original Iterable.select and Iterable.collect defaults and dispatches their filter, map and materialization calls virtually. The maintained select witness retains its historical hidden-parameter assertion. The clean suite ran 744 cases in 513.650 seconds with 635 passes and 109 failures.
+[Eager sequence implementation and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-eager-sequence-defaults) · [Frozen eager sequence evidence](docs/history/development-feedback.md#checked-eager-sequence-defaults)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

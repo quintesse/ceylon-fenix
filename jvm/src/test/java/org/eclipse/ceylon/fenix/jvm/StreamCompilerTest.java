@@ -1521,6 +1521,78 @@ shared void run(){
         ),d->d.origin()==Diagnostic.Origin.SEMANTIC);
     }
 
+    @Test void eagerSequenceDefaultsDispatchThroughActualProducers() throws Exception {
+        var source = new SourceUnit("eager.ceylon", "", """
+            class Candidate() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator() { print("unexpected"); return {2}.iterator(); }
+                shared actual [Integer+]|[] sequence() { print("actual sequence"); return {7,8}.sequence(); }
+            }
+            class Choices() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator() { print("unexpected"); return {2}.iterator(); }
+                shared actual {Integer*} filter(Boolean keep(Integer n)) { print("actual filter"); return Candidate(); }
+            }
+            class Projection() satisfies {Integer*} {
+                shared actual Iterator<Integer> iterator() { print("unexpected"); return {2}.iterator(); }
+                shared actual {Output*} map<Output>(Output convert(Integer n)) {
+                    print("actual map");
+                    return {convert(23)};
+                }
+            }
+            Boolean(Integer) predicate() {
+                print("create predicate");
+                return (Integer n) { print("unexpected predicate"); return true; };
+            }
+            Integer?(Integer) callback() {
+                print("create projection");
+                return (Integer n) { print(n); return n != 23 then n; };
+            }
+            Integer[] choose({Integer*} input) => input.select(predicate());
+            void count({Integer*} input) { print(input.size); }
+            Integer?[] transform({Integer*} input) => input.collect(callback());
+            shared void run() {
+                count({9,5}.sequence());
+                for (n in choose(Choices())) { print(n); }
+                value mapped = transform(Projection());
+                print("saved");
+                for (n in mapped) { print(n else -1); }
+                for (n in mapped) { print(n else -1); }
+                print(transform([]).empty);
+            }
+            """);
+        var output = temp.resolve("eager-defaults");
+        var compiled = CeylonJvmCompiler.compile(List.of(source),
+                new JvmCompileOptions(new EntryPoint("", "run"), output));
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                2
+                create predicate
+                actual filter
+                actual sequence
+                7
+                8
+                create projection
+                actual map
+                23
+                saved
+                -1
+                -1
+                create projection
+                true
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(map.contains("/Iterable.ceylon\t952\t"), map);
+        assertTrue(map.contains("/Iterable.ceylon\t936\t"), map);
+
+        RejectionBatch.reject(temp.resolve("missing-projection-refinement"), List.of("""
+                Integer[] unknown({Integer*} input) => input.collect((Integer n) => n + 4);
+                void use() { value raw = {7,8}.sequence(); unknown(raw); }
+                """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
+                    && d.message().contains("checked executable projection refinement"));
+    }
+
     @Test void originalSelectDemandsBothVirtualDelegates() throws Exception {
         ScalarIr.Application[] lowered = {null};
         var source = new SourceUnit("select.ceylon","", """

@@ -19454,3 +19454,25 @@ method source/map, stock artifact modes, nominal payload identity and
 signed slice diagnostics. Two maintained tests and one new witness
 pass with no prior losses or changed diagnostic classifications.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence/status-vs-native-base-descriptors.json>)
+
+### Checked eager sequence defaults
+
+The focused run completed in 16 seconds. The new eager defaults,
+checked positions, directional search and cardinality witnesses
+passed. The maintained select test ran its expected output and
+reached the preserved historical hidden descriptor assertion.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`f8d255bf652f43bf02199b8ed6f18b8931dcfb4c` with Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 513.650 seconds. Of 744 tests, 635 passed,
+109 failed and zero skipped. CLI passed 99 of 138, JVM passed 362 of
+432 and the typechecker passed all 174. All 1,986 inputs and three
+pinned runtime inputs matched. No prior pass was lost. Independent
+review confirmed the original source origins, native archive parity,
+effect order, virtual overrides and located receiver boundaries.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence/status-vs-directional-array-search.json>)

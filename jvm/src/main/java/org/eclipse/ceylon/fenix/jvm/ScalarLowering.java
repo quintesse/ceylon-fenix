@@ -527,6 +527,8 @@ final class ScalarLowering {
     private static final OptionalValue OPEN_STREAM_OPTIONAL=new OptionalValue(Kind.ERASED);
     private final Map<ClassOrInterface, List<Tree.Declaration>> streamBodies=new IdentityHashMap<>();
     private final Map<Declaration, List<Type>> streamDispatchReceivers = new IdentityHashMap<>();
+    private final Map<Tree.QualifiedMemberExpression, org.eclipse.ceylon.model.typechecker.model.Function>
+            sequenceProjectionReceivers = new LinkedHashMap<>();
     private final Set<Tree.Declaration> streamMetadata=Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Kind,NextResult> nextResults=new HashMap<>();
     private final Map<Reference,OptionalReference> optionalReferences=new HashMap<>();
@@ -688,6 +690,7 @@ final class ScalarLowering {
     private boolean projectionResult(org.eclipse.ceylon.model.typechecker.model.Function f) {
         if(originalIterable==null || f.getTypeParameters().size() != 1 || !genericMember(f) || ordinaryGenericOwnerMember(f)
                 || upstreamBoundRefinement(f) != null)return false;
+        if (sequenceProjectionResult(f)) return true;
         var result=f.getType().resolveAliases();
         if(result.getDeclaration()!=originalIterable || !result.getVarianceOverrides().isEmpty())return false;
         var arguments=result.getTypeArgumentList();
@@ -696,6 +699,14 @@ final class ScalarLowering {
             return arguments.getLast().getDeclaration()==originalIterable.getTypeParameters().getLast();
         return arguments.getLast().isExactly(unit.getNullType());
     }
+    private boolean sequenceProjectionResult(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (sourceLibrary || originalIterable == null || method.getContainer() != originalIterable
+                || method.getTypeParameters().size() != 1) return false;
+        var sequence = method.getType().getSupertype(method.getUnit().getSequentialDeclaration());
+        return sequence != null && sequence.getVarianceOverrides().isEmpty()
+                && sequence.getTypeArgumentList().getFirst().getDeclaration() == method.getTypeParameters().getFirst();
+    }
+
     private void memberContract(org.eclipse.ceylon.model.typechecker.model.Function f,Node site) {
         if(!genericMember(f))reject(site,"Generic members require one opaque parameter on an admitted owner");
         if (multipleTypeMember(f)) return;
@@ -772,6 +783,7 @@ final class ScalarLowering {
         }
         if(actuals.size()!=1)reject(site,"Generic member application requires one closed argument");
         var actual=specializedType(actuals.getFirst());
+        if (projectionVariable != null && actual.getDeclaration() == projectionVariable && projectionResult(f)) return;
         if (ordinaryGenericOwnerMember(f)) {
             if (!sourceReferenceCarrier(scalar(actual, site)))
                 reject(site, "Generic source owners require closed source reference method arguments");
@@ -803,7 +815,7 @@ final class ScalarLowering {
     private NextResult nextResult(Kind element) { return nextResults.computeIfAbsent(element,NextResult::new); }
     private Kind element(Type type,Node n) {
         var t=type.resolveAliases();
-        if (sequenceElement(t.getDeclaration())) return Kind.ERASED;
+        if (t.getDeclaration() == projectionVariable || sequenceElement(t.getDeclaration())) return Kind.ERASED;
         if (originalIterable != null && openIterableElement(t, n.getUnit())) return Kind.ERASED;
         if (openVirtualUnion(t) || openStreamPresent(t)
                 || t.getDeclaration() instanceof TypeParameter p && openVirtualParameter(p)) return Kind.ERASED;
@@ -1509,6 +1521,9 @@ final class ScalarLowering {
             if (owner != null) type = owner.getType();
         }
         if (type != null) streamDispatchReceivers.computeIfAbsent(slot, ignored -> new ArrayList<>()).add(type);
+        if (use instanceof Tree.QualifiedMemberExpression member
+                && slot instanceof org.eclipse.ceylon.model.typechecker.model.Function method && sequenceProjectionResult(method))
+            sequenceProjectionReceivers.put(member, method);
     }
 
     private boolean privateStreamReceiver(Type type, Unit checking, Set<Unit> sourceUnits) {
@@ -1880,7 +1895,24 @@ final class ScalarLowering {
 
     private boolean sequenceMaterializer(org.eclipse.ceylon.model.typechecker.model.Function method) {
         return sequences != null && method.getTypeParameters().isEmpty() && method.getParameterLists().size() == 1
-                && method.getFirstParameterList().getParameters().isEmpty() && sequenceShape(method.getType()) != null;
+                && sequenceShape(method.getType()) != null && (method.getFirstParameterList().getParameters().isEmpty() || elementPredicateResult(method));
+    }
+
+    private boolean elementPredicateResult(org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (originalIterable == null || method.getContainer() != originalIterable
+                || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                || method.getFirstParameterList().getParameters().size() != 1) return false;
+        var unit = method.getUnit();
+        var element = originalIterable.getTypeParameters().getFirst().getType();
+        var result = method.getType().getSupertype(originalIterable);
+        if (result == null || !element.isExactly(result.getTypeArgumentList().getFirst())) return false;
+        var formal = method.getFirstParameterList().getParameters().getFirst();
+        if (formal.isDefaulted() || formal.isSequenced()) return false;
+        var input = parameterType(formal);
+        if (input.getDeclaration() != unit.getCallableDeclaration()) return false;
+        var parameters = unit.getCallableArgumentTypes(input);
+        return parameters.size() == 1 && parameters.getFirst().isExactly(element)
+                && unit.getCallableReturnType(input).isExactly(unit.getBooleanType());
     }
 
     private boolean sequenceStorageClass(Declaration model) {
@@ -4578,6 +4610,7 @@ final class ScalarLowering {
         selectSourceAppliedHierarchies(checked.units());
         selectPublicIterationFormals(checked.units());
         selectStreams(checked,units);
+        checkSequenceProjectionTransport(checked.units());
         selectNumeric(checked, units);
         selectFinished(checked, units);
         var comparable = checked.executableComparableUnit();
@@ -5278,7 +5311,8 @@ final class ScalarLowering {
         if (contract != null) return scalar(contract.getType(), site);
         // The checked projection result has one private carrier for all exact applications.
         // The raw slot still uses the declaration's Result and, on Iterable, owner Absent.
-        if (projectionResult(slot)) return required(references.get(originalIterable));
+        if (projectionResult(slot))
+            return sequenceProjectionResult(slot) ? SEQUENTIAL : required(references.get(originalIterable));
         var declaration = ordinarySourceSlot(slot) || upstreamOrdinaryRefinement(method) != null ? method : slot;
         return scalar(declaration.getType(), site);
     }
@@ -11022,13 +11056,54 @@ final class ScalarLowering {
         if (nonemptyStream(application)
                 && !(slot instanceof org.eclipse.ceylon.model.typechecker.model.Function method && sequenceMaterializer(method))
                 && !(slot instanceof org.eclipse.ceylon.model.typechecker.model.Function method
-                        && (multipleTypeMember(method) || projectionResult(method)))
+                        && (multipleTypeMember(method) || projectionResult(method) || elementPredicateResult(method)))
                 && !receiverElementResult(slot)
                 && !streamScalarSlot(slot)
                 && slot != originalIterable.getDirectMember("iterator", null, false))
             reject(site, "Iterable defaults on nonempty receivers are unsupported");
         if (elementAccess(declaration))
             streamApplication(application, site);
+    }
+
+    private void checkSequenceProjectionTransport(List<CheckedUnit> units) {
+        if (sequences == null || sequenceProjectionReceivers.isEmpty()) return;
+        var origins = new CheckedValueOrigins(units);
+        var sources = new IdentityHashMap<Unit, String>();
+        for (var unit : units) sources.put(unit.compilationUnit().getUnit(), unit.sourceName());
+        var reported = Collections.newSetFromMap(new IdentityHashMap<Tree.Term, Boolean>());
+        for (var entry : sequenceProjectionReceivers.entrySet()) {
+            var member = entry.getKey();
+            var unsafe = origins.unproven(member.getPrimary(), value -> knownProjectionRefinement(value, entry.getValue()));
+            if (unsafe != null && reported.add(unsafe))
+                diagnostics.add(diagnostic(sources.getOrDefault(unsafe.getUnit(), unsafe.getUnit().getFilename()), unsafe,
+                        Diagnostic.Origin.UNSUPPORTED, "Sequence transport requires the checked executable projection refinement"));
+        }
+    }
+
+    private boolean knownProjectionRefinement(Tree.Term value, org.eclipse.ceylon.model.typechecker.model.Function method) {
+        if (value instanceof Tree.SequenceEnumeration listed && listed.getSequencedArgument() != null
+                && listed.getSequencedArgument().getPositionalArguments().stream().noneMatch(Tree.SpreadArgument.class::isInstance)
+                || value instanceof Tree.ObjectExpression) return true;
+        var type = value.getTypeModel();
+        if (type == null) return false;
+        var unit = value.getUnit();
+        var stream = type.getSupertype(originalIterable);
+        if (stream == null) return false;
+        if (emptySequenceType(type, sequences)) return true;
+        var element = stream.getTypeArgumentList().getFirst();
+        if (element.isNothing()) return true;
+        for (var concrete : List.of(sequences.arraySequence().declaration(), unit.getTupleDeclaration())) {
+            var possible = concrete == unit.getTupleDeclaration()
+                    ? concrete.appliedType(null, List.of(element, element, unit.getSequentialType(element)))
+                    : concrete.appliedType(null, List.of(element));
+            if (!(concrete == unit.getTupleDeclaration() && hasTupleOwner(type, unit))
+                    && !possibleReceiver(possible, type)) continue;
+            var target = concrete.getMember(method.getName(), null, false);
+            if (target != method && (target == null || sequenceDeclarations(sequences.arraySequence()).stream()
+                    .noneMatch(body -> selectedSequenceBodies.contains(body) && VerifiedSequences.declaration(body) == target)))
+                return false;
+        }
+        return true;
     }
 
     private void checkPartialIterableWidening(ClassOrInterface model, Type application, Node site) {
