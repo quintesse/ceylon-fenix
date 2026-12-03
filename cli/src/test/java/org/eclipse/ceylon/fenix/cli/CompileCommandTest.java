@@ -9449,6 +9449,54 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksNativeBaseIteratorsAndClosedDescriptorsAcrossArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("reading/Reader.ceylon", "ObserveRuntimeIterators.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/native-base-iterators/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("relocated base iterators").resolve("language.jar");
+        var reader = dir.resolve("reader.jar");
+        copyRuntimeFixture(runtime);
+        assertBatchExit("Compiled library to " + reader + System.lineSeparator(),
+                command("--library", "--source-root", "sources", "--out", "reader.jar", "--language-runtime",
+                        runtime.toString(), "sources/reading/Reader.ceylon"));
+        assertEquals(Set.of("reading/Reader.class"), jarClassDigests(reader).keySet());
+        try (var archive = new JarFile(runtime.toFile());
+             var artifact = new JarFile(reader.toFile())) {
+            var sources = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            assertTrue(sources.contains("48b7c07da3e9c706d9973374fcd4c29174de15b806d5c1f6e27c1402f86f360d"
+                    + "\tlanguage/src/ceylon/language/impl/bases.ceylon"), sources);
+            assertTrue(sources.contains("459600c9562d908c88c8bb85957da1d5c9010b9ab88151d44e843580d975801d"
+                    + "\tlanguage/runtime/org/eclipse/ceylon/compiler/java/language/AbstractIterator.java"), sources);
+            assertTrue(sources.contains("8ec52d7204eac53fb42a3204262e14d99815b30a61cd316f0c84334e4c72b3b9"
+                    + "\tlanguage/runtime/org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java"), sources);
+            var origins = jarText(archive, "META-INF/ceylon-fenix/library-source-map.tsv");
+            assertTrue(origins.lines().anyMatch(origin -> origin.startsWith("ceylon.language.impl.BaseIterator\t")
+                    && origin.contains("/impl/bases.ceylon\t16\t")), origins);
+            var calls = invocations(jarBytes(artifact, "reading/Reader.class"));
+            assertTrue(calls.stream().anyMatch(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Iterator.next()Ljava/lang/Object;")), calls::toString);
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), reader.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveRuntimeIterators.java"));
+        assertBatchExit("checked base iterators preserve signed positions, retries, descriptors and canonical Finished\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        classPath + File.pathSeparator + "observer", "ObserveRuntimeIterators", runtime.toString(), reader.toString())));
+        var tampered = dir.resolve("tampered-descriptors.jar");
+        var descriptor = "org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class";
+        rewriteRuntime(runtime, tampered, descriptor, new byte[] {0});
+        var rejected = command("--library", "--source-root", "sources", "--out", "rejected.jar", "--language-runtime",
+                tampered.toString(), "sources/reading/Reader.ceylon");
+        assertEquals(2, rejected.exit(), rejected.err());
+        assertTrue(rejected.err().contains(descriptor), rejected.err());
+        assertFalse(Files.exists(dir.resolve("rejected.jar")));
+    }
+
     @Test void linksOriginalListPositionsAcrossIndependentArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("shelf/Locator.ceylon", "ObserveNominalPositions.java", "ObserveExternalListOrdering.java")) {

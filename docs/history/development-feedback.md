@@ -19406,3 +19406,28 @@ preserved chain cardinality test recovered. Every other test status
 and diagnostic classification held. The standalone runtime SHA-256
 was `68d11c3f4afcde1ef549a9aa6bc0b49075c74379b386adb17a3714663c8d94b8`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence/status-vs-public-map.json>)
+
+### Native base iterators and import diagnostics
+
+The focused run covered the standalone native cursor and descriptor
+observer and both imported-body rejection groups. The standalone
+observer passed under stock JDK verification with the archive as the
+only language runtime.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`297c5832557084ce158f0fbb56944695b38bbb23` with Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The approved second wrapper exited 1 in 453.130 seconds. Of 742 tests,
+631 passed, 111 failed and zero skipped. CLI passed 99 of 138, JVM
+passed 358 of 430 and the typechecker passed all 174. All 1,984 inputs
+and three pinned runtime JAR digests matched. The first run took
+449.191 seconds with the same totals. It is superseded by the archive
+origin correction verified in round two. Two maintained rejection
+cases and one new cross-artifact witness pass with no prior losses or
+changed diagnostic classifications. The standalone runtime SHA-256
+was `779ee73a73ba441ed99686495ab997da6c7250510e9844c5e8a383c99d812d40`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence/status-vs-public-positions.json>)

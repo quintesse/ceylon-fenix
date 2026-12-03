@@ -1,5 +1,10 @@
 package org.eclipse.ceylon.fenix.jvm;
 
+import com.sun.source.tree.ClassTree;
+import com.sun.source.tree.ExpressionStatementTree;
+import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.tree.MethodTree;
+import com.sun.source.tree.ParameterizedTypeTree;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -12,6 +17,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.AnnotationProjection;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNominalRuntime;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit;
@@ -34,6 +40,12 @@ public final class LanguageLibraryBuilder {
             metadata("Name", "bdcb7cee6bfbb99e913d58463364a33e5bada3758b1bc392f85932304739821d"),
             new Pin("ceylon/language/Callable.java", "language/runtime/ceylon/language/Callable.java",
                     "cccd5bb1f97f19da85c2fcd5babdfce024c8879f5614b9f95ef5b63539f748f9"),
+            new Pin("org/eclipse/ceylon/compiler/java/language/AbstractIterator.java",
+                    "language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractIterator.java",
+                    "459600c9562d908c88c8bb85957da1d5c9010b9ab88151d44e843580d975801d"),
+            new Pin("org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java",
+                    "language/runtime/org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java",
+                    "8ec52d7204eac53fb42a3204262e14d99815b30a61cd316f0c84334e4c72b3b9"),
             metadata("TypeParameter", "792d978fd6fa44e7b7d1e667a3f4aa276fee3719db72257b727f1b3c1969f36f"),
             metadata("TypeParameters", "1cab5454f45045f9f65f8aa86777ada38a607b98320f8c1bae1a29337bb8fe51"),
             metadata("Variance", "29dae379077539e605c5541922a6fb7f0103b2936540850238b361e69bf5dd92"),
@@ -48,7 +60,7 @@ public final class LanguageLibraryBuilder {
                     "fc0281752b11e9fe1be4466a81c4689cc9807ff10ef8d84b5f04b78876b066b4"),
             new Pin("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java",
                     "jvm/src/main/resources/org/eclipse/ceylon/fenix/jvm/library/org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.java",
-                    "12cd5124eb49e8c087cf52bc17c61ed81814c7fcfa1a23b02fb430aa4e1573e3"),
+                    "9356201749f5b34717d726b4a5a04dd7647a15294ae464370703f9f316ebe89f"),
             metadata("CaseTypes", "0e00ac61fc18ddaba20e187789c26be2ce45d62e91b54ec4fc2e5529010ebce8"),
             metadata("Class", "bf249116d80cb9ef0470180afc2749017a72406c6ba68faad74e5bac5e488b52"),
             metadata("Object", "2e52aa7db6791a0c9295f44bd940e5bfef9862757e8c937897f3e475e545b985"),
@@ -141,6 +153,12 @@ public final class LanguageLibraryBuilder {
         units.add(checked.iterator().unit());
         units.add(checked.emptyIterator().unit());
         units.addAll(checked.callableContracts());
+        var nativeBases = reifiedNativeParents(checked.nativeBases(), javaFiles);
+        if (!nativeBases.isEmpty()) {
+            units.add(checked.nativeBases());
+            var source = VerifiedNominalRuntime.Source.BASES;
+            provenance.put(source.upstream(), source.digest());
+        }
         for (var unit : checked.booleanUnits()) {
             var source = VerifiedLanguageSlice.BOOLEAN_SOURCES.stream().filter(pin -> pin.source().equals(unit.sourceName()))
                     .findFirst().orElseThrow();
@@ -181,12 +199,14 @@ public final class LanguageLibraryBuilder {
         do {
             diagnostics.clear();
             lowering = new ScalarLowering(diagnostics);
-            application = lowering.lowerVerifiedLibrary(checked, units, skipped);
+            application = lowering.lowerVerifiedLibrary(checked, units, skipped, nativeBases);
         } while (skipped.addAll(lowering.rejectedPublicMembers()));
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
         var emitted = JavaEmitter.emitLibrary(application, symbols,
-                NativeCallableSlots.read(root.resolve("ceylon/language/Callable.java")));
+                NativeCallableSlots.read(root.resolve("ceylon/language/Callable.java")),
+                nativeBases.stream().map(base -> base.getDeclarationModel().getQualifiedNameString().replace("::", "."))
+                        .collect(java.util.stream.Collectors.toUnmodifiableSet()));
         var contracts = new StringBuilder("owner\tview\tparent\n");
         symbols.objects().values().stream().filter(shape -> !shape.parents().isEmpty())
                 .sorted(Comparator.comparing(SourceLibrarySymbols.DeclarationShape::binaryName)).forEach(shape -> {
@@ -236,6 +256,56 @@ public final class LanguageLibraryBuilder {
         provenance.putAll(VerifiedLanguageSlice.comparableSourceDigests());
         provenance.putAll(VerifiedLanguageSlice.extremaSourceDigests());
         return emitted;
+    }
+
+    private static Set<Tree.ClassDefinition> reifiedNativeParents(CheckedUnit bases, List<Path> nativeSources) throws IOException {
+        var declarations = new LinkedHashMap<String, Tree.ClassDefinition>();
+        for (var site : bases.compilationUnit().getDeclarations()) {
+            if (!(site instanceof Tree.ClassDefinition base)) continue;
+            var model = base.getDeclarationModel();
+            if (model.isShared() && model.isAbstract() && !model.getTypeParameters().isEmpty())
+                declarations.put(model.getQualifiedNameString().replace("::", "."), base);
+        }
+        var selected = new LinkedHashSet<Tree.ClassDefinition>();
+        for (var unit : IsolatedJavac.parse(nativeSources)) {
+            var imports = unit.getImports().stream().filter(imported -> !imported.isStatic())
+                    .map(imported -> imported.getQualifiedIdentifier().toString()).toList();
+            for (var type : unit.getTypeDecls()) {
+                if (!(type instanceof ClassTree klass)
+                        || !(klass.getExtendsClause() instanceof ParameterizedTypeTree parent)) continue;
+                var binaryName = parent.getType().toString();
+                if (!binaryName.contains(".")) {
+                    var simpleName = binaryName;
+                    binaryName = imports.stream().filter(imported -> imported.endsWith("." + simpleName))
+                            .findFirst().orElse(unit.getPackageName() + "." + binaryName);
+                }
+                var base = declarations.get(binaryName);
+                if (base == null) continue;
+                int arity = base.getDeclarationModel().getTypeParameters().size();
+                if (parent.getTypeArguments().size() != arity || base.getDeclarationModel().getParameterList() == null
+                        || !base.getDeclarationModel().getParameterList().getParameters().isEmpty())
+                    throw new IOException("Native superclass requires a checked generic parameter application: " + binaryName);
+                var constructorArguments = klass.getMembers().stream().filter(MethodTree.class::isInstance)
+                        .map(MethodTree.class::cast).filter(method -> method.getReturnType() == null)
+                        .anyMatch(method -> hasDescriptorSuperCall(method, imports, arity));
+                if (!constructorArguments) throw new IOException("Missing checked descriptor constructor for " + binaryName);
+                selected.add(base);
+            }
+        }
+        return Set.copyOf(selected);
+    }
+
+    private static boolean hasDescriptorSuperCall(MethodTree constructor, List<String> imports, int arity) {
+        if (constructor.getBody() == null || constructor.getBody().getStatements().isEmpty()
+                || !(constructor.getBody().getStatements().getFirst() instanceof ExpressionStatementTree statement)
+                || !(statement.getExpression() instanceof MethodInvocationTree call)
+                || !call.getMethodSelect().toString().equals("super") || call.getArguments().size() != arity) return false;
+        var descriptorType = "org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor";
+        var descriptors = constructor.getParameters().stream()
+                .filter(parameter -> parameter.getType().toString().equals(descriptorType)
+                        || parameter.getType().toString().equals("TypeDescriptor") && imports.contains(descriptorType))
+                .map(parameter -> parameter.getName().toString()).toList();
+        return call.getArguments().stream().map(Object::toString).toList().equals(descriptors);
     }
 
     private static void recordJvmOrigins(VerifiedLanguageSlice checked, Map<String, JavaEmitter.Output> emitted,

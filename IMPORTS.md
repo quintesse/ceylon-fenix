@@ -3554,3 +3554,22 @@ classloader identity for the native Boolean cases. Union and intersection
 descriptors, subtype queries, arrays and metamodel conversion remain outside
 this projection. The original Iterable map and membership bodies are compiled
 from unchanged Ceylon sources and retain their original source locations.
+
+## M24 native base cursors and closed descriptor unions
+
+The checked `ceylon/language/impl/bases.ceylon` supplies the generic
+BaseIterator parent for the unchanged runtime Java sources
+`org/eclipse/ceylon/compiler/java/language/AbstractIterator.java` and
+`org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.java`
+in the source archive.
+The archive provenance lists the actual paths and source SHA-256 pins
+from upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+
+The repository-local TypeDescriptor projection now has SHA-256
+`9356201749f5b34717d726b4a5a04dd7647a15294ae464370703f9f316ebe89f`.
+It preserves closed finite unions, including flattened member equality
+and Nothing, and retains ordered nominal type arguments and class
+identity. Logical type arity is used only for runtime-owned types from
+the same defining loader and known archive location. Foreign types use
+their ordinary JVM type arity. Intersections, subtype queries, arrays
+and metamodel conversion remain outside this projection.

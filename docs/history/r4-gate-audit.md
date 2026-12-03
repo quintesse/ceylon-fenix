@@ -5628,3 +5628,38 @@ generic argument refusal that advances through the authenticated
 List surface. Existing assertions remain active. The branch stays
 on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-sequences-20261203/independent review>)
+
+### M24 demand recovery for native base iterators and import diagnostics
+
+The archive authenticates the Java superclass and constructor edge of
+each retained native iterator against the checked base class in
+`ceylon.language.impl/bases.ceylon`. The two original native Java
+subclasses run unchanged under the stock JDK. Their observer crosses a
+separately compiled Ceylon consumer, preserves null and canonical
+Finished, observes signed index wrap and retries the same index after
+the supplied element reader throws. The compiler emits the checked
+parent's generic and descriptor bindings through the shared class writer.
+
+The closed descriptor projection preserves union membership and class
+identity. Independent round one found that bare byte-defining loaders
+could make unrelated classes appear to share a code source without an
+archive location. The correction requires a matching defining loader
+and actual archive location before consulting logical type-arity
+metadata. Independently authored classes otherwise use their physical
+generic arity. The old fixed-unary callable consumer's exact rejection
+of two logical descriptor arguments remains intact. Its result already
+fails earlier at the Integer callable boundary.
+
+Transitive failures in selected original library bodies now retain the
+original diagnostic and add the location of each affected checked
+import. Two original rejection tests recover. The stock alias probe
+locates the failed variadic body at the import and original definition.
+A separately selected identity in the same original source still runs.
+
+Independent review approved frozen tree `297c5832557084ce158f0fbb56944695b38bbb23`. All prior passes
+held and one new cross-artifact witness passed. Six already-red raw
+changes reflect equivalent unordered diagnostics, differing first
+assertions over producer and consumer results, and the original
+Contextual observer resolving additional authentic dependencies. The
+branch stays on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-base-iterator-20261203/independent review>)

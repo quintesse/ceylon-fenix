@@ -80,10 +80,10 @@ final class LanguageRuntime {
     private static final Map<String, Pin> NATIVE_PINS = Map.ofEntries(
             Map.entry("META-INF/ceylon-fenix/jvm-leaf-bindings.tsv", new Pin(287, "e2e4c857ea830e43e2fcbb11fdfd11f2aa204b76f99241c9789582b542e35d74")),
             Map.entry("META-INF/ceylon-fenix/jvm-leaf-source-map.tsv", new Pin(914, "7794e90a8a18cd79a6e9f6285b99ca4cd4ea1976b10642506a4cceca8df28c7e")),
-            Map.entry("META-INF/ceylon-fenix/library-contracts.tsv", new Pin(1494, "d85aabdcd7c1ca2c038fbe1168b3010e3cce54aeff1d5088693e8724e77ef201")),
-            Map.entry("META-INF/ceylon-fenix/library-entries.tsv", new Pin(8630, "cb7db8b88dd3cb9290bd456d8d8ba63df5d798fd5f08ea23d4ca585b2e74a771")),
-            Map.entry("META-INF/ceylon-fenix/library-source-map.tsv", new Pin(57864, "7301a155e5aaacffb01159889f2c659cf408d7dfd63272f919dcdcca80af4537")),
-            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(6556, "02565581a7f32d895be13d61a6cacdcc24235c7ad98c340df857808f277ece31")),
+            Map.entry("META-INF/ceylon-fenix/library-contracts.tsv", new Pin(1626, "5a552e52474df131ae192dc84dcfe29d1d60e64b5c439abf5ecbfef14ed3e801")),
+            Map.entry("META-INF/ceylon-fenix/library-entries.tsv", new Pin(9156, "f806ec45751d90166e2ce828b2a84369e038d40c42a7925e3515408b06ff45c9")),
+            Map.entry("META-INF/ceylon-fenix/library-source-map.tsv", new Pin(58414, "fd0d18ea64396a62bd5897f3d83b202ca2b6c36b2621fb05fff3a8773ff8b194")),
+            Map.entry("META-INF/ceylon-fenix/library-sources.tsv", new Pin(6965, "ddc71746b42d5f08c3b59ff10cbae8e3e93102ac528022e64c6210be6b7e457d")),
             Map.entry("META-INF/ceylon-fenix/runtime-object-bindings.tsv", new Pin(1792, "729c9f83ec805a6f38a3b37679b9c8d94313c91f56465a9a8133a0be9a171c1e")),
             Map.entry("META-INF/ceylon-fenix/runtime-object-source-map.tsv", new Pin(6707, "2fee73ada12cf6184490c02781c5b5adef603e20e78812a490f22727ee5ce8c5")),
             Map.entry("META-INF/ceylon-fenix/runtime-platform-bindings.tsv", new Pin(736, "9fc0e3271219f3451987ebfdec06beeecc82c14207acb870ded818109f3f1aec")),
@@ -131,6 +131,7 @@ final class LanguageRuntime {
             Map.entry("ceylon/language/finished_$$t7$holder.class", new Pin(435, "16a32b7a6f8e2bd765c52d0b9ffc558b8c0cb43ca0cac3aa52a7d44334f084ec")),
             Map.entry("ceylon/language/finished_.class", new Pin(772, "e0a1fb4d499568f57c036711f79c5a6c36c341550b47758563961d8fd7e6f485")),
             Map.entry("ceylon/language/identityHash_.class", new Pin(596, "ebe674f3bd95affa336276035f2646ebf4e212dffa81cb39d0bc0127ddd68a10")),
+            Map.entry("ceylon/language/impl/BaseIterator.class", new Pin(1091, "ec9c69982794dda4aa207face02d9ee0bb211ce7bf53d36915c5d80cdaf59809")),
             Map.entry("ceylon/language/infinity_.class", new Pin(516, "67c700115ca8d83a8309b9bc51d9536d2840dce9f051ac087e5d89a8237d58f1")),
             Map.entry("ceylon/language/larger_$$t4$holder.class", new Pin(427, "10efab335e04204a290d5fc601db99b30bd63d5b30f4d1b630de5b82e3941f89")),
             Map.entry("ceylon/language/larger_.class", new Pin(872, "f8647b1f74e77dc60690390f223c9c0d4fa29211a101b4108607090583c1d040")),
@@ -141,6 +142,8 @@ final class LanguageRuntime {
             Map.entry("ceylon/language/smallest_.class", new Pin(821, "61d8eb68fcd215e0294ec8e8b1d5658dfdb9d4d2bd0044c375afe635a40e71e8")),
             Map.entry("ceylon/language/system_.class", new Pin(2646, "57ba85d5f2b14ab522d06ce63063d14fb7345d8e023c0a9b1ad437b3b8932bee")),
             Map.entry("ceylon/language/true_.class", new Pin(2016, "330c6dee3ea5cc5cb2f0279c04493a60b9eea09748fdbad9ebaf698b9c0c512e")),
+            Map.entry("org/eclipse/ceylon/compiler/java/language/AbstractArrayIterator.class", new Pin(956, "050247bc6592438b8e86d48444923fc326dffcc0f2c6d176a3f25aaf77b931f8")),
+            Map.entry("org/eclipse/ceylon/compiler/java/language/AbstractIterator.class", new Pin(533, "4ba2eb6fb836eb3ec77dd2c55c4ade6a406cd0f7665feeea10e633b8c55f45b6")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/CaseTypes.class", new Pin(520, "3e4bc8761a178b620e1e9623880f98b27cc610ddf35077f622a7f72996b6f32f")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Ceylon.class", new Pin(486, "08dbe57d89f6ab3534d42fc638fd9ec6b1528531c25e6c68fa5f9ab32a19963a")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Class.class", new Pin(585, "60afb20b04068bedc6b99f98acc26da0bd3f4e624abec101e750e40d01409461")),
@@ -156,7 +159,8 @@ final class LanguageRuntime {
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/ValueType.class", new Pin(411, "017435921bae42431ad183e731601de13e285da51ada3707d9a6e20afc715b66")),
             Map.entry("org/eclipse/ceylon/compiler/java/metadata/Variance.class", new Pin(1418, "0e42aaf614c73aedc61c0860f60faee45fbe8cb21c65075782e8a84d6e4b0811")),
             Map.entry("org/eclipse/ceylon/compiler/java/runtime/model/ReifiedType.class", new Pin(238, "921f7fd89dc832e23dc29477f4a5363c57841161ca6d50f9da5a45b48ec7901c")),
-            Map.entry("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class", new Pin(2982, "aa00df576d3c6ff1da142f020c92f568569cb01ea930714fae18fefd0c7c729e")));
+            Map.entry("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor$Form.class", new Pin(1397, "7062152d02cc869641fc2259ca51814fc63e4c5a7b7d1831b1681ca9c57099e1")),
+            Map.entry("org/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor.class", new Pin(6446, "f8049aea5a4ed18d2b7383c4b5cba165f386bac82c821e7f08cc043c6e5eb7a9")));
 
     private final byte[] archive;
     private final Set<String> classEntries;

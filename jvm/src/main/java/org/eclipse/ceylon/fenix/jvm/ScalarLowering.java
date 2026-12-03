@@ -595,7 +595,7 @@ final class ScalarLowering {
         return parameter.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Function method
                 && multipleTypeMember(method)
                 || parameter.getContainer() instanceof ClassOrInterface owner
-                    && (streamProtocol(owner) || streamClassBodies.containsKey(owner));
+                    && (streamProtocol(owner) || streamClassBodies.containsKey(owner) || reifiedNativeBases.contains(owner));
     }
 
     private boolean openVirtualUnion(Type type) {
@@ -3981,6 +3981,8 @@ final class ScalarLowering {
         return lower(checked, entry, null);
     }
     private PublishedProtocols publishedProtocols;
+    private record LibraryImport(CheckedUnit unit, Tree.ImportMemberOrType site) {}
+    private final Set<Tree.AnyMethod> failedLibraryFunctions = Collections.newSetFromMap(new IdentityHashMap<>());
 
     Application lowerLibrary(TypecheckResult checked, LanguageRuntime runtime, PublishedProtocols protocols) {
         sourceLibrary = true;
@@ -3997,8 +3999,18 @@ final class ScalarLowering {
     private final Set<ClassOrInterface> publishedSingletons = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final Map<Declaration, Integer> publishedNativeConstructorArities = new IdentityHashMap<>();
+    private final Set<ClassOrInterface> reifiedNativeBases = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units, Set<Declaration> skippedPublicMembers) {
+    Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units, Set<Declaration> skippedPublicMembers,
+            Set<Tree.ClassDefinition> nativeBases) {
+        if (!nativeBases.isEmpty()) {
+            selectedOwners.put(certificate.nativeBases(), Set.copyOf(nativeBases));
+            for (var base : nativeBases) {
+                metadataSites.add(base);
+                sourceOwners.add(base.getDeclarationModel());
+                reifiedNativeBases.add(base.getDeclarationModel());
+            }
+        }
         for (var checkedUnit : certificate.booleanUnits()) if (units.contains(checkedUnit)) {
             for (var item : checkedUnit.compilationUnit().getDeclarations()) {
                 if (!(item instanceof Tree.ClassDefinition syntax) || syntax.getExtendedType() == null) continue;
@@ -4472,10 +4484,17 @@ final class ScalarLowering {
         }
         var pending = new ArrayDeque<Tree.AnyMethod>();
         var demanded = Collections.newSetFromMap(new IdentityHashMap<Tree.AnyMethod, Boolean>());
+        var imports = new IdentityHashMap<Tree.AnyMethod, List<LibraryImport>>();
+        var dependents = new IdentityHashMap<Tree.AnyMethod, Set<Tree.AnyMethod>>();
         var demandVisitor = new Visitor() {
+            CheckedUnit importingSource;
+            Tree.AnyMethod checkedBody;
             private void demand(Declaration declaration) {
                 var method = libraryDeclarations.get(declaration);
-                if (method != null && demanded.add(method)) pending.addLast(method);
+                if (method == null) return;
+                if (checkedBody != null) dependents.computeIfAbsent(method,
+                        ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(checkedBody);
+                if (demanded.add(method)) pending.addLast(method);
             }
             @Override public void visit(Tree.AnnotationList annotations) {}
             @Override public void visit(Tree.BaseMemberExpression member) {
@@ -4483,12 +4502,20 @@ final class ScalarLowering {
                 super.visit(member);
             }
             @Override public void visit(Tree.ImportMemberOrType imported) {
-                demand(imported.getDeclarationModel());
+                var declaration = imported.getDeclarationModel();
+                var body = libraryDeclarations.get(declaration);
+                if (importingSource != null && body != null)
+                    imports.computeIfAbsent(body, ignored -> new ArrayList<>()).add(new LibraryImport(importingSource, imported));
+                demand(declaration);
                 super.visit(imported);
             }
         };
         demandVisitor.setExceptionHandler((e, n) -> { throw new IllegalStateException("Library selection failed", e); });
-        for (var u : checked.units()) visitDemand(u, demandVisitor);
+        for (var u : checked.units()) {
+            demandVisitor.importingSource = u;
+            visitDemand(u, demandVisitor);
+        }
+        demandVisitor.importingSource = null;
         while (!pending.isEmpty()) {
             var method = pending.removeFirst();
             var libraryUnit = declaringUnits.get(method);
@@ -4506,8 +4533,13 @@ final class ScalarLowering {
                 }
             });
             selectedOwners.computeIfAbsent(libraryUnit, key -> Collections.newSetFromMap(new IdentityHashMap<>())).add(method);
+            int before = diagnostics.size();
             syntax(method, libraryUnit.compilationUnit(), libraryUnit.sourceName(), docs, diagnostics);
+            if (diagnostics.subList(before, diagnostics.size()).stream().anyMatch(d ->
+                    d.severity() == Diagnostic.Severity.ERROR && d.origin() == Diagnostic.Origin.UNSUPPORTED))
+                failedLibraryFunctions.add(method);
             if (!units.contains(libraryUnit)) units.add(libraryUnit);
+            demandVisitor.checkedBody = method;
             method.visit(demandVisitor);
         }
         selectStoredRanges(checked.executableSpan(), units);
@@ -4574,7 +4606,17 @@ final class ScalarLowering {
             }
         }
         selectLinkedRuntimeObjects(units, runtime);
-        return lowerUnits(units, entry);
+        var application = lowerUnits(units, entry);
+        var failed = new ArrayDeque<>(failedLibraryFunctions);
+        while (!failed.isEmpty())
+            for (var dependent : dependents.getOrDefault(failed.removeFirst(), Set.of()))
+                if (failedLibraryFunctions.add(dependent)) failed.addLast(dependent);
+        for (var imported : imports.entrySet()) if (failedLibraryFunctions.contains(imported.getKey()))
+            for (var site : imported.getValue())
+                diagnostics.add(diagnostic(site.unit().sourceName(), site.site(), Diagnostic.Origin.UNSUPPORTED,
+                        "Imported declaration requires an executable checked JVM body: "
+                                + imported.getKey().getDeclarationModel().getName()));
+        return application;
     }
 
     private Application lowerUnits(List<CheckedUnit> units, EntryPoint entry) {
@@ -4687,7 +4729,9 @@ final class ScalarLowering {
                     else if (d instanceof Tree.AttributeGetterDefinition getter && nonReturningGetters.contains(getter.getDeclarationModel()))
                         values.add(topLevelBlockGetter(getter));
                     else reject(d, "Only top-level functions and admitted reference declarations are executable");
-                } catch (Rejected ignored) { /* Keep checking every supplied top-level declaration. */ }
+                } catch (Rejected ignored) {
+                    if (d instanceof Tree.AnyMethod method && libraryUnits.contains(u)) failedLibraryFunctions.add(method);
+                }
                 finally { loops.clear(); }
             }
         }

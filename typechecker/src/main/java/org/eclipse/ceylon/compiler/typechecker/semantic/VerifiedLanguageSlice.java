@@ -60,6 +60,7 @@ public final class VerifiedLanguageSlice {
     private final CheckedUnit iterationParent;
     private final List<CheckedUnit> callableContracts;
     private final List<CheckedUnit> booleanUnits;
+    private final CheckedUnit nativeBases;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
     private final List<VerifiedNumericUnit> numericProtocols;
@@ -86,7 +87,7 @@ public final class VerifiedLanguageSlice {
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
             List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations,
             List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects, CheckedUnit iterationParent,
-            List<CheckedUnit> callableContracts, List<CheckedUnit> booleanUnits,
+            List<CheckedUnit> callableContracts, List<CheckedUnit> booleanUnits, CheckedUnit nativeBases,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedSequences.Owner emptyIterator,
@@ -108,6 +109,7 @@ public final class VerifiedLanguageSlice {
         this.iterationParent = iterationParent;
         this.callableContracts = List.copyOf(callableContracts);
         this.booleanUnits = List.copyOf(booleanUnits);
+        this.nativeBases = nativeBases;
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
         this.numericProtocols = List.copyOf(numericProtocols);
@@ -396,6 +398,8 @@ public final class VerifiedLanguageSlice {
                 selected.contains(CALLABLE) ? callableContracts(language.units()) : List.of(),
                 language.units().stream().filter(unit -> selected.contains(unit.sourceName())
                         && BOOLEAN_SOURCES.stream().anyMatch(pin -> pin.source().equals(unit.sourceName()))).toList(),
+                language.units().stream().filter(unit -> unit.sourceName().equals(VerifiedNominalRuntime.Source.BASES.path()))
+                        .findFirst().orElse(null),
                 language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -564,6 +568,7 @@ public final class VerifiedLanguageSlice {
     public CheckedUnit iterationParent() { return iterationParent; }
     public List<CheckedUnit> callableContracts() { return callableContracts; }
     public List<CheckedUnit> booleanUnits() { return booleanUnits; }
+    public CheckedUnit nativeBases() { return nativeBases; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }

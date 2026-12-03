@@ -28,6 +28,7 @@ final class JavaEmitter {
     private String genericReturn;
     private Set<String> publishedProducerNames = Set.of();
     private NativeCallableSlots nativeCallableSlots;
+    private boolean reifiedLibraryOwner;
     private String publicOwner;
     private SourceLibrarySymbols.Linkage library;
     private boolean checkPlatformResult;
@@ -137,6 +138,11 @@ final class JavaEmitter {
 
     static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
             NativeCallableSlots nativeSlots) {
+        return emitLibrary(app, library, nativeSlots, Set.of());
+    }
+
+    static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
+            NativeCallableSlots nativeSlots, Set<String> reifiedOwners) {
         var output = new TreeMap<String, Output>();
         var cells = new TreeSet<String>();
         var producerNames = app.producers().stream().map(Producer::binding)
@@ -146,6 +152,7 @@ final class JavaEmitter {
             var emitter = libraryEmitter(library, owner.packageName());
             emitter.publishedProducerNames = producerNames;
             emitter.nativeCallableSlots = nativeSlots;
+            emitter.reifiedLibraryOwner = reifiedOwners.contains(owner.binaryName());
             var closures = nativeSlots != null && owner.shape() == SourceLibrarySymbols.Shape.INTERFACE ? List.<Closure>of()
                     : app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
             emitter.libraryObject(object, owner, closures);
@@ -210,8 +217,9 @@ final class JavaEmitter {
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
         var superclass = object.superclass() == null ? "" : " extends " + type(object.superclass());
-        var parents = owner.physicalParents().isEmpty() ? "" : (iface ? " extends " : " implements ")
-                + String.join(", ", owner.physicalParents().stream().map(this::logicalType).toList());
+        var parentTypes = new ArrayList<>(owner.physicalParents().stream().map(this::logicalType).toList());
+        if (reifiedLibraryOwner) parentTypes.add(reference("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType"));
+        var parents = parentTypes.isEmpty() ? "" : (iface ? " extends " : " implements ") + String.join(", ", parentTypes);
         var kind = iface ? "interface " : object.abstractClass() ? "abstract class " : "final class ";
         line(visibility(owner.shared()) + kind + declaration + superclass + parents + " {", object.location());
         emitCondition();
@@ -221,7 +229,19 @@ final class JavaEmitter {
             var parameters = new ArrayList<String>();
             for (int i = 0; i < object.parameters().size(); i++)
                 parameters.add(logicalType(constructor.get(i).type()) + " " + object.parameters().get(i).binding());
-            objectConstructor(object, owner.name(), singleton ? "private " : visibility(owner.shared()), parameters);
+            var descriptors = new ArrayList<String>();
+            if (reifiedLibraryOwner) {
+                var type = reference("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
+                for (int i = 0; i < owner.variables().size(); i++) {
+                    var binding = "$reified$" + i;
+                    descriptors.add(binding);
+                    line("private final " + type + " " + binding + ";", object.location());
+                }
+                line("@Override public " + type + " $getType$() { return " + type + ".klass(" + owner.name()
+                        + ".class, " + String.join(", ", descriptors) + "); }", object.location());
+                parameters.addAll(0, descriptors.stream().map(binding -> type + " " + binding).toList());
+            }
+            objectConstructor(object, owner.name(), singleton ? "private " : visibility(owner.shared()), parameters, descriptors);
             for (var state : object.state())
                 if (state.getter() != null) libraryMember(state.getter(), false);
             if (object.singleton() instanceof FirstAccessObject first)
@@ -790,6 +810,10 @@ final class JavaEmitter {
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
+        objectConstructor(object, name, visibility, parameters, List.of());
+    }
+
+    private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters, List<String> descriptors) {
         for (var state : object.state())
             line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
         line(visibility + name + "(" + String.join(", ", parameters) + ") {", object.location());
@@ -799,6 +823,8 @@ final class JavaEmitter {
             var arguments = invocation.arguments().stream().map(arg -> mapped(arg, expression(arg))).toList();
             line("super(" + String.join(", ", arguments) + ");", invocation.location());
         }
+        for (var descriptor : descriptors)
+            line("this." + descriptor + " = " + descriptor + ";", object.location());
         statements(object.initializer());
         line("}", null);
     }

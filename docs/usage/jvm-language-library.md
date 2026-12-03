@@ -476,6 +476,14 @@ published `Correspondence` bridge uses Java Long for the Integer key
 and retains the primitive long carrier at checked scalar boundaries.
 [Independent positional consumer and stock Java observers](../../cli/src/test/resources/programs/language-slice/public-positions)
 
+The standalone archive supplies the checked BaseIterator parent and its
+original Java AbstractIterator and AbstractArrayIterator subclasses.
+A Java implementation can override the native element read and pass its
+cursor to a separately compiled Ceylon Iterator consumer. Null remains
+data and the archive's canonical Finished remains exhaustion. The
+bounded descriptor API supports closed nominal types and unions.
+[Independent native cursor observer](../../cli/src/test/resources/programs/language-slice/native-base-iterators)
+
 ## Read the JVM runtime and system objects
 
 `--runtime-objects` or `LanguageLibraryBuilder.buildWithRuntimeObjects(Path)`
