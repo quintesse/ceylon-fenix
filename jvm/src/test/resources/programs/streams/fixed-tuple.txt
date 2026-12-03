@@ -1,0 +1,82 @@
+first
+second
+14
+seven
+2
+seven
+number
+nullable
+8
+missing
+null last
+first
+second
+out of bounds
+1
+11
+0
+10
+12
+tail null
+0
+12
+tuple string
+12
+12
+12
+12
+2
+12
+tuple null
+12
+tuple null
+13
+tuple string
+10
+1
+5
+12
+closed null
+head
+second
+tail
+3
+9
+10
+tail
+region
+head
+30
+10
+tuple
+12
+1
+0
+33
+-1
+35
+10
+9
+10
+again
+99
+5
+4
+again
+99
+5
+4
+42
+mixed
+head
+second
+fixed tail
+41
+head
+second
+reverse tail
+10
+second
+fixed tail
+head
+41

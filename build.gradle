@@ -23,6 +23,9 @@ subprojects {
     }
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        // Optional host I/O allowance; application/algorithmic runtime bounds stay unchanged.
+        if (providers.gradleProperty("fenixSourceLauncherTimeoutSeconds").isPresent())
+            systemProperty "fenix.test.sourceLauncherTimeoutSeconds", providers.gradleProperty("fenixSourceLauncherTimeoutSeconds").get()
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     }
 }

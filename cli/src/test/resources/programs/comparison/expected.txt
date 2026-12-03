@@ -1,0 +1,28 @@
+larger
+smaller
+equal
+true
+true
+false
+read
+down
+read
+same
+read
+up
+read
+arm below
+below
+read
+arm equal
+equal
+read
+arm above
+above
+numeric selector
+arm numeric below
+numeric below
+before failing switch
+failing selector
+chosen failure
+caught chosen arm

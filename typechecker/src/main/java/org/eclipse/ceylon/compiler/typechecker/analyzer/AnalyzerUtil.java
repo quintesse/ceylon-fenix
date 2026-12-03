@@ -1693,7 +1693,7 @@ public class AnalyzerUtil {
                     }
                 }
             }
-            String help = " (package must be present in supplied sources; binary dependency loading is not yet supported)";
+            String help = " (package must be present in supplied sources or explicitly supplied supported Java dependencies)";
             path.addError("package not found in imported modules: '" + 
                     nameToImport + "'" + help, 7000);
         }

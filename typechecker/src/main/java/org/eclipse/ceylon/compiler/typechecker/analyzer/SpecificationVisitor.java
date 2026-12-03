@@ -13,7 +13,6 @@ import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getL
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getLastExecutableStatement;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.getLastStatic;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAlwaysSatisfied;
-import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAtLeastOne;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isNeverSatisfied;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.message;
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.isEffectivelyBaseMemberExpression;
@@ -23,6 +22,11 @@ import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.isNativeHeade
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
@@ -92,38 +96,86 @@ public class SpecificationVisitor extends Visitor {
         inExtends = oie;
     }
     
-    private final class ContinueVisitor extends Visitor {
-                    @Override public void handleException(Exception exception, Node node) {
-                        throw new IllegalStateException("Nested semantic visitor failed at " + node.getNodeType(), exception);
-                    }
+    // Structural facts only: declaration-specific flow state stays on each visitor.
+    private record ContinueSummary(Tree.Continue last, Set<Tree.Continue> nodes) {}
 
+    private static final class ContinueVisitor extends Visitor {
+        @Override public void handleException(Exception exception, Node node) {
+            throw new IllegalStateException("Nested semantic visitor failed at " + node.getNodeType(), exception);
+        }
         Tree.Continue node;
-        boolean found;
-        Tree.Statement lastContinue;
-        ContinueVisitor(Tree.Statement lastContinue) {
-           this.lastContinue = lastContinue;
-           node = null;
-           found = false;
-        }
-        @Override
-        public void visit(Tree.Declaration that) {}
-        @Override
-        public void visit(Tree.WhileStatement that) {}
-        @Override
-        public void visit(Tree.ForStatement that) {}
-        @Override
-        public void visit(Tree.Continue that) {
+        final Set<Tree.Continue> nodes = Collections.newSetFromMap(new IdentityHashMap<>());
+        @Override public void visit(Tree.Declaration that) {}
+        @Override public void visit(Tree.WhileStatement that) {}
+        @Override public void visit(Tree.ForStatement that) {}
+        @Override public void visit(Tree.Continue that) {
             node = that;
-            if (that==lastContinue) {
-                found = true;
-            }
+            nodes.add(that);
         }
     }
-    
-    public SpecificationVisitor(Declaration declaration) {
-        this.declaration = declaration;
+
+    /** One compilation unit's final flow pass; never shared across units or checks. */
+    public static final class FlowFacts implements AutoCloseable {
+        private Tree.CompilationUnit root;
+        private boolean closed;
+        private final Map<Tree.Block, Boolean> returns = new IdentityHashMap<>();
+        private final Map<Tree.Block, Boolean> returnsOrBreaks = new IdentityHashMap<>();
+        private final Map<Tree.Statement, ContinueSummary> continues = new IdentityHashMap<>();
+
+        // Expression types are final throughout this unit's specification pass.
+        private final Map<Tree.ForClause, Boolean> nonemptyLoops = new IdentityHashMap<>();
+
+        private boolean isAtLeastOne(Tree.ForClause clause) {
+            requireOpen();
+            return nonemptyLoops.computeIfAbsent(clause, AnalyzerUtil::isAtLeastOne);
+        }
+
+        private FlowFacts() {}
+        public FlowFacts(Tree.CompilationUnit root) { this.root = Objects.requireNonNull(root); }
+        private void requireOpen() {
+            if (closed) throw new IllegalStateException("Flow facts are closed");
+        }
+        private void checkDeclaration(Declaration declaration) {
+            requireOpen();
+            if (root != null && declaration.getUnit() != root.getUnit())
+                throw new IllegalArgumentException("Flow facts belong to another compilation unit");
+        }
+        private void checkRoot(Tree.CompilationUnit unit, Declaration declaration) {
+            requireOpen();
+            if (root == null) root = unit;
+            if (root != unit) throw new IllegalArgumentException("Flow facts belong to another compilation unit");
+            checkDeclaration(declaration);
+        }
+        private ContinueSummary continues(Tree.Statement statement) {
+            requireOpen();
+            return continues.computeIfAbsent(statement, node -> {
+                ContinueVisitor visitor = new ContinueVisitor();
+                node.visit(visitor);
+                return new ContinueSummary(visitor.node, Collections.unmodifiableSet(visitor.nodes));
+            });
+        }
+        @Override public void close() {
+            closed = true;
+            root = null;
+            returns.clear();
+            returnsOrBreaks.clear();
+            continues.clear();
+            nonemptyLoops.clear();
+        }
     }
-    
+
+    private final FlowFacts flowFacts;
+    public SpecificationVisitor(Declaration declaration) { this(declaration, new FlowFacts()); }
+    public SpecificationVisitor(Declaration declaration, FlowFacts flowFacts) {
+        this.declaration = declaration;
+        this.flowFacts = Objects.requireNonNull(flowFacts);
+        flowFacts.checkDeclaration(declaration);
+    }
+    @Override public void visit(Tree.CompilationUnit that) {
+        flowFacts.checkRoot(that, declaration);
+        super.visit(that);
+    }
+
     private void declare() {
         declared = true;
     }
@@ -734,13 +786,12 @@ public class SpecificationVisitor extends Visitor {
         Tree.Continue last = null;
         Tree.Statement lastStatement = null;
         for (Tree.Statement st: that.getStatements()) {
-            ContinueVisitor cv = new ContinueVisitor(olc);
-            st.visit(cv);
-            if (cv.node!=null) {
-                last = cv.node;
+            ContinueSummary summary = flowFacts.continues(st);
+            if (summary.last()!=null) {
+                last = summary.last();
                 lastStatement = st;
             }
-            if (cv.found) {
+            if (olc!=null && summary.nodes().contains(olc)) {
                 olc = null;
                 olcs = null;
             }
@@ -852,7 +903,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (AnalyzerUtil.isAtLeastOne(fc)) {
                         return blockEndsInBreak(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -874,6 +925,17 @@ public class SpecificationVisitor extends Visitor {
     }
     
     private boolean blockEndsInReturnThrow(Tree.Block that) {
+        flowFacts.requireOpen();
+        if (that==null) return false;
+        Boolean value = flowFacts.returns.get(that);
+        if (value==null) {
+            value = computeBlockEndsInReturnThrow(that);
+            flowFacts.returns.put(that, value);
+        }
+        return value;
+    }
+
+    private boolean computeBlockEndsInReturnThrow(Tree.Block that) {
         if (that==null) {
             return false;
         }
@@ -923,7 +985,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (flowFacts.isAtLeastOne(fc)) {
                         return blockEndsInReturnThrow(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -941,6 +1003,17 @@ public class SpecificationVisitor extends Visitor {
     }
     
     private boolean blockEndsInReturnThrowBreak(Tree.Block that) {
+        flowFacts.requireOpen();
+        if (that==null) return false;
+        Boolean value = flowFacts.returnsOrBreaks.get(that);
+        if (value==null) {
+            value = computeBlockEndsInReturnThrowBreak(that);
+            flowFacts.returnsOrBreaks.put(that, value);
+        }
+        return value;
+    }
+
+    private boolean computeBlockEndsInReturnThrowBreak(Tree.Block that) {
         if (that==null) {
             return false;
         }
@@ -990,7 +1063,7 @@ public class SpecificationVisitor extends Visitor {
                 Tree.ForClause fc = fs.getForClause();
                 Tree.ElseClause ec = fs.getElseClause();
                 if (fc!=null) {
-                    if (isAtLeastOne(fc)) {
+                    if (flowFacts.isAtLeastOne(fc)) {
                         return blockEndsInReturnThrowBreak(fc.getBlock());
                     }
                     if (ec!=null) {
@@ -2410,7 +2483,7 @@ public class SpecificationVisitor extends Visitor {
                 allOuterLoopsBreak = aolb;
             }
         }
-        atLeastOneIteration = isAtLeastOne(forClause);
+        atLeastOneIteration = flowFacts.isAtLeastOne(forClause);
         boolean possiblyAssignedByForClause = 
                 possibly;
         boolean definitelyAssignedByForClause = 

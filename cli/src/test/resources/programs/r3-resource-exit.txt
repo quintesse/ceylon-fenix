@@ -1,0 +1,24 @@
+find
+select selected
+selected
+acquire selected
+acquire selected second
+obtain
+protected
+release failed
+destroy selected second failed
+destroy selected failed
+caught overflow
+true
+user finally
+find
+fallback
+select replacement
+7
+acquire replacement
+acquire replacement second
+obtain
+destroy replacement second failed
+destroy replacement failed
+caught obtain
+user finally

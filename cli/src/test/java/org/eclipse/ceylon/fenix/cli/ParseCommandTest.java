@@ -25,7 +25,7 @@ class ParseCommandTest {
                 inventory.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));
         }
     }
-    Run launch(String... args) throws Exception {
+    Run sourceLaunch(String... args) throws Exception {
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
         command.addAll(List.of(args));
@@ -38,13 +38,30 @@ class ParseCommandTest {
         builder.environment().remove("JAVA_TOOL_OPTIONS");
         builder.environment().remove("JDK_JAVA_OPTIONS");
         var process = builder.start();
-        if (!process.waitFor(30, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source-launch command timed out"); }
+        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 30L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source-launch command timed out"); }
         return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
+    }
+    Run launch(String... args) throws Exception {
+        var resolved = new ArrayList<String>();
+        for (var arg : args) resolved.add(arg.startsWith("--") ? arg : dir.resolve(arg).toString());
+        var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
+        int exit = ParseCommand.run(resolved.toArray(String[]::new), new PrintStream(out), new PrintStream(err));
+        return new Run(exit, out.toString(), err.toString());
+    }
+    @Test void isolatedSourceLauncherPreservesStatusStreamsAndLocations() throws Exception {
+        var valid = sourceLaunch(fixture("import absent.pkg { Thing } shared void run(){missing();}").toString());
+        assertEquals(0, valid.exit, valid.err); assertEquals("", valid.err);
+        assertTrue(valid.out.contains("syntax only"));
+        var invalid = sourceLaunch(fixture("shared void run( {").toString());
+        assertEquals(1, invalid.exit); assertEquals("", invalid.out);
+        assertTrue(invalid.err.matches("(?s).*input\\.ceylon:1:[1-9][0-9]*: error:.*"), invalid.err);
+        assertEquals(2, sourceLaunch("missing.ceylon").exit);
+        assertFalse(Files.exists(home.resolve(".ceylon")));
     }
     Path fixture(String source) throws Exception {
         return Files.writeString(dir.resolve("input.ceylon"), source, StandardCharsets.UTF_8);
     }
-    @Test void actualSourceLauncherAcceptsValidUnresolvedUnicodeAndWarnings() throws Exception {
+    @Test void commandAcceptsValidUnresolvedUnicodeAndWarnings() throws Exception {
         for (String source : List.of("shared void run() { print(\"Hello\"); }", "",
                 "import missing.pkg { Thing } shared void café() { nonexistent(\"世界\"); }",
                 "module demo \"1.0\" { import absent \"2.0\"; }",
@@ -56,7 +73,7 @@ class ParseCommandTest {
         assertEquals(0, warning.exit, warning.err); assertTrue(warning.err.contains(": warning: ")); assertFalse(warning.out.isEmpty());
         assertFalse(Files.exists(home.resolve(".ceylon")));
     }
-    @Test void actualSourceLauncherRejectsSyntaxAndLexerFailures() throws Exception {
+    @Test void commandRejectsSyntaxAndLexerFailures() throws Exception {
         for (String source : List.of("shared void run( { }", "shared void run() { print(1) }",
                 "shared void run() {} }", "shared void run() { print(\"unterminated); }",
                 "\u0001shared void run() {}", "shared void run() { print(\"Hello \\{name\u0001}\"); }")) {
@@ -65,7 +82,7 @@ class ParseCommandTest {
             assertFalse(r.err.contains("\u0001"));
         }
     }
-    @Test void actualSourceLauncherUsageAndInputContract() throws Exception {
+    @Test void commandUsageAndInputContract() throws Exception {
         assertEquals(0, launch("--help").exit);
         assertTrue(launch("--help").out.contains("Usage:"));
         assertEquals(2, launch().exit);
@@ -113,7 +130,7 @@ class ParseCommandTest {
         assertEquals(2, missing.exit);
         assertEquals("", missing.out);
     }
-    @Test void actualSourceLauncherRecoversTruncatedPatternWithAndWithoutAst() throws Exception {
+    @Test void commandRecoversTruncatedPatternWithAndWithoutAst() throws Exception {
         var input = fixture("shared void run() { value [a,");
         var ordinary = launch(input.toString());
         assertEquals(1, ordinary.exit, ordinary.err);

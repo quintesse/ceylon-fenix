@@ -23,3 +23,35 @@ tasks.named('test') {
 
 tasks.register('prepareCompiler') { dependsOn stage }
 tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }
+
+// Complete pinned export for the selected JVM leaves witness. Keep these out of the staged compiler.
+tasks.named('processTestResources') {
+    from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
+        into 'org/eclipse/ceylon/fenix/pinned-language'
+    }
+}
+
+// One maintained oracle is shared by API and relocated source-launch tests.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/text-predicates')) {
+        into 'programs/text-predicates'
+    }
+}
+
+// Public API and relocated CLI share the approved practical-number oracle.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/practical-numbers')) { into 'programs/practical-numbers' }
+}
+
+// Share M31's accepted oracle between API and isolated product executions.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/protocols')) {
+        into 'programs/protocols'
+        rename 'success.ceylon', 'run.ceylon'
+    }
+}
+
+// Source protocol execution shares one oracle with the JVM behavior family.
+tasks.named('processTestResources') {
+    from(rootProject.file('jvm/src/test/resources/programs/streams')) { into 'programs/streams' }
+}

@@ -3,6 +3,7 @@ package org.eclipse.ceylon.compiler.typechecker.semantic;
 import java.util.List;
 import org.eclipse.ceylon.compiler.typechecker.analyzer.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
+import org.eclipse.ceylon.model.typechecker.context.TypeCache;
 import org.eclipse.ceylon.model.typechecker.model.*;
 
 /** Phase barriers follow the ordinary legacy frontend; no module loader is involved. */
@@ -31,10 +32,22 @@ final class SemanticPipeline {
         }
     }
 
-    static void remaining(List<CheckedUnit> batch) {
+    static void imports(List<CheckedUnit> batch) {
+        for (var unit : batch) visit(unit.compilationUnit(), new ImportVisitor(null));
+    }
+    static void remaining(List<CheckedUnit> batch) { imports(batch); afterImports(batch); }
+    static void remainingBundledBootstrap(List<CheckedUnit> batch) {
+        imports(batch);
+        refine(batch);
+        TypeCache.doWithCaching(() -> expressionsAndFlow(batch));
+    }
+    static void afterImports(List<CheckedUnit> batch) {
+        refine(batch);
+        expressionsAndFlow(batch);
+    }
+    private static void refine(List<CheckedUnit> batch) {
         for (var unit : batch) {
             var root = unit.compilationUnit();
-            visit(root, new ImportVisitor(null));
             visit(root, new DefaultTypeArgVisitor());
             visit(root, new SupertypeVisitor(false));
             visit(root, new TypeVisitor(null));
@@ -47,6 +60,8 @@ final class SemanticPipeline {
             visit(root, new InheritanceVisitor());
             visit(root, new RefinementVisitor());
         }
+    }
+    private static void expressionsAndFlow(List<CheckedUnit> batch) {
         for (var unit : batch) {
             var root = unit.compilationUnit();
             Type.resetDepth(-100);
@@ -59,10 +74,12 @@ final class SemanticPipeline {
             var root = unit.compilationUnit();
             visit(root, new TypeHierarchyVisitor());
             visit(root, new ControlFlowVisitor());
-            for (var declaration : root.getUnit().getDeclarations()) {
-                if (declaration.getName() != null || declaration instanceof Constructor) {
-                    visit(root, new SpecificationVisitor(declaration));
-                    if (declaration instanceof TypeDeclaration type) visit(root, new SelfReferenceVisitor(type));
+            try (var flowFacts = new SpecificationVisitor.FlowFacts(root)) {
+                for (var declaration : root.getUnit().getDeclarations()) {
+                    if (declaration.getName() != null || declaration instanceof Constructor) {
+                        visit(root, new SpecificationVisitor(declaration, flowFacts));
+                        if (declaration instanceof TypeDeclaration type) visit(root, new SelfReferenceVisitor(type));
+                    }
                 }
             }
         }

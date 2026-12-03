@@ -55,6 +55,57 @@ class TypecheckerTest {
         assertTrue(result.diagnostics().stream().allMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC));
     }
 
+    @Test void nestedFlowFactsPreserveDeclarationDiagnosticsAcrossUnitsAndChecks() {
+        var valid = new SourceUnit("good.ceylon", "good", """
+            void loops(Boolean b){Integer a;Integer c;for(i in 1..3){if(b){continue;}a=i;c=i;break;}print(a);print(c);}
+            void inner(Boolean b){Integer x;for(i in 1..2){for(j in 1..2){if(b){continue;}}x=i;break;}print(x);}
+            Integer choose(Boolean a,Boolean b){Integer n;if(a){if(b){n=1;}else{return 2;}}else{throw Exception("x");}return n;}
+            Integer switched(Boolean b){Integer x;switch(b)case(true){x=1;}case(false){return 2;}return x;}
+            """);
+        var invalid = new SourceUnit("flow.ceylon", "flow",
+            "void run(Boolean b){Integer a;Integer c;while(b){if(b){a=1;continue;}else{c=2;break;}}print(a);print(c);}"
+            + "void adjacent(){Integer a;a=1;print(a);}\n"
+            + "void guaranteed({Integer+} items) { Integer n; for (i in items) { n=i; break; } print(n); }\n"
+            + "void maybe({Integer*} items) { Integer n; for (i in items) { n=i; break; } print(n); }");
+        var expected = List.of(
+            new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 56,
+                "value is neither variable nor late and is not definitely unspecified in loop: 'a'", 803),
+            new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 93,
+                "not definitely specified: 'a' has not been assigned a value by every conditional branch", 0),
+            new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 1, 102,
+                "not definitely specified: 'c' has not been assigned a value by every conditional branch", 0),
+            new Diagnostic("flow.ceylon", Diagnostic.Severity.ERROR, Diagnostic.Origin.SEMANTIC, 3, 82,
+                "not definitely specified: 'n' has not been assigned a value by every conditional branch", 0));
+        var first = CeylonTypechecker.check(List.of(valid, invalid));
+        var second = CeylonTypechecker.check(List.of(invalid, valid));
+        assertTrue(first.analysisCompleted()); assertFalse(first.successful());
+        assertEquals(expected, first.diagnostics()); assertEquals(expected, second.diagnostics());
+        assertNotSame(first.units().getFirst().compilationUnit(), second.units().getFirst().compilationUnit());
+    }
+
+    @Test void structuralFlowFactsRejectCrossUnitAndClosedReuse() {
+        var checked = CeylonTypechecker.check(List.of(
+            new SourceUnit("a.ceylon", "a", "void alpha(){Integer n;n=1;print(n);}"),
+            new SourceUnit("b.ceylon", "b", "void beta(){Integer n;n=2;print(n);}")));
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+        var a = checked.units().getFirst().compilationUnit();
+        var b = checked.units().getLast().compilationUnit();
+        var declaration = a.getDeclarations().getFirst().getDeclarationModel();
+        var other = b.getDeclarations().getFirst().getDeclarationModel();
+        var facts = new org.eclipse.ceylon.compiler.typechecker.analyzer.SpecificationVisitor.FlowFacts(a);
+        assertThrows(IllegalArgumentException.class,
+            () -> new org.eclipse.ceylon.compiler.typechecker.analyzer.SpecificationVisitor(other, facts));
+        var visitor = new org.eclipse.ceylon.compiler.typechecker.analyzer.SpecificationVisitor(declaration, facts);
+        assertThrows(IllegalStateException.class, () -> SemanticPipeline.visit(b, visitor));
+        assertDoesNotThrow(() -> SemanticPipeline.visit(a, visitor));
+        facts.close();
+        assertThrows(IllegalStateException.class,
+            () -> new org.eclipse.ceylon.compiler.typechecker.analyzer.SpecificationVisitor(declaration, facts));
+        assertThrows(IllegalStateException.class, () -> SemanticPipeline.visit(a, visitor));
+        assertDoesNotThrow(() -> SemanticPipeline.visit(a,
+            new org.eclipse.ceylon.compiler.typechecker.analyzer.SpecificationVisitor(declaration)));
+    }
+
     @Test void missingPackagesNeverDiscoverExternalDependencies() {
         for (var pkg : List.of("java.lang", "omitted.local")) {
             var result = check("import " + pkg + " { Thing } shared void run() {}");

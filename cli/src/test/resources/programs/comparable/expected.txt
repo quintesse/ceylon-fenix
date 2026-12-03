@@ -1,0 +1,165 @@
+negative
+true
+negative
+negated
+3
+positive
+1
+positive
+negative
+-1
+positive
+negative
+0
+left
+right
+negated
+plus
+positive
+negative
+true
+negated
+plus
+positive
+negative
+true
+negated
+plus
+positive
+true
+0
+true
+6
+5
+8
+left
+right
+neg
+add
+9
+neg
+add
+9
+add
+15
+mul
+36
+div
+4
+neg
+-3
+true
+mul
+36
+add
+15
+compare
+smaller
+compare
+true
+compare
+true
+compare
+true
+compare
+false
+left
+right
+compare
+larger
+compare
+true
+compare
+true
+compare
+false
+override
+false
+false
+left
+right
+1
+true
+left
+right
+2
+true
+2
+true
+left
+right
+eq hi
+cmp lo
+true
+eq lo
+cmp hi
+true
+eq lo
+cmp tie
+true
+eq lo
+cmp tie
+true
+eq odd
+true
+eq odd
+true
+make up
+make down
+ready
+arg L
+arg R
+up L
+up R
+cmp 1 2
+true
+arg L
+arg R
+down R
+down L
+cmp 2 1
+true
+arg A
+arg B
+up A
+up B
+cmp 3 3
+true
+references ready
+true
+true
+text
+echo
+true
+cmp 2 1
+true
+make ref
+ref x
+ref y
+cmp 1 2
+true
+make one
+make two
+ready
+L
+R
+first 1
+first 2
+smaller
+L
+R
+first 2
+first 2
+second 8
+second 3
+larger
+L
+R
+first 2
+first 2
+second 8
+second 8
+equal
+L
+R
+equal

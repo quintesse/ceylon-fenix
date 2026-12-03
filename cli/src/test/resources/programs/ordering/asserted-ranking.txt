@@ -1,0 +1,38 @@
+read label
+read token
+positive 2
+equals new
+compare baseline
+minimum new
+equals new
+compare baseline
+maximum baseline
+cleanup
+read label
+read token
+positive 3
+equals tie
+compare baseline
+minimum tie
+equals tie
+compare baseline
+maximum tie
+cleanup
+read label
+cleanup
+invalid
+read label
+read token
+cleanup
+invalid
+read label
+read token
+positive 0
+cleanup
+invalid
+left
+right
+equals odd
+shortcut right
+argument failed
+true

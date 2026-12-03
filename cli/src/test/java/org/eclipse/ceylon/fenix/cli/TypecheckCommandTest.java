@@ -32,7 +32,7 @@ class TypecheckCommandTest {
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
         for (var key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) builder.environment().remove(key);
         var process = builder.start();
-        if (!process.waitFor(45, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source launcher timed out"); }
+        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source launcher timed out"); }
         return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
     }
     // Exercise option/report combinations in-process. Resolve fixture paths explicitly;
@@ -70,14 +70,35 @@ class TypecheckCommandTest {
         assertEquals(2, missing.exit); assertEquals("", missing.out);
         assertFalse(Files.exists(home.resolve(".ceylon")));
         try (var jar = new JarFile(lib.resolve("typechecker-0.1.0.jar").toFile())) {
-            var resources = jar.stream().filter(e -> e.getName().endsWith(".ceylon")).toList();
-            assertEquals(200, resources.size());
-            assertNotNull(jar.getEntry("org/eclipse/ceylon/fenix/bootstrap/sources.txt"));
+            var prefix = "org/eclipse/ceylon/fenix/bootstrap/";
+            var packaged = new HashSet<>(jar.stream().map(JarEntry::getName)
+                    .filter(name -> name.endsWith(".ceylon")).toList());
+            var bases = prefix + "ceylon/language/impl/bases.ceylon";
+            assertEquals(208, packaged.size());
+            assertTrue(packaged.remove(bases), bases);
+            for (var descriptor : List.of("module.ceylon", "package.ceylon", "impl/package.ceylon",
+                    "meta/package.ceylon", "meta/declaration/package.ceylon", "meta/model/package.ceylon",
+                    "serialization/package.ceylon")) {
+                var resource = prefix + "ceylon/language/" + descriptor;
+                assertTrue(packaged.remove(resource), resource);
+            }
+            try (var manifest = jar.getInputStream(jar.getJarEntry(prefix + "sources.txt"))) {
+                var ordinary = new String(manifest.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+                assertEquals(200, ordinary.size());
+                assertEquals(packaged, new HashSet<>(ordinary.stream().map(name -> prefix + name).toList()));
+            }
         }
     }
     @Test void errorsAndUnsupportedConstructsExitOne() throws Exception {
-        for (var text : List.of("shared void run() { missing(); }", "shared void run() { Integer n = \"bad\"; }",
-                "shared void run( {", "module demo \"1\" {}", "native shared void run();",
+        var unresolved = fixture("errors/unknown/missing.ceylon", "shared void run() { missing(); }");
+        var mismatch = fixture("errors/type/mismatch.ceylon", "shared void run() { Integer n = \"bad\"; }");
+        var rejected = command("--source-root", "errors", unresolved.toString(), mismatch.toString());
+        assertEquals(1, rejected.exit, rejected.err);
+        assertEquals("", rejected.out);
+        for (var source : List.of(unresolved, mismatch))
+            assertTrue(rejected.err.lines().anyMatch(line -> line.contains(source.getFileName() + ":1:")
+                    && line.contains(": error: ")), rejected.err);
+        for (var text : List.of("shared void run( {", "module demo \"1\" {}", "native shared void run();",
                 "shared void run() { dynamic { missing(); } }")) {
             var result = command(fixture("bad.ceylon", text).toString());
             assertEquals(1, result.exit, result.err); assertEquals("", result.out); assertTrue(result.err.contains(": error: "));
@@ -86,14 +107,14 @@ class TypecheckCommandTest {
     @Test void crossPackageSourcesAndRootContainment() throws Exception {
         fixture("src/helper/answer.ceylon", "shared Integer answer() => 42;");
         fixture("src/run.ceylon", "import helper { answer } shared void run() { print(answer()); }");
-        var result = launch("--source-root", "src", "src/run.ceylon", "src/helper/answer.ceylon");
+        var result = command("--source-root", "src", "src/run.ceylon", "src/helper/answer.ceylon");
         assertEquals(0, result.exit, result.err); assertTrue(result.out.contains("Typechecked 2"));
-        assertEquals(1, launch("--source-root", "src", "src/run.ceylon").exit);
-        assertEquals(1, launch("src/run.ceylon", "src/helper/answer.ceylon").exit);
+        assertEquals(1, command("--source-root", "src", "src/run.ceylon").exit);
+        assertEquals(1, command("src/run.ceylon", "src/helper/answer.ceylon").exit);
         fixture("outside.ceylon", "shared void outside() {}");
-        assertEquals(2, launch("--source-root", "src", "outside.ceylon").exit);
+        assertEquals(2, command("--source-root", "src", "outside.ceylon").exit);
         // Operands are working-directory relative, not root-relative.
-        assertEquals(2, launch("--source-root", "src", "run.ceylon").exit);
+        assertEquals(2, command("--source-root", "src", "run.ceylon").exit);
         for (var folder : List.of("if", "a.b", "Upper", "ceylon/language")) {
             fixture("src/" + folder + "/x.ceylon", "shared void x() {}");
             assertEquals(2, command("--source-root", "src", "src/" + folder + "/x.ceylon").exit, folder);

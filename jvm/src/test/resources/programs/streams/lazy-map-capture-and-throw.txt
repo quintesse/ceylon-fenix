@@ -1,0 +1,6 @@
+mapped 0
+pull 10
+yield 11
+pull 20
+caught 2
+after 2

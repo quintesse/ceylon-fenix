@@ -1,0 +1,2094 @@
+true
+false
+2
+false
+true
+0
+false
+true
+4
+2
+true
+false
+true
+false
+true
+false
+null item
+tail
+2
+true
+false
+true
+6
+seed123
+16
+17
+3
+14
+9007199254740999
+-9223372036854775808
+-0.0
+true
+255
+false
+2
+2
+true
+true
+null result
+null object result
+true
+empty null
+x123
+6
+empty
+1
+step
+step
+123
+6
+null seed
+absent
+absent
+absent
+reduce receiver
+reduce argument
+actual reduce
+step
+45
+actual reduce
+step
+45
+reduce receiver
+retained reduce
+reduce argument
+actual reduce
+step
+45
+true
+19
+true
+integer seed
+float partial
+-Infinity
+union operand
+3
+union operand
+-Infinity
+7
+empty
+after update
+empty
+false
+false
+5
+boolean complement absent
+false
+9
+null case
+false
+5
+false
+5
+6
+7
+true
+null case
+8
+true
+false
+created
+9
+3
+2
+created
+source
+20
+40
+source
+20
+40
+1
+2
+packaged
+factory
+iterator
+acquired
+next
+guard
+next
+guard
+yield
+20
+next
+guard
+next
+true
+next
+true
+iterator
+next
+next
+next
+next
+true
+0
+11
+12
+11
+12
+11
+11
+12
+12
+21
+22
+21
+true
+1
+2
+3
+true
+4
+6
+8
+2
+false
+true
+255
+9007199254740993
+-0.0
+true
+NaN
+false
+null yield
+tail
+true
+true
+null reference
+true
+0
+9
+false
+receiver
+retained
+callback argument
+actual filter
+2
+receiver
+callback argument
+actual filter
+2
+actual value filter
+1
+2
+actual filter
+1
+2
+true
+true
+true
+null concrete stream
+1
+2
+1
+2
+nested packaged
+outer acquired
+inner source
+inner yield
+inner yield
+inner yield
+inner yield
+4
+inner source
+inner yield
+inner yield
+inner yield
+inner yield
+inner yield
+5
+true
+factory
+mapper factory
+mapped
+iterator
+mapped iterator acquired
+next
+mapper
+1
+next
+mapper
+2
+next
+mapper
+3
+next
+true
+next
+true
+iterator
+next
+mapper
+next
+mapper
+next
+mapper
+next
+again123
+0
+1
+2
+3
+true
+2
+4
+2
+mapped null text
+tail!
+mapped null reference
+true
+true
+true
+255
+9007199254740993
+-0.0
+true
+NaN
+false
+2
+2
+3
+default project 1
+map receiver
+actual map
+1
+actual map
+1
+map receiver
+map retained
+actual map
+1
+length fast paths
+true
+false
+length greater than zero
+length iterator
+1
+true
+length equal
+length iterator
+1
+2
+3
+false
+length iterator
+1
+2
+false
+length less than
+length iterator
+1
+2
+3
+true
+false
+true
+actual longer
+false
+actual shorter
+true
+actual longer
+false
+actual shorter
+true
+length receiver
+longer retained
+actual longer
+false
+length receiver
+shorter retained
+actual shorter
+true
+true
+false
+2
+2
+2
+2
+2
+2
+2
+2
+2
+1
+2
+1
+2
+element access
+10
+20
+30
+absent
+0
+11
+absent
+absent
+absent
+absent
+absent
+false
+-0.0
+0
+non-null text
+null reference first
+true
+true
+null head
+access iterator
+pull 1
+absent
+indexed present
+access iterator
+pull 1
+pull 2
+early
+indexed null
+access iterator
+pull 1
+absent
+indexed missing
+access iterator
+pull 1
+pull 2
+pull 3
+pull 4
+pull 5
+absent
+indexed negative
+access iterator
+pull 1
+pull 2
+pull 3
+pull 4
+pull 5
+absent
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+first version
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+changing pull
+second version
+changing iterator 1
+changing pull
+changing iterator 2
+changing pull
+changing pull
+absent
+actual first
+91
+actual index
+92
+actual first
+actual iterator
+91
+access receiver
+index retained
+actual index
+93
+find first
+access iterator
+pull 1
+pull 2
+match early
+early
+find last
+access iterator
+pull 1
+pull 2
+match early
+pull 3
+pull 4
+match late
+pull 5
+late
+find miss
+access iterator
+pull 1
+pull 2
+miss early
+pull 3
+pull 4
+miss late
+pull 5
+absent
+last miss
+access iterator
+pull 1
+pull 2
+miss early
+pull 3
+pull 4
+miss late
+pull 5
+absent
+source guard
+miss tail
+actual find
+match early
+actual hit
+actual findLast
+match late
+actual last hit
+actual find
+match early
+actual hit
+actual findLast
+match late
+actual last hit
+search receiver
+find retained
+actual find
+match early
+actual hit
+search receiver
+findLast retained
+actual findLast
+match late
+actual last hit
+4
+coalesced numbers
+3
+absent
+1
+3
+4
+3
+1
+3
+3
+absent
+absent
+search 0
+0
+search 0
+0
+2
+3
+absent
+true
+3
+true
+3
+0
+1
+coalesced carriers
+false
+-Infinity
+255
+tail
+true
+absent
+0
+absent
+true
+coalesced dispatch
+coalesced receiver
+actual coalesced
+concrete read
+1
+coalesced receiver
+actual coalesced
+exact read
+1
+2
+presence constructed
+factory
+iterator
+factory
+iterator
+presence acquired
+next
+presence 1
+presence yield 1
+10
+next
+presence 1
+presence yield 1
+10
+next
+presence 2
+next
+presence 3
+presence yield 3
+30
+next
+true
+next
+true
+next
+presence 2
+next
+presence 3
+presence yield 3
+30
+next
+true
+coalesced constructed
+length iterator
+1
+2
+text
+3
+length iterator
+1
+2
+text
+3
+5
+receiver
+replacement
+made
+1
+missing
+3
+1
+missing
+3
+replacement
+map override
+mapped
+map cursor
+missing
+0
+missing
+map override
+listed map constructed
+listed map fallback
+7
+replacement override
+replacement override
+direct
+0
+direct
+bound
+0
+bound
+listed constructed
+listed initialized
+listed 9
+9
+listed 9
+9
+absent
+listed 41
+41
+true
+true
+absent
+listed 42
+42
+1
+missing
+3
+6
+nil
+nil
+7
+true
+false
+12
+true
+true
+true
+direct nil
+direct nil
+retained nil
+retained nil
+false
+true
+2
+2
+mapped nil
+mapped nil
+true
+2
+7
+nil coercion
+absent
+nil coercion
+absent item
+virtual null map
+direct replacement
+direct replacement
+virtual null map
+9
+9
+virtual null any
+true
+virtual null any
+false
+virtual null fold
+4
+virtual null fold
+6
+declared first
+empty mixed iterator
+declared first
+42
+empty mixed shortcut iterator
+42
+stored first initialized
+88
+88
+constructor first initialized
+99
+99
+virtual text map
+direct map fallback
+present
+virtual text map
+31
+present
+virtual text replacement
+direct text fallback
+present
+virtual text replacement
+32
+present
+before pulls
+pull one
+1
+pull two
+2
+pull three
+3
+pull one
+1
+pull two
+2
+pull three
+3
+4
+5
+6
+7
+nonempty null
+8
+null-only payload
+9
+10
+10
+pull one
+1
+one iterator
+one pull
+7
+one iterator
+one pull
+8
+one iterator
+one pull
+9
+virtual nonempty first
+31
+virtual nonempty first
+31
+null payload
+null-only first
+coalesced absent
+one iterator
+one pull
+one pull
+filter absent
+virtual nonempty map
+virtual replacement
+pull one
+pull two
+append digit
+pull three
+append digit
+123
+one iterator
+one pull
+one pull
+7
+retained nonempty reduce
+pull one
+pull two
+append digit
+pull three
+append digit
+123
+4
+pull one
+pull two
+step
+pull three
+step
+123
+nonempty reduce receiver
+reduce argument
+actual nonempty reduce
+step
+45
+nonempty reduce receiver
+retained nonempty virtual reduce
+reduce argument
+actual nonempty reduce
+step
+45
+actual nonempty reduce
+step
+45
+null seed
+join nullable
+join nullable
+nulltextnull
+null result
+array argument
+one iterator
+one pull
+one pull
+false
+1
+7
+7
+false
+true
+true
+false
+true
+true
+0
+3
+array null
+4
+true
+true
+42
+sequences
+false
+sequence null
+7
+sequence null
+sequence null
+sequence null
+sequence null
+false
+5
+sequence null
+sequence null
+sequence null
+3
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+2
+sequence null
+3
+true
+sequence null
+false
+3
+3
+4
+3
+3
+true
+false
+false
+true
+5
+sequence null
+3
+sequence null
+4
+sequence null
+sequence null
+3
+sequence null
+4
+sequence null
+3
+4
+99
+3
+99
+4
+99
+true
+0
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+0
+false
+true
+sequence null
+sequence null
+false
+false
+true
+true
+0
+sequence null
+true
+false
+sequence null
+sequence null
+sequence null seed
+true
+sequence loop else
+inherited snapshot
+snapshot iterator
+snapshot pull
+snapshot pull
+snapshot pull
+first replay
+3
+4
+second replay
+3
+4
+3
+0
+2
+2
+2
+2
+2
+true
+false
+1
+null element
+inferred null element
+snapshot receiver
+bound snapshot
+virtual snapshot
+55
+56
+virtual snapshot
+55
+56
+49
+indexed snapshots
+4
+7
+sequence null
+7
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+sequence null
+7
+sequence null
+sequence null
+index receiver
+index key
+4
+index receiver
+index key
+7
+empty index receiver
+index key
+sequence null
+empty index receiver
+sequence null
+7
+sequence null
+empty index receiver
+index key
+sequence null
+index receiver
+bound lookup
+index key
+7
+index key
+sequence null
+empty index receiver
+index key
+sequence null
+4
+index fallback
+-1
+index fallback
+-1
+true
+true
+eager selection
+selection receiver
+bound selection
+selection argument
+snapshot iterator
+snapshot pull
+3
+snapshot pull
+4
+snapshot pull
+saved selection
+4
+4
+4
+selection argument
+snapshot iterator
+snapshot pull
+3
+snapshot pull
+4
+snapshot pull
+1
+1
+selected null
+indexed null
+true
+true
+true
+empty index receiver
+selection argument
+true
+empty index receiver
+selection argument
+true
+true
+true
+true
+actual filter from select
+actual sequence after filter
+true
+actual select
+true
+true
+selection argument
+actual select
+51
+true
+true
+51
+one-ended slices
+7
+9
+4
+7
+3
+3
+true
+true
+true
+true
+index receiver
+index key
+2
+index receiver
+index key
+1
+wide slice receiver
+bound suffix
+index key
+sequence null
+7
+index key
+3
+wide slice receiver
+bound prefix
+index key
+4
+sequence null
+index key
+4
+7
+true
+2
+true
+empty index receiver
+index key
+true
+empty index receiver
+index key
+true
+empty index receiver
+bound empty prefix
+index key
+true
+true
+prefix null
+true
+suffix null
+union slice methods
+4
+sequence null
+sequence null
+7
+-1
+4
+sequence null
+sequence null
+7
+4
+7
+true
+3
+4
+8
+-1
+-1
+-1
+true
+0
+-1
+-2
+inclusive spans
+2
+4
+sequence null
+2
+7
+sequence null
+2
+4
+sequence null
+2
+7
+sequence null
+1
+sequence null
+true
+true
+true
+true
+3
+4
+sequence null
+7
+3
+7
+sequence null
+4
+span receiver
+bracket from
+bracket to
+3
+7
+sequence null
+4
+span receiver
+direct from
+direct to
+3
+4
+sequence null
+7
+span receiver
+bound span
+retained from
+retained to
+2
+sequence null
+4
+second from
+second to
+2
+sequence null
+7
+empty index receiver
+bound empty span
+empty from
+empty to
+true
+sequence null
+7
+7
+sequence null
+7
+2
+-1
+0
+measured slices
+2
+4
+sequence null
+2
+sequence null
+9
+2
+4
+sequence null
+3
+4
+sequence null
+9
+true
+true
+true
+true
+true
+true
+true
+1
+9
+true
+span receiver
+bracket start
+bracket length
+1
+4
+span receiver
+direct start
+direct length
+1
+9
+span receiver
+bound measure
+retained start
+retained length
+1
+sequence null
+second start
+second length
+2
+sequence null
+9
+empty index receiver
+bound empty measure
+empty start
+empty length
+true
+2
+4
+sequence null
+sequence null
+9
+sequence null
+9
+9
+1
+9
+0
+-1
+0
+-1
+sequence positions
+true
+-1
+false
+-1
+9
+true
+true
+false
+false
+false
+false
+4
+-1
+-1
+-1
+-1
+4
+9
+true
+5
+-1
+true
+true
+position receiver
+direct defines key
+true
+position receiver
+direct reverse key
+9
+position receiver
+bound defines
+retained defines key
+true
+second defines key
+false
+position receiver
+bound reverse
+retained reverse key
+-1
+second reverse key
+4
+empty index receiver
+empty defines key
+false
+empty index receiver
+empty reverse key
+sequence null
+empty index receiver
+bound empty reverse
+retained empty key
+sequence null
+true
+9
+true
+4
+false
+-1
+false
+-1
+true
+42
+chained Integer comparisons
+false
+true
+false
+true
+true
+true
+middle
+lower
+upper
+true
+middle skipped
+lower skipped
+false
+middle reaches region
+lower reaches region
+upper region
+false
+array collect
+collect receiver
+collect factory
+4
+7
+saved
+null
+7
+true
+false
+null
+7
+null
+7
+collect receiver
+collect factory
+true
+collect receiver
+bound collect
+first null
+last null
+2
+collect factory
+4
+7
+2
+input null
+7
+true
+true
+true
+sequence collect window
+4
+7
+saved
+true
+null
+null
+7
+null
+7
+sequence collect receiver
+collect factory
+4
+7
+2
+sequence collect receiver
+collect factory
+true
+sequence collect receiver
+bound sequence collect
+collect factory
+4
+7
+2
+2
+sequence collect receiver
+collect factory
+true
+first null
+last null
+3
+empty collect receiver
+collect factory
+true
+empty collect receiver
+bound empty collect
+collect factory
+true
+true
+true
+true
+true
+4
+7
+null
+7
+2
+0
+source member
+nonempty map
+listed mapped
+1
+2
+null first
+2
+1
+null
+2
+2
+bound map
+source mapped
+map iterator
+1
+null
+2
+2
+map iterator
+1
+2
+null first
+2
+true
+stream collect
+exact collect receiver
+stream collect factory
+map iterator
+1
+2
+exact saved
+null
+2
+null
+2
+exact collect receiver
+bound stream collect
+stream collect factory
+map iterator
+1
+2
+null first
+maybe collect receiver
+1
+2
+2
+maybe collect receiver
+stream collect factory
+true
+widened ArraySequence
+stream collect factory
+1
+2
+2
+stream collect factory
+1
+2
+2
+widened Empty
+stream collect factory
+0
+stream collect factory
+0
+true
+reference null
+true
+virtual nonempty map
+virtual null
+sequence boundaries
+window receiver
+2
+2
+-1
+empty index
+0
+2
+1
+2
+2
+-1
+0
+0
+0
+window receiver
+initial length
+2
+sequence null
+4
+window receiver
+bound terminal
+terminal length
+2
+4
+7
+0
+0
+0
+0
+3
+3
+3
+3
+3
+3
+3
+3
+empty index receiver
+bound empty initial
+empty length
+true
+empty index receiver
+direct empty length
+true
+matching indices
+4
+1
+4
+3
+4
+1
+-1
+4
+1
+4
+3
+-1
+-1
+4
+7
+3
+9
+7
+3
+-1
+empty index receiver
+empty predicate factory
+empty index
+empty index
+empty index receiver
+bound empty predicate
+empty predicate factory
+empty index
+empty index receiver
+returned empty predicate
+empty predicate factory
+empty index
+71
+72
+lazy matching indexes
+window receiver
+index factory
+indexes created
+indexes opened
+4
+1
+prefix done
+4
+7
+4
+indexes saved
+1
+3
+1
+3
+indexes replay
+4
+1
+7
+4
+3
+window receiver
+bound indexes
+index factory
+retained created
+4
+1
+7
+4
+3
+empty predicate factory
+true
+empty index receiver
+empty predicate factory
+true
+true
+empty index receiver
+returned empty indexes
+empty predicate factory
+true
+one-sided trims
+window receiver
+trim factory
+0
+4
+leading saved
+5
+4
+sequence null
+7
+0
+sequence null
+5
+4
+sequence null
+7
+0
+sequence null
+0
+7
+trailing saved
+5
+sequence null
+0
+4
+sequence null
+7
+5
+sequence null
+0
+4
+sequence null
+7
+window receiver
+bound trim
+trim factory
+0
+7
+5
+0
+true
+0
+true
+4
+1
+0
+true
+0
+4
+5
+0
+empty predicate factory
+true
+empty index receiver
+true
+empty index receiver
+bound empty trim
+empty predicate factory
+true
+source trim
+two-ended trim
+0
+4
+0
+7
+two-ended saved
+3
+4
+sequence null
+7
+3
+4
+sequence null
+7
+window receiver
+bound two-ended trim
+trim factory
+0
+4
+0
+7
+3
+0
+4
+0
+4
+1
+4
+4
+1
+3
+4
+sequence null
+7
+first exhausted
+4
+7
+true
+second exhausted
+4
+7
+4
+true
+crossed survivors
+4
+7
+9
+9
+7
+4
+4
+9
+7
+sequence null
+4
+empty predicate factory
+true
+empty index receiver
+true
+empty index receiver
+bound empty two-ended trim
+empty predicate factory
+true
+stable sequence sort
+window receiver
+sort factory
+true
+true
+3
+7
+4
+sequence null
+3
+4
+sequence null
+7
+window receiver
+bound sort
+false
+sort factory
+true
+3
+7
+4
+sequence null
+3
+7
+4
+sequence null
+sort factory
+1
+sequence null
+false
+empty index receiver
+sort factory
+true
+empty index receiver
+bound empty sort
+sort factory
+true
+false
+true
+lower key
+true
+first tie
+true
+second tie
+true
+lower key
+first tie
+second tie
+null reference
+4
+7
+source sort
+immutable lazy slices
+absent
+3
+absent
+3
+absent
+true
+true
+true
+true
+true
+true
+1
+2
+1
+2
+take and skip timing
+wrappers created
+iterator
+take iterator created
+iterator
+next
+skip iterator created
+next
+2
+true
+true
+next
+1
+overskip
+iterator
+next
+next
+next
+next
+overskip iterator created
+next
+true
+take first
+actual first
+91
+absent
+actual iterator
+sequence tails
+2
+sequence null
+3
+2
+sequence null
+3
+4
+sequence null
+1
+3
+4
+4
+1
+sequence null
+3
+4
+2
+false
+1
+absent
+3
+absent
+absent
+absent
+absent
+3
+2
+absent
+absent
+3
+3
+true
+true
+true
+true
+true
+absent
+3
+absent
+true
+3
+true
+1
+1
+2
+view spans and sublists
+3
+0
+4
+0
+2
+8
+0
+2
+0
+9
+2
+8
+0
+0
+2
+0
+4
+2
+4
+0
+0
+0
+0
+0
+3
+0
+4
+0
+2
+4
+0
+2
+0
+4
+0
+0
+3
+3
+7
+2
+view start
+view end
+3
+3
+7
+2
+3
+2
+3
+7
+2
+0
+4
+2
+4
+0
+0
+3
+0
+4
+0
+2
+4
+0
+2
+0
+4
+1
+4
+0
+view nullable navigation and search
+5
+sequence null
+0
+4
+0
+sequence null
+true
+false
+false
+absent
+0
+absent
+first match
+0
+1
+last match
+0
+3
+last element
+0
+0
+lazy matching indexes
+indexes saved
+0
+1
+4
+0
+3
+indexes replayed
+0
+1
+4
+0
+3
+2
+sequence null
+0
+2
+sequence null
+0
+0
+0
+true
+view null
+true
+view null
+true
+reverse traversal
+3
+false
+3
+1
+3
+absent
+1
+absent
+absent
+absent
+absent
+3
+3
+3
+3
+sequence null
+1
+3
+3
+sequence null
+1
+3
+1
+sequence null
+3
+3
+4
+sequence null
+7
+3
+7
+sequence null
+4
+4
+absent
+4
+7
+true
+true
+absent
+7
+true
+3
+3
+7
+2
+4
+absent
+1
+sequence null
+true
+true
+true
+true
+true
+reverse null
+true
+reverse navigation
+2
+3
+2
+2
+2
+3
+4
+1
+2
+3
+4
+4
+4
+3
+2
+1
+0
+3
+3
+2
+1
+2
+3
+4
+2
+1
+2
+3
+4
+3
+2
+2
+2
+1
+2
+3
+2
+1
+4
+2
+4
+3
+2
+4
+3
+2
+2
+1
+2
+4
+3
+2
+4
+3
+2
+2
+1
+3
+true
+false
+2
+reverse start
+reverse end
+2
+3
+2
+4
+1
+2
+3
+4
+reversed subrange
+2
+9
+0
+2
+7
+4
+3
+7
+4
+0
+3
+0
+7
+4
+0
+3
+0
+0
+3
+0
+0
+nullable reverse captures
+2
+3
+sequence null
+2
+3
+sequence null
+2
+3
+sequence null
+3
+absent
+absent
+3
+4
+3
+sequence null
+2
+sequence null
+3
+true
+reverse slice null
+true

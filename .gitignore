@@ -4,3 +4,7 @@
 # Java IDE output and loose compiled classes
 **/bin/
 *.class
+
+# Python acceptance-runner caches
+__pycache__/
+*.pyc

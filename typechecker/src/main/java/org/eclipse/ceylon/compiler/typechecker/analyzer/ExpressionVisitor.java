@@ -6381,12 +6381,7 @@ public class ExpressionVisitor extends Visitor {
         return nullable;
     }
 
-    private void refineTypeForTupleElement(
-            Tree.IndexExpression that, Type pt, Tree.Term t) {
-        //TODO: in theory we could do a whole lot
-        //      more static-execution of the 
-        //      expression, but this seems
-        //      perfectly sufficient
+    private Long tupleIndexLiteral(Tree.Term t) {
         boolean negated = false;
         if (t instanceof Tree.NegativeOp) {
             t = ((Tree.NegativeOp) t).getTerm();
@@ -6395,11 +6390,28 @@ public class ExpressionVisitor extends Visitor {
         else if (t instanceof Tree.PositiveOp) {
             t = ((Tree.PositiveOp) t).getTerm();
         }
-        Type tt = pt;
+        if (!(t instanceof Tree.NaturalLiteral)) return null;
+        String text = t.getText();
+        try {
+            if (text.startsWith("#") || text.startsWith("$")) {
+                long bits = Long.parseUnsignedLong(text.substring(1),
+                        text.startsWith("#") ? 16 : 2);
+                return negated ? -bits : bits;
+            }
+            return Long.parseLong(negated ? "-" + text : text);
+        }
+        catch (NumberFormatException e) {
+            // Literal diagnostics own invalid formats and backend limits.
+            return null;
+        }
+    }
+
+    private void refineTypeForTupleElement(
+            Tree.IndexExpression that, Type tt, Tree.Term t) {
         if (unit.isSequentialType(tt)) {
-            if (t instanceof Tree.NaturalLiteral) {
-                int index = Integer.parseInt(t.getText());
-                if (negated) index = -index;
+            Long literal = tupleIndexLiteral(t);
+            if (literal != null) {
+                long index = literal;
                 final List<Type> elementTypes = 
                         unit.getTupleElementTypes(tt);
                 boolean variadic = 
@@ -6419,7 +6431,7 @@ public class ExpressionVisitor extends Visitor {
                     }
                     else if (index < size-(variadic?1:0)) {
                         Type iet = 
-                                elementTypes.get(index);
+                                elementTypes.get((int) index);
                         if (iet==null) return;
                         if (index >= minimumLength) {
                             iet = unionType(iet, nt, unit);
@@ -6445,20 +6457,10 @@ public class ExpressionVisitor extends Visitor {
     }
     
     private void refineTypeForTupleOpenRange(
-            Tree.IndexExpression that, Type pt, Tree.Term l) {
-        boolean lnegated = false;
-        if (l instanceof Tree.NegativeOp) {
-            l = ((Tree.NegativeOp) l).getTerm();
-            lnegated = true;
-        }
-        else if (l instanceof Tree.PositiveOp) {
-            l = ((Tree.PositiveOp) l).getTerm();
-        }
-        Type tt = pt;
+            Tree.IndexExpression that, Type tt, Tree.Term l) {
         if (unit.isSequentialType(tt)) {
-            if (l instanceof Tree.NaturalLiteral) {
-                int lindex = Integer.parseInt(l.getText());
-                if (lnegated) lindex = -lindex;
+            Long literal = tupleIndexLiteral(l);
+            if (literal != null) {
                 final List<Type> elementTypes = 
                         unit.getTupleElementTypes(tt);
                 boolean variadic = 
@@ -6471,9 +6473,7 @@ public class ExpressionVisitor extends Visitor {
                         new ArrayList<Type>();
                 if (elementTypes!=null) {
                     int size = elementTypes.size();
-                    if (lindex<0) {
-                        lindex=0;
-                    }
+                    int lindex = (int) Math.clamp(literal, 0L, (long) size);
                     for (int index=lindex; 
                             index < size-(variadic?1:0); 
                             index++) {

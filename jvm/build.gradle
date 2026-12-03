@@ -1,1 +1,17 @@
 dependencies { api project(':typechecker') }
+
+// Separate worker JVMs isolate the legacy checker's process-global state.
+// JUnit remains sequential inside each worker; no compiler models are shared.
+tasks.named('test') { maxParallelForks = 3 }
+
+// The checked source graph test uses the same pinned export as the frontend and CLI.
+tasks.named('processTestResources') {
+    from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
+        into 'org/eclipse/ceylon/fenix/pinned-language'
+    }
+}
+
+// Give the CLI worker a head start when both projects are in a clean check.
+tasks.named('compileTestJava') {
+    mustRunAfter(':cli:prepareParser', ':cli:testClasses')
+}

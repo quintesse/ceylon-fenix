@@ -1,6 +1,9 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
 import java.util.*;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
+import java.io.*;
+import org.eclipse.ceylon.fenix.interop.*;
 import org.antlr.runtime.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
@@ -10,7 +13,7 @@ import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
 import org.eclipse.ceylon.model.typechecker.model.Package;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 
-/** Source-only semantic checking. Every invocation owns a fresh bootstrap, graph, and ASTs. */
+/** Explicit source/binary semantic checking. Every invocation owns a fresh bootstrap, graph, and ASTs. */
 public final class CeylonTypechecker {
     private CeylonTypechecker() {}
 
@@ -18,15 +21,35 @@ public final class CeylonTypechecker {
         return check(sources, LanguageBootstrap::load, units -> {});
     }
 
+    public static TypecheckResult check(List<SourceUnit> sources, JavaDependencyInputs dependencies) throws IOException {
+        var inputs = validateSources(sources);
+        return checkPrepared(inputs, PreparedJavaDependencies.prepare(dependencies, inputs));
+    }
+
+    /** Internal compiler bridge; prepared inputs contain no semantic models. */
+    public static TypecheckResult checkPrepared(List<SourceUnit> sources, PreparedJavaDependencies dependencies) throws IOException {
+        Objects.requireNonNull(dependencies).validateSourcePackages(validateSources(sources));
+        return run(sources, LanguageBootstrap::load, units -> {}, Objects.requireNonNull(dependencies));
+    }
+
     // Package-private seams permit failures to be tested without global mutable hooks.
     static TypecheckResult check(List<SourceUnit> sources,
                                 java.util.function.Supplier<LanguageBootstrap.Model> bootstrap,
                                 java.util.function.Consumer<List<CheckedUnit>> beforeAnalysis) {
+        try { return run(sources, bootstrap, beforeAnalysis, null); }
+        catch (IOException e) { throw new UncheckedIOException(e); }
+    }
+
+    private static TypecheckResult run(List<SourceUnit> sources,
+                                java.util.function.Supplier<LanguageBootstrap.Model> bootstrap,
+                                java.util.function.Consumer<List<CheckedUnit>> beforeAnalysis,
+                                PreparedJavaDependencies dependencies) throws IOException {
         var inputs = validateSources(sources);
         Boolean previous = TypeCache.setEnabled(false);
         try {
             var diagnostics = new SemanticDiagnostics();
             var units = new ArrayList<CheckedUnit>();
+            try (var phase = CompilerPhase.start("user.parse")) {
             for (var source : inputs) {
                 var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
                 var unit = new CheckedUnit(source.sourceName(), source.packageName(), parsed.compilationUnit());
@@ -34,8 +57,16 @@ public final class CeylonTypechecker {
                 diagnostics.parsed(unit, parsed.diagnostics());
                 if (unit.compilationUnit() != null) preflight(unit, diagnostics);
             }
+            }
             if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
-            var language = bootstrap.get();
+            var interop = dependencies == null ? null : new JavaInterop(dependencies, units);
+            if (interop != null && !interop.diagnostics().isEmpty()) {
+                var all = new ArrayList<>(diagnostics.sorted()); all.addAll(interop.diagnostics());
+                return new TypecheckResult(units, sorted(all), false);
+            }
+            LanguageBootstrap.Model language;
+            try (var phase = CompilerPhase.start("bootstrap.total")) { language = bootstrap.get(); }
+            try (var phase = CompilerPhase.start("user.analysis")) {
             var module = new Module();
             module.setName(List.of("default"));
             module.setVersion("unversioned");
@@ -45,6 +76,7 @@ public final class CeylonTypechecker {
             var packages = new HashMap<String, Package>();
             for (var unit : units) LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
                     name -> LanguageBootstrap.newPackage(module, name)));
+            var javaBindings = interop == null ? JavaBindings.empty() : interop.attach(units);
             beforeAnalysis.accept(List.copyOf(units));
             SemanticPipeline.declarations(units);
             // Also catches aliases to the native annotation resolved by declaration analysis.
@@ -59,10 +91,29 @@ public final class CeylonTypechecker {
                 diagnostics.collect(units);
                 return new TypecheckResult(units, diagnostics.sorted(), false);
             }
-            SemanticPipeline.remaining(units);
+            SemanticPipeline.imports(units);
+            if (interop != null && !interop.admit(units, javaBindings).isEmpty()) {
+                diagnostics.collect(units);
+                var all = new ArrayList<>(diagnostics.sorted()); all.addAll(interop.diagnostics());
+                return new TypecheckResult(units, sorted(all), false);
+            }
+            SemanticPipeline.afterImports(units);
             diagnostics.collect(units);
-            return new TypecheckResult(units, diagnostics.sorted(), true);
+            var all = new ArrayList<>(diagnostics.sorted());
+            if (interop != null && !diagnostics.hasErrors()) {
+                interop.validateResolved(units, javaBindings); all.addAll(interop.diagnostics());
+            }
+            var functionSources = VerifiedLanguageFunction.RESOURCES.stream()
+                    .map(VerifiedLanguageFunction.Resource::source).collect(java.util.stream.Collectors.toSet());
+            var functionUnits = language.units().stream().filter(u -> functionSources.contains(u.sourceName())).toList();
+            return new TypecheckResult(units, sorted(all), true, javaBindings, functionUnits, language.executable(), language.finished(), language.comparison(), language.comparable(), language.numeric(), language.nativeNumbers(), language.streams(), language.array(), language.sequences(), language.span(), language.classNameHeader(), language.entry(), language.initializationError(), language.nothingGetter(), language.resourceProtocols());
+            }
         } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
+    }
+
+    private static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
+        return diagnostics.stream().sorted(Comparator.comparing(Diagnostic::sourceName)
+                .thenComparingInt(Diagnostic::line).thenComparingInt(Diagnostic::column)).toList();
     }
 
     private static void preflight(CheckedUnit unit, SemanticDiagnostics diagnostics) {

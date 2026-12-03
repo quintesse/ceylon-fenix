@@ -2065,8 +2065,8 @@ public class ModelUtil {
         Declaration inexactMatch = null;
         for (int i=0, size=members.size(); i<size ; i++) {
             Declaration d = members.get(i);
-            if (isResolvable(d) 
-                    && isNamed(name, d)
+            if (isNamed(name, d)
+                    && isResolvable(d)
                     && (backends == null || isForBackend(d, backends))){
                 if (signature==null) {
                     //special case that is only needed
@@ -2807,7 +2807,7 @@ public class ModelUtil {
     public static Declaration lookupMemberForBackend(
             List<Declaration> members, String name, Backends backends) {
         for (Declaration dec: members) {
-            if (isResolvable(dec) && isNamed(name, dec)) {
+            if (isNamed(name, dec) && isResolvable(dec)) {
                 Backends bs = dec.getNativeBackends();
                 if (bs.none()) {
                     return dec;
@@ -2833,7 +2833,7 @@ public class ModelUtil {
             List<Declaration> members, String name) {
         List<Declaration> result = null;
         for (Declaration dec: members) {
-            if (isResolvable(dec) && isNamed(name, dec)) {
+            if (isNamed(name, dec) && isResolvable(dec)) {
                 if (result == null) {
                     result = new ArrayList<Declaration>(3);
                 }

@@ -1,0 +1,10 @@
+seed
+7
+a
+1
+b
+2
+0
+missing
+1
+right

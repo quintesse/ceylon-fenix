@@ -1,0 +1,20 @@
+local formatter
+1234.5
+-1234,5
+positional float
+positional min
+positional max
+positional decimal
+positional group
+0😀00
+named group
+named float
+named max
+named decimal
+named min
+-1🌟234😀50
+NaN
+-Infinity
+abrupt float
+abrupt precision
+precision failure
