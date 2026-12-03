@@ -17,13 +17,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCIdent;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCPrimitiveTypeTree;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCIdent;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCPrimitiveTypeTree;
+import org.eclipse.ceylon.fenix.javatree.List;
 
 /**
  * A type expression and {@code @TypeInfo} and/or nullability annotations
@@ -82,32 +83,17 @@ public class TransformedType {
     }
     
     public static boolean isPrimitive(JCExpression typeExpression) {
-        if (typeExpression instanceof JCIdent) {
-            JCIdent ident = (JCIdent)typeExpression;
-            if (ident.sym != null
-                    && ident.sym.type.isPrimitive()) {
-                return true;
-            }
-        } else if (typeExpression instanceof JCPrimitiveTypeTree) {
-            return true;
-        }
-        return false;
+        // Fenix: primitive types are syntax nodes, never attributed identifiers.
+        return typeExpression instanceof JCPrimitiveTypeTree primitive
+                && primitive.typetag != org.eclipse.ceylon.fenix.javatree.TypeTag.VOID;
     }
-    
+
     public boolean isPrimitiveOrVoid() {
         return isPrimitiveOrVoid(typeExpression);
     }
     
     public static boolean isPrimitiveOrVoid(JCExpression typeExpression) {
-        if (typeExpression instanceof JCIdent) {
-            JCIdent ident = (JCIdent)typeExpression;
-            if (ident.sym != null
-                    && ident.sym.type.isPrimitiveOrVoid()) {
-                return true;
-            }
-        } else if (typeExpression instanceof JCPrimitiveTypeTree) {
-            return true;
-        }
-        return false;
+        // Fenix: void has its own primitive syntax tag.
+        return typeExpression instanceof JCPrimitiveTypeTree;
     }
 }

@@ -17,11 +17,12 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 
 /**
  * Represents an argument in the invocation of an annotation class or
@@ -38,13 +39,13 @@ public abstract class AnnotationTerm {
     
     public abstract JCExpression makeAnnotationArgumentValue(
             ExpressionTransformer exprGen, AnnotationInvocation ai,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath);
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath);
     
-    public abstract org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeDpmAnnotations(ExpressionTransformer exprGen);
+    public abstract org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeDpmAnnotations(ExpressionTransformer exprGen);
     
-    public abstract org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> value);
+    public abstract org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> value);
 
-    public abstract org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprAnnotations(
+    public abstract org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprAnnotations(
             ExpressionTransformer exprGen, AnnotationInvocation toplevel,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath);
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath);
 }

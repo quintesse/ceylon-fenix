@@ -17,6 +17,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.java.codegen.CodegenUtil.getTopmostRefinedDeclaration;
@@ -36,15 +38,14 @@ import org.eclipse.ceylon.common.JVMModuleUtil;
 import org.eclipse.ceylon.compiler.java.util.Util;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
-import org.eclipse.ceylon.langtools.tools.javac.code.Type;
-import org.eclipse.ceylon.langtools.tools.javac.code.TypeTag;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCFieldAccess;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCIdent;
-import org.eclipse.ceylon.langtools.tools.javac.tree.TreeMaker;
-import org.eclipse.ceylon.langtools.tools.javac.util.Context;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
-import org.eclipse.ceylon.langtools.tools.javac.util.Names;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.TypeTag;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCFieldAccess;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCIdent;
+import org.eclipse.ceylon.fenix.javatree.TreeMaker;
+import org.eclipse.ceylon.fenix.javatree.Context;
+import org.eclipse.ceylon.fenix.javatree.Name;
+import org.eclipse.ceylon.fenix.javatree.Names;
 import org.eclipse.ceylon.model.loader.JvmBackendUtil;
 import org.eclipse.ceylon.model.loader.NamingBase;
 import org.eclipse.ceylon.model.loader.model.FieldValue;
@@ -876,8 +877,9 @@ public class Naming extends NamingBase implements LocalId {
         return makeQuotedFQIdent(Util.quoteJavaKeywords(qualifiedName.split("\\.")));
     }
 
-    JCExpression makeIdent(Type type) {
-        return make().QualIdent(type.tsym);
+    // Fenix: copy the qualified name at the current position; no Symbol/Type attribution.
+    JCExpression makeIdent(JCExpression type) {
+        return TreeTools.typeName(make(), type);
     }
 
     /**
@@ -1362,7 +1364,7 @@ public class Naming extends NamingBase implements LocalId {
     JCExpression makeCompanionAccessorCall(JCExpression qualExpr, Interface def) {
         return make().Apply(null, 
                 makeCompanionAccessorName(qualExpr, def), 
-                org.eclipse.ceylon.langtools.tools.javac.util.List.<JCExpression>nil());
+                org.eclipse.ceylon.fenix.javatree.List.<JCExpression>nil());
     }
     
     /** Generates an ident for the getter method of a Value */
@@ -1887,9 +1889,9 @@ public class Naming extends NamingBase implements LocalId {
                 throw new IllegalStateException();
             }
             this.scoped = true;
-            org.eclipse.ceylon.langtools.tools.javac.util.List<Substitution> list = scopedSubstitutions.get(scope);
+            org.eclipse.ceylon.fenix.javatree.List<Substitution> list = scopedSubstitutions.get(scope);
             if (list == null) {
-                list = org.eclipse.ceylon.langtools.tools.javac.util.List.<Substitution>nil();
+                list = org.eclipse.ceylon.fenix.javatree.List.<Substitution>nil();
             }
             if (list.contains(this)) {
                 throw new IllegalStateException();
@@ -1899,17 +1901,17 @@ public class Naming extends NamingBase implements LocalId {
         }
     }
     
-    private Map<Scope, org.eclipse.ceylon.langtools.tools.javac.util.List<Substitution>> scopedSubstitutions = new HashMap<>();
+    private Map<Scope, org.eclipse.ceylon.fenix.javatree.List<Substitution>> scopedSubstitutions = new HashMap<>();
     
     public void closeScopedSubstitutions(Scope scope) {
-        org.eclipse.ceylon.langtools.tools.javac.util.List<Substitution> substitutions = scopedSubstitutions.remove(scope);
+        org.eclipse.ceylon.fenix.javatree.List<Substitution> substitutions = scopedSubstitutions.remove(scope);
         if (substitutions != null) {
             for (Substitution s : substitutions) {
                 s.internalClose();
             }
         }
         
-        for (Map.Entry<Scope, org.eclipse.ceylon.langtools.tools.javac.util.List<Substitution>> entry : scopedSubstitutions.entrySet()) {
+        for (Map.Entry<Scope, org.eclipse.ceylon.fenix.javatree.List<Substitution>> entry : scopedSubstitutions.entrySet()) {
             Scope s = entry.getKey();
             while (true) {
                 if (s.equals(scope)) {

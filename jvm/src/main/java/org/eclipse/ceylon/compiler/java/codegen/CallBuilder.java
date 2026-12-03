@@ -17,17 +17,19 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import org.eclipse.ceylon.compiler.java.codegen.Naming.SyntheticName;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCClassDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCClassDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
 import org.eclipse.ceylon.model.typechecker.model.Type;
@@ -271,7 +273,7 @@ public class CallBuilder {
         }
         switch (kind) {
         case APPLY:
-            result = gen.make().Apply(this.typeargs.toList(), this.methodOrClass, arguments);
+            result = TreeTools.apply(gen.make(), this.typeargs.toList(), this.methodOrClass, arguments);
             break;
         case NEW:
             result = gen.make().NewClass(newEncl, null, this.methodOrClass, arguments, classDefs);
@@ -283,7 +285,7 @@ public class CallBuilder {
             {
                 JCExpression array;
                 if(arrayWriteNeedsCast)
-                    array = gen.make().TypeCast(gen.make().TypeArray(gen.make().Type(gen.syms().objectType)), this.methodOrClass);
+                    array = gen.make().TypeCast(gen.make().TypeArray(TreeTools.typeName(gen.make(), gen.syms().objectType)), this.methodOrClass);
                 else
                     array = this.methodOrClass;
                 result = gen.make().Assign(gen.make().Indexed(array, arguments.head), arguments.tail.head);

@@ -18,6 +18,8 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.java.codegen.CodegenUtil.isDirectAccessVariable;
@@ -56,27 +58,26 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree.LetExpression;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.PositionalArgument;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Term;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.code.TypeTag;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBlock;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCLiteral;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodInvocation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewArray;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewClass;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCReturn;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCUnary;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.Tag;
-import org.eclipse.ceylon.langtools.tools.javac.util.Context;
-import org.eclipse.ceylon.langtools.tools.javac.util.Convert;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.TypeTag;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBlock;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCLiteral;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodInvocation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewArray;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewClass;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCReturn;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCUnary;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.Tag;
+import org.eclipse.ceylon.fenix.javatree.Context;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.loader.JvmBackendUtil;
 import org.eclipse.ceylon.model.loader.NamingBase.Prefix;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
@@ -634,7 +635,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                     // type param erasure
                     JCExpression targetType = makeJavaType(expectedType, 
                             AbstractTransformer.JT_NO_PRIMITIVES | companionFlags);
-                    result = make().TypeCast(make().QualIdent(syms().objectType.tsym), result);
+                    result = make().TypeCast(TreeTools.typeName(make(), syms().objectType), result);
                     result = make().TypeCast(targetType, result);
                 }else if(// expression was forcibly erased
                          exprErased
@@ -828,15 +829,15 @@ public class ExpressionTransformer extends AbstractTransformer {
             //    .org.eclipse.ceylon.compiler.java.test.interop.LambdasJava.class))
             // into Util.classErasure(.org.eclipse.ceylon.compiler.java.test.interop.LambdasJava.class)
             while(arg instanceof JCTree.JCTypeCast)
-                arg = ((JCTree.JCTypeCast)arg).getExpression();
+                arg = ((JCTree.JCTypeCast)arg).expr;
             if(arg instanceof JCTree.JCMethodInvocation){
-                JCExpression methodSelect = ((JCTree.JCMethodInvocation) arg).getMethodSelect();
+                JCExpression methodSelect = ((JCTree.JCMethodInvocation) arg).meth;
                 if(methodSelect instanceof JCTree.JCFieldAccess){
                     JCTree.JCFieldAccess methodField = (JCTree.JCFieldAccess) methodSelect;
-                    if(methodField.getIdentifier().toString().equals("typeLiteral")
-                            && methodField.getExpression() instanceof JCTree.JCFieldAccess
-                            && ((JCTree.JCFieldAccess)methodField.getExpression()).toString().equals(".ceylon.language.meta.typeLiteral_")){
-                        JCExpression classLiteral = extractClassLiteralFromTypeDescriptor(((JCTree.JCMethodInvocation) arg).getArguments().get(0));
+                    if(methodField.name.toString().equals("typeLiteral")
+                            && methodField.selected instanceof JCTree.JCFieldAccess
+                            && ((JCTree.JCFieldAccess)methodField.selected).toString().equals("ceylon.language.meta.typeLiteral_")){
+                        JCExpression classLiteral = extractClassLiteralFromTypeDescriptor(((JCTree.JCMethodInvocation) arg).args.get(0));
                         if(classLiteral != null)
                             // FIXME: pass type arg explicitly?
                             return utilInvocation().classErasure(classLiteral);
@@ -852,20 +853,21 @@ public class ExpressionTransformer extends AbstractTransformer {
         return ret;
     }
 
+    // Fenix: inspect syntax fields; printed qualified names have no javac root dot.
     private JCExpression extractClassLiteralFromTypeDescriptor(JCExpression arg) {
         if(arg instanceof JCTree.JCMethodInvocation){
-            JCExpression methodSelect = ((JCTree.JCMethodInvocation) arg).getMethodSelect();
+            JCExpression methodSelect = ((JCTree.JCMethodInvocation) arg).meth;
             if(methodSelect instanceof JCTree.JCFieldAccess){
                 JCTree.JCFieldAccess methodField = (JCTree.JCFieldAccess) methodSelect;
-                if(methodField.getIdentifier().toString().equals("klass")
-                        && methodField.getExpression() instanceof JCTree.JCFieldAccess
-                        && ((JCTree.JCFieldAccess)methodField.getExpression()).toString().equals(".org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor")){
-                    return ((JCTree.JCMethodInvocation) arg).getArguments().get(0);
+                if(methodField.name.toString().equals("klass")
+                        && methodField.selected instanceof JCTree.JCFieldAccess
+                        && ((JCTree.JCFieldAccess)methodField.selected).toString().equals("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor")){
+                    return ((JCTree.JCMethodInvocation) arg).args.get(0);
                 }
-                if(methodField.getIdentifier().toString().equals("member")
-                        && methodField.getExpression() instanceof JCTree.JCFieldAccess
-                        && ((JCTree.JCFieldAccess)methodField.getExpression()).toString().equals(".org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor")){
-                    return extractClassLiteralFromTypeDescriptor(((JCTree.JCMethodInvocation) arg).getArguments().get(1));
+                if(methodField.name.toString().equals("member")
+                        && methodField.selected instanceof JCTree.JCFieldAccess
+                        && ((JCTree.JCFieldAccess)methodField.selected).toString().equals("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor")){
+                    return extractClassLiteralFromTypeDescriptor(((JCTree.JCMethodInvocation) arg).args.get(1));
                 }
             }
         }
@@ -1382,10 +1384,11 @@ public class ExpressionTransformer extends AbstractTransformer {
      * represented as a Long)
      * @throws ErroneousException If the literal cannot be represented as a long
      */
+    // Fenix: radix literals retain unsigned 64-bit patterns using the standard JDK parser.
     private static long literalValue(Tree.NaturalLiteral literal, int radix, String error) throws ErroneousException{
         String value = literal.getText().substring(1);
         try{
-            return Convert.string2long(value, radix);
+            return radix == 10 ? Long.parseLong(value, radix) : Long.parseUnsignedLong(value, radix);
         }catch(NumberFormatException x2){
             throw new ErroneousException(literal, error);
         }
@@ -2066,7 +2069,7 @@ public class ExpressionTransformer extends AbstractTransformer {
         if (!elems.isEmpty()) {
             JCExpression reifiedTypeArg = makeReifiedTypeArgument(tupleType.getTypeArgumentList().get(0));
             List<JCExpression> args = List.<JCExpression>of(reifiedTypeArg);
-            args = args.append(make().NewArray(make().Type(syms().objectType), List.<JCExpression>nil(), elems));
+            args = args.append(make().NewArray(TreeTools.typeName(make(), syms().objectType), List.<JCExpression>nil(), elems));
             if (tail != null) {
                 args = args.append(tail);
             }
@@ -2074,7 +2077,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             /* Tuple.instance(reifiedElement, new Object[]{elem, elem, elem}, tail) */
             return make().TypeCast(typeExpr, make().Apply(
                     List.<JCExpression>nil(), 
-                    naming.makeQualIdent(make().QualIdent(syms().ceylonTupleType.tsym), "instance"), 
+                    naming.makeQualIdent(TreeTools.typeName(make(), syms().ceylonTupleType), "instance"),
                     args));
         } else {
             return tail;
@@ -2144,7 +2147,7 @@ public class ExpressionTransformer extends AbstractTransformer {
         at(op);
         Naming.SyntheticName varName = naming.temp();
         JCExpression test = makeOptimizedTypeTest(null, varName, op.getType().getTypeModel(), op.getTerm().getTypeModel());
-        return makeLetExpr(varName, List.<JCStatement>nil(), make().Type(syms().objectType), expression, test);
+        return makeLetExpr(varName, List.<JCStatement>nil(), TreeTools.typeName(make(), syms().objectType), expression, test);
     }
 
     public JCTree transform(Tree.Nonempty op) {
@@ -2153,7 +2156,7 @@ public class ExpressionTransformer extends AbstractTransformer {
         at(op);
         Naming.SyntheticName varName = naming.temp();
         JCExpression test = makeNonEmptyTest(varName.makeIdent());
-        return makeLetExpr(varName, List.<JCStatement>nil(), make().Type(syms().objectType), expression, test);
+        return makeLetExpr(varName, List.<JCStatement>nil(), TreeTools.typeName(make(), syms().objectType), expression, test);
     }
 
     public JCTree transform(Tree.Exists op) {
@@ -2382,7 +2385,7 @@ public class ExpressionTransformer extends AbstractTransformer {
         return makeLetExpr(varName, null, typeExpr, left, contains);
     }
 
-    protected JCTree makeOptimizedInIntegerOrCharacterMeasure(Tree.InOp op, org.eclipse.ceylon.langtools.tools.javac.code.Type ceylonType, org.eclipse.ceylon.langtools.tools.javac.code.Type javaType) {
+    protected JCTree makeOptimizedInIntegerOrCharacterMeasure(Tree.InOp op, JCExpression ceylonType, JCExpression javaType) {
         Tree.SegmentOp rangeOp = (Tree.SegmentOp)op.getRightTerm();
         SyntheticName xName = naming.temp("x");
         SyntheticName yName = naming.temp("y");
@@ -2392,14 +2395,14 @@ public class ExpressionTransformer extends AbstractTransformer {
         JCExpression y = transformExpression(rangeOp.getLeftTerm(), BoxingStrategy.UNBOXED, rangeOp.getLeftTerm().getTypeModel());
         JCExpression z = transformExpression(rangeOp.getRightTerm(), BoxingStrategy.UNBOXED, rangeOp.getRightTerm().getTypeModel());
         JCExpression w = make().Apply(null, 
-                naming.makeSelect(make().QualIdent(ceylonType.tsym), "offset"),
+                naming.makeSelect(TreeTools.typeName(make(), ceylonType), "offset"),
                 List.<JCExpression>of(xName.makeIdent(), 
                         yName.makeIdent()));
         return make().LetExpr(List.<JCStatement>of(
-                makeVar(xName, make().Type(javaType), x),
-                makeVar(yName, make().Type(javaType), y),
-                makeVar(zName, make().Type(syms().longType), z),
-                makeVar(wName, make().Type(syms().longType), w)),
+                makeVar(xName, TreeTools.typeName(make(), javaType), x),
+                makeVar(yName, TreeTools.typeName(make(), javaType), y),
+                makeVar(zName, TreeTools.typeName(make(), syms().longType), z),
+                makeVar(wName, TreeTools.typeName(make(), syms().longType), w)),
                 make().Binary(JCTree.Tag.AND, 
                         make().Binary(JCTree.Tag.GT, zName.makeIdent(), make().Literal(0L)),
                         make().Binary(JCTree.Tag.AND, 
@@ -2409,9 +2412,9 @@ public class ExpressionTransformer extends AbstractTransformer {
                                 ));
     }
 
-    protected JCTree makeOptimizedInIntegerRange(Tree.InOp op, org.eclipse.ceylon.langtools.tools.javac.code.Type type) {
+    protected JCTree makeOptimizedInIntegerRange(Tree.InOp op, JCExpression type) {
         // x in y..z with x, y, z all Integer
-        org.eclipse.ceylon.langtools.tools.javac.code.Type ceylonType = syms().ceylonIntegerType;
+        JCExpression ceylonType = syms().ceylonIntegerType;
         Tree.RangeOp rangeOp = (Tree.RangeOp)op.getRightTerm();
         JCExpression x = transformExpression(op.getLeftTerm(), BoxingStrategy.UNBOXED, typeFact().getObjectType());
         JCExpression first = transformExpression(rangeOp.getLeftTerm(), BoxingStrategy.UNBOXED, rangeOp.getLeftTerm().getTypeModel());
@@ -2421,10 +2424,10 @@ public class ExpressionTransformer extends AbstractTransformer {
         SyntheticName lastName = naming.temp("z");
         SyntheticName recursiveName = naming.temp("recursive");
         return make().LetExpr(List.<JCStatement>of(
-                makeVar(xName, make().Type(type), x),
-                makeVar(firstName, make().Type(type), first),
-                makeVar(lastName, make().Type(type), last),
-                makeVar(recursiveName, make().Type(syms().booleanType), make().Binary(JCTree.Tag.AND,
+                makeVar(xName, TreeTools.typeName(make(), type), x),
+                makeVar(firstName, TreeTools.typeName(make(), type), first),
+                makeVar(lastName, TreeTools.typeName(make(), type), last),
+                makeVar(recursiveName, TreeTools.typeName(make(), syms().booleanType), make().Binary(JCTree.Tag.AND,
                         make().Binary(JCTree.Tag.GT,
                                 firstName.makeIdent(),
                                 make().Binary(JCTree.Tag.PLUS, firstName.makeIdent(), make().Literal(1L))),
@@ -2435,12 +2438,12 @@ public class ExpressionTransformer extends AbstractTransformer {
                         // x.offset(first) <= last.offset(first)
                         make().Binary(JCTree.Tag.LE,
                                 make().Apply(null, 
-                                        naming.makeSelect(make().QualIdent(ceylonType.tsym), "offset"),
+                                        naming.makeSelect(TreeTools.typeName(make(), ceylonType), "offset"),
                                         List.<JCExpression>of(
                                                 xName.makeIdent(),
                                                 firstName.makeIdent())),
                                 make().Apply(null, 
-                                        naming.makeSelect(make().QualIdent(ceylonType.tsym), "offset"),
+                                        naming.makeSelect(TreeTools.typeName(make(), ceylonType), "offset"),
                                         List.<JCExpression>of(
                                                 lastName.makeIdent(),
                                                 firstName.makeIdent()))),
@@ -2455,8 +2458,8 @@ public class ExpressionTransformer extends AbstractTransformer {
     }
     
     protected JCTree makeOptimizedInCharacterRange(Tree.InOp op) {
-        org.eclipse.ceylon.langtools.tools.javac.code.Type type = syms().intType;
-        org.eclipse.ceylon.langtools.tools.javac.code.Type ceylonType = syms().ceylonCharacterType;
+        JCExpression type = syms().intType;
+        JCExpression ceylonType = syms().ceylonCharacterType;
         // x in y..z with x, y, z all Character
         Tree.RangeOp rangeOp = (Tree.RangeOp)op.getRightTerm();
         JCExpression x = transformExpression(op.getLeftTerm(), BoxingStrategy.UNBOXED, typeFact().getObjectType());
@@ -2467,22 +2470,22 @@ public class ExpressionTransformer extends AbstractTransformer {
         SyntheticName lastName = naming.temp("last");
         SyntheticName recursiveName = naming.temp("recursive");
         return make().LetExpr(List.<JCStatement>of(
-                makeVar(xName, make().Type(type), x),
-                makeVar(firstName, make().Type(type), first),
-                makeVar(lastName, make().Type(type), last),
+                makeVar(xName, TreeTools.typeName(make(), type), x),
+                makeVar(firstName, TreeTools.typeName(make(), type), first),
+                makeVar(lastName, TreeTools.typeName(make(), type), last),
                 // annoyingly then a Span evaluates `contains` (= `containsElement`)
                 // it first evaluates `recursive`, 
                 // which uses `successor` and `predecessor` which throw on overflow
                 // so we have to replicate that **short-circuit** logic here
-                makeVar(recursiveName, make().Type(syms().booleanType), make().Binary(JCTree.Tag.AND,
+                makeVar(recursiveName, TreeTools.typeName(make(), syms().booleanType), make().Binary(JCTree.Tag.AND,
                         make().Binary(JCTree.Tag.GT,
                                 firstName.makeIdent(),
                                 make().Apply(null, 
-                                            naming.makeSelect(make().QualIdent(ceylonType.tsym), "getSuccessor"),
+                                            naming.makeSelect(TreeTools.typeName(make(), ceylonType), "getSuccessor"),
                                             List.<JCExpression>of(firstName.makeIdent()))),
                         make().Binary(JCTree.Tag.GT,
                                 make().Apply(null, 
-                                            naming.makeSelect(make().QualIdent(ceylonType.tsym), "getPredecessor"),
+                                            naming.makeSelect(TreeTools.typeName(make(), ceylonType), "getPredecessor"),
                                             List.<JCExpression>of(lastName.makeIdent())),
                                 lastName.makeIdent())))),
                 make().Conditional(make().Binary(JCTree.Tag.LT, firstName.makeIdent(), lastName.makeIdent()),
@@ -3870,8 +3873,8 @@ public class ExpressionTransformer extends AbstractTransformer {
                             && !invocation.isArgumentSpread(numArguments-1)
                             ) {
                         exprAndType = new ExpressionAndType(
-                                make().TypeCast(make().Type(syms().objectType), exprAndType.expression),
-                                make().Type(syms().objectType));
+                                make().TypeCast(TreeTools.typeName(make(), syms().objectType), exprAndType.expression),
+                                TreeTools.typeName(make(), syms().objectType));
                     }
                     result = result.append(exprAndType);
                 } else {
@@ -4353,7 +4356,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             JCExpression returnTypeExpr = makeJavaType(returnType, JT_NO_PRIMITIVES);
             callBuilder.prependArgumentAndType(callableArg);
             callBuilder.typeArgument(returnTypeExpr);
-            callBuilder.invoke(make().Select(make().QualIdent(syms().ceylonUtilType.tsym), 
+            callBuilder.invoke(make().Select(TreeTools.typeName(make(), syms().ceylonUtilType),
                                              names().fromString("apply")));
         } else if (invocation.isOnValueType()) {
             JCExpression primTypeExpr = makeJavaType(invocation.getQmePrimary().getTypeModel(), JT_NO_PRIMITIVES | JT_VALUE_TYPE);
@@ -5182,7 +5185,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                 nextMdb.isOverride(true);
                 nextMdb.annotationFlags(Annotations.IGNORE);
                 nextMdb.modifiers(Flags.PUBLIC | Flags.FINAL);
-                nextMdb.resultType(new TransformedType(make().Type(syms().objectType)));
+                nextMdb.resultType(new TransformedType(TreeTools.typeName(make(), syms().objectType)));
                 final List<JCTree> l;
                 if (typeFact().isIterableType(expr.getPrimary().getTypeModel())) {
                     // private Iterator<srcElementType> iterator = srcIterableName.iterator();
@@ -5195,7 +5198,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                     resultAbsentType = typeFact().getIteratedAbsentType(expr.getPrimary().getTypeModel());
                     nextMdb.body(List.of(
                             makeVar(iteratorResultName, 
-                                make().Type(syms().objectType), null),
+                                TreeTools.typeName(make(), syms().objectType), null),
                             make().If(
                                     make().Unary(JCTree.Tag.NOT, 
                                     make().TypeTest(make().Assign(
@@ -5203,7 +5206,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                                             make().Apply(null,
                                                     naming.makeQualIdent(srcIteratorName.makeIdent(), "next"),
                                                     List.<JCExpression>nil())), 
-                                            make().Type(syms().ceylonFinishedType))), 
+                                            TreeTools.typeName(make(), syms().ceylonFinishedType))),
                                     make().Block(0, List.<JCStatement>of(make().Exec(make().Assign(iteratorResultName.makeIdent(), 
                                             transformedElement)))), 
                                     null),
@@ -5225,7 +5228,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                                             List.<JCExpression>nil()), 
                                     make().Block(0, List.<JCStatement>of(
                                             makeVar(iteratorResultName, 
-                                                    make().Type(syms().objectType), 
+                                                    TreeTools.typeName(make(), syms().objectType),
                                                     make().Apply(null,
                                                             naming.makeQualIdent(srcIteratorName.makeIdent(), "next"),
                                                     List.<JCExpression>nil())),
@@ -5234,7 +5237,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                     l = List.of(srcIterator, nextMdb.build());
                 } else if (typeFact().isJavaArrayType(expr.getPrimary().getTypeModel())) {
                     resultAbsentType = typeFact().getNullType();
-                    JCVariableDecl srcIndex = makeVar(Flags.PRIVATE, srcIteratorName, make().Type(syms().intType), 
+                    JCVariableDecl srcIndex = makeVar(Flags.PRIVATE, srcIteratorName, TreeTools.typeName(make(), syms().intType),
                             make().Literal(0));
                     JCExpression indexed = make().Indexed(
                             srcIterableName.makeIdent(), 
@@ -5251,7 +5254,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                                             naming.makeQualIdent(isSuperOrSuperOf ? srcIterableExpr : srcIterableName.makeIdent(), "length")),
                                     make().Block(0, List.<JCStatement>of(
                                             makeVar(iteratorResultName, 
-                                                    make().Type(syms().objectType),
+                                                    TreeTools.typeName(make(), syms().objectType),
                                                     indexed),
                                             make().Return(transformedElement))), 
                                     make().Return(makeFinished()))));
@@ -5262,7 +5265,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                 // new AbstractIterator()
                 JCNewClass iteratorClass = make().NewClass(null, 
                         null, 
-                        make().TypeApply(make().QualIdent(syms().ceylonAbstractIteratorType.tsym),
+                        make().TypeApply(TreeTools.typeName(make(), syms().ceylonAbstractIteratorType),
                                 List.of(makeJavaType(resultElementType, JT_TYPE_ARGUMENT))),
                         List.of(makeReifiedTypeArgument(resultElementType)),
                         make().AnonymousClassDef(make().Modifiers(0), l));
@@ -5277,7 +5280,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                 // new AbstractIterable()
                 iterableClass = make().NewClass(null, 
                         null, 
-                        make().TypeApply(make().QualIdent(syms().ceylonAbstractIterableType.tsym),
+                        make().TypeApply(TreeTools.typeName(make(), syms().ceylonAbstractIterableType),
                                 List.of(makeJavaType(resultElementType, JT_TYPE_ARGUMENT), makeJavaType(resultAbsentType, JT_TYPE_ARGUMENT))),
                         List.of(makeReifiedTypeArgument(resultElementType), makeReifiedTypeArgument(resultAbsentType)), 
                         make().AnonymousClassDef(make().Modifiers(0), List.<JCTree>of(iteratorMdb.build())));
@@ -5947,7 +5950,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             result = make().Apply(
                     null,
                     makeQualIdent(result, Naming.Unfix.apply.toString()),
-                    List.<JCExpression>of(make().NewArray(make().Type(syms().ceylonTypeDescriptorType),
+                    List.<JCExpression>of(make().NewArray(TreeTools.typeName(make(), syms().ceylonTypeDescriptorType),
                             List.<JCExpression>nil(),
                             tds.toList())));
         }
@@ -6326,7 +6329,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             return at(indexExpr).LetExpr(
                     List.<JCStatement>of(
                             makeVar(listName, makeJavaType(leftType), listExpr),
-                            makeVar(indexName, make().Type(syms().intType), index)
+                            makeVar(indexName, TreeTools.typeName(make(), syms().intType), index)
                     ), 
                     make().Conditional(
                         make().Binary(JCTree.Tag.AND, 
@@ -6384,7 +6387,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                 return at(indexExpr).LetExpr(
                         List.<JCStatement>of(
                                 makeVar(listName, makeJavaType(leftType, JT_NO_PRIMITIVES), arrayExpr),
-                                makeVar(indexName, make().Type(syms().intType), index)
+                                makeVar(indexName, TreeTools.typeName(make(), syms().intType), index)
                                 ), 
                         make().Conditional(
                                 make().Binary(JCTree.Tag.AND, 
@@ -6786,7 +6789,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                 }
             }
             String selector = Naming.selector(decl, Naming.NA_SETTER);
-            result = make().Apply(typeArguments.toList(),
+            result = TreeTools.apply(make(), typeArguments.toList(),
                     makeQualIdent(lhs, selector),
                     reifiedTypeArguments.toList().append(rhs));
         }
@@ -7042,7 +7045,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             void makeInitial(ExpressionTransformer gen, ComprehensionTransformation ct, SyntheticName iterVar, Type iterType, JCExpression iterableExpr) {
                 JCExpression iterTypeExpr = makeIteratorType(gen, iterType);
                 SyntheticName arrayVar = arrayVar(gen, ct);
-                ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE), iterVar.asName(), gen.make().Type(gen.syms().intType),
+                ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE), iterVar.asName(), TreeTools.typeName(gen.make(), gen.syms().intType),
                         null));
                 ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE | Flags.FINAL), arrayVar.asName(), iterTypeExpr,
                         iterableExpr));
@@ -7061,7 +7064,7 @@ public class ExpressionTransformer extends AbstractTransformer {
                     JCExpression iterableExpr) {
                 SyntheticName arrayVar = arrayVar(gen, ct);
                 ListBuffer<JCStatement> block = new ListBuffer<JCStatement>();
-                ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE), iterVar.asName(), gen.make().Type(gen.syms().intType),
+                ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE), iterVar.asName(), TreeTools.typeName(gen.make(), gen.syms().intType),
                         null));
                 ct.fields.add(gen.make().VarDef(gen.make().Modifiers(Flags.PRIVATE), arrayVar.asName(), makeIteratorType(gen, iterType),
                         null));

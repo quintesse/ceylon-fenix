@@ -17,15 +17,16 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewArray;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewArray;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 
 public class CollectionLiteralAnnotationTerm extends LiteralAnnotationTerm {
     private final List<AnnotationTerm> elements;
@@ -45,7 +46,7 @@ public class CollectionLiteralAnnotationTerm extends LiteralAnnotationTerm {
         elements.add(element);
     }
     @Override
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeDpmAnnotations(
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeDpmAnnotations(
             ExpressionTransformer exprGen) {
         if (factory == null) {// A tuple
             // TODO @TupleValue({elements...})
@@ -58,7 +59,7 @@ public class CollectionLiteralAnnotationTerm extends LiteralAnnotationTerm {
             return factory.makeAtValue(exprGen, null, array);
             
         }
-        return org.eclipse.ceylon.langtools.tools.javac.util.List.<JCAnnotation>nil();
+        return org.eclipse.ceylon.fenix.javatree.List.<JCAnnotation>nil();
     }
     @Override
     public String toString() {
@@ -74,12 +75,12 @@ public class CollectionLiteralAnnotationTerm extends LiteralAnnotationTerm {
         return array;
     }
     @Override
-    protected org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeAtValue(
+    protected org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeAtValue(
             ExpressionTransformer exprGen, String name, JCExpression value) {
         return factory.makeAtValue(exprGen, name, value);
     }
     @Override
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> value) {
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> value) {
         return factory.makeExprs(exprGen, value);
     }
 }

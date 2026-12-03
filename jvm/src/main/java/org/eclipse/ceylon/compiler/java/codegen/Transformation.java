@@ -18,15 +18,16 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import org.eclipse.ceylon.compiler.java.loader.TypeFactory;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
-import org.eclipse.ceylon.langtools.tools.javac.code.Symtab;
-import org.eclipse.ceylon.langtools.tools.javac.tree.TreeMaker;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.Factory;
-import org.eclipse.ceylon.langtools.tools.javac.util.Names;
-import org.eclipse.ceylon.model.loader.AbstractModelLoader;
+import org.eclipse.ceylon.fenix.javatree.Symtab;
+import org.eclipse.ceylon.fenix.javatree.TreeMaker;
+import org.eclipse.ceylon.fenix.javatree.JCTree.Factory;
+import org.eclipse.ceylon.fenix.javatree.Names;
+import org.eclipse.ceylon.compiler.java.loader.CeylonModelLoader;
 
 public interface Transformation {
 
@@ -38,7 +39,7 @@ public interface Transformation {
 
     public abstract Names names();
 
-    public abstract AbstractModelLoader loader();
+    public abstract CeylonModelLoader loader();
 
     public abstract TypeFactory typeFact();
 

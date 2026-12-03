@@ -17,11 +17,12 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 
 /**
  * An argument to an annotation class instantiation that is a 'literal'.
@@ -43,28 +44,28 @@ public abstract class LiteralAnnotationTerm extends AnnotationTerm {
     @Override
     public JCExpression makeAnnotationArgumentValue(
             ExpressionTransformer exprGen, AnnotationInvocation ai,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath) {
         return makeLiteral(exprGen);
     }
 
     @Override
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeDpmAnnotations(
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeDpmAnnotations(
             ExpressionTransformer exprGen) {
         return makeAtValue(exprGen, null, makeLiteral(exprGen));
     }
     
     protected abstract JCExpression makeLiteral(ExpressionTransformer exprGen);
     
-    protected abstract org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeAtValue(ExpressionTransformer exprGen, String name, JCExpression value);
+    protected abstract org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeAtValue(ExpressionTransformer exprGen, String name, JCExpression value);
     
     @Override
-    public final org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprAnnotations(
+    public final org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprAnnotations(
             ExpressionTransformer exprGen, AnnotationInvocation toplevel,
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath) {
         return makeAtValue(exprGen, Naming.getAnnotationFieldName(fieldPath), makeLiteral(exprGen));
     }
     
     @Override
-    public abstract org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> value);
+    public abstract org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> value);
 }
 

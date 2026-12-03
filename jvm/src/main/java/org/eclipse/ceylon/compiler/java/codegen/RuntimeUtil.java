@@ -17,11 +17,13 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCFieldAccess;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCFieldAccess;
+import org.eclipse.ceylon.fenix.javatree.List;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 
 /**
@@ -41,7 +43,7 @@ class RuntimeUtil {
     }
 
     private JCFieldAccess makeUtilSelection(String methodName) {
-        return this.abstractTransformer.make().Select(this.abstractTransformer.make().QualIdent(this.abstractTransformer.syms().ceylonUtilType.tsym), 
+        return this.abstractTransformer.make().Select(TreeTools.typeName(this.abstractTransformer.make(), this.abstractTransformer.syms().ceylonUtilType),
                       this.abstractTransformer.names().fromString(methodName));
     }
     
@@ -159,7 +161,7 @@ class RuntimeUtil {
                 elements.length, elements, rest)
          */
         JCExpression array = abstractTransformer.make().NewArray(
-                abstractTransformer.make().Type(abstractTransformer.syms().objectType), 
+                TreeTools.typeName(abstractTransformer.make(), abstractTransformer.syms().objectType),
                 List.<JCExpression>nil(), 
                 elements);
         return makeUtilInvocation(typeArgument != null ? List.of(typeArgument) : null, "sequentialCopy", 

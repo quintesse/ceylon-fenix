@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.ArrayList;
@@ -31,12 +32,12 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.PositionalArgument;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAssign;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewArray;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAssign;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewArray;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.typechecker.model.Class;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
 import org.eclipse.ceylon.model.typechecker.model.Declaration;
@@ -203,13 +204,13 @@ class AnnotationInvocationVisitor extends Visitor {
         if (ai == null) {
             return null;
         }
-        return transformConstructor(exprGen, invocation, ai, org.eclipse.ceylon.langtools.tools.javac.util.List.<AnnotationFieldName>nil());
+        return transformConstructor(exprGen, invocation, ai, org.eclipse.ceylon.fenix.javatree.List.<AnnotationFieldName>nil());
     }
 
     private static JCAnnotation transformConstructor(
             ExpressionTransformer exprGen,
             Tree.InvocationExpression invocation, AnnotationInvocation ai, 
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath) {
         Map<Parameter, ListBuffer<JCExpression>> args = new LinkedHashMap<Parameter, ListBuffer<JCExpression>>();
         
         List<Parameter> classParameters = ai.getClassParameters();
@@ -237,7 +238,7 @@ class AnnotationInvocationVisitor extends Visitor {
                 for (AnnotationArgument aa : i.getAnnotationArguments()) {
                     if (aa.getParameter().equals(classParameter)) {
                         appendArgument(args, classParameter, 
-                                aa.getTerm().makeAnnotationArgumentValue(exprGen, i,org.eclipse.ceylon.langtools.tools.javac.util.List.<AnnotationFieldName>of(aa)));
+                                aa.getTerm().makeAnnotationArgumentValue(exprGen, i,org.eclipse.ceylon.fenix.javatree.List.<AnnotationFieldName>of(aa)));
                         unbound.remove(classParameter);
                         continue outer;
                     }
@@ -246,7 +247,7 @@ class AnnotationInvocationVisitor extends Visitor {
             
             if (Strategy.hasEmptyDefaultArgument(classParameter)) {
                 appendArgument(args, classParameter, 
-                        exprGen.make().NewArray(null,  null, org.eclipse.ceylon.langtools.tools.javac.util.List.<JCExpression>nil()));
+                        exprGen.make().NewArray(null,  null, org.eclipse.ceylon.fenix.javatree.List.<JCExpression>nil()));
                 unbound.remove(classParameter);
                 continue outer;
             }
@@ -297,7 +298,7 @@ class AnnotationInvocationVisitor extends Visitor {
             ExpressionTransformer exprGen,
             Tree.InvocationExpression invocation,
             Parameter classParameter, AnnotationArgument argument, 
-            org.eclipse.ceylon.langtools.tools.javac.util.List<AnnotationFieldName> fieldPath) {
+            org.eclipse.ceylon.fenix.javatree.List<AnnotationFieldName> fieldPath) {
         AnnotationInvocation anno = annoCtorModel(invocation);
         AnnotationInvocationVisitor visitor = new AnnotationInvocationVisitor(exprGen, invocation, anno);
         visitor.parameter = classParameter;
@@ -397,7 +398,7 @@ class AnnotationInvocationVisitor extends Visitor {
         } else if (Decl.isAnnotationClass(sp.getType().getDeclaration())) {
                 InvocationAnnotationTerm defaultedInvocation = (InvocationAnnotationTerm)defaultedCtorParam.getDefaultArgument();
                 append(transformConstructor(exprGen, invocation, defaultedInvocation.getInstantiation(), 
-                        org.eclipse.ceylon.langtools.tools.javac.util.List.<AnnotationFieldName>of(defaultedCtorParam)));
+                        org.eclipse.ceylon.fenix.javatree.List.<AnnotationFieldName>of(defaultedCtorParam)));
         }
     }
     

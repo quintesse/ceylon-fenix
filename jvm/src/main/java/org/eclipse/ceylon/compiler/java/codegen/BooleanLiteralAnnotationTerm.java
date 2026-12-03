@@ -17,10 +17,11 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
 
 public class BooleanLiteralAnnotationTerm extends LiteralAnnotationTerm {
     
@@ -36,7 +37,7 @@ public class BooleanLiteralAnnotationTerm extends LiteralAnnotationTerm {
         this.value = value;
     }
     @Override
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeAtValue(
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeAtValue(
             ExpressionTransformer exprGen, String name, JCExpression value) {
         return exprGen.makeAtBooleanValue(name, value);
     }
@@ -45,7 +46,7 @@ public class BooleanLiteralAnnotationTerm extends LiteralAnnotationTerm {
         return exprGen.make().Literal(value);
     }
     @Override
-    public org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.langtools.tools.javac.util.List<JCAnnotation> value) {
+    public org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> makeExprs(ExpressionTransformer exprGen, org.eclipse.ceylon.fenix.javatree.List<JCAnnotation> value) {
         return exprGen.makeAtBooleanExprs(exprGen.make().NewArray(null,  null, AbstractTransformer.upcastExprList(value)));
     }
     @Override

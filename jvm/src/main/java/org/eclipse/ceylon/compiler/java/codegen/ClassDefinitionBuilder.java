@@ -18,16 +18,18 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.java.codegen.MethodDefinitionBuilder.constructor;
 import static org.eclipse.ceylon.compiler.java.codegen.MethodDefinitionBuilder.systemMethod;
 import static org.eclipse.ceylon.compiler.java.codegen.ParameterDefinitionBuilder.implicitParameter;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.FINAL;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.INTERFACE;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PRIVATE;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PUBLIC;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.STATIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.FINAL;
+import static org.eclipse.ceylon.fenix.javatree.Flags.INTERFACE;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PRIVATE;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PUBLIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.STATIC;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -36,18 +38,18 @@ import java.util.Set;
 import org.eclipse.ceylon.compiler.java.codegen.recovery.TransformationPlan;
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
-import org.eclipse.ceylon.langtools.tools.javac.code.BoundKind;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCTypeParameter;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
+import org.eclipse.ceylon.fenix.javatree.BoundKind;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCTypeParameter;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
 import org.eclipse.ceylon.model.typechecker.model.Annotation;
 import org.eclipse.ceylon.model.typechecker.model.Class;
 import org.eclipse.ceylon.model.typechecker.model.ClassOrInterface;
@@ -545,7 +547,7 @@ public class ClassDefinitionBuilder
             String className = gen.naming.getCompanionClassName(decl, false);//.replaceFirst(".*\\.", "");
             concreteInterfaceMemberDefs = new ClassDefinitionBuilder(gen, className, decl.getName(), isLocal)
                 .ignoreAnnotations();
-            concreteInterfaceMemberDefs.introduce(gen.make().QualIdent(gen.syms().serializableType.tsym));
+            concreteInterfaceMemberDefs.introduce(TreeTools.typeName(gen.make(), gen.syms().serializableType));
             concreteInterfaceMemberDefs.isCompanion = true;
         }
         return concreteInterfaceMemberDefs;
@@ -574,7 +576,7 @@ public class ClassDefinitionBuilder
         pdb.type(new TransformedType(gen.makeJavaType(thisType), null, gen.makeAtNonNull()));
         // ...initialize the $this field from a ctor parameter...
         ctor.parameter(pdb);
-        ListBuffer<JCStatement> bodyStatements = ListBuffer.<JCStatement>of(
+        ListBuffer<JCStatement> bodyStatements = new ListBuffer<JCStatement>().append(
                 gen.make().Exec(
                         gen.make().Assign(
                                 gen.makeSelect(gen.naming.makeThis(), "$this"), 
@@ -693,8 +695,8 @@ public class ClassDefinitionBuilder
         MethodDefinitionBuilder method = systemMethod(gen, "annotationType");
         method.modifiers(PUBLIC);
         method.resultType(new TransformedType( 
-                gen.make().TypeApply(gen.make().QualIdent(gen.syms().classType.tsym), 
-                    List.<JCTree.JCExpression>of(gen.make().Wildcard(gen.make().TypeBoundKind(BoundKind.EXTENDS), gen.make().Type(gen.syms().annotationType)))), null, gen.makeAtNonNull()));
+                gen.make().TypeApply(TreeTools.typeName(gen.make(), gen.syms().classType),
+                    List.<JCTree.JCExpression>of(gen.make().Wildcard(gen.make().TypeBoundKind(BoundKind.EXTENDS), TreeTools.typeName(gen.make(), gen.syms().annotationType)))), null, gen.makeAtNonNull()));
         method.isOverride(true);
 
         List<JCStatement> body = List.<JCStatement>of(gen.make().Return(gen.makeClassLiteral(type, AbstractTransformer.JT_ANNOTATION)));

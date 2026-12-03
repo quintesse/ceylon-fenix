@@ -17,13 +17,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.JT_COMPANION;
 import static org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.JT_NO_PRIMITIVES;
 import static org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.JT_RAW;
 import static org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer.JT_TYPE_ARGUMENT;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.FINAL;
+import static org.eclipse.ceylon.fenix.javatree.Flags.FINAL;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -46,14 +47,14 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree.QualifiedTypeExpression
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.SequencedArgument;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.StaticMemberOrTypeExpression;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Term;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCReturn;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCReturn;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.loader.JvmBackendUtil;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
 import org.eclipse.ceylon.model.typechecker.model.Class;
@@ -1700,7 +1701,7 @@ class NamedArgumentInvocation extends Invocation {
         JCExpression argExpr = gen.expressionGen().transformExpression(expr, boxType, type, exprFlags);
         gen.at(specifiedArg);
         JCVariableDecl varDecl = gen.makeVar(argName, typeExpr, argExpr);
-        statements = ListBuffer.<JCStatement>of(varDecl);
+        statements = new ListBuffer<JCStatement>().append(varDecl);
         bind(declaredParam, argName, gen.makeJavaType(type, jtFlags), statements.toList());
     }
 
@@ -1748,7 +1749,7 @@ class NamedArgumentInvocation extends Invocation {
         JCExpression typeExpr = gen.makeJavaType(callableType, JT_RAW);
         JCVariableDecl varDecl = gen.makeVar(argName, typeExpr, callable);
         
-        statements = ListBuffer.<JCStatement>of(varDecl);
+        statements = new ListBuffer<JCStatement>().append(varDecl);
         bind(declaredParam, argName, gen.makeJavaType(callableType), statements.toList());
     }
 

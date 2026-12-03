@@ -17,20 +17,20 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import java.util.Iterator;
 
 import org.eclipse.ceylon.compiler.typechecker.tree.Node;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCThrow;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.Tag;
-import org.eclipse.ceylon.langtools.tools.javac.util.DiagnosticSource;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Log;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCThrow;
+import org.eclipse.ceylon.fenix.javatree.JCTree.Tag;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 
 /**
  * Helper for constructing {@code throw AssertionException()} statements
@@ -133,12 +133,15 @@ class AssertionBuilder {
      */
     private String getSourceCode(Node node) {
         StringBuilder sb = new StringBuilder();
-        DiagnosticSource source = new DiagnosticSource(gen.gen().getFileObject(), Log.instance(gen.gen().getContext()));
+        // Fenix: source text comes from the pipeline's standard JavaFileObject.
+        final String[] source;
+        try { source = gen.gen().getFileObject().getCharContent(true).toString().split("\\R", -1); }
+        catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
         int startLine = node.getToken().getLine();
         int endLine = node.getEndToken().getLine();
         for (int lineNumber = startLine; lineNumber <= endLine; lineNumber++) {
             int startPos = gen.getMap().getPosition(lineNumber, 1);
-            String line = source.getLine(startPos);
+            String line = source[lineNumber - 1];
             if (lineNumber == endLine) {
                 line = line.substring(0,  node.getEndToken().getCharPositionInLine() + node.getEndToken().getText().length());
             }
@@ -213,7 +216,7 @@ class AssertionBuilder {
     }
     
     public JCThrow buildThrow() {
-        return gen.makeThrowAssertionException(buildMessage(), wrapedException != null ? gen.make().TypeCast(gen.make().Type(gen.syms().throwableType), wrapedException) : null);
+        return gen.makeThrowAssertionException(buildMessage(), wrapedException != null ? gen.make().TypeCast(TreeTools.typeName(gen.make(), gen.syms().throwableType), wrapedException) : null);
     }
 
     /** 

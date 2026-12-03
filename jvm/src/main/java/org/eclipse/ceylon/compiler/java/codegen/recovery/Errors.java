@@ -17,13 +17,14 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen.recovery;
 
 import org.eclipse.ceylon.compiler.java.codegen.AbstractTransformer;
 import org.eclipse.ceylon.compiler.java.codegen.ClassTransformer;
 import org.eclipse.ceylon.compiler.java.codegen.Decl;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
-import org.eclipse.ceylon.langtools.tools.javac.util.Context;
+import org.eclipse.ceylon.fenix.javatree.Context;
 import org.eclipse.ceylon.model.typechecker.model.ModelUtil;
 
 

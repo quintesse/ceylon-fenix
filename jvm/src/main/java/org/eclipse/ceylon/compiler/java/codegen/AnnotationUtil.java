@@ -71,7 +71,8 @@ public class AnnotationUtil {
             if (proxyCtor.getAnnotationTarget() != null) {
                 possibleTargets = EnumSet.of(proxyCtor.getAnnotationTarget());
             } else {
-                possibleTargets = AnnotationTarget.outputTargets(annoClass);
+                // Fenix: model-dependent target helpers are separate from the core enum.
+                possibleTargets = org.eclipse.ceylon.model.loader.model.AnnotationTargets.outputTargets(annoClass);
             }
             EnumSet<OutputElement> actualTargets = possibleTargets.clone();
             actualTargets.retainAll(outputs);

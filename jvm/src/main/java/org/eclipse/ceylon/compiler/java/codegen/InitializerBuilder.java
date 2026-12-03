@@ -17,21 +17,21 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA  02110-1301, USA.
  */
+// Fenix: use the Java source syntax tree API in place of forked javac.
 package org.eclipse.ceylon.compiler.java.codegen;
 
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PRIVATE;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PROTECTED;
-import static org.eclipse.ceylon.langtools.tools.javac.code.Flags.PUBLIC;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PRIVATE;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PROTECTED;
+import static org.eclipse.ceylon.fenix.javatree.Flags.PUBLIC;
 
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.TreeCopier;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCThrow;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCThrow;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
 import org.eclipse.ceylon.model.typechecker.model.Constructor;
 
 public class InitializerBuilder implements ParameterizedBuilder<InitializerBuilder> {
@@ -161,7 +161,8 @@ public class InitializerBuilder implements ParameterizedBuilder<InitializerBuild
         return buffer.toList();
     }
     private <T extends JCTree> List<T> copyOf(List<T> list) {
-        return new TreeCopier<T>(gen.make()).copy(list);
+        // Fenix: clone syntax without javac Tree API or attribution.
+        return TreeTools.copy(list);
     }
     List<JCStatement> copyStatementsBetween(Constructor first, Constructor second) {
         return copyOf(statementsBetween(first, second));

@@ -78,7 +78,8 @@ class JavaTreeUtilitiesTest {
             assertFalse(printer.print(tree).isEmpty(), field.getName());
             count++;
         }
-        assertEquals(144, count, "Update the inventory when the symbol surface changes");
+        assertEquals(145, count, "Update the inventory when the symbol surface changes");
+        assertEquals("org.eclipse.ceylon.compiler.java.language.LazyIterable", printer.print(symbols.ceylonLazyIterableType));
         assertEquals("java.lang.Object", printer.print(symbols.objectType));
         assertEquals("boolean", printer.print(symbols.booleanType));
         assertEquals("org.eclipse.ceylon.compiler.java.runtime.serialization.$Serialization$", printer.print(symbols.ceylonSerializationType));

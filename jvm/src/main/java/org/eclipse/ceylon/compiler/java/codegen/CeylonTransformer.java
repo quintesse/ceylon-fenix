@@ -18,6 +18,8 @@
  * MA  02110-1301, USA.
  */
 
+// Fenix: use the Java source syntax tree API in place of forked javac.
+// Fenix: Type/QualIdent use fresh positioned names (TreeTools), without javac symbols.
 package org.eclipse.ceylon.compiler.java.codegen;
 
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.isForBackend;
@@ -34,8 +36,6 @@ import java.util.Stack;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.java.codegen.recovery.HasErrorException;
 import org.eclipse.ceylon.compiler.java.loader.SourceDeclarationVisitor;
-import org.eclipse.ceylon.compiler.java.tools.CeylonPhasedUnit;
-import org.eclipse.ceylon.compiler.typechecker.context.PhasedUnit;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.ClassOrInterface;
@@ -44,28 +44,27 @@ import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Declaration;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.ModuleDescriptor;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.PackageDescriptor;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree.Statement;
-import org.eclipse.ceylon.javax.lang.model.element.Modifier;
-import org.eclipse.ceylon.javax.lang.model.element.NestingKind;
-import org.eclipse.ceylon.javax.tools.JavaFileObject;
-import org.eclipse.ceylon.langtools.tools.javac.code.Flags;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCAnnotation;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCBlock;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCCompilationUnit;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCExpression;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCImport;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCMethodDecl;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCModifiers;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCNewClass;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCStatement;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCTypeParameter;
-import org.eclipse.ceylon.langtools.tools.javac.tree.JCTree.JCVariableDecl;
-import org.eclipse.ceylon.langtools.tools.javac.util.Context;
-import org.eclipse.ceylon.langtools.tools.javac.util.List;
-import org.eclipse.ceylon.langtools.tools.javac.util.ListBuffer;
-import org.eclipse.ceylon.langtools.tools.javac.util.Name;
-import org.eclipse.ceylon.langtools.tools.javac.util.Options;
-import org.eclipse.ceylon.langtools.tools.javac.util.Position.LineMap;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.NestingKind;
+import javax.tools.JavaFileObject;
+import org.eclipse.ceylon.fenix.javatree.Flags;
+import org.eclipse.ceylon.fenix.javatree.JCTree;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCAnnotation;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCBlock;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCCompilationUnit;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCExpression;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCImport;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCMethodDecl;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCModifiers;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCNewClass;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCStatement;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCTypeParameter;
+import org.eclipse.ceylon.fenix.javatree.JCTree.JCVariableDecl;
+import org.eclipse.ceylon.fenix.javatree.Context;
+import org.eclipse.ceylon.fenix.javatree.List;
+import org.eclipse.ceylon.fenix.javatree.ListBuffer;
+import org.eclipse.ceylon.fenix.javatree.Name;
+import org.eclipse.ceylon.fenix.javatree.Position.LineMap;
 import org.eclipse.ceylon.model.loader.NamingBase.Suffix;
 import org.eclipse.ceylon.model.loader.model.OutputElement;
 import org.eclipse.ceylon.model.typechecker.model.FunctionOrValue;
@@ -78,7 +77,6 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
  * Main transformer that delegates all transforming of ceylon to java to auxiliary classes.
  */
 public class CeylonTransformer extends AbstractTransformer {
-    private Options options;
     private LineMap map;
     private JavaFileObject fileObject;
     public int disableAnnotations = 0;
@@ -97,15 +95,9 @@ public class CeylonTransformer extends AbstractTransformer {
 
     public CeylonTransformer(Context context) {
         super(context);
-        setup(context);
     }
 
-    private void setup(Context context) {
-        options = Options.instance(context);
-        // It's a bit weird to see "invokedynamic" set here,
-        // but it has to be done before Resolve.instance().
-        options.put("invokedynamic", "invokedynamic");
-    }
+
 
     @Override
     public void setMap(LineMap map) {
@@ -129,17 +121,17 @@ public class CeylonTransformer extends AbstractTransformer {
      * In this pass we only make an empty placeholder which we'll fill in the
      * EnterCeylon phase later on
      */
-    public JCCompilationUnit makeJCCompilationUnitPlaceholder(Tree.CompilationUnit t, JavaFileObject file, String pkgName, PhasedUnit phasedUnit) {
+    public JCCompilationUnit makeJCCompilationUnitPlaceholder(Tree.CompilationUnit t, JavaFileObject file, String pkgName) {
         JCExpression pkg = pkgName != null ? getPackage(pkgName) : null;
         at(t);
         
         List<JCTree> defs = makeDefs(t);
         
-        JCCompilationUnit topLev = new CeylonCompilationUnit(List.<JCTree.JCAnnotation>nil(), pkg, defs, null, null, null, null, t, phasedUnit);
+        JCCompilationUnit topLev = new CeylonCompilationUnit(List.<JCTree.JCAnnotation>nil(), pkg, defs, file, t);
 
         topLev.lineMap = getMap();
         topLev.sourcefile = file;
-        topLev.isCeylonProgram = true;
+        // Fenix: CeylonCompilationUnit carries the source language identity.
 
         return topLev;
     }
@@ -225,7 +217,7 @@ public class CeylonTransformer extends AbstractTransformer {
                     for(Tree.Parameter param : ((Tree.ClassDefinition)decl).getParameterList().getParameters()){
                         String name;
                         
-                        JCExpression type = make().TypeArray(make().Type(syms().stringType));
+                        JCExpression type = make().TypeArray(TreeTools.typeName(make(), syms().stringType));
                         if(param instanceof Tree.InitializerParameter)
                             name = ((Tree.InitializerParameter)param).getIdentifier().getText();
                         else if(param instanceof Tree.ParameterDeclaration){
@@ -307,24 +299,24 @@ public class CeylonTransformer extends AbstractTransformer {
                 if(type instanceof Tree.BaseType){
                     String name = ((Tree.BaseType) type).getIdentifier().getText();
                     if(name.equals("String") || name.equals("Declaration"))
-                        return make().Type(syms().stringType);
+                        return TreeTools.typeName(make(), syms().stringType);
                     if(name.equals("Boolean"))
-                        return make().Type(syms().booleanType);
+                        return TreeTools.typeName(make(), syms().booleanType);
                     if(name.equals("Integer"))
-                        return make().Type(syms().longType);
+                        return TreeTools.typeName(make(), syms().longType);
                     if(name.equals("Float"))
-                        return make().Type(syms().doubleType);
+                        return TreeTools.typeName(make(), syms().doubleType);
                     if(name.equals("Byte"))
-                        return make().Type(syms().byteType);
+                        return TreeTools.typeName(make(), syms().byteType);
                     if(name.equals("Character"))
-                        return make().Type(syms().charType);
+                        return TreeTools.typeName(make(), syms().charType);
                     if(name.equals("Declaration")
                             || name.equals("ClassDeclaration")
                             || name.equals("InterfaceDeclaration")
                             || name.equals("ClassOrInterfaceDeclaration"))
-                        return make().Type(syms().stringType);
+                        return TreeTools.typeName(make(), syms().stringType);
                     // probably an enum value then
-                    return make().TypeArray(make().Type(syms().stringType));
+                    return make().TypeArray(TreeTools.typeName(make(), syms().stringType));
                 }
                 if(type instanceof Tree.SequencedType){
                     return make().TypeArray(getAnnotationTypeFor(((Tree.SequencedType) type).getType()));
@@ -341,7 +333,7 @@ public class CeylonTransformer extends AbstractTransformer {
                     return getAnnotationTypeFor(sequencedType);
                 }
                 System.err.println("Unknown Annotation type: "+type);
-                return make().TypeArray(make().Type(syms().stringType));
+                return make().TypeArray(TreeTools.typeName(make(), syms().stringType));
             }
 
             @Override
@@ -702,7 +694,7 @@ public class CeylonTransformer extends AbstractTransformer {
             List<JCAnnotation> importAnnotations = expressionGen().transformAnnotations(OutputElement.FIELD, imported);
             JCModifiers mods = make().Modifiers(Flags.PUBLIC | Flags.STATIC | Flags.FINAL, importAnnotations);
             Name fieldName = names().fromString(quotedName);
-            builder.defs(List.<JCTree>of(make().VarDef(mods, fieldName, make().Type(syms().stringType), makeNull())));
+            builder.defs(List.<JCTree>of(make().VarDef(mods, fieldName, TreeTools.typeName(make(), syms().stringType), makeNull())));
         }
         return builder.build();
     }
@@ -719,85 +711,16 @@ public class CeylonTransformer extends AbstractTransformer {
     }
     
     public List<JCCompilationUnit> transformPackageInfo(CeylonCompilationUnit ccu) {
-        final CeylonFileObject fo = (CeylonFileObject) ((CeylonPhasedUnit)ccu.phasedUnit).getFileObject();
-        ListBuffer<JCCompilationUnit> packageInfos = new ListBuffer<JCCompilationUnit>();
+        // Fenix: Package annotations are ordinary Java source; no Enter/FileManager proxy is needed.
+        ListBuffer<JCCompilationUnit> packageInfos = new ListBuffer<>();
         for (Tree.PackageDescriptor pack : ccu.ceylonTree.getPackageDescriptors()) {
-            List<JCAnnotation> packageAnnotations = expressionGen().transformAnnotations(OutputElement.PACKAGE, pack);
-            if (packageAnnotations.isEmpty()) {
-                continue;
-            }
-            JCCompilationUnit packageInfo = make().TopLevel(packageAnnotations, naming.makeQuotedFQIdent(pack.getScope().getQualifiedNameString()), List.<JCTree>nil());
-            // Enter.visitTopLevel(JCCompilationUnit) uses the tree.sourceFile 
-            // to decide whether it's seeing a package-info.java
-            // So set up a fake one...
-            packageInfo.sourcefile = new JavaFileObject() {
-                @Override
-                public boolean isNameCompatible(String simpleName, Kind kind) {
-                    return "package-info".equals(simpleName) &&
-                            JavaFileObject.Kind.SOURCE == kind;
-                }
-                
-                @Override
-                public URI toUri() {
-                    return fo.toUri();
-                }
-    
-                @Override
-                public String getName() {
-                    return fo.getName();
-                }
-    
-                @Override
-                public InputStream openInputStream() throws IOException {
-                    return fo.openInputStream();
-                }
-    
-                @Override
-                public OutputStream openOutputStream() throws IOException {
-                    return fo.openOutputStream();
-                }
-    
-                @Override
-                public Reader openReader(boolean ignoreEncodingErrors) throws IOException {
-                    return fo.openReader(ignoreEncodingErrors);
-                }
-    
-                @Override
-                public CharSequence getCharContent(boolean ignoreEncodingErrors) throws IOException {
-                    return fo.getCharContent(ignoreEncodingErrors);
-                }
-    
-                @Override
-                public Writer openWriter() throws IOException {
-                    return fo.openWriter();
-                }
-    
-                @Override
-                public long getLastModified() {
-                    return fo.getLastModified();
-                }
-    
-                @Override
-                public boolean delete() {
-                    return fo.delete();
-                }
-    
-                @Override
-                public Kind getKind() {
-                    return fo.getKind();
-                }
-    
-                @Override
-                public NestingKind getNestingKind() {
-                    return fo.getNestingKind();
-                }
-    
-                @Override
-                public Modifier getAccessLevel() {
-                    return fo.getAccessLevel();
-                }
-            };
-            packageInfos.add(packageInfo);
+            List<JCAnnotation> annotations = expressionGen().transformAnnotations(OutputElement.PACKAGE, pack);
+            if (annotations.isEmpty()) continue;
+            JCCompilationUnit info = at(pack).TopLevel(annotations,
+                    naming.makeQuotedFQIdent(pack.getScope().getQualifiedNameString()), List.nil());
+            info.sourcefile = ccu.sourcefile;
+            info.lineMap = ccu.lineMap;
+            packageInfos.add(info);
         }
         return packageInfos.toList();
     }
