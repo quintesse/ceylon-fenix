@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `3a581e65d2b8cb062120967e95d911c91771bef2`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `88b0ff3b77fd028cc6d3cbdc3c85e0c30406b203`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -88,6 +88,9 @@ The approved Subsequence and trimming checkpoint compiles the original clipped v
 
 The approved mixed Range and Sequence checkpoint executes the checked virtual positional calls and genuine Sequence collector, including widened views and original positional reads. It recovers four historical tests and adds a retained-ordering regression test. The clean suite ran 757 tests in 486.379 seconds with 652 passes and 105 failures.
 [Mixed Range and Sequence projection](docs/history/r4-gate-audit.md#m24-mixed-range-and-sequence-projection) · [Frozen sequence evidence](docs/history/development-feedback.md#mixed-range-and-sequence-projection)
+
+The approved Join and split checkpoint executes checked Sequence and Empty composition, original JoinedSequence reads and split dispatch, and positional reads of sequence-valued pairs. It recovers one historical test and adds an independent seam and evaluation-order test. The clean suite ran 758 tests in 471.014 seconds with 653 passes and 105 failures.
+[Checked joins, split and pair positions](docs/history/r4-gate-audit.md#m24-checked-joins-split-and-pair-positions) · [Frozen joined-sequence evidence](docs/history/development-feedback.md#checked-joins-split-and-pair-positions)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

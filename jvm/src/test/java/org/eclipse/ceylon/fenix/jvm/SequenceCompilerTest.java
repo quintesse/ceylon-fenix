@@ -961,6 +961,72 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         ), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.message().contains("joined sequence requires"));
     }
 
+    @Test void checkedJoinSplitKeepsItsOriginalSeamAndOperands() throws Exception {
+        String fixture = """
+                Integer? optional(Integer n) => n;
+                Integer? missing() => null;
+                [Integer?+] leftInputs() => {optional(7),missing()}.sequence();
+                [Integer?+] rightInputs() => {optional(11),optional(13)}.sequence();
+                [] noInputs() => [];
+                [Integer?+] marked(String label, [Integer?+] input) {
+                    print(label);
+                    return input;
+                }
+                Integer markedCut(Integer index) {
+                    print("cut");
+                    return index;
+                }
+                [Integer?+] combine([Integer?+] left, Integer?[] right)
+                        => left.append { elements=right; };
+                Integer?[] before(Integer?[] left, Integer?[] right) => left.prepend(right);
+                Integer?[][2] divide(Integer?[] input, Integer key) => input.slice { index=key; };
+                shared void run() {
+                    value left = leftInputs();
+                    value right = rightInputs();
+                    value joined = combine(marked("left",left),marked("right",right));
+                    value seam = divide(joined,markedCut(2));
+                    for (n in seam.first) { print(n else -1); }
+                    for (n in seam[1]) { print(n else -1); }
+                    value within = divide(joined,1);
+                    for (n in within[1]) { print(n else -1); }
+                    print(combine(left,noInputs()).size);
+                    print(before(noInputs(),right).size);
+                }
+                """;
+        var output = temp.resolve("checked-join-split");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("left\nright\ncut\n7\n-1\n11\n13\n-1\n11\n13\n2\n2\n", run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : List.of(195,204,229,437,439))
+            assertTrue(map.contains("/Sequence.ceylon\t" + line + "\t"), "Sequence.ceylon line " + line);
+
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var app = ir[0];
+            var left = sourceMethod(program, app, fixture, " leftInputs(").invoke(null);
+            var right = sourceMethod(program, app, fixture, " rightInputs(").invoke(null);
+            var empty = sourceMethod(program, app, fixture, " noInputs(").invoke(null);
+            var combine = sourceMethod(program, app, fixture, " combine(");
+            var prepend = sourceMethod(program, app, fixture, " before(");
+            assertSame(left, combine.invoke(null, left, empty));
+            assertSame(right, prepend.invoke(null, empty, right));
+            var joined = combine.invoke(null, left, right);
+            var divide = sourceMethod(program, app, fixture, " divide(");
+            var halves = divide.invoke(null, joined, 2L);
+            var index = halves.getClass().getDeclaredMethod(app.fixedTuple().index(), long.class);
+            index.setAccessible(true);
+            assertSame(left, index.invoke(halves, 0L));
+            assertSame(right, index.invoke(halves, 1L));
+        }
+    }
+
     @Test void ordinarySequenceSplitExecutesOriginalBodiesInOrder() throws Exception {
         String fixture = """
                 Integer[][2] split(Integer[] xs, Integer cut) => xs.slice(cut);

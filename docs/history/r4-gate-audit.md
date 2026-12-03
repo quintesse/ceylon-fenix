@@ -5926,3 +5926,40 @@ freeing host commit capacity.
 
 [Exact Range, projection, identity and rejection observations](<E:/fenix-validation/bootstrap-m24-range-collect-evidence-20261203/independent review>)
 [Final freeze and integrated XML](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-retry-20261203/evidence>)
+
+### M24 checked joins, split and pair positions
+
+On 2026-12-03, the JVM backend selected the original checked Sequence
+and Empty composition methods and lowered the original generic
+JoinedSequence class. Closed applications retain their source operands,
+execute the original fallback and seam shortcuts, preserve canonical
+Empty and open independent original ChainedIterator cursors. The
+checked split binds both positions in order and keeps the original
+source objects at the seam. The typed positional proof accepts the
+checked leading property of a sequence-valued pair and exact indexed
+positions. The directly supported calls preserve named operand order
+and propagate original source and callback failures.
+
+Independent stock Java and Ceylon comparisons against the pinned
+runtime verified observed virtual sizes and reads, exact borrowed
+operand and Empty identities, nullable data, nested joins, separate
+cursors and failure/retry behavior before and after the right cursor is
+acquired. Both embedded and genuine upstream-linked applications ran
+individual checked traces. The old sequence-pair consumer test passed
+in full. The old joined directional test reached its retained generated
+owner-name assertion after passing its original output. No historical
+assertion changed. The old tuple-let group now admits its first arm
+through the real JoinedSequence and checked split. A separately
+activated mutable reassignment preserved both arrays of values and
+the two original halves. The other six exact rejection arms stayed
+located without publication.
+
+The compound staged CLI still reaches the older mixed Range and
+Sequence dispatch limit in this freeze. First-class split callables and
+arbitrary public Tuple operations also remain outside the checked
+subset. The two already-red Tuple composition cases remain located
+at the first unrepresented checked owner dependency. Original Ceylon
+sources and authenticated archive inputs are unchanged.
+
+[Independent stock evidence](<E:/fenix-validation/bootstrap-m24-joined-split-evidence-20261203/independent review>)
+[Final freeze and integrated XML](<E:/fenix-validation/bootstrap-m24-checked-join-split-round-1-20261203/evidence>)

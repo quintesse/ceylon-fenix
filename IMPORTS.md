@@ -3658,3 +3658,13 @@ projection executes the checked original bodies, including the
 Sequence collector's local List, its original cursor, and the same
 authenticated native Array copy. No new runtime source or archive
 owner was introduced.
+
+## M24 checked join and split source ownership
+
+Sequence.ceylon, Sequential.ceylon, Empty.ceylon, List.ceylon,
+Tuple.ceylon and the verified ChainedIterator source remain unchanged.
+The checked Statement and declaration worklist selects the actual
+composition defaults, original JoinedSequence and source overrides,
+including their original super fallback. The two result positions use
+the existing checked private Tuple representation. No new runtime
+binary owner or language source was introduced.

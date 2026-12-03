@@ -181,8 +181,10 @@ final class SequenceViewUses {
                             && !boundedStream.terminalMethods().contains(member.getDeclaration())) reject(member);
                     return;
                 }
-                if (flow.isPair()) reject(member);
-                else followTupleMember(value, call, member, slot(member.getDeclaration()));
+                if (flow.isPair()) {
+                    if (ScalarLowering.sequencePairFirst(member)) projectPair(member, call, flow, 0);
+                    else reject(member);
+                } else followTupleMember(value, call, member, slot(member.getDeclaration()));
             }
             case Tree.IndexExpression index when index.getPrimary() == value && !index.getAssigned() -> {
                 if (flow.isPair()) {

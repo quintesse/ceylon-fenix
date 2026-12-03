@@ -19609,3 +19609,24 @@ by host native-memory allocation failures and is preserved separately.
 
 [Validated wrapper and report](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-retry-20261203/evidence>)
 [Invalidated host-stall run](<E:/fenix-validation/bootstrap-m24-mixed-range-sequence-projection-round-2-20261203/evidence>)
+
+### Checked joins, split and pair positions
+
+Five focused selectors passed, including original pair-position
+helpers, the independent seam and original identities, and retained
+Range/Sequence neighboring operations. The matching clean check ran
+in a sibling-free snapshot of tree `88b0ff3b77fd028cc6d3cbdc3c85e0c30406b203` on Windows 11 Pro
+build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The validated wrapper exited 1 in 471.014 seconds. Of 758 tests,
+653 passed, 105 failed and zero were skipped. The exact input
+and three runtime-pin digests matched. One historical positive and
+one new retained seam test passed. The preserved tuple-let rejection
+overlap and the joined directional output before its retained layout
+assertion were independently reproduced.
+
+[Validated wrapper and report](<E:/fenix-validation/bootstrap-m24-checked-join-split-round-1-20261203/evidence>)
