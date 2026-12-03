@@ -2217,6 +2217,54 @@ shared void run(){
         }
     }
 
+    @Test void nativeArrayPredicatesRetainCheckedCallbackOrder() throws Exception {
+        var fixture = """
+            Boolean scan(String text) {
+                print(text);
+                if (text == "throw") { throw AssertionError("marker"); }
+                return text == "left";
+            }
+            Array<String?> saved = Array<String?>({null, "left", "throw", null});
+            Array<String?> receiver() {
+                print("receiver");
+                return saved;
+            }
+            Boolean(String) callback() {
+                print("callback");
+                return scan;
+            }
+            shared void run() {
+                print(receiver().find { selecting=callback(); } else "missing");
+                try {
+                    print(receiver().findLast(callback()) else "missing");
+                } catch (AssertionError error) { print("caught"); }
+                value absent = Array<Integer?>({null, 8, null});
+                print(absent.findLast((Integer input) => input == 0) else -107);
+            }
+            """;
+        var output = temp.resolve("array-predicates");
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output));
+        var classes = objects.helper.classes(result);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), result.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                receiver
+                callback
+                left
+                left
+                receiver
+                callback
+                throw
+                caught
+                -107
+                """, run.output());
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        for (int line : List.of(1793, 1811))
+            assertTrue(map.contains("\tlanguage/runtime/ceylon/language/Array.java\t" + line + "\t"), map);
+    }
+
     @Test void chainSearchesDispatchInTheirOriginalDirection() throws Exception {
         String fixture = """
                 class Traced(String label, {Integer?*} items) satisfies {Integer?*} {

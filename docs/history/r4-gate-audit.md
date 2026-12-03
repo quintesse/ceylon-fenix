@@ -5663,3 +5663,35 @@ assertions over producer and consumer results, and the original
 Contextual observer resolving additional authentic dependencies. The
 branch stays on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-base-iterator-20261203/independent review>)
+
+### M24 demand recovery for directional search and slice literals
+
+The checked chain default forwards the same callback to its virtual
+operands in their original order and preserves Empty identity. When a
+selected actual ArraySequence delegate searches its backing storage,
+the compiler authenticates the unchanged native Array.java resource,
+selects the complete body by its checked declaration and predicate
+contract, and supplies the existing private object-array read and size
+bindings. Each native statement maps to its original source. Both
+original directional loops preserve early exit, null filtering and
+callback failures. The separately authored named callback proves
+receiver and callback construction order and no subsequent search
+effects after the callback throws. Embedded, Fenix-linked and pinned
+classes and JARs pass stock JDK verification. The physical Array
+owner stays private. Retained native predicates, a statically broad
+Sequence receiver and contravariant nominal callback carriers remain
+located outside this slice.
+
+Written slice bounds now use the same integer literal width validator
+when an unsupported receiver would otherwise hide their diagnostics.
+The exact signed decimal and hexadecimal overflows locate and publish
+nothing. An immediate negative minimum and a parenthesized positive
+overflow retain distinct diagnostics. Existing range evaluation is
+unchanged.
+
+Independent review approved frozen tree `0e148f2f88561b140283c3598198a957fa085bcf`. Two existing
+tests recovered and the new native witness passed. No prior test
+status or diagnostic classification regressed. Reviewed raw changes
+reflect unordered diagnostics, actor ordering and removal of the prior
+coalescing refusal. The branch stays on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence>)

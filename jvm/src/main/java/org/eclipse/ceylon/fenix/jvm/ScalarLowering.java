@@ -531,7 +531,6 @@ final class ScalarLowering {
     private final Map<Kind,NextResult> nextResults=new HashMap<>();
     private final Map<Reference,OptionalReference> optionalReferences=new HashMap<>();
     private TypeParameter projectionVariable;
-    private boolean replacingNullElements;
     private final Set<Declaration> rejectedPublicMembers = Collections.newSetFromMap(new IdentityHashMap<>());
     Set<Declaration> rejectedPublicMembers() { return Collections.unmodifiableSet(rejectedPublicMembers); }
     private final Set<Declaration> publishedAbstractSlots = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -806,7 +805,8 @@ final class ScalarLowering {
         var t=type.resolveAliases();
         if (sequenceElement(t.getDeclaration())) return Kind.ERASED;
         if (originalIterable != null && openIterableElement(t, n.getUnit())) return Kind.ERASED;
-        if (openVirtualUnion(t) || t.getDeclaration() instanceof TypeParameter p && openVirtualParameter(p)) return Kind.ERASED;
+        if (openVirtualUnion(t) || openStreamPresent(t)
+                || t.getDeclaration() instanceof TypeParameter p && openVirtualParameter(p)) return Kind.ERASED;
         var kind=scalar(t,n);
         if (kind.equals(OPTIONAL_FIXED_TUPLE))
             reject(n, "Optional fixed Tuple values require direct typed helpers or immutable locals");
@@ -1554,7 +1554,8 @@ final class ScalarLowering {
                 super.visit(declaration);
             }
             @Override public void visit(Tree.IntersectionType intersection) {
-                if (intersection.getTypeModel() != null && openVirtualAbsence(intersection.getTypeModel(), intersection.getUnit()))
+                if (intersection.getTypeModel() != null && (openVirtualAbsence(intersection.getTypeModel(), intersection.getUnit())
+                        || openStreamPresent(intersection.getTypeModel(), intersection.getUnit())))
                     checkedStreamSyntax.add(intersection);
                 super.visit(intersection);
             }
@@ -1825,6 +1826,7 @@ final class ScalarLowering {
                 var root = member.getRefinedDeclaration();
 
                 if (root.getContainer() == originalIterator || storage.contains(root)
+                        || owner == candidate.arraySequence() && array != null && arraySequenceDelegate(declaration)
                         || owner == candidate.empty() && (receiverElementResult(root)
                             || root instanceof org.eclipse.ceylon.model.typechecker.model.Function method
                                 && (multipleTypeMember(method) || projectionResult(method))))
@@ -1886,12 +1888,32 @@ final class ScalarLowering {
                 && sequenceOwner(model) && sequenceShape(klass.getType()) != null;
     }
 
+    private Callable nativeArrayPredicateType;
+    private final Map<Declaration, ArrayPredicate> nativeArrayPredicates = new LinkedHashMap<>();
+
+    private boolean checkedArrayPredicate(Declaration declaration) {
+        if (array == null || !(declaration instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
+                || method.getContainer() != array.declaration() || !method.isNative() || !method.isShared()
+                || !method.getTypeParameters().isEmpty() || method.getParameterLists().size() != 1
+                || method.getFirstParameterList().getParameters().size() != 1) return false;
+        var checking = method.getUnit();
+        var element = array.declaration().getTypeParameters().getFirst().getType();
+        var formal = method.getFirstParameterList().getParameters().getFirst();
+        var type = parameterType(formal);
+        if (formal.isDefaulted() || formal.isSequenced() || type.getDeclaration() != checking.getCallableDeclaration()) return false;
+        var inputs = checking.getCallableArgumentTypes(type);
+        return method.getType().isExactly(checking.getOptionalType(element)) && inputs.size() == 1
+                && inputs.getFirst().isExactly(checking.getDefiniteType(element))
+                && checking.getCallableReturnType(type).isExactly(checking.getBooleanType());
+    }
+
     private boolean arraySequenceDelegate(Tree.Statement body) {
         if (!(body instanceof Tree.SpecifierStatement specifier)) return false;
         var term = ungroup(specifier.getSpecifierExpression().getExpression());
         var member = term instanceof Tree.InvocationExpression call ? call.getPrimary() : term;
         return member instanceof Tree.QualifiedMemberExpression read
-                && (array.ownsMember(read.getDeclaration()) || read.getDeclaration() == array.indexedRead());
+                && (array.ownsMember(read.getDeclaration()) || read.getDeclaration() == array.indexedRead()
+                    || checkedArrayPredicate(read.getDeclaration()));
     }
     private void registerSequenceMembers() {
         if (sequences == null) return;
@@ -2792,12 +2814,18 @@ final class ScalarLowering {
         return new CaseTest(value,kind,negative,loc(site));
     }
     private boolean openStreamPresent(Type type) {
-        if(originalIterable==null || !type.isIntersection())return false;
-        var element=originalIterable.getTypeParameters().getFirst();
-        var parts=type.getSatisfiedTypes();
-        return parts.size()==2 && parts.stream().anyMatch(part->part.getDeclaration()==element
-                || sequenceElement(part.getDeclaration()))
-            && parts.stream().anyMatch(part->part.getDeclaration()==unit.getObjectDeclaration());
+        return openStreamPresent(type, unit);
+    }
+    private boolean openStreamPresent(Type type, Unit checking) {
+        if (originalIterable == null) return false;
+        if (type.isUnion()) return type.getCaseTypes().stream().allMatch(part -> openStreamPresent(part, checking));
+        if (!type.isIntersection()) return false;
+        var element = originalIterable.getTypeParameters().getFirst();
+        var parts = type.getSatisfiedTypes();
+        return parts.size() == 2 && parts.stream().anyMatch(part -> part.getDeclaration() == element
+                || sequenceElement(part.getDeclaration()) || openVirtualUnion(part)
+                || part.getDeclaration() instanceof TypeParameter parameter && openVirtualParameter(parameter))
+                && parts.stream().anyMatch(part -> part.isExactly(checking.getObjectType()));
     }
     private OptionalValue optionalPrimitive(Kind primitive) {
         // The private sequence ABI still returns its own boxed elements from erased reads.
@@ -2907,6 +2935,10 @@ final class ScalarLowering {
                 return OPEN_STREAM_OPTIONAL;
             if (sequences != null && cases.size() == 2 && cases.stream().anyMatch(c -> sequenceElement(c.getDeclaration()))
                     && cases.stream().anyMatch(c -> c.isExactly(unit.getNullType()))) return OPEN_STREAM_OPTIONAL;
+            if (cases.stream().anyMatch(part -> part.isExactly(unit.getNullType()))
+                    && cases.stream().allMatch(part -> part.isExactly(unit.getNullType()) || openStreamPresent(part)
+                        || part.getDeclaration() instanceof TypeParameter parameter && openVirtualParameter(parameter)))
+                return OPEN_STREAM_OPTIONAL;
             if(t.isExactly(unit.getOptionalType(unit.getBooleanType())))return optionalPrimitive(Kind.BOOLEAN);
             if(cases.size()==2 && cases.stream().anyMatch(c->c.isSubtypeOf(unit.getNullType()))) {
                 var present=cases.stream().filter(c->!c.isSubtypeOf(unit.getNullType())).findFirst().orElseThrow();
@@ -5056,7 +5088,8 @@ final class ScalarLowering {
                 memberBinding(originalIterable.getDirectMember("iterator", null, false)),
                 memberBinding(originalIterator.getDirectMember("next", null, false)),
                 finishedSingleton(array.constructor()), arrayLocation(array.constructor()), arrayLocation(array.empty()),
-                arrayLocation(array.size()), arrayLocation(array.iterator()), indexed, null, List.of(), null, arraySequenceStorage);
+                arrayLocation(array.size()), arrayLocation(array.iterator()), indexed, null, List.of(), null, arraySequenceStorage,
+                nativeArrayPredicateType, List.copyOf(nativeArrayPredicates.values()));
     }
     private Location arrayLocation(Node node) {
         var token = node.getToken();
@@ -5230,15 +5263,12 @@ final class ScalarLowering {
         var saved=orderingVariable; boolean savedProjected=projectedOrdering;
         var savedArithmetic=arithmeticVariable;
         var savedProjection=projectionVariable;
-        boolean savedReplacement=replacingNullElements;
-        replacingNullElements=false;
         projectionVariable=projectionResult(model)?model.getTypeParameters().getFirst():null;
         arithmeticVariable=numericFunction(model) ? model.getTypeParameters().getFirst() : null;
         projectedOrdering=projected(model);
         orderingVariable=projectedOrdering ? model.getTypeParameters().getLast() : ordering(model) ? model.getTypeParameters().getFirst() : null;
         try { return functionStage(m, 0); } finally {
             orderingVariable=saved; projectedOrdering=savedProjected; arithmeticVariable=savedArithmetic; projectionVariable=savedProjection;
-            replacingNullElements=savedReplacement;
         }
     }
     private Kind memberResult(org.eclipse.ceylon.model.typechecker.model.Function method,Node site) {
@@ -8486,12 +8516,10 @@ final class ScalarLowering {
             var result = new SelectExpr(right.type(), new PresentExpr(read, loc(d)), present, right, loc(d));
             return region(List.of(saved), result, d);
         }
-        if (replacingNullElements && (possiblyNull(left) && !(text(left) && text(right))
-                || left.type()==Kind.ERASED && openStreamPresent(unit.getDefiniteType(d.getLeftTerm().getTypeModel())))) {
+        if (left.type().equals(OPEN_STREAM_OPTIONAL)) {
             var result=scalar(d.getTypeModel(),d);
             consume(right,result,d);
             var saved=stmt("local",snapshot,left.type(),left,List.of(),List.of(),d);
-            if(left.type()==Kind.NULL)return region(List.of(saved),boundary(right,result,d),d);
             var read=new LocalRead(left.type(),snapshot,loc(d.getLeftTerm()));
             var presentKind=scalar(unit.getDefiniteType(d.getLeftTerm().getTypeModel()),d);
             // This read is confined to the present branch of the saved text value.
@@ -8917,6 +8945,8 @@ final class ScalarLowering {
         if (c.getPrimary() instanceof Tree.BaseMemberExpression member
                 && appliedFunctionBodies.containsKey(member.getDeclaration()))
             return appliedFunctionCall(c, member, statement);
+        if (c.getPrimary() instanceof Tree.QualifiedMemberExpression member && ReifiedIterableMembers.direct(member)
+                && checkedArrayPredicate(member.getDeclaration())) return nativeArrayPredicate(c, member);
         if (c.getNamedArgumentList() != null && !libraryUnits.contains(current))
             return namedApplicationCall(c, statement);
         if (c.getPrimary() instanceof Tree.BaseTypeExpression constructor) {
@@ -9457,6 +9487,30 @@ final class ScalarLowering {
         var result = target.isDeclaredVoid() ? new Logical(Kind.VOID, List.of()) : closed(unit.getCallableReturnType(type), member);
         var parameters = inputs.stream().map(input -> closed(input, member)).toList();
         return signature(result, parameters, minimum, member);
+    }
+
+    private Expr nativeArrayPredicate(Tree.InvocationExpression call, Tree.QualifiedMemberExpression member) {
+        var source = expr(member.getPrimary());
+        consume(source, ARRAY, member.getPrimary());
+        var site = CheckedArguments.single(call);
+        if (site == null) reject(call, "Array predicate requires a checked callback");
+        var method = (org.eclipse.ceylon.model.typechecker.model.Function) member.getDeclaration();
+        var formal = method.getFirstParameterList().getParameters().getFirst();
+        var type = member.getTarget().getTypedParameter(formal).getFullType();
+        if (!(scalar(type, site) instanceof Callable)) reject(site, "Array predicate requires a fixed callable");
+        var callable = (Callable) scalar(type, site);
+        var supplied = ungroup(site) instanceof Tree.FunctionArgument lambda ? lambda(lambda, callable, false) : expr(site);
+        consume(supplied, callable, site);
+        if (nativeArrayPredicateType == null) nativeArrayPredicateType = signature(new Logical(Kind.BOOLEAN, List.of()),
+                List.of(new Logical(Kind.ERASED, List.of())), site);
+        var adapter = finiteClosure(nativeArrayPredicateType, supplied, (captured, inputs) -> {
+            var argument = callable.parameters().getFirst().carrier();
+            return indirectCall(callable, captured, List.of(sequenceValueBoundary(inputs.getFirst(), argument, site)), site);
+        }, site);
+        var nativeMember = nativeArrayPredicates.computeIfAbsent(method, declaration -> new ArrayPredicate(bind(declaration),
+                NativeArraySource.predicate(declaration.getName())));
+        var result = new MemberCall(Kind.ERASED, source, nativeMember.slot(), List.of(adapter), loc(call));
+        return sequenceValueBoundary(result, scalar(call.getTypeModel(), call), call);
     }
 
     private Expr finiteClosure(Callable signature, Expr receiver,
@@ -10479,8 +10533,10 @@ final class ScalarLowering {
         var declaration = checkedSlice(index, range);
         if (!closedStoredRange(type) || declaration == null
                 || !members.contains(declaration) || !(type.getDeclaration() instanceof ClassOrInterface owner)
-                || !hasAppliedClassDispatch(owner, declaration))
+                || !hasAppliedClassDispatch(owner, declaration)) {
+            validateBoundLiterals(range);
             reject(index, "Slicing requires a Sequential, Sequence or Empty receiver");
+        }
         var receiver = expr(index.getPrimary());
         var args = new ArrayList<Expr>();
         for (var operand : new Tree.Expression[] {range.getLowerBound(), range.getLength(), range.getUpperBound()}) {
@@ -10491,6 +10547,25 @@ final class ScalarLowering {
         }
         var raw = new MemberCall(memberResult(declaration, index), receiver, memberBinding(declaration), args, loc(index));
         return adapt(raw, index.getTypeModel(), index);
+    }
+
+    private void validateBoundLiterals(Tree.ElementRange range) {
+        range.visit(new Visitor() {
+            @Override public void visit(Tree.AnnotationList ignored) {}
+            @Override public void visit(Tree.Declaration ignored) {}
+            @Override public void visit(Tree.NegativeOp sign) {
+                if (sign.getTerm() instanceof Tree.NaturalLiteral literal) validate(literal, true);
+                else super.visit(sign);
+            }
+            @Override public void visit(Tree.NaturalLiteral literal) { validate(literal, false); }
+            private void validate(Tree.NaturalLiteral literal, boolean immediateNegative) {
+                try {
+                    integer(literal, immediateNegative);
+                } catch (Rejected ignored) {
+                    // Each written bound can have an independent numeric diagnostic.
+                }
+            }
+        });
     }
 
     private Expr sequenceIndex(Tree.IndexExpression index) {

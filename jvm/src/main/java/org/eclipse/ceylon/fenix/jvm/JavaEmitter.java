@@ -965,6 +965,7 @@ final class JavaEmitter {
         var finished = singleton(array.finished());
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
+        if (!array.predicates().isEmpty()) line("private final int size;", array.constructor());
         if (array.retainsElementNullability())
             line("private final boolean permitsNull;", array.constructor());
         var nullability = array.retainsElementNullability() ? ", boolean permitsNull" : "";
@@ -977,6 +978,7 @@ final class JavaEmitter {
         line("list.add(elem);", array.constructor());
         line("}", null);
         line("elements = list.toArray();", array.constructor());
+        if (!array.predicates().isEmpty()) line("size = elements.length;", array.constructor());
         line("}", null);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
@@ -987,6 +989,23 @@ final class JavaEmitter {
             line("public java.lang.Object " + ArrayOwner.INDEXED + "(long index) {", array.indexed());
             line("return index < 0 || index >= elements.length ? null : elements[(int) index];", array.indexed());
             line("}", null);
+        }
+        if (!array.predicates().isEmpty()) {
+            line("private interface $Predicate<Element> { java.lang.Boolean $call$(Element element); }", array.constructor());
+            line("@SuppressWarnings(\"unchecked\") private <Element> Element unsafeItem(int index) {", array.constructor());
+            line("return (Element) elements[index];", array.constructor());
+            line("}", array.constructor());
+            for (var predicate : array.predicates()) {
+                var source = predicate.source();
+                var origin = source.location();
+                line("private Object " + predicate.slot() + "(" + type(array.predicateType()) + " test) {", origin);
+                line("return " + predicate.slot() + "$original(element -> test.$invoke(element));", origin);
+                line("}", origin);
+                line("private <Element> Element " + predicate.slot() + "$original($Predicate<Element> " + source.parameter() + ")", origin);
+                var lines = source.body().split("\\R");
+                for (int i = 0; i < lines.length; i++)
+                    line(lines[i].strip(), new Location(origin.source(), origin.line() + i, i == 0 ? origin.column() : 1));
+            }
         }
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());
         line("private int index = 0;", array.cursor());

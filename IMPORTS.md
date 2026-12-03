@@ -3573,3 +3573,15 @@ identity. Logical type arity is used only for runtime-owned types from
 the same defining loader and known archive location. Foreign types use
 their ordinary JVM type arity. Intersections, subtype queries, arrays
 and metamodel conversion remain outside this projection.
+
+## M24 native Array predicate bodies
+
+The compiler uses checked Array predicate declarations to select full
+instance method bodies from the already imported native
+`language/runtime/ceylon/language/Array.java`. It authenticates
+SHA-256 `bf0ced46be7dc6c8cc4e03776bbc7293421bb824640ec9d37cd4ebbdbfafe9da`
+at upstream revision `060c4faecbcf0f334565832354683b4bb1d31e2c`. The
+emitter retains the native statement text and source positions and
+binds size, checked indexed storage and callback adaptation to the
+private object-array representation. This slice leaves public Array
+publication and the original primitive storage owners pending.

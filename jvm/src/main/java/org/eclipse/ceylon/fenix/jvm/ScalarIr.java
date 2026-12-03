@@ -385,10 +385,15 @@ final class ScalarIr {
         NativeBox { interfaces=List.copyOf(interfaces); members=List.copyOf(members); }
     }
     record ArrayListCopy(Reference source, String sizeSlot, boolean checkLength) {}
+    record ArrayPredicate(String slot, NativeArraySource.Body source) {}
     record ArrayOwner(Reference type, Reference iterable, Reference iterator, String iteratorSlot, String nextSlot,
                       Reference finished, Location constructor, Location empty, Location size, Location cursor, Location indexed,
-                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability) {
-        ArrayOwner { listCopies = List.copyOf(listCopies); }
+                      Reference indexedList, List<ArrayListCopy> listCopies, Reference viewListInput, boolean retainsElementNullability,
+                      Callable predicateType, List<ArrayPredicate> predicates) {
+        ArrayOwner {
+            listCopies = List.copyOf(listCopies);
+            predicates = List.copyOf(predicates);
+        }
         static final String EMPTY = "$empty";
         static final String SIZE = "$size";
         static final String ITERATOR = "$iterator";

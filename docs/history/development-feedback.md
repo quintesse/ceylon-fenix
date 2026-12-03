@@ -19431,3 +19431,26 @@ cases and one new cross-artifact witness pass with no prior losses or
 changed diagnostic classifications. The standalone runtime SHA-256
 was `779ee73a73ba441ed99686495ab997da6c7250510e9844c5e8a383c99d812d40`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-base-descriptors-round-2-20261203/evidence/status-vs-public-positions.json>)
+
+### Directional search and slice literals
+
+The focused run completed in 19 seconds. Both maintained targets, the
+new native callback witness, the cardinality neighbor and the earlier
+Tuple index overflow control passed. The preserved chain rejection
+group retained its existing first emission assertion.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`0e148f2f88561b140283c3598198a957fa085bcf` with Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 453.192 seconds. Of 743 tests, 634 passed,
+109 failed and zero skipped. CLI passed 99 of 138, JVM passed 361 of
+431 and the typechecker passed all 174. All 1,985 files and three
+pinned runtime inputs matched. Independent review replayed the native
+method source/map, stock artifact modes, nominal payload identity and
+signed slice diagnostics. Two maintained tests and one new witness
+pass with no prior losses or changed diagnostic classifications.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-directional-array-search-slice-width-round-1-20261203/evidence/status-vs-native-base-descriptors.json>)
