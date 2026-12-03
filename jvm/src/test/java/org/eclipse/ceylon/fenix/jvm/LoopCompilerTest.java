@@ -493,6 +493,52 @@ class LoopCompilerTest {
         }
     }
 
+    @Test void measureSlicesReplayTheOriginalReverseWithNoOtherRangeOwner() throws Exception {
+        var result = helper.compile("""
+            Integer index(Integer i) { print(i); return i; }
+            Range<Integer>|[] input() { print("input"); return 5:4; }
+            shared void run() {
+                value measured = input();
+                if (nonempty measured) {
+                    value reversed = measured[index(2)..index(0)];
+                    print("slice");
+                    for (n in reversed) { print(n); }
+                    print("replay");
+                    for (n in reversed) { print(n); }
+                    if (is Empty missing = measured[...index(-1)]) { print("empty"); }
+                    try {
+                        value invalid = measured.spanTo(index(0));
+                        print(invalid.size);
+                    } catch (AssertionError failure) {
+                        print("original assertion");
+                    }
+                }
+            }
+            """);
+        var classes = helper.classes(result);
+        var execution = helper.tool("java", "--limit-modules", "java.base", "-Xverify:all", "-cp",
+                classes.toString(), result.mainClass());
+        assertEquals(0, execution.exit(), execution.output());
+        assertEquals("input\n2\n0\nslice\n7\n6\n5\nreplay\n7\n6\n5\n-1\nempty\n0\noriginal assertion\n", execution.output());
+        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
+        assertTrue(map.contains("/Sequence.ceylon\t280\t"), map);
+        assertTrue(map.contains("/Sequence.ceylon\t304\t"), map);
+        assertTrue(map.contains("/Measure.ceylon\t27\t"), map);
+        assertFalse(map.contains("/Span.ceylon\t"), map);
+        assertFalse(map.contains("/Array.java\t"), map);
+    }
+
+    @Test void rangeSliceDoesNotCoerceAnUnrepresentedVirtualResult() throws Exception {
+        RejectionBatch.reject(temp.resolve("range-slice-virtual-result"), List.of("""
+            Integer[] tailCut(Integer[] input) => input.exceptLast;
+            shared void run() {
+                value interval = 3..6;
+                for (n in tailCut(interval[0..2])) { print(n); }
+            }
+            """), d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 1
+                && d.message().contains("A sequence result requires its checked executable refinement"));
+    }
+
     @Test void integerRangeDerivedSliceMethodsMatchBracketSyntax() throws Exception {
         var result = helper.compile("""
             void emit(Integer[] xs) { for (x in xs) { print(x); } }

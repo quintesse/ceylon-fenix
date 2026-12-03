@@ -5321,3 +5321,60 @@ object equality avoidance, source positions and identity across
 loaders. The bootstrap check continues to reject alias and Java
 binding lookalikes. The branch remains on hold.
 [Frozen evidence](<E:/fenix-validation/bootstrap-m24-platform-finished-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-finished-platform-20261203/independent review>)
+
+### M24 demand recovery for checked range positions and slices
+
+The initial ranking predicted one complete maintained case,
+`integerRangeSlicesKeepOriginalClippingAndSignedBoundaries`.
+The other range compounds require further sequence operations or the original
+native Array storage and slice implementations. The embedded Object array
+represents a different storage boundary from the pinned Array Java owner.
+
+Integer Range applications select the checked Ranged refinement for bracket
+syntax and the checked positional slot for an indexed read. The compiler
+executes the original Span and Measure bodies with closed element arguments
+and native arithmetic. Reachable sequence defaults follow the checked member
+and lexical dependencies. This includes the original nested reverse class,
+its captured receiver and cursor, and the original nonvirtual super call.
+The source-owned runtime bound comes from the authenticated lazy getter's
+static JDK field. Other original runtime object state remains separate.
+
+The exact clipping test and the added Measure-only test pass. The latter
+replays the original reverse cursor with no separate Span in the application,
+checks operand order and canonical Empty, and observes the original failing
+Measure constructor. Independent probes verify signed key evaluation once,
+unclipped native neighbour failure, delayed extreme reverse overflow,
+and reverse receiver identity. A mixed Singleton retains its own
+checked indexed refinement.
+
+The preserved rejection group
+`assertionRequiresScalarBooleanConditionsAndLiteralDescription`
+contains an optional Integer exists assertion. That form now lowers through
+the same checked binding used by the original Span bodies. The old rejection
+assertion remains active. The already-failing range exception compound
+now executes its first three cases and reaches the fourth case's output
+assertion. Both the pinned runtime and this compiler report
+`Assertion failed: must be nonempty` with the original condition values.
+The historical assertion expects the description without that prefix.
+The isolated fifth case still diagnoses the original sorting intersection
+and callback signatures before publication. Its native Array dependencies
+are separate from the range bodies.
+
+Round 1 also exposed a wrong virtual dispatch through a helper receiving
+a widened slice. The returned Iterable default value could not provide the
+checked Sequential result. Round 2 requires a physically represented
+sequence result at that boundary and reports the missing refinement
+before publication. The historical helper and a separate active traversal
+both exercise this rejection. Mutable slice storage and compatible typed
+Iterable widening still execute and replay the real range.
+
+The second frozen round exposed two earlier successes that the first
+refinement proof excluded. Both use the checked Empty override and its
+covariant result. The corrected proof recognizes the exact Empty receiver
+through widening casts and typed storage and requires the actual checked
+implementation to be selected. The maintained indexed and adjacent-pair
+programs pass in the focused replay alongside the missing-refinement refusal.
+
+Independent review approved the matching third frozen tree
+`3f77e2ba9e8fc9a9f3cb7cef5e60ef7e6ea6b5c3`. The branch remains on hold.
+[Round 1 evidence](<E:/fenix-validation/bootstrap-m24-range-round-1-20261203/evidence>) · [Approved round 3 evidence](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-range-positions-20261203/independent review>)

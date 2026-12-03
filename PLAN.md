@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `8b052e50a9711365a32d2a2efaf9716a846f8b7a`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `3f77e2ba9e8fc9a9f3cb7cef5e60ef7e6ea6b5c3`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -38,7 +38,10 @@ The approved self-typed protocol cohort publishes the original operator interfac
 
 The approved Finished and JVM platform cohort publishes the original exhaustion object, identity hash and infinity. The two maintained cross-artifact cases recovered. The clean suite ran 734 cases in 430.855 seconds, with 626 passes and 108 failures.
 
-The next cohort concerns checked Range positions and slices. The remaining work includes complete original Iterable, Singleton and Empty exports, and further checked sequence operations. Two incompatible archive ownership expectations are recorded for the preserved packaging tests.
+The approved Range cohort executes the original Span and Measure positions and slices and the nested reverse view. The maintained clipping test recovered. The clean suite ran 736 cases in 437.158 seconds with 628 passes and 108 failures. One historical rejection group expects the compiler to refuse a valid optional Integer assertion.
+[Range implementation and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-checked-range-positions-and-slices) · [Frozen range evidence](docs/history/development-feedback.md#checked-range-positions-and-slices)
+
+The next cohort concerns checked public runtime and system objects. The remaining work includes complete original Iterable, Singleton and Empty exports, and further checked sequence operations. Two incompatible archive ownership expectations are recorded for the preserved packaging tests.
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

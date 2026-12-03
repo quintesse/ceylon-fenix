@@ -19174,3 +19174,52 @@ real upstream Boolean boxes and the Fenix absent-box refusal.
 The two archive builds match SHA-256
 `1e3a5dbef9f4f2d0e4aad315649dbaf73e100ed9a0dd2450fd6546dc40e33b62`.
 [Independent replay](<E:/fenix-validation/bootstrap-m24-finished-platform-20261203/independent review>)
+
+### Checked range positions and slices
+
+The focused JVM run passed all six selected cases. It exercised the
+maintained clipping and signed-boundary trace, the new Measure-only cursor
+and source-map checks, the stored range and union controls, and the located
+unsupported Span and sequence position controls.
+[Focused wrapper](<E:/fenix-validation/bootstrap-m24-range-position-preview-20261203/focus-range.log>)
+
+The sibling-free tree `4b64d79b716d79c28bab141acab5c1fe52cbb28c` ran on
+Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 459.738 seconds. Of 735 tests, 627 passed,
+108 failed and zero skipped. CLI passed 99 of 132, JVM passed 354 of
+429, and the typechecker passed all 174. All 1,961 frozen inputs and
+three runtime JAR pins matched. One maintained case recovered, the
+new Measure control passed, and one prior rejection group still
+expects refusal of a now-executable Integer exists assertion. An
+already-failing range exception test advanced from a located compiler
+diagnostic to its preserved historical exception-message assertion.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-range-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-range-round-1-20261203/evidence/status-vs-finished-platform.json>)
+
+The second frozen run took 446.572 seconds and exited 1. Of 736
+tests, 626 passed and 110 failed. Review verified the widened slice
+diagnostic and found two earlier successes excluded by its initial
+return-carrier proof. The corrected focus passed nine of nine,
+including the indexed and adjacent cases and both new tests.
+[Round 2 evidence](<E:/fenix-validation/bootstrap-m24-range-round-2-20261203/evidence>) · [Corrected focus](<E:/fenix-validation/bootstrap-m24-range-position-preview-20261203/focus-range-r3.log>)
+
+The third sibling-free run used the same command and environment on
+tree `3f77e2ba9e8fc9a9f3cb7cef5e60ef7e6ea6b5c3`. It exited 1
+in 437.158 seconds. Of 736 tests, 628 passed, 108 failed and zero
+skipped. CLI passed 99 of 132, JVM passed 355 of 430, and the
+typechecker passed all 174. All 1,961 input hashes and three runtime
+JAR pins matched. Both round 2 regressions passed. The preserved
+Integer exists assertion conflict and the range compound's exception
+message assertion remain active.
+
+Separate frozen compiler preparation exited 0 in 1.650 seconds.
+
+The matching compiler launched the complete original 20-line trace
+from both classes and an executable JAR under `java.base` with
+`-Xverify:all` in a relocated directory with spaces. The original
+checker reports its statically-null warning at application line 8.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-range-round-3-20261203/evidence/status-vs-finished-platform.json>) · [Stock class and JAR trace](<E:/fenix-validation/bootstrap-m24-range-position-preview-20261203/stock-r3-with spaces/matched-trace.txt>)
