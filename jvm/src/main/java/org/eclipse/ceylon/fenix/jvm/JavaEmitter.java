@@ -352,7 +352,7 @@ final class JavaEmitter {
             prefix += "static " + SourceLibrarySymbols.applied("", variables) + " ";
         }
         var result = shape.result();
-        boolean erasedResult = !result.javaName().equals(result.erasure()) && result.references().isEmpty();
+        boolean erasedResult = !result.javaName().equals(result.erasure());
         if (!recoveries.isEmpty() || erasedResult) line("@SuppressWarnings(" + quote("unchecked") + ")", function.location());
         var signature = prefix + logicalType(shape.result()) + " " + shape.javaName() + "("
                 + String.join(", ", parameters) + ")";
@@ -1244,7 +1244,8 @@ final class JavaEmitter {
                     line("}", null);
                 }
                 case "return" -> {
-                    var returned = "return " + (genericReturn == null ? e : "(" + genericReturn + ") (" + e + ")") + ";";
+                    var returned = "return " + (genericReturn == null ? e
+                            : "(" + genericReturn + ") (" + reference("java.lang.Object") + ") (" + e + ")") + ";";
                     line(directReturns ? returned : "if (" + conditionName() + "(true)) { " + returned + " }", s.location());
                 }
                 case "while" -> {

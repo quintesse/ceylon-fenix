@@ -19254,3 +19254,31 @@ Separate frozen compiler preparation exited 0 in 1.298 seconds.
 The two frozen archive builds match SHA-256
 `2918a6123cc2f039204347bbac6bf7764438e2b3d7d515cc4b359352c5428bf4`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence/status-vs-range.json>)
+
+### Public Iterator and emptyIterator
+
+The focused wrapper passed the independently compiled nullable text
+producer and consumer, the linked runtime object case and the linked
+Binary defaults case. The new test builds two separate Ceylon libraries
+and an external stock Java producer and observer. Its runtime JAR is
+relocated to a path with spaces. The observer executes with `java.base`
+and `-Xverify:all`, checking real public owners and separate defining
+loaders. Bytecode and source map checks identify the interface pull and
+the original Empty.ceylon return.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`7c8d39bf1ef1626793983f45dde9f494cfafc0bc` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 457.218 seconds. Of 737 tests, 627 passed,
+110 failed and zero skipped. CLI passed 98 of 133, JVM passed 355 of
+430 and the typechecker passed all 174. All 1,965 inputs and three pinned
+runtime JAR digests matched. The new CLI case accounts for the additional
+pass. Every previously measured status and failure classification held.
+The rebuilt archive SHA-256 was
+`4cd55db649bd63b3139b84fe7fede48e508624ba71ab785ba2340c0bd0e5eefd`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence/status-vs-runtime-objects.json>)

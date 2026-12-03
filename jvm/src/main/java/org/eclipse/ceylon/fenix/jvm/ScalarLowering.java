@@ -830,6 +830,8 @@ final class ScalarLowering {
         }
         var actual=specializedType(expression.getTypeModel()).resolveAliases();
         expected=specializedType(expected).resolveAliases();
+        if (publishedProtocols != null && publishedProtocols.owner(expected.getDeclaration()) != null
+                && actual.isSubtypeOf(expected)) return;
         var optionalSource = optionalTuplePresent(actual, unit);
         var optionalTarget = optionalTuplePresent(expected, unit);
         if (optionalSource != null || optionalTarget != null) {
@@ -950,7 +952,7 @@ final class ScalarLowering {
     private void streamApplication(Type type,Node n) {
         var t=specializedType(type).resolveAliases();var args=t.getTypeArgumentList();
         if(!t.getVarianceOverrides().isEmpty() || args.size()!=(t.getDeclaration()==originalIterable?2:1)) reject(n,"Stream applications require exact unprojected arguments");
-        if (!(sequences != null && args.getFirst().isNothing())
+        if (!((sequences != null || t.getDeclaration() == originalIterator) && args.getFirst().isNothing())
                 && (t.getDeclaration()!=originalIterable || projectionVariable==null || args.getFirst().resolveAliases().getDeclaration()!=projectionVariable))
             streamElement(args.getFirst(),n);
         if(t.getDeclaration()==originalIterable && !nonemptyStream(t) && !args.getLast().isExactly(unit.getNullType())
@@ -1116,6 +1118,7 @@ final class ScalarLowering {
                     }
                     if (sequenceCandidate != null && (d == sequenceCandidate.emptyObject().syntax().getDeclarationModel()
                             || d == sequenceCandidate.emptyIterator().syntax().getDeclarationModel()
+                                && (publishedProtocols == null || publishedProtocols.singleton(d) == null)
                             || sequenceSlots.containsKey(d))) sequences = sequenceCandidate;
                     if (arrayCandidate != null && (d == arrayCandidate.declaration() || arrayCandidate.ownsMember(d))) {
                         array = arrayCandidate;
@@ -1315,6 +1318,10 @@ final class ScalarLowering {
         if(demand[1])demand[0]=true;
         for(int i=0;i<2;i++) if(demand[i]) {
             var candidate=candidates.get(i);
+            if (sourceLibrary && publishedProtocols.owner(candidate.declaration()) instanceof String published) {
+                publishedClassNames.put(candidate.declaration(), published);
+                publishedUnits.add(candidate.unit());
+            }
             var declared = candidate.syntax().getInterfaceBody().getStatements().stream()
                     .filter(Tree.Declaration.class::isInstance).map(Tree.Declaration.class::cast)
                     .filter(body -> body.getDeclarationModel().isShared()).toList();
@@ -3723,6 +3730,7 @@ final class ScalarLowering {
         if (sequences != null && d == sequences.list().declaration())
             return false;
         return RuntimeTopLevels.header(d)
+                || publishedProtocols != null && publishedProtocols.singleton(d) != null
                 || linkedCharacter != null && (d == linkedCharacter.character || linkedCharacter.protocols.containsKey(d))
                 || (!sourceLibrary || linkedNativeThrowables) && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
@@ -3858,8 +3866,25 @@ final class ScalarLowering {
     private final Map<Declaration, org.eclipse.ceylon.fenix.interop.PlatformJavaMembers.Member> publishedPlatform = new IdentityHashMap<>();
     private final Set<Declaration> publishedNative = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<ClassOrInterface, VerifiedRuntimeObjects> nativeObjects = new IdentityHashMap<>();
+    private final Set<ClassOrInterface> publishedSingletons = Collections.newSetFromMap(new IdentityHashMap<>());
 
     Application lowerVerifiedLibrary(VerifiedLanguageSlice certificate, List<CheckedUnit> units) {
+        var cursor = certificate.iterator();
+        if (units.contains(cursor.unit())) {
+            originalIterator = cursor.declaration();
+            originalIterable = certificate.iterable().declaration();
+            streamBodies.put(originalIterator, cursor.syntax().getInterfaceBody().getStatements().stream()
+                    .filter(Tree.Declaration.class::isInstance).map(Tree.Declaration.class::cast).toList());
+            streamMetadata.add(cursor.syntax());
+            streamMetadata.addAll(streamBodies.get(originalIterator));
+        }
+        var emptyCursor = certificate.emptyIterator();
+        if (units.contains(emptyCursor.unit()) && emptyCursor.syntax() instanceof Tree.ObjectDefinition singleton) {
+            selectedOwners.put(emptyCursor.unit(), Set.of(singleton));
+            metadataSites.add(singleton);
+            publishedSingletons.add(emptyCursor.declaration());
+            selectedSequenceBodies.addAll(singleton.getClassBody().getStatements());
+        }
         for (var body : certificate.publishedJvmDeclarations()) {
             var implemented = body.implementation();
             selectedOwners.put(body.unit(), Set.of(implemented));
@@ -4312,6 +4337,7 @@ final class ScalarLowering {
                 bind(model);
             }
         registerReferenceDeclarations(units);
+        if (publishedProtocols != null) publishedProtocols.registerSingletonTypes(references, referenceModels);
         for (var declaration : references.keySet()) {
             var model = (ClassOrInterface)declaration;
             if (selfProtocol(model)) selfProtocols.add(model);
@@ -7507,6 +7533,8 @@ final class ScalarLowering {
                 var ref = required(references.get(singleton.getAnonymousClass()));
                 return new SingletonRead(ref, loc(t));
             }
+            if (publishedProtocols != null && publishedProtocols.singleton(d) instanceof Reference published)
+                return new RuntimeCall(published, published.binding(), "get_", List.of(), loc(t));
             var localObject = localObjectNames.get(d);
             if (localObjectFrame(localObject) != null)
                 return owner == localObject ? self(t) : enclosingInstance(localObject, t);
@@ -11027,8 +11055,12 @@ final class ScalarLowering {
             loc(getter),value.isDefault()?BodyKind.OVERRIDABLE:BodyKind.IMPLEMENTED,bind(value));
     }
     private boolean referenceResultRefinement(Type actual, Type inherited, Declaration slot, Node site) {
-        if (!ordinarySourceSlot(slot) || !actual.isSubtypeOf(inherited) || actual.isNothing()) return false;
+        if (!actual.isSubtypeOf(inherited) || actual.isNothing()) return false;
+        var published = publishedProtocolSlot(slot);
+        if (!ordinarySourceSlot(slot) && (published == null || published.result() != Kind.ERASED)) return false;
         var from = scalar(actual, site);
+        if (published != null && published.result() == Kind.ERASED)
+            return from == Kind.STRING || from == Kind.NULLABLE_STRING || from instanceof Reference;
         var to = scalar(inherited, site);
         return sourceReferenceCarrier(from) && sourceReferenceCarrier(to)
                 && ancestry(referenceModels.get((Reference)from)).contains(referenceModels.get((Reference)to));
@@ -11323,7 +11355,8 @@ final class ScalarLowering {
             boolean ordinaryObject = local == null && singleton != null && singleton.getExtendedType() == null;
             boolean enumeratedCase = local == null && singleton != null && !ordinaryObject;
             var nativeObject = nativeObjects.get(model);
-            if (ordinaryObject && (!sourceOwners.contains(owner) && nativeObject == null || singleton.getSatisfiedTypes() != null
+            if (ordinaryObject && !publishedSingletons.contains(model)
+                    && (!sourceOwners.contains(owner) && nativeObject == null || singleton.getSatisfiedTypes() != null
                     || model.getExtendedType().getDeclaration() != unit.getBasicDeclaration()))
                 reject(singleton, "Ordinary objects require an implicit Basic superclass and no interfaces");
             Reference superclass = null;

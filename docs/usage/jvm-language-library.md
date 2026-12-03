@@ -398,26 +398,28 @@ records the checked getters, process body and JDK targets.
 
 ## Compile independent Iterator libraries
 
-`--iterator` or `LanguageLibraryBuilder.buildWithIterator(Path)` adds the
-original Iterator formal and a value-equal Integer carrier to the JVM leaves
-runtime. Compile each source library against the same explicit runtime JAR.
+The language archive supplies the original generic Iterator and canonical
+emptyIterator and Finished values. Compile each source library against the
+same explicit runtime JAR.
 
 ~~~powershell
-$fixture = 'cli/src/test/resources/programs/language-slice/iteration'
+$fixture = 'cli/src/test/resources/programs/language-slice/public-iteration'
 $runtime = 'build/iteration/relocated/iterator.jar'
-java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder --iterator $runtime
-java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/producer.jar "$fixture/producer/Producer.ceylon" "$fixture/producer/Exhausted.ceylon"
-java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/consumer.jar "$fixture/consumer/Consumer.ceylon"
+java -cp 'cli/build/parser/lib/*' org.eclipse.ceylon.fenix.jvm.LanguageLibraryBuilder $runtime
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/producer.jar "$fixture/book/Tape.ceylon" "$fixture/ribbon/Ribbon.ceylon"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --library --source-root $fixture --language-runtime $runtime --out build/iteration/consumer.jar "$fixture/readtext/LineReader.ceylon"
 $classpath = "$runtime;build/iteration/producer.jar;build/iteration/consumer.jar"
-javac --release 25 -proc:none -cp $classpath -d build/iteration/observer "$fixture/IterationObserver.java"
-java --limit-modules java.base -cp "$classpath;build/iteration/observer" IterationObserver
+javac --release 25 -proc:none -cp $classpath -d build/iteration/observer "$fixture/ObserveTextIteration.java"
+java --limit-modules java.base -Xverify:all -cp "$classpath;build/iteration/observer" ObserveTextIteration $runtime build/iteration/producer.jar build/iteration/consumer.jar
 ~~~
 
-The four output lines are `42`, `null`, `finished`, `finished`. The Java
-observer uses both independent libraries, implements the same Iterator
-interface, and checks the shared owners and box equality. Supply the same
-runtime to javac and at launch. The Ceylon application and library commands
-take a single `--language-runtime` argument. [Spec 172](../../specs/172-linked-iterator.md)
+The observer prints `nullable String, Unicode identity and canonical cursor
+owners across separate artifacts`. It checks that Java and Ceylon producers
+use the same interface, and exercises null, empty strings, Unicode text,
+exhaustion and original exception identity. A narrower Ceylon `String`
+override has both its typed result and a Java bridge for `Iterator.next()`.
+The original boxed Integer producer remains an open linkage case.
+[Spec 172](../../specs/172-linked-iterator.md)
 
 ## Read the JVM runtime and system objects
 

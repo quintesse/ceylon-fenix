@@ -9449,6 +9449,49 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksPublicNullableTextIteratorsAndCanonicalEmptyAcrossArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("book/Tape.ceylon", "ribbon/Ribbon.ceylon", "readtext/LineReader.ceylon",
+                "ObserveTextIteration.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/public-iteration/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("relocated public owners").resolve("iteration.jar");
+        copyRuntimeFixture(runtime);
+        for (var job : List.of(List.of("text-producer.jar", "sources/book/Tape.ceylon", "sources/ribbon/Ribbon.ceylon"),
+                List.of("text-consumer.jar", "sources/readtext/LineReader.ceylon"))) {
+            var args = new ArrayList<>(List.of("--library", "--source-root", "sources", "--out", job.getFirst(),
+                    "--language-runtime", runtime.toString()));
+            args.addAll(job.subList(1, job.size()));
+            assertBatchExit("Compiled library to " + dir.resolve(job.getFirst()) + System.lineSeparator(),
+                    command(args.toArray(String[]::new)));
+        }
+        assertEquals(Set.of("book/Tape.class", "ribbon/Ribbon.class"),
+                jarClassDigests(dir.resolve("text-producer.jar")).keySet());
+        assertEquals(Set.of("readtext/LineReader.class"), jarClassDigests(dir.resolve("text-consumer.jar")).keySet());
+        try (var archive = new JarFile(runtime.toFile())) {
+            var entry = archive.getJarEntry("META-INF/ceylon-fenix/library-source-map.tsv");
+            var origins = new String(archive.getInputStream(entry).readAllBytes(), UTF_8);
+            assertTrue(origins.lines().anyMatch(line -> line.startsWith("ceylon.language.emptyIterator_\t")
+                    && line.endsWith("/Empty.ceylon\t281\t15")), origins);
+        }
+        try (var artifact = new JarFile(dir.resolve("text-consumer.jar").toFile())) {
+            var bytes = artifact.getInputStream(artifact.getJarEntry("readtext/LineReader.class")).readAllBytes();
+            assertEquals(2, invocations(bytes).stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Iterator.next()Ljava/lang/Object;")).count());
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), "text-producer.jar", "text-consumer.jar");
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveTextIteration.java"));
+        assertBatchExit("nullable String, Unicode identity and canonical cursor owners across separate artifacts\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        classPath + File.pathSeparator + "observer", "ObserveTextIteration", runtime.toString(),
+                        "text-producer.jar", "text-consumer.jar")));
+    }
+
     @Test void linksIndependentIteratorLibrariesAndJavaProducer() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("producer/Producer.ceylon", "producer/Exhausted.ceylon", "consumer/Consumer.ceylon", "IterationObserver.java")) {

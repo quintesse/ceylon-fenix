@@ -26,7 +26,11 @@ final class RuntimeTopLevels {
     }
 
     static boolean header(Declaration declaration) {
-        return declaration instanceof TypedDeclaration && declaration.isNative() && declaration.isShared()
+        return declaration instanceof TypedDeclaration && declaration.isNative() && languageMember(declaration);
+    }
+
+    private static boolean languageMember(Declaration declaration) {
+        return declaration.isShared()
                 && declaration.getContainer() instanceof org.eclipse.ceylon.model.typechecker.model.Package pkg
                 && pkg.getNameAsString().equals("ceylon.language") && pkg.getModule().isLanguageModule();
     }
@@ -65,7 +69,18 @@ final class RuntimeTopLevels {
     }
 
     static Reference singleton(Value value, JvmInstanceMembers members) {
-        if (!header(value) || value.isVariable() || value.getType() == null
+        return header(value) ? singletonAccessor(value, members) : null;
+    }
+
+    Reference publishedSingleton(Value value) {
+        var owner = value.getQualifiedNameString().replace("::", ".") + "_";
+        if (!owners.containsKey(owner)) return null;
+        var index = inspected.computeIfAbsent(owner, key -> new JvmInstanceMembers(Map.of(key, owners.get(key))));
+        return singletonAccessor(value, index);
+    }
+
+    private static Reference singletonAccessor(Value value, JvmInstanceMembers members) {
+        if (!languageMember(value) || value.isVariable() || value.getType() == null
                 || !(value.getType().getDeclaration() instanceof ClassOrInterface object)
                 || !object.isAnonymous() || object.getContainer() != value.getContainer()) return null;
         var owner = value.getQualifiedNameString().replace("::", ".") + "_";

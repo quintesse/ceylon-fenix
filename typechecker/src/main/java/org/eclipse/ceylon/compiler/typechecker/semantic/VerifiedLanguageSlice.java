@@ -60,6 +60,7 @@ public final class VerifiedLanguageSlice {
     private final VerifiedNominalRuntime nominalRuntime;
     private final VerifiedCharacterRuntime characterRuntime;
     private final VerifiedSequences emptySequenceRuntime;
+    private final VerifiedSequences.Owner emptyIterator;
     private final VerifiedEmptyOrSingleton emptyOrSingleton;
     private final VerifiedNullRuntime nullRuntime;
     private final VerifiedFloatParser floatParser;
@@ -80,7 +81,8 @@ public final class VerifiedLanguageSlice {
             List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
-            VerifiedSequences emptySequenceRuntime, VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
+            VerifiedSequences emptySequenceRuntime, VerifiedSequences.Owner emptyIterator,
+            VerifiedEmptyOrSingleton emptyOrSingleton, VerifiedNullRuntime nullRuntime, VerifiedFloatParser floatParser,
             VerifiedStringBuilder stringBuilder, VerifiedFormatHelpers formatHelpers, VerifiedSpan span, VerifiedArray array,
             String stringDeclaration) {
         this.finished = finished;
@@ -102,6 +104,7 @@ public final class VerifiedLanguageSlice {
         this.nominalRuntime = nominalRuntime;
         this.characterRuntime = characterRuntime;
         this.emptySequenceRuntime = emptySequenceRuntime;
+        this.emptyIterator = emptyIterator;
         this.emptyOrSingleton = emptyOrSingleton;
         this.nullRuntime = nullRuntime;
         this.floatParser = floatParser;
@@ -375,6 +378,7 @@ public final class VerifiedLanguageSlice {
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
                 emptySequence ? language.sequences() : null,
+                 language.sequences().emptyIterator(),
                 emptyOrSingleton ? VerifiedEmptyOrSingleton.verify(declarations(language.units(), VerifiedEmptyOrSingleton.SOURCE)) : null,
                 optionalSingleton ? VerifiedNullRuntime.verify(declarations(language.units(), VerifiedNullRuntime.SOURCE)) : null,
                 language.floatParser(), language.stringBuilder(), language.formatHelpers(), language.span(), language.array(),
@@ -510,6 +514,7 @@ public final class VerifiedLanguageSlice {
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }
+    public VerifiedSequences.Owner emptyIterator() { return emptyIterator; }
     public VerifiedEmptyOrSingleton emptyOrSingleton() { return emptyOrSingleton; }
     public VerifiedNullRuntime nullRuntime() { return nullRuntime; }
     public static Map<String, String> sourceDigests() {

@@ -13,6 +13,8 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedLanguageSlice.An
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedInitializationError;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedNumericUnit;
 import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedRuntimeObjects;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedSequences;
+import org.eclipse.ceylon.compiler.typechecker.semantic.VerifiedStreamUnit;
 import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.fenix.interop.PlatformJavaMembers;
@@ -80,6 +82,7 @@ public final class LanguageLibraryBuilder {
             var emitted = addCheckedDeclarations(checked, sources, javaFiles, provenance);
             recordJvmOrigins(checked, emitted, classes);
             recordNativeObjects(checked, emitted, classes);
+            recordCheckedSourceMap(emitted, classes);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             if (!IsolatedJavac.compile(javaFiles, classes, List.of(), diagnostics, writer, manager -> manager))
@@ -108,6 +111,13 @@ public final class LanguageLibraryBuilder {
         var units = new ArrayList<>(checked.orderingUnits());
         units.add(checked.finished().unit());
         provenance.putAll(VerifiedLanguageSlice.finishedSourceDigests());
+        var iterationUnits = Set.of(checked.iterator().unit().sourceName(), checked.emptyIterator().unit().sourceName());
+        units.add(checked.iterator().unit());
+        units.add(checked.emptyIterator().unit());
+        for (var source : VerifiedStreamUnit.RESOURCES) if (iterationUnits.contains(source.source()))
+            provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
+        for (var source : VerifiedSequences.PINS) if (iterationUnits.contains(source.source()))
+            provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
         var nativeByte = checked.nativeNumbers().bytes().getType();
         for (var protocol : checked.numericProtocols()) {
             if (nativeByte.getSupertype(protocol.declaration()) == null) continue;
@@ -244,6 +254,13 @@ public final class LanguageLibraryBuilder {
         entries.forEach((name, bytes) -> record.append(name).append('\t').append(bytes.length).append('\t')
                 .append(NativeNumbers.digest(bytes)).append('\n'));
         write(root.resolve("META-INF/ceylon-fenix/library-entries.tsv"), record.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void recordCheckedSourceMap(Map<String, JavaEmitter.Output> emitted, Path root) throws IOException {
+        var mappings = new StringBuilder("owner\tjava-line\tsource\tline\tcolumn\n");
+        new TreeMap<>(emitted).forEach((owner, output) ->
+            output.sourceMap().lines().forEach(line -> mappings.append(owner).append('\t').append(line).append('\n')));
+        write(root.resolve("META-INF/ceylon-fenix/library-source-map.tsv"), mappings.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static Pin metadata(String name, String digest) {

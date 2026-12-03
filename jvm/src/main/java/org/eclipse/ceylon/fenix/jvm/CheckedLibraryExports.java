@@ -40,7 +40,8 @@ final class CheckedLibraryExports {
             var model = syntax instanceof Tree.ObjectDefinition item ? item.getAnonymousClass() : declaration;
             var kind = syntax instanceof Tree.ObjectDefinition ? Shape.OBJECT
                     : model instanceof org.eclipse.ceylon.model.typechecker.model.Interface ? Shape.INTERFACE : Shape.CLASS;
-            var shape = exports.shape(unit, declaration, kind);
+            if (model instanceof ClassOrInterface owner && !references.containsKey(owner)) continue;
+            var shape = exports.shape(unit, declaration, model, kind);
             exports.declarations.put(model, shape);
             if (model instanceof ClassOrInterface owner) {
                 var physical = Objects.requireNonNull(references.get(owner));
@@ -84,12 +85,12 @@ final class CheckedLibraryExports {
                 Map.copyOf(functions), Map.copyOf(publicSlots), Map.copyOf(defaults), Set.copyOf(companions));
     }
 
-    private DeclarationShape shape(CheckedUnit unit, Declaration declaration, Shape kind) {
+    private DeclarationShape shape(CheckedUnit unit, Declaration declaration, Declaration model, Shape kind) {
         var variables = new ArrayList<TypeVariable>();
         var constructor = new ArrayList<ConstructorParameter>();
         List<TypeUse> interfaces = List.of();
         var name = ownerName(declaration.getName(), declaration instanceof ClassOrInterface);
-        if (declaration instanceof ClassOrInterface owner) {
+        if (model instanceof ClassOrInterface owner) {
             for (var parameter : owner.getTypeParameters()) {
                 var variance = parameter.isContravariant() ? "in" : parameter.isCovariant() ? "out" : "invariant";
                 variables.add(new TypeVariable(unit.packageName() + "." + name, variables.size(), parameter.getName(), variance));
@@ -193,6 +194,8 @@ final class CheckedLibraryExports {
     static TypeUse type(Type checked) {
         var type = checked.resolveAliases();
         var unit = type.getDeclaration().getUnit();
+        if (type.isNothing()) return new TypeUse("java.lang.Void", "java.lang.Void", "Nothing", Set.of("java.lang.Void"));
+        if (type.isUnion()) return new TypeUse("java.lang.Object", "java.lang.Object", type.asString(), Set.of("java.lang.Object"));
         if (type.isExactly(unit.getStringType()))
             return new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
         if (type.isExactly(unit.getIdentifiableType()))

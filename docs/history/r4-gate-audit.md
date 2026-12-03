@@ -5439,3 +5439,39 @@ match across embedded, Fenix-linked, and pinned upstream execution.
 Both linked modes define the error classes in the runtime loader. The
 checker and JVM statuses remain unchanged, and the branch stays on hold.
 [Approved frozen evidence](<E:/fenix-validation/bootstrap-m24-runtime-objects-round-1-20261203/evidence>)
+
+### M24 demand recovery for public Iterator and emptyIterator
+
+The new archive publishes the checked Iterator formal and the canonical
+emptyIterator from the original Empty source. An authenticated checked
+top-level value and its real classfile getter supply aliases to singletons.
+The independent source library writer uses the actual checked anonymous
+class model for the satisfied interface. The archive collects emitted
+language source positions in `library-source-map.tsv`.
+
+A separate Java producer and a mutable private-state Ceylon producer both
+cross the public Iterator ABI into an independently compiled consumer.
+The consumer's checked Finished guard reads once and distinguishes null,
+empty text and the real sentinel. An original nonempty payload and a
+failure object cross without replacement. The canonical
+`Iterator<Nothing>` safely widens to the checked nullable text application
+without allocation. A separate narrower String result exercises the
+compiler's reference covariance proof and javac's erased return bridge.
+No Ceylon source or public language declaration was changed.
+
+The initial ranking predicted no complete prior boxed Integer iterator
+case. That fixture still requires the original boxed Integer owner and
+contains a historical narrower-result refusal. The new test passes. The
+six raw message differences among already-red tests leave the failure
+classes unchanged. Private initializer lowering advances a few legacy
+producer cases to their subsequent unsupported source types. Independent
+replay found equivalent located transactional refusals in the remaining
+producer and consumer commands and identical sorted diagnostic multisets
+in both JVM rejection groups.
+
+Independent review approved the exact frozen tree
+`7c8d39bf1ef1626793983f45dde9f494cfafc0bc`. It verified the separate
+classfile owners, nullable payload and throwable identity, canonical
+singleton behavior across loading boundaries, and source and archive
+authentication. The branch remains on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-public-iteration-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-iteration-20261203/independent review>)

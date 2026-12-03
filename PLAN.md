@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `8636cf0e5ec7bc197ecffcef344574c538edf77a`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `7c8d39bf1ef1626793983f45dde9f494cfafc0bc`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -44,7 +44,8 @@ The approved Range cohort executes the original Span and Measure positions and s
 The approved runtime and system cohort publishes original checked JVM bodies, maintains the original first-access state and reads the current JVM environment. The maintained relocated consumer recovered. Three historical tests expect application-owned error classes when this same archive supplies those classes. The clean suite ran 736 cases in 445.175 seconds with 626 passes and 110 failures.
 [Runtime object publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-checked-runtime-and-system-objects) · [Frozen runtime evidence](docs/history/development-feedback.md#checked-runtime-and-system-object-publication)
 
-The next cohort concerns checked public Iterator and independent producers and consumers, then the original Category and Iterable views. Complete original Iterable, Singleton and Empty exports and further checked sequence operations remain open.
+The approved public Iterator cohort publishes the checked interface and original empty iterator, with independent Ceylon and Java producers and consumers. The clean suite ran 737 cases in 457.218 seconds with 627 passes and 110 failures. The new linkage witness passed. Next are the original Category and Iterable views, followed by checked map and its dependencies. The boxed Integer iterator and original Singleton and Empty exports remain open.
+[Iterator publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-iterator-and-emptyiterator) · [Frozen iteration evidence](docs/history/development-feedback.md#public-iterator-and-emptyiterator)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 
