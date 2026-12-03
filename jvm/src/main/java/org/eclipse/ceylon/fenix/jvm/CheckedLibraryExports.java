@@ -177,8 +177,23 @@ final class CheckedLibraryExports {
                 ? method.getFirstParameterList().getParameters().stream().map(formal -> type(formalType(formal))).toList()
                 : List.<TypeUse>of();
         var publicParameters = eraseParameters ? parameters.stream().map(CheckedLibraryExports::erased).toList() : parameters;
+        if (declaration instanceof Function leaf && root instanceof Function inherited && declaration != root) {
+            var bridge = new ArrayList<>(publicParameters);
+            for (int i = 0; i < parameters.size(); i++) {
+                var actual = formalType(leaf.getFirstParameterList().getParameters().get(i));
+                var parent = formalType(inherited.getFirstParameterList().getParameters().get(i));
+                if (parent.getDeclaration() instanceof TypeParameter && actual.isExactly(leaf.getUnit().getIntegerType()))
+                    bridge.set(i, argumentType(actual));
+            }
+            publicParameters = List.copyOf(bridge);
+        }
         var result = declaration instanceof Function method && method.isDeclaredVoid()
                 ? new TypeUse("void", "void", "void", Set.of()) : type(declaration.getType());
+        if (declaration instanceof Value leaf && root instanceof Value inherited && declaration != root) {
+            var physical = optionalHostScalar(inherited.getType());
+            if (physical != null && leaf.getType().isSubtypeOf(inherited.getType()))
+                result = new TypeUse(physical.javaName(), physical.erasure(), result.logical(), physical.references());
+        }
         var name = memberName(declaration);
         return new Member(owner.binaryName(), name, declaration.isShared(), declaration.getName(), result, publicParameters,
                 root.getContainer() instanceof ClassOrInterface type ? type.getQualifiedNameString() : owner.binaryName(),
@@ -217,7 +232,10 @@ final class CheckedLibraryExports {
         var unit = type.getDeclaration().getUnit();
         if (type.isNothing() || type.isExactly(unit.getNullType()))
             return new TypeUse("java.lang.Void", "java.lang.Void", type.asString(), Set.of("java.lang.Void"));
-        if (type.isUnion()) return new TypeUse("java.lang.Object", "java.lang.Object", type.asString(), Set.of("java.lang.Object"));
+        if (type.isUnion()) {
+            var physical = optionalHostScalar(type);
+            return physical != null ? physical : new TypeUse("java.lang.Object", "java.lang.Object", type.asString(), Set.of("java.lang.Object"));
+        }
         if (type.isExactly(unit.getStringType()))
             return new TypeUse("java.lang.String", "java.lang.String", "String", Set.of("java.lang.String"));
         if (type.isExactly(unit.getObjectType()) || type.isExactly(unit.getAnythingType()))
@@ -248,6 +266,16 @@ final class CheckedLibraryExports {
         arguments.forEach(argument -> references.addAll(argument.references()));
         return new TypeUse(applied(binary, arguments.stream().map(TypeUse::javaName).toList()), binary,
                 type.asString(), references);
+    }
+
+    static TypeUse optionalHostScalar(Type checked) {
+        var unit = checked.getDeclaration().getUnit();
+        for (var scalar : List.of(unit.getIntegerType(), unit.getFloatType())) {
+            if (!checked.isExactly(unit.getOptionalType(scalar))) continue;
+            var physical = argumentType(scalar);
+            return new TypeUse(physical.javaName(), physical.erasure(), checked.asString(), physical.references());
+        }
+        return null;
     }
 
     private static TypeUse argumentType(Type checked) {

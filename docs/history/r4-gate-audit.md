@@ -5597,3 +5597,34 @@ its consumer stays located, and Java name resolution finding only the
 new nominal TypeDescriptor dependencies. Existing assertions remain
 active and the branch stays on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-boolean-20261203/independent review>)
+
+### M24 demand recovery for public List positions and private stream descriptors
+
+The archive compiles the original List positional and cardinality
+defaults and the actual Sequence.lastIndex body. The compiler follows
+checked virtual refinements to the physical JVM slots, including Java
+Long for the applied Correspondence key and the nullable positional
+getter. A separate Ceylon library verified bracket and named access,
+receiver and index evaluation order, nullable reference identity,
+signed boundaries and thrown failures. Both artifact consumers use the
+verified archive without duplicate runtime owners.
+
+Embedded generic stream calls retain hidden descriptors when an open
+receiver can reach an absence or materialization observer. When every
+observer uses an independently closed listed receiver, an unused
+descriptor does not add a parameter to the virtual slot. The preserved
+chain cardinality test now invokes that slot through its one-argument
+Java proxy, retains canonical Empty's identity, and repeats the
+original virtual size and emptiness effects. Separate retained,
+conditional and indirect materialization controls still observe the
+actual nullable and nonempty descriptors.
+
+Independent review approved matching tree
+`cde9b62e0ab84e89d86e644272716be6681035db`. One old test recovered,
+the new CLI test passed and no prior passes regressed. Five raw
+already-red differences reflect equivalent unordered diagnostics,
+producer-versus-consumer assertion order and one located public
+generic argument refusal that advances through the authenticated
+List surface. Existing assertions remain active. The branch stays
+on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-sequences-20261203/independent review>)

@@ -9449,6 +9449,50 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksOriginalListPositionsAcrossIndependentArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("shelf/Locator.ceylon", "ObserveNominalPositions.java", "ObserveExternalListOrdering.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/public-positions/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("relocated positions").resolve("language.jar");
+        var consumer = dir.resolve("consumer.jar");
+        copyRuntimeFixture(runtime);
+        assertBatchExit("Compiled library to " + consumer + System.lineSeparator(),
+                command("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime",
+                        runtime.toString(), "sources/shelf/Locator.ceylon"));
+        assertEquals(Set.of("shelf/Locator.class", "shelf/Source.class"), jarClassDigests(consumer).keySet());
+        try (var archive = new JarFile(runtime.toFile());
+             var artifact = new JarFile(consumer.toFile())) {
+            var origins = jarText(archive, "META-INF/ceylon-fenix/library-source-map.tsv");
+            for (int line : List.of(82, 100, 121, 126))
+                assertTrue(origins.lines().anyMatch(origin -> origin.startsWith("ceylon.language.List\t")
+                        && origin.contains("/List.ceylon\t" + line + "\t")), origins);
+            assertTrue(origins.lines().anyMatch(origin -> origin.startsWith("ceylon.language.Sequence\t")
+                    && origin.contains("/Sequence.ceylon\t68\t")), origins);
+            var calls = invocations(jarBytes(artifact, "shelf/Locator.class")).stream()
+                    .filter(call -> call.opcode() == Opcode.INVOKEINTERFACE).map(CompileCommandTest::memberKey).toList();
+            assertEquals(3, Collections.frequency(calls, "ceylon/language/List.get(Ljava/lang/Long;)Ljava/lang/Object;"));
+            assertTrue(calls.contains("ceylon/language/List.defines(Ljava/lang/Long;)Z"), calls::toString);
+            assertTrue(calls.contains("ceylon/language/Sequence.getLastIndex()Ljava/lang/Long;"), calls::toString);
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), consumer.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveNominalPositions.java", "sources/ObserveExternalListOrdering.java"));
+        var launch = List.of("--limit-modules", "java.base", "-Xverify:all", "-cp", classPath + File.pathSeparator + "observer");
+        var defaults = new ArrayList<>(launch);
+        defaults.add("ObserveNominalPositions");
+        assertBatchExit("original checked List positions retain virtual override, signed offset and exact failure order\n",
+                process("java", defaults));
+        var ordered = new ArrayList<>(launch);
+        ordered.addAll(List.of("ObserveExternalListOrdering", consumer.toString()));
+        assertBatchExit("separate Ceylon ordered call preserves authentic boxed index and exact source/index/virtual effects\n",
+                process("java", ordered));
+    }
+
     @Test void linksOriginalPublicMapAndNativeBooleanAcrossArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         var observers = List.of("ObserveCheckedPublicMap.java", "ObserveCompiledClosures.java", "ObserveNativeTruth.java");

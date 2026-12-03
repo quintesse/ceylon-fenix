@@ -39,7 +39,11 @@ final class PublishedProtocols {
             result.indexSingleton(finished.valueDeclaration(), runtime);
         }
         var sequences = checked.executableSequences();
-        if (sequences != null) result.indexSingleton(sequences.emptyIterator().syntax().getDeclarationModel(), runtime);
+        if (sequences != null) {
+            result.indexSingleton(sequences.emptyIterator().syntax().getDeclarationModel(), runtime);
+            for (var owner : List.of(sequences.list(), sequences.sequential(), sequences.sequence()))
+                result.index(owner.declaration(), runtime);
+        }
         return result;
     }
 
@@ -59,6 +63,21 @@ final class PublishedProtocols {
             var name = memberName(typed);
             var arguments = argumentCarriers(typed);
             var output = carrier(typed.getType());
+            if (!runtime.members().contains(owner, name, descriptor(arguments, output)) && typed instanceof Function method
+                    && PublishedProtocols.root(method) instanceof Function inherited && inherited != method) {
+                var bridged = new ArrayList<>(arguments);
+                for (int i = 0; i < arguments.size(); i++) {
+                    var original = formalType(inherited.getFirstParameterList().getParameters().get(i));
+                    if (arguments.get(i) == ScalarIr.Kind.INTEGER && original.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.TypeParameter)
+                        bridged.set(i, new ScalarIr.Reference("java.lang.Long"));
+                }
+                arguments = List.copyOf(bridged);
+            }
+            var boxedResult = optionalHostScalar(typed.getType());
+            if (boxedResult == null && typed instanceof Value && typed.isActual() && root(typed) instanceof Value inherited)
+                boxedResult = optionalHostScalar(inherited.getType());
+            if (boxedResult != null && !runtime.members().contains(owner, name, descriptor(arguments, output)))
+                output = new ScalarIr.Reference(boxedResult.erasure());
             if (!runtime.members().contains(owner, name, descriptor(arguments, output))) {
                 if (declaration.getSelfType() != null || typed.isFormal()) return;
                 continue;
@@ -87,6 +106,22 @@ final class PublishedProtocols {
         return !runtime.isUpstream()
                 && runtime.members().contains(LanguageRuntime.BOOLEAN, "booleanValue", "()Z")
                 && runtime.members().containsStatic(LanguageRuntime.BOOLEAN, "instance", "(Z)Lceylon/language/Boolean;");
+    }
+
+    Slot index(org.eclipse.ceylon.compiler.typechecker.tree.Tree.IndexExpression index) {
+        if (index.getAssigned() || !(index.getElementOrRange() instanceof org.eclipse.ceylon.compiler.typechecker.tree.Tree.Element element))
+            return null;
+        var type = index.getPrimary().getTypeModel().resolveAliases();
+        if (owner(type.getDeclaration()) == null) return null;
+        var unit = index.getUnit();
+        var correspondence = unit.getCorrespondenceDeclaration();
+        var applied = type.getSupertype(correspondence);
+        if (applied == null || applied.getTypeArgumentList().isEmpty()
+                || !applied.getTypeArgumentList().getFirst().isExactly(unit.getIntegerType())
+                || !element.getExpression().getTypeModel().isExactly(unit.getIntegerType())) return null;
+        var root = correspondence.getDirectMember("get", null, false);
+        var member = type.getDeclaration().getMember(root.getName(), null, false);
+        return member != null && root(member) == root ? slot(member) : null;
     }
 
     String owner(Declaration declaration) { return owners.get(declaration); }

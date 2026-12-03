@@ -1142,7 +1142,7 @@ final class JavaEmitter {
         if (k instanceof OptionalValue p) {
             if (p.runtimeBox()) return reference(publicNumericBox(p.present()).binding());
             if (p.present() == Kind.CHARACTER) return reference(LanguageRuntime.CHARACTER);
-            if (numeric(p.present())) return boxName(p.present());
+            if (numeric(p.present())) return library != null ? hostScalarBox(p.present()) : boxName(p.present());
             return reference(p.present()==Kind.BOOLEAN ? "java.lang.Boolean" : "java.lang.Object");
         }
         if (k instanceof CallbackPack p) return type(p.element()) + "[]";
@@ -1183,7 +1183,8 @@ final class JavaEmitter {
             if (r.binding().equals(UpstreamIteration.BASE_ITERABLE) || r.binding().equals(UpstreamIteration.BASE_ITERATOR))
                 return reference(r.binding()) + "<" + r.arguments().stream().map(this::type).collect(java.util.stream.Collectors.joining(", ")) + ">";
             if (library != null) {
-                if (LanguageRuntime.standaloneReference(r.binding()))
+                if (LanguageRuntime.standaloneReference(r.binding())
+                        || Set.of("java.lang.Long", "java.lang.Double", "java.lang.Byte").contains(r.binding()))
                     return reference(r.binding());
                 var owner = Objects.requireNonNull(library.objects().get(r), "Unlinked library reference " + r);
                 return reference(owner.binaryName());
@@ -1518,8 +1519,11 @@ final class JavaEmitter {
                     yield mapped(x, reference(publicNumericBox(source).binding()) + ".instance(" + value + ")");
                 if (source instanceof OptionalValue optional && optional.runtimeBox() && target == optional.present())
                     yield mapped(x, "(" + value + ")." + publicNumericRead(target) + "()");
-                if(numeric(source) && !numeric(target)) yield mapped(x,"new "+boxName(source)+"("+value+")");
-                if(!numeric(source) && numeric(target)) yield mapped(x,"(("+boxName(target)+")("+value+")).$value");
+                if(numeric(source) && !numeric(target)) yield mapped(x, library != null
+                        ? hostScalarBox(source) + ".valueOf(" + value + ")" : "new "+boxName(source)+"("+value+")");
+                if(!numeric(source) && numeric(target)) yield mapped(x, library != null
+                        ? "((" + hostScalarBox(target) + ")(" + value + "))." + hostScalarRead(target) + "()"
+                        : "(("+boxName(target)+")("+value+")).$value");
                 yield mapped(x,"(("+type(target)+")("+value+"))");
             }
             case CharacterCast x -> {
@@ -1544,6 +1548,12 @@ final class JavaEmitter {
         };
     }
     private static boolean numeric(Kind k) { return k==Kind.INTEGER || k==Kind.FLOAT || k==Kind.BYTE; }
+    private String hostScalarBox(Kind kind) {
+        return reference(kind == Kind.INTEGER ? "java.lang.Long" : kind == Kind.FLOAT ? "java.lang.Double" : "java.lang.Byte");
+    }
+    private static String hostScalarRead(Kind kind) {
+        return kind == Kind.INTEGER ? "longValue" : kind == Kind.FLOAT ? "doubleValue" : "byteValue";
+    }
     private static String boxName(Kind k) { return k==Kind.INTEGER?"$integerBox":k==Kind.BYTE?"$byteBox":"$floatBox"; }
     private String tupleExpression(TupleExpr tuple) {
         var owner = type(FIXED_TUPLE);

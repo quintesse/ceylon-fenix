@@ -19382,3 +19382,27 @@ Diagnostic classifications of existing failures held. Independent
 review approved the matching candidate. The standalone archive SHA-256
 was `c2476ebf335e64ac11c2ce1ccd3facde302cadaf8a20b4e2569d5f6ea3beaea7`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-map-round-1-20261203/evidence/status-vs-native-callable.json>)
+
+### Public List positions and private stream descriptors
+
+The focused command ran four chain tests and three CLI cases in 18 seconds.
+The preserved cardinality case, absence and predicate controls, and all
+three CLI cases passed. The existing directional-search case retained
+its original located unsupported union diagnostic.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`cde9b62e0ab84e89d86e644272716be6681035db` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 445.823 seconds. Of 741 tests, 628 passed,
+113 failed and zero skipped. CLI passed 98 of 137, JVM passed 356 of
+430 and the typechecker passed all 174. All 1,982 inputs and three pinned
+runtime JAR digests matched. The new positional witness passed and the
+preserved chain cardinality test recovered. Every other test status
+and diagnostic classification held. The standalone runtime SHA-256
+was `68d11c3f4afcde1ef549a9aa6bc0b49075c74379b386adb17a3714663c8d94b8`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-public-position-liveness-round-1-20261203/evidence/status-vs-public-map.json>)

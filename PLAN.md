@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `1b9db46278a2b3c2df5009e683c6f1fc554ea5cf`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `cde9b62e0ab84e89d86e644272716be6681035db`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -58,6 +58,9 @@ The approved native Callable checkpoint publishes the original Java interface an
 
 The approved public projection checkpoint publishes the original Boolean native classes, the checked ParseException subclass and the original Iterable projection and predicates. Independent source libraries can emit fixed unary reference closures and exchange them with Java callers. The clean suite ran 740 cases in 460.432 seconds with 626 passes and 114 failures. Four preserved assertions expect unavailable members or application-local owners that are now supplied by the verified runtime. The next dependencies are canonical Empty, genuine Tuple construction and Singleton's own refinements.
 [Public projection publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-native-boolean-and-public-iterable-projection) · [Frozen public projection evidence](docs/history/development-feedback.md#native-boolean-and-public-iterable-projection)
+
+The approved positional checkpoint publishes the original List lookup and cardinality defaults and Sequence.lastIndex. Separate source libraries use the authenticated virtual slots, including checked bracket access. Embedded generic stream calls omit private descriptors where their observers are proved independent. The preserved chain cardinality test passes through its one-argument virtual slot. The clean suite ran 741 cases in 445.823 seconds with 628 passes and 113 failures. Native base cursors and descriptor projections are the next independently executable prerequisites for Tuple and canonical Empty.
+[Positional publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-list-positions-and-private-stream-descriptors) · [Frozen positional evidence](docs/history/development-feedback.md#public-list-positions-and-private-stream-descriptors)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

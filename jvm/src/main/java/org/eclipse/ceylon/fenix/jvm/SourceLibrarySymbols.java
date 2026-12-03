@@ -647,6 +647,10 @@ final class SourceLibrarySymbols {
                     reject(term, "Unsupported source-library member access");
                 expression(member.getPrimary());
             }
+            case Tree.IndexExpression index when protocols.index(index) != null -> {
+                expression(index.getPrimary());
+                expression(((Tree.Element) index.getElementOrRange()).getExpression());
+            }
             case Tree.InvocationExpression invocation -> invocation(invocation);
             default -> reject(term, "Unsupported source-library expression");
         }

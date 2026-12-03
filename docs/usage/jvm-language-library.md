@@ -467,6 +467,15 @@ fixed unary reference carrier. Canonical Empty and Singleton default
 refinements and additional calling forms remain open.
 [Public map, closure and native Boolean fixtures](../../cli/src/test/resources/programs/language-slice/public-map)
 
+A separately compiled source library can read an authenticated
+`List<String?>` using bracket indexing, `get`, `getFromLast`, `last`,
+`defines` and `size`. `Sequence.lastIndex` also uses the original
+nonempty default. These operations dispatch through the actual reader
+and preserve its nulls, object identity, and thrown failures. The
+published `Correspondence` bridge uses Java Long for the Integer key
+and retains the primitive long carrier at checked scalar boundaries.
+[Independent positional consumer and stock Java observers](../../cli/src/test/resources/programs/language-slice/public-positions)
+
 ## Read the JVM runtime and system objects
 
 `--runtime-objects` or `LanguageLibraryBuilder.buildWithRuntimeObjects(Path)`
