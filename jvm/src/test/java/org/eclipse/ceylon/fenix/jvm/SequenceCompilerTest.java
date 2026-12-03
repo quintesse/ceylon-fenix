@@ -1371,6 +1371,71 @@ class SequenceCompilerTest extends StreamCompilerTestSupport {
         ), d -> d.origin() == Diagnostic.Origin.CODEGEN && d.message().contains("Integer literal exceeds JVM 64-bit range"));
     }
 
+    @Test void nativeArraySlicesAndCheckedSequenceRefinementsKeepTheirOwners() throws Exception {
+        String fixture = """
+            Integer?[] items() => {4,null,9}.sequence();
+            [] canonical() => [];
+            Integer?[] same(Integer?[] input) => input.spanFrom(0);
+            Integer?[] fresh(Integer?[] input) => input[2..0];
+            Integer?[] below(Integer?[] input) => input.spanTo(-9223372036854775808);
+            Integer mark(Integer argument) { print(argument); return argument; }
+            Array<Integer?> stored = Array<Integer?>({4,null,9});
+            Array<Integer?> receiver() {
+                print("receiver");
+                return stored;
+            }
+            shared void run() {
+                value adjacent = [99,101];
+                print(adjacent[0]);
+                value input = items();
+                print(same(input).size);
+                for (n in fresh(input)) { print(n else -9); }
+                print(below(input).empty);
+                for (n in input.measure { length=mark(3); from=mark(-1); }) { print(n else -9); }
+                for (n in receiver()[...-9223372036854775808]) { print(n else -9); }
+                value singleton = {9}.sequence().measure(-1,2);
+                for (n in singleton) { print(n); }
+            }
+            """;
+        var output = temp.resolve("array-slices");
+        var ir = new ScalarIr.Application[1];
+        var compiled = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", fixture)),
+                new JvmCompileOptions(new EntryPoint("", "run"), output),
+                app -> { ir[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+        var classes = objects.helper.classes(compiled);
+        var run = objects.helper.tool("java", "--limit-modules", "java.base", "-Xverify:all",
+                "-cp", classes.toString(), compiled.mainClass());
+        assertEquals(0, run.exit(), run.output());
+        assertEquals("""
+                99
+                3
+                9
+                -9
+                4
+                true
+                3
+                -1
+                4
+                -9
+                receiver
+                4
+                9
+                """, run.output());
+        try (var loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, null)) {
+            var program = loader.loadClass(compiled.mainClass());
+            var original = sourceMethod(program, ir[0], fixture, " items(").invoke(null);
+            var empty = sourceMethod(program, ir[0], fixture, " canonical(").invoke(null);
+            assertSame(original, sourceMethod(program, ir[0], fixture, " same(").invoke(null, original));
+            assertNotSame(original, sourceMethod(program, ir[0], fixture, " fresh(").invoke(null, original));
+            assertSame(empty, sourceMethod(program, ir[0], fixture, " below(").invoke(null, original));
+        }
+        var map = Files.readString(output.resolve("source-map.tsv"));
+        assertTrue(map.contains("/Sequence.ceylon\t68\t"), map);
+        assertTrue(map.contains("language/runtime/ceylon/language/Array.java\t995\t"), map);
+        assertTrue(Files.readString(output.resolve("native-origins.tsv"))
+                .contains("org.eclipse.ceylon.compiler.java.Util\tlanguage/runtime/org/eclipse/ceylon/compiler/java/Util.java"));
+    }
+
     @Test void bracketMeasureDemandsLastIndexAndSizeWithoutDirectCalls() throws Exception {
         var source = new SourceUnit("measure.ceylon", "", """
             shared void run() {

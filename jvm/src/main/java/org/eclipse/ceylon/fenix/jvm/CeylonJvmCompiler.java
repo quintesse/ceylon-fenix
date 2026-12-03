@@ -102,6 +102,9 @@ public final class CeylonJvmCompiler {
         if ((firstAccess || needsAssertion) && numericOwners.contains(LanguageRuntime.ASSERTION_ERROR))
             nativeOwners.add(LanguageRuntime.ASSERTION_ERROR);
         for (var owner : nativeOwners) dependencies.rejectBinaryCollision(owner);
+        boolean arrayUtilities = application.array() != null && !application.array().slices().isEmpty()
+                && (runtime == null || !runtime.owns(NativeArraySource.UTILITY_OWNER));
+        if (arrayUtilities) dependencies.rejectBinaryCollision(NativeArraySource.UTILITY_OWNER);
         dependencies.recheck();
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
@@ -115,9 +118,13 @@ public final class CeylonJvmCompiler {
             Files.createDirectories(source.getParent());
             Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
             javaSources.add(source);
-            if (!nativeOwners.isEmpty() || embeddedInitializationError) {
-                javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
+            if (arrayUtilities) javaSources.add(NativeArraySource.stageUtility(stage.resolve("src")));
+            if (!nativeOwners.isEmpty() || embeddedInitializationError || arrayUtilities) {
+                if (!nativeOwners.isEmpty() || embeddedInitializationError)
+                    javaSources.addAll(NativeNumbers.stage(stage.resolve("src"), nativeOwners));
                 var origins = new StringBuilder();
+                if (arrayUtilities)
+                    origins.append(NativeArraySource.UTILITY_OWNER).append('\t').append(NativeArraySource.UTILITY_ORIGIN).append('\n');
                 for (var name : List.of("Integer", "Float", "Byte")) {
                     var owner = "ceylon.language." + name;
                     if (nativeOwners.contains(owner))

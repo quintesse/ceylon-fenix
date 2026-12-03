@@ -713,6 +713,43 @@ class CompileCommandTest {
     }
 
     @Test
+    void linkedArraySequenceSlicesPreserveNativeIntegerPulls() throws Exception {
+        fixture("""
+                void read(Integer[] values) {
+                    print(values.size);
+                    for (n in values) { print(n); }
+                }
+                shared void run() {
+                    Integer[] saved = {9,4,7,2}.sequence();
+                    read(saved);
+                    read(saved.span(9223372036854775807,-9223372036854775808));
+                    read(saved[-2:4]);
+                    value head = {29}.sequence().measure(-1,2);
+                    print(head[0] else -1);
+                    print(head[1] else -1);
+                    print(head.first else -1);
+                    print(head.last else -1);
+                    print(head.getFromFirst(0) else -1);
+                    print(head.get(0) else -1);
+                }
+                """);
+        var language = upstreamLanguageJar();
+        var compiled = command(withUpstreamRuntime(language, "--out", "slices", "--entry", "run", "test.ceylon"));
+        assertEquals(0, compiled.exit(), compiled.err());
+        assertEquals("", compiled.err());
+        var runtime = upstreamRuntimePaths(language);
+        var manifest = Files.writeString(dir.resolve("slices.mf"), "Manifest-Version: 1.0\nMain-Class: "
+                + UPSTREAM_PROGRAM.replace('/', '.') + "\nClass-Path: " + String.join(" ",
+                        runtime.stream().map(path -> path.toUri().toASCIIString()).toList()) + "\n\n");
+        assertBatchExit("", packFixture("slices.jar", "slices/classes", "--manifest", manifest.toString()));
+        var inventory = jarClassDigests(dir.resolve("slices.jar"));
+        assertFalse(inventory.containsKey("org/eclipse/ceylon/compiler/java/Util.class"), inventory::toString);
+        assertFalse(inventory.containsKey("ceylon/language/Integer.class"), inventory::toString);
+        assertBatchExit("4\n9\n4\n7\n2\n4\n2\n7\n4\n9\n2\n9\n4\n29\n-1\n29\n29\n29\n29\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-jar", "slices.jar")));
+    }
+
+    @Test
     void publicStringSequenceLiteralsKeepRuntimeCarrierAndEvaluationOrder() throws Exception {
         var fixture = prepareUpstreamApplication("upstream-word-count/argument-boundaries");
         Files.writeString(dir.resolve("sources/demo/run.ceylon"), """

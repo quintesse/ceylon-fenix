@@ -19476,3 +19476,26 @@ pinned runtime inputs matched. No prior pass was lost. Independent
 review confirmed the original source origins, native archive parity,
 effect order, virtual overrides and located receiver boundaries.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence/status-vs-directional-array-search.json>)
+
+### Native Array and checked ArraySequence slices
+
+The final focused run completed in 19 seconds. It included the recovered
+bracket measure fixture, native and checked signed slices, and packaged
+pinned-runtime scalar access. Independent stock runs confirmed complete
+native body source maps, signed bounds, copy and singleton identity,
+both forms of static slice view, and present and missing scalar reads.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`3813ac0561e38b698361ec82b8ff577f4d3c40be` with Windows 11 Pro build 26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 468.253 seconds. Of 746 tests, 637 passed,
+109 failed and zero skipped. CLI passed 100 of 139, JVM passed 363 of
+433 and the typechecker passed all 174. The before and after input
+manifests and all three runtime pins matched. One prior green rejection
+group overlaps six genuinely supported calls. The complete historical
+assertions and all remaining tests stay enabled.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence/status-vs-eager-sequence-defaults.json>)

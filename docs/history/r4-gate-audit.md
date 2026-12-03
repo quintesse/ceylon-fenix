@@ -5730,3 +5730,34 @@ passes held. The old select test moves from a located diagnostic to
 its preserved operand assertion. Other residual diagnostics keep
 their existing classifications. The branch stays on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-eager-sequence-defaults-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-materializing-defaults-20261203/independent review>)
+
+### M24 demand recovery for native Array slices
+
+Authenticated checked Array declarations select complete native span,
+spanFrom, spanTo and measure bodies. Their parsed Java bindings use the
+compiler's private object-array ownership. Checked ArraySequence and
+Empty refinements share a dedicated virtual surface. Signed extrema,
+reverse views, retained length checks, canonical Empty, copy isolation
+and the native exception identity were verified in original and
+independently authored receivers.
+
+The first candidate exposed a missing root when distinct checked
+Sequence and Sequential declarations selected one virtual slot. The
+second chose the admitted rooted slot and preserved the original
+transactional source diagnostics. The final candidate decodes raw
+scalar storage through the common typed sequence boundary. This covers
+pinned runtime boxes in loops, lookups and first/last reads.
+
+The maintained bracket-measure witness now passes. Two new witnesses
+cover native arrays, checked sequence refinements and linked execution.
+The historical rejection group still asserts refusal for six Array
+cases that now execute with their original results. Its remaining 31
+cases have identical located diagnostics and publish no artifact.
+The mixed Range and materialized ArraySequence carrier limitation
+remains source-located and predates these changes.
+
+Independent review approved frozen tree `3813ac0561e38b698361ec82b8ff577f4d3c40be`. All 36 focused
+stock classes/JAR pairs passed across embedded, Fenix and pinned
+runtime inputs. Native body tampering and missing bindings were
+rejected before publication. No same-red diagnostic classifier changed.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-native-array-slices-round-3-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-native-slice-evidence-20261203/independent review>)

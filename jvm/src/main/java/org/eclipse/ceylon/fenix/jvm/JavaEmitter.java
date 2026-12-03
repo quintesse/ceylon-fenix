@@ -965,7 +965,12 @@ final class JavaEmitter {
         var finished = singleton(array.finished());
         line("private static final class " + name + " {", array.constructor());
         line("private final java.lang.Object[] elements;", array.constructor());
-        if (!array.predicates().isEmpty()) line("private final int size;", array.constructor());
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty()) line("private final int size;", array.constructor());
+        if (!array.slices().isEmpty()) {
+            line("private static final Object[] EMPTY_ARRAY = new Object[0];", array.constructor());
+            line("private final Object array;", array.constructor());
+            line("private final boolean $reifiedElement;", array.constructor());
+        }
         if (array.retainsElementNullability())
             line("private final boolean permitsNull;", array.constructor());
         var nullability = array.retainsElementNullability() ? ", boolean permitsNull" : "";
@@ -978,7 +983,11 @@ final class JavaEmitter {
         line("list.add(elem);", array.constructor());
         line("}", null);
         line("elements = list.toArray();", array.constructor());
-        if (!array.predicates().isEmpty()) line("size = elements.length;", array.constructor());
+        if (!array.predicates().isEmpty() || !array.slices().isEmpty()) line("size = elements.length;", array.constructor());
+        if (!array.slices().isEmpty()) {
+            line("array = elements;", array.constructor());
+            line("$reifiedElement = " + (array.retainsElementNullability() ? "permitsNull" : "false") + ";", array.constructor());
+        }
         line("}", null);
         line("public boolean " + ArrayOwner.EMPTY + "() { return elements.length == 0; }", array.empty());
         line("public long " + ArrayOwner.SIZE + "() { return elements.length; }", array.size());
@@ -1005,6 +1014,32 @@ final class JavaEmitter {
                 var lines = source.body().split("\\R");
                 for (int i = 0; i < lines.length; i++)
                     line(lines[i].strip(), new Location(origin.source(), origin.line() + i, i == 0 ? origin.column() : 1));
+            }
+        }
+        if (!array.slices().isEmpty()) {
+            line("private " + name + "(boolean metadata, Object storage) {", array.constructor());
+            line("array = storage;", array.constructor());
+            line("elements = (Object[]) storage;", array.constructor());
+            line("size = elements.length;", array.constructor());
+            line("$reifiedElement = metadata;", array.constructor());
+            if (array.retainsElementNullability()) line("permitsNull = metadata;", array.constructor());
+            line("}", array.constructor());
+            for (var method : array.slices()) {
+                var source = method.source();
+                var at = source.location();
+                var inputs = source.parameters().stream().map(parameter -> "long " + parameter.name()).toList();
+                var operands = source.parameters().stream().map(NativeArraySource.Parameter::name).toList();
+                line("private " + name + " " + method.slot() + "(" + String.join(", ", inputs) + ") {", at);
+                line("return " + method.sourceName() + "(" + String.join(", ", operands) + ");", at);
+                line("}", at);
+                var parameters = source.parameters().stream()
+                        .map(parameter -> (parameter.type().equals("Integer") ? "Long " : "long ") + parameter.name()).toList();
+                line("private " + name + " " + method.sourceName() + "(" + String.join(", ", parameters) + ") {", at);
+                var java = source.rebound(name);
+                reference(LanguageRuntime.OVERFLOW_EXCEPTION);
+                var lines = java.split("\\R");
+                for (int i = 1; i < lines.length; i++)
+                    line(lines[i].strip(), new Location(at.source(), at.line() + i, 1));
             }
         }
         line("private final class ArrayIterator implements " + cursor + " {", array.cursor());

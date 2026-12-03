@@ -3585,3 +3585,20 @@ emitter retains the native statement text and source positions and
 binds size, checked indexed storage and callback adaptation to the
 private object-array representation. This slice leaves public Array
 publication and the original primitive storage owners pending.
+
+## M24 native Array slice bodies
+
+The slice reader selects full native method bodies from the same
+authenticated Array.java resource. It preserves native source text and
+line mappings while binding constructor, storage and Java dependencies
+to the application's physical owners. The existing bounded
+org.eclipse.ceylon.compiler.java.Util adaptation is staged only when
+the authenticated input has no Util owner. Its source SHA-256 is
+`6c2ca25d55872a9026894ddcb57476f877210edf5fc00d69fc435fb8cd70b502`.
+The application native-origin receipt records the selected source.
+An authenticated upstream archive supplies its own Util.
+
+ArraySequence.ceylon and Sequence.ceylon remain byte-identical to their
+pinned sources. The compiler runs their original checked slices and
+selected position dependencies. Array.java is unchanged from the
+predicate slice. This checkpoint does not publish a public Array owner.
