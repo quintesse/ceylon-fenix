@@ -17,6 +17,7 @@ import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import producer.Finite;
 import producer.OwnCollect;
 
+@SuppressWarnings("unchecked")
 final class IterableCollectObserver {
     private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
     private static final TypeDescriptor NULL = TypeDescriptor.klass(Null.class);
@@ -34,7 +35,7 @@ final class IterableCollectObserver {
         var sequence = source.collectOffset(8);
         check(source.acquisitions() == 1 && source.pulls() == 4 && source.mapped() == 3 && source.nulls() == 1,
                 "all input and callback effects completed before return");
-        var actual = ((ReifiedType) sequence).$getType$().arguments().getFirst();
+        var actual = ((TypeDescriptor.Generic) ((ReifiedType) sequence).$getType$()).getTypeArgument(0);
         check(actual.equals(ELEMENT), "the generated caller supplied Integer|Null");
         verifySequence(runtime, sequence, actual, Integer.instance(9), null, Integer.instance(11));
         check(source.acquisitions() == 1 && source.pulls() == 4 && source.mapped() == 3 && source.nulls() == 1,
@@ -78,22 +79,22 @@ final class IterableCollectObserver {
         constructor.setAccessible(true);
         var source = new Finite(true);
         var callback = (AbstractCallable<?>) constructor.newInstance(8L, source);
-        var descriptors = callback.$getType$().arguments();
+        var descriptors = java.util.List.of(((TypeDescriptor.Generic) callback.$getType$()).getTypeArguments());
         check(source.applyCallback((Callable<Integer>) callback, null) == null, "nullable indirect invocation");
         check(descriptors.equals(java.util.List.of(ELEMENT, arguments(ELEMENT)))
                 && callback.$getVariadicParameterIndex$() == -1, "generated fixed unary callable descriptors");
     }
 
     private static void distinctCarriers(Path runtime, TypeDescriptor result, Integer expected) throws Exception {
-        var inputType = TypeDescriptor.klass(java.lang.String.class);
+        var inputType = ceylon.language.String.$TypeDescriptor$;
         var callback = new AbstractCallable<Integer>(result, arguments(inputType), "Integer?(String)", (short)-1) {
             @Override public Integer $call$(Object element) {
-                check(element.equals("input"), "String was the original payload");
-                return expected == null ? null : Integer.instance(((java.lang.String) element).length() + 8);
+                check(element.toString().equals("input"), "String was the original payload");
+                return expected == null ? null : Integer.instance(element.toString().length() + 8);
             }
         };
         var probe = new Probe(result, callback);
-        var output = Iterable.$collect$default(result, probe, callback);
+        var output = probe.collect(result, callback);
         check(probe.maps == 1 && probe.opens == 1 && probe.pulls == 2, "one virtual map and one full singleton traversal");
         CategoryObserver.origin(probe.mapped.getClass(), runtime);
         verifySequence(runtime, output, result, expected);
@@ -111,8 +112,8 @@ final class IterableCollectObserver {
         CategoryObserver.origin(array.getClass(), runtime);
         check(sequence.getSize() == expected.length && array.getSize() == expected.length
                 && array.toArray().getClass() == Integer[].class
-                && array.$getType$().arguments().getFirst() == descriptor
-                && sequence.$getType$().arguments().getFirst() == descriptor, "backing storage and original descriptor");
+                && ((TypeDescriptor.Generic) array.$getType$()).getTypeArgument(0) == descriptor
+                && ((TypeDescriptor.Generic) sequence.$getType$()).getTypeArgument(0) == descriptor, "backing storage and original descriptor");
         var first = sequence.iterator();
         var second = sequence.iterator();
         check(first != second, "fresh cursors");
@@ -137,33 +138,34 @@ final class IterableCollectObserver {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static final class Probe implements Iterable<String, Null> {
+    private static final class Probe extends ceylon.language.impl.BaseIterable<ceylon.language.String, Null> {
         final TypeDescriptor result;
         final Callable<?> callback;
-        Iterable<?, Null> mapped;
+        Iterable<?, ?> mapped;
         int maps;
         int opens;
         int pulls;
 
         Probe(TypeDescriptor result, Callable<?> callback) {
+            super(ceylon.language.String.$TypeDescriptor$, NULL);
             this.result = result;
             this.callback = callback;
         }
 
-        @Override public <R> Iterable<R, Null> map(TypeDescriptor descriptor, Callable<? extends R> collecting) {
+        @Override public <R> Iterable<? extends R, ? extends Null> map(TypeDescriptor descriptor, Callable<? extends R> collecting) {
             check(++maps == 1 && descriptor == result && collecting == callback, "map received the result descriptor and original callable");
             // Observe the inherited map projection while keeping its mapped receiver and sequence contract.
-            var stream = Iterable.super.<R>map(descriptor, collecting);
+            var stream = super.<R>map(descriptor, collecting);
             mapped = stream;
-            var arguments = ((ReifiedType) stream).$getType$().arguments();
+            var arguments = java.util.List.of(((TypeDescriptor.Generic) ((ReifiedType) stream).$getType$()).getTypeArguments());
             check(arguments.getFirst() == descriptor && arguments.getLast().equals(NULL), "mapped result and absence descriptors");
             return stream;
         }
 
-        @Override public Iterator<String> iterator() {
+        @Override public Iterator<ceylon.language.String> iterator() {
             check(++opens == 1, "one cursor");
             return () -> switch (++pulls) {
-                case 1 -> "input";
+                case 1 -> ceylon.language.String.instance("input");
                 case 2 -> finished_.get_();
                 default -> throw new AssertionError("pull beyond Finished");
             };

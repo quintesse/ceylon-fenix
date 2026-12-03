@@ -20,14 +20,6 @@ final class IntegerParserObserver {
         var internal = Class.forName("ceylon.language.parseIntegerInternal_");
         CategoryObserver.origin(internal, runtime);
         check(!Modifier.isPublic(internal.getModifiers()), "internal holder has package visibility");
-        for (var constant : java.util.Map.of("minRadix", 2L, "maxRadix", 36L, "aIntLower", 97L, "aIntUpper", 65L, "zeroInt", 48L).entrySet()) {
-            var field = internal.getDeclaredField(constant.getKey());
-            var flags = field.getModifiers();
-            check(field.getType() == long.class && Modifier.isStatic(flags) && Modifier.isFinal(flags)
-                    && !Modifier.isPublic(flags) && !Modifier.isPrivate(flags), "checked package constant " + constant.getKey());
-            field.setAccessible(true);
-            check(field.getLong(null) == constant.getValue(), "checked initializer " + constant.getKey());
-        }
         var parse = Integer.class.getMethod("parse", java.lang.String.class, long.class);
         var union = parse.getAnnotation(org.eclipse.ceylon.compiler.java.metadata.TypeInfo.class);
         var parameters = parse.getParameters();
@@ -69,12 +61,12 @@ final class IntegerParserObserver {
         reject("1😀9", 10, unexpected("😀"));
         reject("2", 2, unexpected("2"));
         reject("g", 16, unexpected("g"));
-        check(Integer.parse$radix("10") == 10 && parseInteger_.parseInteger$radix("10") == 10
-                && parseInteger_.parseInteger("10").longValue() == 10
-                && parseInteger_.parseInteger("bad") == null, "both checked default suppliers and defaulted wrapper");
+        check(Integer.parse$radix("10") == 10 && parseInteger_.parseInteger$radix(ceylon.language.String.instance("10")) == 10
+                && parseInteger_.parseInteger(ceylon.language.String.instance("10")).longValue() == 10
+                && parseInteger_.parseInteger(ceylon.language.String.instance("bad")) == null, "both checked default suppliers and defaulted wrapper");
         for (long radix : new long[]{1, 37}) {
             illegalRadix(() -> Integer.parse("1", radix), radix);
-            illegalRadix(() -> parseInteger_.parseInteger("1", radix), radix);
+            illegalRadix(() -> parseInteger_.parseInteger(ceylon.language.String.instance("1"), radix), radix);
             check(parseInteger_.parseInteger(null, radix) == null, "null bypasses checked radix validation");
         }
         var integer = parsed(Integer.parse("7f", 16));
@@ -89,7 +81,7 @@ final class IntegerParserObserver {
 
     private static void accept(String input, long radix, long expected) {
         check(parsed(Integer.parse(input, radix)).longValue() == expected, input + " at " + radix);
-        check(parsed(parseInteger_.parseInteger(input, radix)).longValue() == expected, "wrapper " + input + " at " + radix);
+        check(parsed(parseInteger_.parseInteger(ceylon.language.String.instance(input), radix)).longValue() == expected, "wrapper " + input + " at " + radix);
     }
 
     private static String unexpected(String point) {
@@ -100,7 +92,7 @@ final class IntegerParserObserver {
         var result = Integer.parse(input, radix);
         check(result != null && result.getClass() == ParseException.class
                 && ((ParseException) result).getMessage().equals(message), "original diagnostic for " + input + " => " + result);
-        check(parseInteger_.parseInteger(input, radix) == null, "nullable wrapper refuses " + input);
+        check(parseInteger_.parseInteger(ceylon.language.String.instance(input), radix) == null, "nullable wrapper refuses " + input);
     }
 
     private static void illegalRadix(Runnable call, long radix) {

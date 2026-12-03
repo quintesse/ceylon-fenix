@@ -19630,3 +19630,81 @@ overlap and the joined directional output before its retained layout
 assertion were independently reproduced.
 
 [Validated wrapper and report](<E:/fenix-validation/bootstrap-m24-checked-join-split-round-1-20261203/evidence>)
+
+
+### M24 smaller language archive retirement
+
+On 2026-12-03, the sibling-free snapshot of `47761a9f` plus the first
+retirement increment ran on Windows 11 Pro build 26200, Ryzen 9 5950X
+and Temurin JDK 25.0.4.1. Gradle used four workers. The 1,351 frozen
+non-Markdown inputs and the three pinned runtime JARs matched before and
+after execution. The original Ceylon bootstrap sources and the JVM resource
+tree use the same bytes as the parent. The source-to-source tests use
+provisioned local JARs.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in **516.122 seconds**. All three required test tasks
+ran freshly. CLI passed 109 of 141, JVM passed 375 of 442, and typechecker
+passed 174 of 174. The total was **658 passes, 99 failures and zero skips**
+across 757 tests. JVM finished last. The wrapper took 99.648 seconds longer
+than the comparable 416.474-second `3f99aded` run and 45.108 seconds longer
+than the 471.014-second `88b0ff3b` run. M24's sub-600-second rule applies.
+The failures keep M24 open.
+
+Against `3f99aded`, seven previously failing CLI cases recovered, two newly
+named CLI cases replace passing witnesses, the additional borrowed-Tuple case
+from `47761a9f` passed, and two formerly passing CLI cases now fail at the
+historical runtime's public List and reified Iterable.map boundaries. All
+67 previously failing JVM IDs still fail. Five ordinary source-library
+cases moved to SourceLibraryCompilerTest. Two builder tests were retired
+and their runtime owner and authentication observations are covered through
+the maintained CLI.
+
+Separate replay of the current README range application and usage guide's
+Callable producer, consumer and Java observer passed on the same staged
+compiler. The stage contains no LanguageLibraryBuilder class.
+
+[Frozen manifest, wrapper, XML, comparison and documented examples](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-20261203/evidence>)
+[Comparable baseline](<E:/fenix-validation/bootstrap-m24-pinned-range-compound-round-1-20261203/evidence>)
+
+The next four sibling-free snapshots used the same command, machine and three
+runtime pins on 2026-12-03. Each wrapper exited 1 and there were zero skips.
+
+| Candidate | Elapsed seconds | CLI passed | JVM passed | Typechecker passed | Total passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Round 2 | 520.544 | 112 / 142 | 375 / 442 | 174 / 174 | 661 / 758 |
+| Round 3 | 534.341 | 114 / 144 | 375 / 442 | 174 / 174 | 663 / 760 |
+| Round 4 | 435.329 | 113 / 144 | 375 / 442 | 174 / 174 | 662 / 760 |
+| Round 5 | 553.302 | 114 / 144 | 375 / 442 | 174 / 174 | 663 / 760 |
+
+Round 2 restored stock Callable, List and Iterable.map interoperation and
+isolated the public Comparable owner gap. Round 3 added the application String
+iterator regression and the relocated observer for the original runtime
+serialization and annotation protocols. Round 4 corrected the boxed String
+boundary for public application and independently compiled source-library
+iterators. It also exposed one Java observer that still passes a host-String
+iterator to the historical interface. The focused run passed six selected cases
+and an external stock Java caller independently exercised the real producer JAR.
+
+Round 4 was 18.855 seconds above the comparable 416.474-second baseline and
+99.012 seconds below Round 3. M24's sub-600-second rule applies. All 1,351
+non-Markdown candidate inputs and the three runtime-pin digests matched.
+
+Round 5 restored the base-iterator observer. It was the only test to change
+status relative to Round 4. The focused run passed all seven CLI cases.
+The clean command ran all three test tasks with 97 failures and zero skips.
+The 553.302-second run was 136.828 seconds above the comparable baseline and
+117.972 seconds above Round 4. The five changed test and fixture inputs introduced
+no production changes. The measured result meets M24's sub-600-second growth
+rule and the 630-second completion budget. The remaining suite failures keep
+the broader milestone open. Independent Round 5 approved the smaller archive
+retirement for a local commit on the unmerged branch.
+
+[Round 2 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-2-20261203/evidence>)
+[Round 3 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-3-20261203/evidence>)
+[Round 4 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/evidence>)
+[Round 5 evidence](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-5-20261203/evidence>)
+[Independent stock cursor probe](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/stock-cursor>)

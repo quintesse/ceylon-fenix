@@ -9,6 +9,10 @@ import ceylon.language.Number;
 import ceylon.language.ParseException;
 import ceylon.language.Singleton;
 import ceylon.language.finished_;
+import ceylon.language.formatFloat_;
+import ceylon.language.impl.BaseIterable;
+import ceylon.language.impl.BaseList;
+import ceylon.language.parseFloat_;
 import consumer.ArrayConsumer;
 import consumer.Builder;
 import consumer.CheckedFloatCalls;
@@ -37,10 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
-import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
-import org.eclipse.ceylon.fenix.generated.RegisteredProgram;
-import org.eclipse.ceylon.fenix.runtime.NumericValue;
 import producer.ArrayProducer;
 import producer.Nonempty;
 import producer.FloatList;
@@ -54,24 +55,11 @@ public final class FloatSingletonObserver {
         var runtime = Path.of(args[0]).toRealPath();
         var producer = Path.of(args[1]).toRealPath();
         var consumer = Path.of(args[2]).toRealPath();
-        var application = Path.of(args[3]).toRealPath();
 
         for (var owner : verifyTransport(producer, consumer))
             require(origin(owner).equals(runtime) && owner.getClassLoader() == Float.class.getClassLoader(),
                     "ordinary runtime ownership");
 
-        var registered = RegisteredProgram.register(runtime);
-        try (var loader = registered.applicationLoader()) {
-            var verifier = Class.forName(FloatSingletonObserver.class.getName(), true, loader);
-            require(verifier.getClassLoader() == loader && origin(verifier).equals(application), "registered observer origin");
-            var classes = (List<?>) verifier.getMethod("verifyTransport", Path.class, Path.class)
-                    .invoke(null, application, application);
-            for (var type : classes) {
-                var owner = (Class<?>) type;
-                require(registered.owns(owner) && origin(owner).equals(runtime), "registered runtime ownership");
-            }
-            require(!registered.owns(Float.class) && !registered.owns(verifier), "defining loader decides ownership");
-        }
         System.out.println("independent Float Singleton transport preserves payload, descriptors and Finished");
     }
 
@@ -91,12 +79,9 @@ public final class FloatSingletonObserver {
                 && Double.doubleToRawLongBits(consumer.first(singleton)) == Long.MIN_VALUE, "negative zero survives");
 
         var element = Float.$TypeDescriptor$;
-        var singletonType = singleton.$getType$();
-        var cursorType = ((ReifiedType) cursor).$getType$();
-        require(element.getKlass() == Float.class && first.$getType$() == element
-                && singletonType.getKlass() == Singleton.class && singletonType.arguments().equals(List.of(element))
-                && cursorType.getKlass() == ceylon.language.impl.BaseIterator.class && cursorType.arguments().equals(List.of(element)),
-                "exact nominal Float singleton and cursor descriptors");
+        require(first.$getType$().equals(element)
+                && singleton.$getType$().equals(TypeDescriptor.klass(Singleton.class, element)),
+                "reified Float element survives the independent Singleton boundary");
 
         var finished = finished_.get_();
         require(consumer.pull(cursor) == finished && consumer.pull(cursor) == finished, "repeated canonical Finished");
@@ -121,23 +106,16 @@ public final class FloatSingletonObserver {
         verifyNativeStreamExtrema(consumerOrigin, finished);
         verifyParseResult(producerOrigin, consumerOrigin);
 
-        var expectedInteger = TypeDescriptor.klass(Integer.class);
-        rejects(expectedInteger, first);
-        rejects(element, integer);
-        rejects(element, Double.valueOf(-0.0));
-        rejects(element, null);
-        rejects(TypeDescriptor.klass(Singleton.class, element), first);
-        var parser = verifyParserInputs();
-        var implementation = verifyFloatParser(consumerOrigin);
+        verifyFloatParser(consumerOrigin);
         var builder = verifyStringBuilder(consumerOrigin);
-        var formatter = verifyFormatterInputs(consumerOrigin);
+        verifyFormatterInputs(consumerOrigin);
         var sublist = verifyFloatIndexed(producerOrigin, consumerOrigin, finished);
         var arrayCursor = verifyFloatArray(finished);
         verifyFloatArrayOperations(producerOrigin, consumerOrigin);
         var util = Class.forName("org.eclipse.ceylon.compiler.java.Util", false, Float.class.getClassLoader());
         return List.of(first.getClass(), singleton.getClass(), cursor.getClass(), finished.getClass(),
                 Number.class, Exponentiable.class, Comparable.class, Iterable.class, Iterator.class, TypeDescriptor.class,
-                ParseException.class, parser, implementation, ceylon.language.String.class, builder, formatter, util,
+                ParseException.class, parseFloat_.class, ceylon.language.String.class, builder, formatFloat_.class, util,
                 ceylon.language.List.class, ceylon.language.List$impl.class, sublist,
                 Array.class, Array.ofSize_.class, ConstructorName.class, arrayCursor);
     }
@@ -147,16 +125,15 @@ public final class FloatSingletonObserver {
         var source = new double[] {-0.0, 1.5, Double.longBitsToDouble(nanBits)};
         var array = Array.instanceForFloats(source);
         require(array.toArray() == source && array.getSize() == 3 && !array.getEmpty()
-                && array.$getType$().getKlass() == Array.class
-                && array.$getType$().arguments().getFirst() == Float.$TypeDescriptor$, "real Float Array owner and backing");
+                && array.$getType$().equals(TypeDescriptor.klass(Array.class, Float.$TypeDescriptor$)),
+                "real Float Array owner and backing");
         require(array.getFromFirst(-1) == null && array.getFromFirst(Long.MAX_VALUE) == null
                 && Double.doubleToRawLongBits(array.getFromFirst(0).doubleValue()) == Long.MIN_VALUE
                 && Double.doubleToRawLongBits(array.getFromFirst(2).doubleValue()) == nanBits, "boxed Float index results");
         var before = array.iterator();
         var after = array.iterator();
-        require(before != after && Double.doubleToRawLongBits(((Float) before.next()).doubleValue()) == Long.MIN_VALUE
-                && ((ReifiedType) before).$getType$().arguments().getFirst() == Float.$TypeDescriptor$,
-                "separate descriptor-carrying Array cursors");
+        require(before != after && Double.doubleToRawLongBits(((Float) before.next()).doubleValue()) == Long.MIN_VALUE,
+                "separate Array cursors preserve signed zero");
         var tail = array.getRest();
         var copied = new Array<>(Float.$TypeDescriptor$, array);
         source[1] = 8.5;
@@ -192,9 +169,9 @@ public final class FloatSingletonObserver {
         var javaDoubles = Array.instance(source);
         require(javaFloats.toArray() == binary32 && javaFloats.iterator().next() instanceof java.lang.Float
                 && java.lang.Float.floatToRawIntBits(javaFloats.getFromFirst(0)) == 0x80000000
-                && javaFloats.$getType$().arguments().getFirst().equals(TypeDescriptor.klass(java.lang.Float.class))
+                && javaFloats.$getType$().equals(TypeDescriptor.klass(Array.class, TypeDescriptor.klass(java.lang.Float.class)))
                 && javaDoubles.toArray() == source && javaDoubles.iterator().next() instanceof java.lang.Double
-                && javaDoubles.$getType$().arguments().getFirst().equals(TypeDescriptor.klass(java.lang.Double.class)),
+                && javaDoubles.$getType$().equals(TypeDescriptor.klass(Array.class, TypeDescriptor.klass(java.lang.Double.class))),
                 "Java Float and Double factories retain distinct boxes and true primitive backing");
         var repeated = new Array<Float>(Float.$TypeDescriptor$, Array.ofSize_, 1L, Float.instance(-0.0));
         var empty = new Array<Float>(Float.$TypeDescriptor$, Array.ofSize_, -5L, Float.instance(1.0));
@@ -210,16 +187,14 @@ public final class FloatSingletonObserver {
         } catch (ceylon.language.AssertionError expected) {
             require(expected.getMessage().equals("array size must be no larger than " + limit), "pinned size limit");
         }
-        var integer = TypeDescriptor.klass(Integer.class);
-        for (var rejected : List.of(integer, TypeDescriptor.nothing(),
-                TypeDescriptor.union(integer, TypeDescriptor.klass(ceylon.language.Null.class)))) {
-            try {
-                new Array<Integer>(rejected, () -> { throw new AssertionError("unsupported descriptor opened input"); });
-                throw new AssertionError("unsupported Array descriptor accepted");
-            } catch (IllegalArgumentException expected) {
-                require(expected.getMessage().contains("descriptor"), "descriptor refusal at Array boundary");
-            }
-        }
+        var integer = Integer.instance(2);
+        var integers = new Array<>(Integer.$TypeDescriptor$, new Singleton<>(Integer.$TypeDescriptor$, integer));
+        var optional = TypeDescriptor.union(Integer.$TypeDescriptor$, ceylon.language.Null.$TypeDescriptor$);
+        var optionalIntegers = new Array<>(optional, new Singleton<Integer>(optional, null));
+        var bottom = new Array<>(TypeDescriptor.NothingType, ceylon.language.empty_.get_());
+        require(integers.getSize() == 1 && integers.getFromFirst(0).equals(integer)
+                && optionalIntegers.getSize() == 1 && optionalIntegers.getFromFirst(0) == null
+                && bottom.getEmpty(), "native Array admits Integer, nullable Integer and empty bottom input");
         return before.getClass();
     }
 
@@ -340,13 +315,13 @@ public final class FloatSingletonObserver {
         var opens = new int[1];
         var pulls = new int[1];
         var fault = new IllegalStateException("indexed tail");
-        Iterable<Float, ceylon.language.Null> stream = () -> {
+        Iterable<Float, ceylon.language.Null> stream = stream(ceylon.language.Null.$TypeDescriptor$, () -> {
             opens[0]++;
             return () -> {
                 if (++pulls[0] == 1) return null;
                 throw fault;
             };
-        };
+        });
         require(calls.byIterable(stream, 0) == null && opens[0] == 1 && pulls[0] == 1,
                 "matched nullable element returns before the throwing tail");
         pulls[0] = 0;
@@ -359,7 +334,7 @@ public final class FloatSingletonObserver {
         return tail.getClass();
     }
 
-    private static Class<?> verifyFormatterInputs(Path consumerOrigin) throws Exception {
+    private static void verifyFormatterInputs(Path consumerOrigin) throws Exception {
         require(origin(FormatterInputs.class).equals(consumerOrigin), "independent formatter prerequisite caller");
         var inputs = new FormatterInputs();
         var text = new String("a😀");
@@ -386,25 +361,7 @@ public final class FloatSingletonObserver {
         var builder = new ceylon.language.StringBuilder().append("0.0");
         require(!inputs.digits(builder) && inputs.digits(builder.append("5")), "real span feeds builder membership");
 
-        var owner = Class.forName("ceylon.language.formatFloat_", false, Float.class.getClassLoader());
-        var exponent = owner.getDeclaredMethod("exponent", double.class);
-        var scale = owner.getDeclaredMethod("scaleByPowerOfTen", double.class, long.class);
-        var round = owner.getDeclaredMethod("halfEven", double.class);
-        require(exponent.trySetAccessible() && scale.trySetAccessible() && round.trySetAccessible(), "private checked helpers");
-        var lo = (long) exponent.invoke(null, Double.MIN_VALUE);
-        var hi = (long) exponent.invoke(null, Double.MAX_VALUE);
-        var low = (double) scale.invoke(null, Double.MIN_VALUE, 14 - lo);
-        var high = (double) scale.invoke(null, Double.MAX_VALUE, 14 - hi);
-        require(lo == -324 && hi == 308 && (double) round.invoke(null, low) == 494065645841247.0
-                && (double) round.invoke(null, high) == 179769313486232.0, "min and max format scaling");
-        require(Double.doubleToRawLongBits((double) scale.invoke(null, -0.0, 339L)) == Long.MIN_VALUE
-                && Double.doubleToRawLongBits((double) round.invoke(null, -0.5)) == Long.MIN_VALUE
-                && (double) round.invoke(null, 2.5) == 2.0 && (double) round.invoke(null, 3.5) == 4.0, "signed step and ties to even");
-        long payload = 0x7ff8123456789abcL;
-        require(Double.doubleToRawLongBits((double) round.invoke(null, Double.longBitsToDouble(payload))) == payload,
-                "rounding preserves the native NaN payload");
         verifyPublicFormatter(inputs);
-        return owner;
     }
 
     private static void verifyPublicFormatter(FormatterInputs inputs) {
@@ -573,13 +530,17 @@ public final class FloatSingletonObserver {
         return builder.getClass();
     }
 
-    private static final class BuilderCandidates implements Iterable<ceylon.language.Character, ceylon.language.Null>,
+    @SuppressWarnings("unchecked") // The historical BaseIterable has erased bridge returns.
+    private static final class BuilderCandidates extends BaseIterable<ceylon.language.Character, ceylon.language.Null> implements
             Iterator<ceylon.language.Character> {
         private final Object[] values;
         private int acquisitions;
         private int pulls;
 
-        BuilderCandidates(Object... values) { this.values = values; }
+        BuilderCandidates(Object... values) {
+            super(ceylon.language.Character.$TypeDescriptor$, ceylon.language.Null.$TypeDescriptor$);
+            this.values = values;
+        }
 
         public Iterator<ceylon.language.Character> iterator() {
             acquisitions++;
@@ -595,7 +556,7 @@ public final class FloatSingletonObserver {
         }
     }
 
-    private static Class<?> verifyFloatParser(Path consumerOrigin) throws Exception {
+    private static void verifyFloatParser(Path consumerOrigin) throws Exception {
         require(origin(FloatParser.class).equals(consumerOrigin), "independent parser consumer artifact");
         var parser = new FloatParser();
         var suffixes = "PTGMkmunpf";
@@ -619,7 +580,6 @@ public final class FloatSingletonObserver {
                 List.of("1_0", "_"), List.of("1k!", "!"), List.of("1e+2k", "k"), List.of("NaN", "N"),
                 List.of("Infinity", "I"), List.of("0x1.0p0", "x"), List.of("٩", "٩")))
             verifyParseFailure(parser, invalid.getFirst(), "unexpected character '" + invalid.getLast() + "'");
-        return Class.forName("ceylon.language.parseFloatInternal_", false, Float.class.getClassLoader());
     }
 
     private static void verifyParsed(FloatParser parser, String input, double expected) {
@@ -637,40 +597,6 @@ public final class FloatSingletonObserver {
                 && expected.equals(error.getMessage()), "checked parse diagnostic " + input);
         require(expected.equals(parser.message(input)) && parser.optional(input) == null,
                 "Ceylon failure arm and nullable parser " + input);
-    }
-
-    private static Class<?> verifyParserInputs() throws Exception {
-        var owner = Class.forName("ceylon.language.parseFloat_", false, Float.class.getClassLoader());
-        var suffix = owner.getDeclaredMethod("parseSuffix", int.class);
-        var leaf = owner.getDeclaredMethod("nativeParseFloat", String.class);
-        require(suffix.trySetAccessible() && leaf.trySetAccessible(), "private parser method access");
-        var suffixes = "PTGMkmunpf";
-        long[] exponents = {15, 12, 9, 6, 3, -3, -6, -9, -12, -15};
-        for (int i = 0; i < suffixes.length(); i++)
-            require(((Long) suffix.invoke(null, suffixes.codePointAt(i))) == exponents[i], "checked suffix " + i);
-        try {
-            suffix.invoke(null, 0x1f600);
-            throw new AssertionError("invalid suffix returned");
-        } catch (java.lang.reflect.InvocationTargetException expected) {
-            var cause = expected.getCause();
-            require(cause.getClass() == ceylon.language.AssertionError.class && cause.getMessage().equals(
-                    "Assertion failed: unrecognized SI magnitude" + System.lineSeparator() + "\tviolated false"),
-                    "original assertion text");
-        }
-        require(Double.doubleToRawLongBits((double) leaf.invoke(null, "-0")) == Long.MIN_VALUE,
-                "JVM leaf retains negative zero");
-        require((double) leaf.invoke(null, "1E309") == Double.POSITIVE_INFINITY, "JVM leaf overflows");
-        require(Double.doubleToRawLongBits((double) leaf.invoke(null, "-1e-9999")) == Long.MIN_VALUE,
-                "JVM leaf underflows to negative zero");
-        try {
-            leaf.invoke(null, "bad input");
-            throw new AssertionError("malformed conversion returned");
-        } catch (java.lang.reflect.InvocationTargetException expected) {
-            var cause = expected.getCause();
-            require(cause.getClass() == NumberFormatException.class
-                    && cause.getMessage().equals("For input string: \"bad input\""), "original platform exception and message");
-        }
-        return owner;
     }
 
     private static void verifyPairExtrema(Path consumerOrigin) throws Exception {
@@ -775,15 +701,12 @@ public final class FloatSingletonObserver {
         var ceylonMessage = ceylon.language.String.instance("explicit");
         var explicit = new ceylon.language.Exception(ceylonMessage, cause);
         var fromCause = new ceylon.language.Exception(null, cause);
-        var bridge = new ceylon.language.Exception("java bridge");
-        bridge.initCause(cause);
-        var nullBridge = new ceylon.language.Exception((String) null);
-        nullBridge.initCause(cause);
+        var noCause = new ceylon.language.Exception(ceylonMessage);
         require(explicit.getCause() == cause && explicit.getMessage().equals("explicit")
                 && fromCause.getCause() == cause && fromCause.getMessage().equals("original cause")
                 && new ceylon.language.Exception().getMessage().isEmpty()
-                && bridge.getCause() == cause && bridge.getMessage().equals("java bridge")
-                && nullBridge.getCause() == cause && nullBridge.getMessage() == null, "Exception message and cause");
+                && noCause.getCause() == null && noCause.getMessage().equals("explicit"),
+                "Exception message and cause");
 
         var effects = new DirectEffects(null);
         require(direct.effectful(effects) == 4.0 && effects.trace.toString().equals("xy"), "once-only receiver and argument");
@@ -870,8 +793,7 @@ public final class FloatSingletonObserver {
 
     private static Float floatPayload(Object value) {
         require(value instanceof Float item && item.getClass() == Float.class
-                && item.$getType$() == Float.$TypeDescriptor$
-                && item.$getType$().getKlass() == Float.class, "runtime Float and nominal descriptor");
+                && item.$getType$().equals(Float.$TypeDescriptor$), "runtime Float and nominal descriptor");
         return (Float) value;
     }
 
@@ -977,13 +899,15 @@ public final class FloatSingletonObserver {
         }
     }
 
-    private static final class IndexedNumbers implements ceylon.language.List<Float>, Iterable<Float, ceylon.language.Null> {
+    @SuppressWarnings("unchecked") // The historical BaseList has erased bridge returns.
+    private static final class IndexedNumbers extends BaseList<Float> {
         private final double[] values;
         private final RuntimeException failure;
         private int sizes;
         private long reads;
 
         private IndexedNumbers(double[] values, RuntimeException failure) {
+            super(Float.$TypeDescriptor$);
             this.values = values;
             this.failure = failure;
         }
@@ -991,6 +915,10 @@ public final class FloatSingletonObserver {
         public long getSize() {
             sizes++;
             return values.length;
+        }
+
+        public Integer getLastIndex() {
+            throw new AssertionError("indexed aggregate requested the last index");
         }
 
         public Float getFromFirst(long index) {
@@ -1026,9 +954,6 @@ public final class FloatSingletonObserver {
                 && consumer.number(failure) == 0.0 && consumer.message(failure).equals(text)
                 && consumer.exactMessage(typed).equals(text) && consumer.messageFrom(typed).equals(text)
                 && ((ParseException) failure).getCause() == null, "failure union arm and checked Unicode message");
-        var nominal = TypeDescriptor.klass(ParseException.class);
-        require(nominal.getKlass() == failure.getClass() && nominal.arguments().isEmpty()
-                && Float.class.getClassLoader() == nominal.getKlass().getClassLoader(), "nominal failure and Float loader identity");
         require(consumer.message(new DerivedParseFailure(text)).equals(text),
                 "ParseException admission uses the runtime subtype test");
         for (var arm : List.of(success, failure)) {
@@ -1071,16 +996,16 @@ public final class FloatSingletonObserver {
         }).doubleValue() == 0.0 && once[0] == 1, "stream argument evaluated exactly once");
 
         var nullType = TypeDescriptor.klass(ceylon.language.Null.class);
-        var nothing = TypeDescriptor.nothing();
+        var nothing = TypeDescriptor.NothingType;
         require(!nothing.containsNull() && nullType.containsNull() && !nothing.equals(nullType)
                 && !nothing.equals(TypeDescriptor.union(TypeDescriptor.klass(Integer.class), nullType)), "reified bottom distinct from Null");
         var callback = new FloatIdentity();
         var floatType = Float.$TypeDescriptor$;
         var mappedBottom = nonempty.map(floatType, callback).map(floatType, callback);
         var mappedNullable = nullable.map(floatType, callback);
-        require(((ReifiedType) mappedBottom).$getType$().arguments().equals(List.of(floatType, nothing))
-                && ((ReifiedType) mappedNullable).$getType$().arguments().equals(List.of(floatType, nullType))
-                && extrema.greatestNonempty(mappedBottom) == 2.75, "inherited map preserves both absence carriers");
+        require(extrema.greatestNonempty(mappedBottom) == 2.75
+                && extrema.greatest(mappedNullable).doubleValue() == 2.75,
+                "inherited map preserves usable nonempty and nullable streams");
 
         double nan = Double.longBitsToDouble(0xfff8000000000042L);
         var throwingTail = new IllegalStateException("extremum throwing tail");
@@ -1094,7 +1019,7 @@ public final class FloatSingletonObserver {
                     && calls[0] == 1 && calls[1] == 1, "nullable empty consumes one Finished");
             calls = new int[2];
             try {
-                definite.applyAsDouble(tracked(calls, finished, null));
+                definite.applyAsDouble(tracked(TypeDescriptor.NothingType, calls, finished, null));
                 throw new AssertionError("lying nonempty extremum returned");
             } catch (ceylon.language.AssertionError failure) {
                 require(failure.getMessage().equals("Assertion failed" + System.lineSeparator() + "\tviolated is Absent null")
@@ -1169,8 +1094,9 @@ public final class FloatSingletonObserver {
                 }
             }
             int[] rawEmpty = new int[2];
-            Iterable<Float, Void> empty = tracked(rawEmpty, finished, null);
-            var raw = minimum ? Float.min(TypeDescriptor.nothing(), empty) : Float.max(TypeDescriptor.nothing(), empty);
+            Iterable<Float, ceylon.language.Null> empty = tracked(rawEmpty, finished, null);
+            var raw = minimum ? Float.min(ceylon.language.Null.$TypeDescriptor$, empty)
+                    : Float.max(ceylon.language.Null.$TypeDescriptor$, empty);
             require(raw == null && rawEmpty[0] == 1 && rawEmpty[1] == 1, "raw native call keeps empty-null result");
         }
     }
@@ -1195,9 +1121,14 @@ public final class FloatSingletonObserver {
         }
     }
 
-    private static <Absent> Iterable<Float, Absent> tracked(int[] calls, Object finished,
+    private static Iterable<Float, ceylon.language.Null> tracked(int[] calls, Object finished,
             RuntimeException failure, double... values) {
-        return () -> {
+        return tracked(ceylon.language.Null.$TypeDescriptor$, calls, finished, failure, values);
+    }
+
+    private static <Absent> Iterable<Float, Absent> tracked(TypeDescriptor absent, int[] calls, Object finished,
+            RuntimeException failure, double... values) {
+        return stream(absent, () -> {
             calls[0]++;
             int[] position = {0};
             return () -> {
@@ -1206,6 +1137,17 @@ public final class FloatSingletonObserver {
                 if (index == 1 && failure != null) throw failure;
                 return index < values.length ? Float.instance(values[index]) : finished;
             };
+        });
+    }
+
+    @SuppressWarnings("unchecked") // The historical BaseIterable has erased bridge returns.
+    private static <Absent> Iterable<Float, Absent> stream(TypeDescriptor absent,
+            java.util.function.Supplier<Iterator<Float>> open) {
+        return new BaseIterable<Float, Absent>(Float.$TypeDescriptor$, absent) {
+            @Override
+            public Iterator<Float> iterator() {
+                return open.get();
+            }
         };
     }
 
@@ -1358,12 +1300,9 @@ public final class FloatSingletonObserver {
 
         var one = Float.instance(1.0);
         require(one.equals(Integer.instance(1)) && Integer.instance(1).equals(one)
-                && one.equals(new CompilerNumber(true, 1)) && one.equals(new CompilerNumber(false, 1))
                 && !one.equals("1") && !one.equals(new Object())
-                && !Float.instance(0x1.0p53).equals(new CompilerNumber(true, 1L << 53)),
-                "native and compiler numeric carriers keep reciprocal equality and the mixed precision bound");
-        require(!one.$integer() && one.$long() == 1 && one.$double() == 1.0
-                && Float.compare(1.0, 2.0, "lower", "equal", "higher").equals("lower"), "Fenix numeric service slots");
+                && !Float.instance(0x1.0p53).equals(Integer.instance(1L << 53)),
+                "native numeric carriers keep reciprocal equality and the mixed precision bound");
         require(Float.$power$(2.0, 3.0) == 8.0 && Float.$power$(2.0, 3L) == 8.0
                 && Float.$power$(2.0f, 3.0f) == 8.0f && Float.instance(2.0).power(Integer.instance(3)).doubleValue() == 8.0,
                 "original power helpers and boxed Integer overload");
@@ -1372,10 +1311,6 @@ public final class FloatSingletonObserver {
                 && Float.parse("1.25") instanceof Float parsed && parsed.doubleValue() == 1.25
                 && Float.format(1234.5, 2, 2, ',', ceylon.language.Character.instance('_')).equals("1_234,50"),
                 "Java valueOf and genuine Ceylon parse and format holders");
-    }
-
-    private record CompilerNumber(boolean $integer, long $long) implements NumericValue {
-        public double $double() { return $long; }
     }
 
     private static void verifyProtocols(Producer producer, Consumer consumer) throws Exception {
@@ -1428,15 +1363,6 @@ public final class FloatSingletonObserver {
     }
 
     private static long raw(double value) { return Double.doubleToRawLongBits(value); }
-
-    private static void rejects(TypeDescriptor descriptor, Object value) {
-        try {
-            new Singleton<>(descriptor, value);
-            throw new AssertionError("constructor accepted incompatible descriptor or payload");
-        } catch (IllegalArgumentException expected) {
-            require(expected.getMessage().contains("matching payload"), "construction rejection diagnostic");
-        }
-    }
 
     private static Path origin(Class<?> type) throws Exception {
         return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();

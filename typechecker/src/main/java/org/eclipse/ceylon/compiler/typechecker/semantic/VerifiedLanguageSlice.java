@@ -54,13 +54,8 @@ public final class VerifiedLanguageSlice {
     private final String nativeName;
     private final String stringDeclaration;
     private final List<VerifiedJvmLeaves.Body> jvmLeaves;
-    private final List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations;
     private final VerifiedStreamUnit iterator;
     private final VerifiedStreamUnit iterable;
-    private final CheckedUnit iterationParent;
-    private final List<CheckedUnit> callableContracts;
-    private final List<CheckedUnit> booleanUnits;
-    private final CheckedUnit nativeBases;
     private final List<VerifiedRuntimeObjects> runtimeObjects;
     private final VerifiedNativeNumbers nativeNumbers;
     private final List<VerifiedNumericUnit> numericProtocols;
@@ -85,9 +80,7 @@ public final class VerifiedLanguageSlice {
 
     private VerifiedLanguageSlice(VerifiedFinishedUnit finished, VerifiedComparisonUnit comparison, VerifiedComparableUnit comparable,
             List<VerifiedLanguageFunction> extrema, VerifiedLanguageFunction everyPair, List<AnnotationProjection> annotations, String nativeName,
-            List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations,
-            List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects, CheckedUnit iterationParent,
-            List<CheckedUnit> callableContracts, List<CheckedUnit> booleanUnits, CheckedUnit nativeBases,
+            List<VerifiedJvmLeaves.Body> jvmLeaves, List<VerifiedStreamUnit> streams, List<VerifiedRuntimeObjects> runtimeObjects,
             VerifiedNativeNumbers nativeNumbers, List<VerifiedNumericUnit> numericProtocols, VerifiedInitializationError initializationError,
             VerifiedNominalRuntime nominalRuntime, VerifiedCharacterRuntime characterRuntime,
             VerifiedSequences emptySequenceRuntime, VerifiedSequences.Owner emptyIterator,
@@ -103,13 +96,8 @@ public final class VerifiedLanguageSlice {
         this.nativeName = nativeName;
         this.stringDeclaration = stringDeclaration;
         this.jvmLeaves = List.copyOf(jvmLeaves);
-        this.publishedJvmDeclarations = List.copyOf(publishedJvmDeclarations);
         this.iterator = streams.getFirst();
         this.iterable = streams.getLast();
-        this.iterationParent = iterationParent;
-        this.callableContracts = List.copyOf(callableContracts);
-        this.booleanUnits = List.copyOf(booleanUnits);
-        this.nativeBases = nativeBases;
         this.runtimeObjects = List.copyOf(runtimeObjects);
         this.nativeNumbers = nativeNumbers;
         this.numericProtocols = List.copyOf(numericProtocols);
@@ -130,15 +118,6 @@ public final class VerifiedLanguageSlice {
     // Other bootstrap callers retain their existing source selection and admission rules.
     public static VerifiedLanguageSlice check() {
         return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name));
-    }
-
-    public static VerifiedLanguageSlice checkForPublication() {
-        var protocols = VerifiedNumericUnit.RESOURCES.stream().map(VerifiedNumericUnit.Resource::source)
-                .collect(java.util.stream.Collectors.toCollection(java.util.HashSet::new));
-        protocols.add(CALLABLE);
-        BOOLEAN_SOURCES.forEach(pin -> protocols.add(pin.source()));
-        return check(name -> VerifiedLanguageSlice.class.getClassLoader().getResourceAsStream(name),
-                false, true, false, false, false, false, protocols, LanguageBootstrap::loadForPublication);
     }
 
     /** Checks the usual bundle with the supplied, byte-pinned Comparison source stream. */
@@ -391,15 +370,7 @@ public final class VerifiedLanguageSlice {
         var everyPair = selected.contains(EVERY_PAIR.source()) ? language.executable().stream()
                 .filter(function -> function.declaration().getName().equals(EVERY_PAIR.name())).findFirst().orElseThrow() : null;
         return new VerifiedLanguageSlice(language.finished(), language.comparison(), language.comparable(), extrema, everyPair, projections,
-                language.classNameHeader().getName(), language.jvmLeaves(), language.publishedJvmDeclarations(),
-                language.streams(), language.runtimeObjects(), language.units().stream().filter(unit ->
-                    unit.compilationUnit().getUnit() == language.streams().getLast().declaration().getSatisfiedTypes().getFirst()
-                            .getDeclaration().getUnit()).findFirst().orElseThrow(),
-                selected.contains(CALLABLE) ? callableContracts(language.units()) : List.of(),
-                language.units().stream().filter(unit -> selected.contains(unit.sourceName())
-                        && BOOLEAN_SOURCES.stream().anyMatch(pin -> pin.source().equals(unit.sourceName()))).toList(),
-                language.units().stream().filter(unit -> unit.sourceName().equals(VerifiedNominalRuntime.Source.BASES.path()))
-                        .findFirst().orElse(null),
+                language.classNameHeader().getName(), language.jvmLeaves(), language.streams(), language.runtimeObjects(),
                 language.nativeNumbers(), language.numeric().stream().filter(protocol -> selected.contains(protocol.unit().sourceName())).toList(),
                 language.initializationError(), nominalRuntime ? VerifiedNominalRuntime.verify(language.units()) : null,
                 characterRuntime ? VerifiedCharacterRuntime.verify(language.units()) : null,
@@ -421,34 +392,6 @@ public final class VerifiedLanguageSlice {
                 "String native declaration");
         return model.getQualifiedNameString();
     }
-    private static List<CheckedUnit> callableContracts(List<CheckedUnit> units) {
-        verifyCallable(units);
-        var syntax = (Tree.InterfaceDefinition) declarations(units, CALLABLE).getFirst();
-        var pending = new java.util.ArrayDeque<org.eclipse.ceylon.model.typechecker.model.Type>();
-        for (var parameter : syntax.getDeclarationModel().getTypeParameters())
-            pending.addAll(parameter.getSatisfiedTypes());
-        var selected = new java.util.LinkedHashSet<CheckedUnit>();
-        while (!pending.isEmpty()) {
-            var type = pending.removeFirst().resolveAliases();
-            if (type.isUnion()) { pending.addAll(type.getCaseTypes()); continue; }
-            if (type.isIntersection()) { pending.addAll(type.getSatisfiedTypes()); continue; }
-            pending.addAll(type.getTypeArgumentList());
-            if (!(type.getDeclaration() instanceof org.eclipse.ceylon.model.typechecker.model.Interface owner)) continue;
-            var source = units.stream().filter(unit -> unit.compilationUnit().getUnit() == owner.getUnit())
-                    .filter(unit -> VerifiedSequences.PINS.stream().anyMatch(pin -> pin.source().equals(unit.sourceName())))
-                    .findFirst().orElse(null);
-            if (source == null || !selected.add(source)) continue;
-            pending.addAll(owner.getSatisfiedTypes());
-            for (var member : owner.getMembers()) {
-                if (!(member instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration formal) || !formal.isFormal()) continue;
-                pending.add(formal.getType());
-                if (formal instanceof org.eclipse.ceylon.model.typechecker.model.Function method)
-                    for (var list : method.getParameterLists()) for (var argument : list.getParameters()) pending.add(argument.getType());
-            }
-        }
-        return List.copyOf(selected);
-    }
-
     private static void verifyCallable(List<CheckedUnit> units) {
         var declarations = declarations(units, CALLABLE);
         require(declarations.size() == 1 && declarations.getFirst() instanceof Tree.InterfaceDefinition,
@@ -558,17 +501,12 @@ public final class VerifiedLanguageSlice {
     public String nativeName() { return nativeName; }
     public String stringDeclaration() { return stringDeclaration; }
     public List<VerifiedJvmLeaves.Body> jvmLeaves() { return jvmLeaves; }
-    public List<VerifiedJvmLeaves.Publication> publishedJvmDeclarations() { return publishedJvmDeclarations; }
     public List<VerifiedRuntimeObjects> runtimeObjects() { return runtimeObjects; }
     public VerifiedNativeNumbers nativeNumbers() { return nativeNumbers; }
     public List<VerifiedNumericUnit> numericProtocols() { return numericProtocols; }
     public VerifiedInitializationError initializationError() { return initializationError; }
     public VerifiedStreamUnit iterator() { return iterator; }
     public VerifiedStreamUnit iterable() { return iterable; }
-    public CheckedUnit iterationParent() { return iterationParent; }
-    public List<CheckedUnit> callableContracts() { return callableContracts; }
-    public List<CheckedUnit> booleanUnits() { return booleanUnits; }
-    public CheckedUnit nativeBases() { return nativeBases; }
     public VerifiedNominalRuntime nominalRuntime() { return nominalRuntime; }
     public VerifiedCharacterRuntime characterRuntime() { return characterRuntime; }
     public VerifiedSequences emptySequenceRuntime() { return emptySequenceRuntime; }

@@ -1,6 +1,7 @@
 import ceylon.language.Callable;
 import ceylon.language.Empty;
 import ceylon.language.Iterator;
+import ceylon.language.Integer;
 import ceylon.language.List;
 import ceylon.language.Sequential;
 import ceylon.language.emptyIterator_;
@@ -32,14 +33,14 @@ public class EmptySequenceObserver {
         var producer = new Producer();
         var consumer = new Consumer();
         Sequential<Void> seq = producer.create();
-        check(seq == empty_.get_() && seq == producer.literal() && seq == producer.rest(), "canonical producer identity");
+        check((Object) seq == empty_.get_() && seq == producer.literal() && seq == producer.rest(), "canonical producer identity");
         check(consumer.size(seq) == 0 && consumer.atZero(seq) == null && consumer.rest(seq) == seq
                 && consumer.emptyRest(seq) && consumer.exhausted(seq), "Ceylon consumer results");
-        List<Void> list = seq;
-        check(seq.getSize() == 0 && list.getSize() == 0 && seq.get(0) == null && list.getFromFirst(0) == null
+        List<?> list = seq;
+        check(seq.getSize() == 0 && list.getSize() == 0 && seq.get(Integer.instance(0)) == null && list.getFromFirst(0) == null
                 && seq.getRest() == seq && list.getRest() == seq, "Java sequence results");
-        Iterator<Void> cursor = seq.iterator();
-        check(cursor == emptyIterator_.get_() && cursor == producer.cursor() && cursor == consumer.cursor(seq)
+        Iterator<?> cursor = seq.iterator();
+        check((Object) cursor == emptyIterator_.get_() && cursor == producer.cursor() && cursor == consumer.cursor(seq)
                 && cursor.next() == finished_.get_() && cursor.next() == finished_.get_(),
                 "canonical Java exhaustion");
 

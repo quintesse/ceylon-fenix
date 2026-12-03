@@ -37,16 +37,17 @@ public class TupleObserver {
 
         var integerType = TypeDescriptor.klass(Integer.class);
         var characterType = TypeDescriptor.klass(Character.class);
-        var emptyType = TypeDescriptor.klass(Empty.class);
+        var emptyType = Empty.$TypeDescriptor$;
         var character = Character.instance(0x1f642);
-        var characterTuple = new Tuple<Character, Character, Empty>(characterType, characterType, emptyType, character, empty_.get_());
-        var integerTuple = new Tuple<Integer, Integer, Empty>(integerType, integerType, emptyType, payload, empty_.get_());
-        observe(tuple, payload, integerType, emptyType);
-        observe(integerTuple, payload, integerType, emptyType);
-        observe(characterTuple, character, characterType, emptyType);
-        reject(() -> new Tuple<>(integerType, characterType, emptyType, payload, empty_.get_()), "exact element, first and empty descriptors");
-        reject(() -> new Tuple<>(integerType, integerType, TypeDescriptor.klass(Tuple.class, integerType, integerType, emptyType),
-                payload, integerTuple), "canonical empty tail");
+        var characterTuple = new Tuple<Character, Character, Sequential<Character>>(characterType, characterType, emptyType, character, empty());
+        var integerTuple = new Tuple<Integer, Integer, Sequential<Integer>>(integerType, integerType, emptyType, payload, empty());
+        observe(tuple, payload, integerType);
+        observe(integerTuple, payload, integerType);
+        observe(characterTuple, character, characterType);
+        var doubleton = new Tuple<>(integerType, integerType, integerTuple.$getType$(), payload, integerTuple);
+        check(doubleton.getSize() == 2 && doubleton.getFirst() == payload && doubleton.getRest().getSize() == 1
+                && doubleton.getRest().getFromFirst(0) == payload,
+                "explicit runtime Tuple accepts a nonempty rest");
 
         for (var owner : List.of(Tuple.class, Sequence.class, Sequential.class, ceylon.language.List.class, Empty.class,
                 empty_.class, empty_.get_().iterator().getClass(), Iterator.class, first.getClass(),
@@ -57,18 +58,22 @@ public class TupleObserver {
         System.out.println("one same null empty finished Integer Character");
     }
 
-    private static <Element> void observe(Tuple<Element, Element, Empty> tuple, Element payload,
-            TypeDescriptor element, TypeDescriptor empty) {
-        check(tuple.getSize() == 1 && tuple.getFirst() == payload && tuple.get(0) == payload
-                && tuple.get(-1) == null && tuple.get(Long.MAX_VALUE) == null && tuple.getRest() == empty_.get_(), "native tuple slots");
-        var type = tuple.$getType$();
-        check(type.getKlass() == Tuple.class && type.arguments().equals(List.of(element, element, empty)), "ordered Tuple descriptor");
+    private static <Element> void observe(Tuple<Element, ?, ?> tuple, Element payload,
+            TypeDescriptor element) {
+        check(tuple.getSize() == 1 && tuple.getFirst() == payload && tuple.get(Integer.instance(0)) == payload
+                && tuple.get(Integer.instance(-1)) == null && tuple.get(Integer.instance(Long.MAX_VALUE)) == null && tuple.getRest() == empty_.get_(), "native tuple slots");
+        var type = (TypeDescriptor.Class) tuple.$getType$();
+        var arguments = type.getTypeArguments();
+        check(type.getKlass() == Tuple.class && arguments[1].equals(element)
+                && arguments[2].equals(TypeDescriptor.klass(empty_.class))
+                && org.eclipse.ceylon.compiler.java.Util.isReified(tuple, TypeDescriptor.tuple(false, false, -1, element)),
+                "ordered Tuple descriptor");
         var one = tuple.iterator();
         var two = tuple.iterator();
         check(one != two, "native cursors");
         for (var cursor : List.of(one, two)) {
-            var cursorType = ((ReifiedType) cursor).$getType$();
-            check(cursorType.getKlass() == BaseIterator.class && cursorType.arguments().equals(List.of(element)), "cursor descriptor");
+            check(org.eclipse.ceylon.compiler.java.Util.isReified(cursor, TypeDescriptor.klass(Iterator.class, element)),
+                    "reified cursor element");
             check(cursor.next() == payload && cursor.next() == finished_.get_() && cursor.next() == finished_.get_(), "cursor values");
         }
     }
@@ -78,14 +83,8 @@ public class TupleObserver {
                 .toRealPath().equals(expected.toRealPath()), "defining product for " + owner.getName());
     }
 
-    private static void reject(Runnable action, String diagnostic) {
-        try {
-            action.run();
-            throw new AssertionError("accepted an invalid constructor application");
-        } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().contains(diagnostic), expected.getMessage());
-        }
-    }
+    @SuppressWarnings("unchecked")
+    private static <E> Sequential<E> empty() { return (Sequential<E>) (Sequential<?>) empty_.get_(); }
 
     private static void check(boolean condition, String what) {
         if (!condition) throw new AssertionError(what);

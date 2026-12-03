@@ -35,7 +35,7 @@ public class EmptyOrSingletonObserver {
         observePresent(consumer, consumer.choose(payload), payload);
         var type = TypeDescriptor.klass(Integer.class);
         check(emptyOrSingleton_.emptyOrSingleton(type, null) == empty, "direct call to the original owner");
-        observePresent(consumer, emptyOrSingleton_.emptyOrSingleton(type, payload), payload);
+        observePresent(consumer, (Sequential<?>) emptyOrSingleton_.emptyOrSingleton(type, payload), payload);
 
         var runtime = Path.of(args[0]);
         for (var owner : List.of(Empty.class, Sequential.class, Tuple.class, emptyOrSingleton_.class, empty_.class,

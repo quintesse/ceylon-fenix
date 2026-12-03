@@ -3,13 +3,17 @@ import readtext.LineReader;
 import ribbon.Ribbon;
 import ceylon.language.Iterator;
 import ceylon.language.Finished;
+import ceylon.language.Null;
+import ceylon.language.impl.BaseIterable;
 import ceylon.language.finished_;
 import ceylon.language.emptyIterator_;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.lang.reflect.ParameterizedType;
 import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
+@SuppressWarnings("unchecked")
 public final class ObserveTextIteration {
     static void expect(boolean good, String message) { if (!good) throw new AssertionError(message); }
 
@@ -42,15 +46,16 @@ public final class ObserveTextIteration {
         var idle=emptyIterator_.get_();
         expect((Object)receiver.empty()==idle && (Object)receiver.empty()==idle, "discarded canonical empty iterator");
         expect(idle.next()==sentinel && idle.next()==sentinel && receiver.ended(receiver.empty())
-            && idle.getString().equals("empty.iterator()"),"canonical empty methods");
+            && idle.toString().equals("empty.iterator()"),"canonical empty methods");
         var marker=new RuntimeException("same Java producer failure");
         var unicode=new String("雪🦆");
-        var javaInput=new Manual<String>(marker,null,unicode,sentinel,sentinel);
+        var boxed=ceylon.language.String.instance(unicode);
+        var javaInput=new Manual<ceylon.language.String>(marker,null,boxed,sentinel,sentinel);
         expect(receiver.one(javaInput)==null && javaInput.reads==1,"lost nullable payload or double read");
         expect(receiver.one(javaInput)==unicode && javaInput.reads==2, "text identity or double read");
         expect(receiver.one(javaInput).equals("finished") && javaInput.reads==3 && receiver.ended(javaInput)
             && javaInput.reads==4,"sentinel traversal");
-        var failing = new Manual<String>(marker);
+        var failing = new Manual<ceylon.language.String>(marker);
         try {receiver.one(failing); throw new AssertionError("Java producer failure suppressed");}
         catch(RuntimeException failure) {expect(failure==marker && failing.reads==1,"failure identity/order");}
         var empty = new String("");
@@ -58,17 +63,27 @@ public final class ObserveTextIteration {
         var second=new Tape(empty);
         expect(!first.advanced() && !second.advanced(), "producer pulled during construction");
         expect(first.next()==null && first.advanced() && second.next()==null && second.advanced(), "shared data cursor");
-        expect(first.next()==unicode && first.next()==sentinel && first.next()==sentinel, "producer identity/end");
+        expect(((ceylon.language.String) first.next()).toString()==unicode && first.next()==sentinel
+            && first.next()==sentinel, "producer identity/end");
         expect(receiver.one(second)==empty && receiver.one(second).equals("finished"), "empty string was confused with null or Finished");
-        Iterator<String> narrower = new Ribbon(unicode);
-        expect(receiver.one(narrower) == unicode, "lost dynamically dispatched covariant result");
+        var ribbon = new Ribbon(unicode);
+        Iterator<ceylon.language.String> narrower = ribbon;
+        expect(receiver.one(narrower) == unicode && ribbon.direct() == unicode,
+            "lost dynamically dispatched covariant result");
+        var textType = TypeDescriptor.union(ceylon.language.String.$TypeDescriptor$, Null.$TypeDescriptor$);
+        var stock = new BaseIterable<ceylon.language.String, Null>(textType, Null.$TypeDescriptor$) {
+            public Iterator<ceylon.language.String> iterator() { return new Tape(unicode); }
+        };
+        expect(stock.getFirst() == null && ((ceylon.language.String) stock.getLast()).toString() == unicode,
+            "historical Iterable consumes Fenix's erased String payloads");
         var unrelated=new Object();
         var generic=new Manual<Object>(marker,null,unrelated,sentinel);
         expect(generic.next()==null && generic.next()==unrelated && generic.next()==sentinel,"generic unrelated identity");
         var satisfied=(ParameterizedType)Tape.class.getGenericInterfaces()[0];
-        expect(satisfied.getRawType()==Iterator.class && satisfied.getActualTypeArguments()[0].getTypeName().equals("java.lang.String"),
+        expect(satisfied.getRawType()==Iterator.class && satisfied.getActualTypeArguments()[0] == ceylon.language.String.class,
             "generic JVM relation was erased from signature: "+satisfied);
-        try(var separate = new URLClassLoader(new URL[]{runtime.toUri().toURL()},ClassLoader.getPlatformClassLoader())) {
+        URL[] runtimeUrls = { runtime.toUri().toURL(), Path.of(args[3]).toUri().toURL(), Path.of(args[4]).toUri().toURL() };
+        try(var separate = new URLClassLoader(runtimeUrls, ClassLoader.getPlatformClassLoader())) {
             var otherFinished=separate.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
             var otherEmpty=separate.loadClass("ceylon.language.emptyIterator_").getMethod("get_").invoke(null);
             expect(otherEmpty!=idle&&otherFinished!=sentinel,"runtime singleton leaked across a defining loader");

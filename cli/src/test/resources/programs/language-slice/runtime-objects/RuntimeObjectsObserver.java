@@ -17,7 +17,7 @@ public class RuntimeObjectsObserver {
 
             require(vm.getType().equals("jvm") && vm.getName().equals("jvm"), "VM names");
             require(vm.getVersion().equals(originalVersion), "VM version");
-            require(vm.getString().equals("runtime [jvm / " + originalVersion + "]"), "runtime rendering");
+            require(vm.toString().equals("runtime [jvm / " + originalVersion + "]"), "runtime rendering");
             require(vm.getIntegerSize() == Long.SIZE && vm.getIntegerAddressableSize() == Long.SIZE, "integer size");
             require(vm.getMinIntegerValue() == Long.MIN_VALUE && vm.getMaxIntegerValue() == Long.MAX_VALUE, "long bounds");
             require(vm.getMaxArraySize() == (long) Integer.MAX_VALUE - 8, "array size");
@@ -30,7 +30,7 @@ public class RuntimeObjectsObserver {
             checkClocks(host);
             checkDefaults(host);
             require(host.getCharacterEncoding().equals(Charset.defaultCharset().name()), "charset");
-            require(host.getString().equals("system"), "system rendering");
+            require(host.toString().equals("system"), "system rendering");
 
             var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
             program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
@@ -41,7 +41,7 @@ public class RuntimeObjectsObserver {
             require(host == system_.get_() && vm == runtime_.get_(), "canonical objects across changes");
             require(host.getTimezoneOffset() == -12_600_000L && host.getLocale().equals("ja-JP"), "updated defaults");
             require(vm.getVersion().equals("dynamic-test"), "updated VM property");
-            require(vm.getString().equals("runtime [jvm / dynamic-test]"), "updated runtime rendering");
+            require(vm.toString().equals("runtime [jvm / dynamic-test]"), "updated runtime rendering");
             System.clearProperty("java.specification.version");
             try {
                 vm.getVersion();

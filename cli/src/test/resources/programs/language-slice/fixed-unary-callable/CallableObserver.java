@@ -23,25 +23,18 @@ final class CallableObserver {
         demand(fortyTwo.getClass() == Integer.class && fortyTwo.longValue() == 42);
         demand(consumer.apply(offset, 41) == 42 && consumer.invoke(offset, 41) == 42);
         demand(offset.$getVariadicParameterIndex$() == -1 && offset.toString().equals("Integer(Integer)"));
-        demand(!offset.equals(offset));
 
         var integer = TypeDescriptor.klass(Integer.class);
         var empty = TypeDescriptor.klass(Empty.class);
         var tuple = TypeDescriptor.klass(Tuple.class, integer, integer, empty);
         var descriptor = ((AbstractCallable<?>) offset).$getType$();
-        demand(descriptor.getKlass() == AbstractCallable.class && descriptor.arguments().equals(List.of(integer, tuple)));
-        demand(tuple.arguments().equals(List.of(integer, integer, empty)));
-        demand(descriptor.equals(TypeDescriptor.klass(AbstractCallable.class, integer, tuple)));
-        demand(!descriptor.equals(TypeDescriptor.klass(AbstractCallable.class, tuple, integer)));
-        expect(IllegalArgumentException.class, () -> TypeDescriptor.klass(AbstractCallable.class, integer));
-        expect(IllegalArgumentException.class, () -> TypeDescriptor.klass(Callable.class, integer, tuple));
-        expect(IllegalArgumentException.class, () -> TypeDescriptor.klass(Tuple.class, integer));
+        demand(descriptor.equals(TypeDescriptor.klass(Callable.class, integer, tuple)));
         var runtime = Path.of(args[0]).toRealPath();
-        try (var loader = new URLClassLoader(new URL[]{runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            var otherOwner = loader.loadClass(AbstractCallable.class.getName());
-            demand(otherOwner != AbstractCallable.class);
-            expect(IllegalArgumentException.class, () -> TypeDescriptor.klass(otherOwner, integer, tuple));
-            demand(TypeDescriptor.klass(otherOwner, integer).getKlass() == otherOwner);
+        try (var loader = new URLClassLoader(new URL[] {runtime.toUri().toURL(), Path.of(args[3]).toUri().toURL(),
+                Path.of(args[4]).toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            var otherOwner = loader.loadClass(Callable.class.getName());
+            demand(otherOwner != Callable.class);
+            demand(!descriptor.equals(TypeDescriptor.klass(otherOwner, integer, tuple)));
         }
 
         var first = producer.counters(10);

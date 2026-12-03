@@ -59,17 +59,8 @@ final class SourceLibrarySymbols {
 
         String binaryName() { return packageName + "." + name; }
     }
-    record PublishedFunction(DeclarationShape owner, Member signature, List<String> typeParameters) {}
-    record DefaultArguments(Member signature, List<String> providers, int required) {}
     record Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
-                   Map<String, Member> implementations, Map<String, String> slots,
-                   Map<String, PublishedFunction> functions, Map<String, Member> publicSlots,
-                   Map<String, List<DefaultArguments>> defaults, Set<String> companions) {
-        Linkage(Map<ScalarIr.Reference, DeclarationShape> objects, Map<String, DeclarationShape> values,
-                Map<String, Member> implementations, Map<String, String> slots) {
-            this(objects, values, implementations, slots, Map.of(), Map.of(), Map.of(), Set.of());
-        }
-    }
+                   Map<String, Member> implementations, Map<String, String> slots) {}
 
     private static final Set<String> CONTEXTUAL = Set.of("exports", "module", "open", "opens", "permits",
             "provides", "record", "requires", "sealed", "to", "transitive", "uses", "var", "when", "with", "yield");
@@ -357,6 +348,9 @@ final class SourceLibrarySymbols {
         var published = protocols.slot(root);
         if (rootDeclaration == null && published == null)
             reject(syntax, "Source library refinement requires a supplied source declaration");
+        if (published != null && published.owner().equals(LanguageRuntime.ITERATOR) && published.name().equals("next")
+                && (result == STRING || result == NULLABLE_STRING))
+            result = new TypeUse("java.lang.Object", "java.lang.Object", result.logical(), Set.of("java.lang.Object"));
         var name = declaration.getName();
         var javaName = declaration instanceof Value ? getter(name) : name;
         boolean callable = declaration.isShared() || !(syntax instanceof Tree.AttributeDeclaration attribute)
@@ -384,9 +378,10 @@ final class SourceLibrarySymbols {
                 reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
             var inputType = type(formals.getFirst(), owner, model, exported, site);
             var logicalResult = unit.getCallableReturnType(type);
-            var result = logicalResult.isExactly(unit.getBooleanType()) && protocols.nativeBooleanBox()
-                    ? new TypeUse(LanguageRuntime.BOOLEAN, LanguageRuntime.BOOLEAN, "Boolean", Set.of(LanguageRuntime.BOOLEAN))
-                    : type(logicalResult, owner, model, exported, site);
+            var carrier = type(logicalResult, owner, model, exported, site);
+            var box = carrier == STRING || carrier == NULLABLE_STRING ? LanguageRuntime.STRING
+                    : carrier == BOOLEAN && protocols.nativeBooleanBox() ? LanguageRuntime.BOOLEAN : null;
+            var result = box == null ? carrier : new TypeUse(box, box, carrier.logical(), Set.of(box));
             if (inputType.references().isEmpty() || result.references().isEmpty())
                 reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
             return new TypeUse(applied(LanguageRuntime.CALLABLE, List.of(result.javaName())), LanguageRuntime.CALLABLE,
@@ -414,10 +409,19 @@ final class SourceLibrarySymbols {
                 var references = new TreeSet<String>();
                 references.add(published);
                 for (var actual : actuals) {
-                    var argument = actual.isNothing() || actual.isExactly(unit.getNullType())
-                            ? CheckedLibraryExports.type(actual) : type(actual, owner, model, exported, site);
+                    boolean absent = actual.isNothing() || actual.isExactly(unit.getNullType());
+                    var argument = absent && published.equals(LanguageRuntime.ITERABLE)
+                            ? new TypeUse("java.lang.Object", "java.lang.Object", actual.asString(), Set.of("java.lang.Object"))
+                            : absent ? CheckedLibraryExports.type(actual) : type(actual, owner, model, exported, site);
                     if (argument.references().isEmpty() && !(actual.getDeclaration() instanceof TypeParameter))
                         reject(site, "Source library protocol arguments require an admitted reference carrier");
+                    if ((argument == STRING || argument == NULLABLE_STRING)
+                            && (published.equals(LanguageRuntime.ITERATOR) || published.equals(LanguageRuntime.ITERABLE)
+                                || published.equals(LanguageRuntime.LIST)
+                                || published.equals(LanguageRuntime.SEQUENTIAL) || published.equals(LanguageRuntime.SEQUENCE))) {
+                        var text = LanguageRuntime.STRING;
+                        argument = new TypeUse(text, text, argument.logical(), Set.of(text));
+                    }
                     arguments.add(argument);
                     references.addAll(argument.references());
                 }
@@ -686,7 +690,8 @@ final class SourceLibrarySymbols {
         } else reject(primary, "Source libraries support direct calls to supplied members and print");
         var target = ((Tree.MemberOrTypeExpression) primary).getTarget();
         if (invocation.getNamedArgumentList() != null && primary instanceof Tree.StaticMemberOrTypeExpression member
-                && member.getDeclaration() instanceof Function method && protocols.slot(root(method)) != null) {
+                && member.getDeclaration() instanceof Function method
+                && (protocols.slot(method) != null || protocols.slot(root(method)) != null)) {
             var written = CheckedArguments.written(invocation, method.getFirstParameterList().getParameters());
             if (written == null || target == null)
                 reject(invocation, "Published protocol calls require checked specified arguments");

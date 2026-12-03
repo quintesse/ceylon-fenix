@@ -26,15 +26,11 @@ public final class OptionalSingletonObserver {
         var nil = TypeDescriptor.klass(Null.class);
         var optional = TypeDescriptor.union(integer, nil);
         var reversed = TypeDescriptor.union(nil, integer);
-        require(nil.getKlass() == Null.class && nil.arguments().isEmpty() && Modifier.isAbstract(Null.class.getModifiers()),
+        require(nil.equals(Null.$TypeDescriptor$) && Modifier.isAbstract(Null.class.getModifiers()),
                 "language Null has its own nominal class");
         require(optional.equals(reversed) && reversed.equals(optional) && optional.hashCode() == reversed.hashCode()
                 && !optional.equals(integer) && !integer.equals(optional)
-                && Set.of(optional.getMembers()).equals(Set.of(integer, nil)), "optional equality and alternatives");
-        TypeDescriptor[] members = optional.getMembers();
-        members[0] = nil;
-        require(optional.equals(reversed), "defensive alternatives");
-
+                && Set.of(((TypeDescriptor.Composite) optional).getMembers()).equals(Set.of(integer, nil)), "optional equality and alternatives");
         var produce = new Producer();
         var consume = new Consumer();
         var box = Integer.instance(42L);
@@ -48,8 +44,8 @@ public final class OptionalSingletonObserver {
         var presentSequence = consume.widen(present);
         require(consume.size(absentSequence) == 1 && consume.size(presentSequence) == 1
                 && consume.first(absentSequence) == null && consume.first(presentSequence) == box
-                && present.getFirst() == box && present.get(0) == box && consume.at(consume.sequential(presentSequence), 0) == box
-                && consume.at(consume.sequential(absentSequence), 0) == null && present.get(-1) == null && present.get(1) == null
+                && present.getFirst() == box && present.get(Integer.instance(0)) == box && consume.at(consume.sequential(presentSequence), 0) == box
+                && consume.at(consume.sequential(absentSequence), 0) == null && present.get(Integer.instance(-1)) == null && present.get(Integer.instance(1)) == null
                 && consume.rest(absent) == empty && consume.rest(present) == empty, "size, identity and canonical rest");
         for (var value : List.of(absent, present, explicitPresent, direct))
             require(element(value, Singleton.class).equals(optional), "checked optional Singleton argument");
@@ -77,20 +73,18 @@ public final class OptionalSingletonObserver {
         var collapsed = consume.widenSequential(produce.collapse(null));
         var presentTuple = consume.widenSequential(produce.collapse(box));
         require(collapsed == empty && collapsed.getSize() == 0 && collapsed.iterator().next() == finished
-                && presentTuple.getClass() == Tuple.class && presentTuple.get(0) == box, "original emptyOrSingleton comparison");
-        rejects(() -> new Singleton<>(integer, null), "descriptor and matching payload");
-        rejects(() -> new Singleton<>(nil, null), "descriptor and matching payload");
-        rejects(() -> new Singleton<>(optional, "wrong"), "descriptor and matching payload");
-        rejects(() -> TypeDescriptor.klass(Integer.class, nil), "expects 0 descriptor arguments");
-        rejects(() -> TypeDescriptor.klass(Singleton.class), "expects 1 descriptor arguments");
-        rejects(() -> TypeDescriptor.union(integer, integer), "Only the Integer|Null union descriptor");
-        rejects(() -> TypeDescriptor.union(integer, nil, TypeDescriptor.klass(String.class)), "Only the Integer|Null union descriptor");
-        try (var foreign = new URLClassLoader(new URL[] {runtime.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+                && presentTuple.getClass() == Tuple.class && presentTuple.get(Integer.instance(0)) == box, "original emptyOrSingleton comparison");
+        require(TypeDescriptor.union(integer, integer).equals(integer), "duplicate union branches normalize");
+        var third = ceylon.language.String.$TypeDescriptor$;
+        var wider = (TypeDescriptor.Composite) TypeDescriptor.union(optional, third);
+        require(Set.of(wider.getMembers()).equals(Set.of(integer, nil, third)), "nested union branches flatten");
+        var paths = new URL[] {runtime.toUri().toURL(), Path.of(args[3]).toUri().toURL(), Path.of(args[4]).toUri().toURL()};
+        try (var foreign = new URLClassLoader(paths, ClassLoader.getPlatformClassLoader())) {
             var foreignInteger = TypeDescriptor.klass(foreign.loadClass(Integer.class.getName()));
             var foreignNull = TypeDescriptor.klass(foreign.loadClass(Null.class.getName()));
             require(!foreignInteger.equals(integer) && !foreignNull.equals(nil), "nominal loader identity");
-            rejects(() -> TypeDescriptor.union(foreignInteger, nil), "Only the Integer|Null union descriptor");
-            rejects(() -> TypeDescriptor.union(integer, foreignNull), "Only the Integer|Null union descriptor");
+            require(!TypeDescriptor.union(foreignInteger, nil).equals(optional)
+                    && !TypeDescriptor.union(integer, foreignNull).equals(optional), "union retains nominal loader identity");
         }
         for (Class<?> runtimeOwner : List.of(Singleton.class, Sequence.class, Empty.class, Null.class, Iterator.class,
                 Integer.class, one.getClass(), finished.getClass(), TypeDescriptor.class))
@@ -101,23 +95,13 @@ public final class OptionalSingletonObserver {
     }
 
     private static TypeDescriptor element(ReifiedType value, Class<?> owner) {
-        var type = value.$getType$();
-        require(type.getKlass() == owner && type.arguments().size() == 1, "generic descriptor " + owner.getName());
-        return type.arguments().getFirst();
+        var type = (TypeDescriptor.Class) value.$getType$();
+        require(type.getKlass() == owner && type.getNumTypeArguments() == 1, "generic descriptor " + owner.getName());
+        return type.getTypeArgument(0);
     }
 
     private static Path owner(Class<?> type) throws Exception {
         return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
-    }
-
-    private static void rejects(Runnable action, String message) {
-        try {
-            action.run();
-        } catch (IllegalArgumentException expected) {
-            require(expected.getMessage().contains(message), "runtime rejection diagnostic");
-            return;
-        }
-        throw new AssertionError("Invalid runtime application succeeded");
     }
 
     private static void require(boolean valid, String operation) {

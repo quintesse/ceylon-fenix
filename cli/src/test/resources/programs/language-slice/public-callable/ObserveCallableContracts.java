@@ -8,8 +8,11 @@ import ceylon.language.Sequential;
 import ceylon.language.Sequence;
 import ceylon.language.Iterator;
 import ceylon.language.emptyIterator_;
+import ceylon.language.Singleton;
+import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import cycle.Cycle;
-import java.lang.reflect.InvocationHandler;
+import producer.Producer;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -69,38 +72,51 @@ public final class ObserveCallableContracts {
         var witness=new String("雪🦆");
         expect(project(callback,witness)==witness
                 && variadic(callback,"head",tail)==emptyIterator_.get_()
-                && tail.getSize()==0L && tail.span(0L,0L)==tail
+                && tail.getSize()==0L && tail.span(ceylon.language.Integer.instance(0), ceylon.language.Integer.instance(0))==tail
                 && calls.equals(java.util.List.of("$call$","$callvariadic$","iterator","getSize","span")),calls);
         expect(origin(Cycle.class).equals(Path.of(args[1]).toRealPath()), Cycle.class);
         var seen = new ArrayList<Object>();
         var fault = new IllegalStateException("callback failure");
-        var unary = (Callable<String>) Proxy.newProxyInstance(Callable.class.getClassLoader(), new Class<?>[]{Callable.class},
-                (receiver, method, parameters) -> {
-                    expect(method.getDeclaringClass() == Callable.class && method.getName().equals("$call$"), method);
-                    var item = parameters[0];
-                    seen.add(item);
-                    if ("fault".equals(item)) throw fault;
-                    return item;
-                });
+        var textType = TypeDescriptor.klass(ceylon.language.String.class);
+        var nullableText = TypeDescriptor.union(textType, TypeDescriptor.klass(ceylon.language.Null.class));
+        var unary = new AbstractCallable<ceylon.language.String>(nullableText, TypeDescriptor.NothingType,
+                "String?(String?)", (short) -1) {
+            @Override
+            public ceylon.language.String $call$(Object input) {
+                var item = (ceylon.language.String) input;
+                seen.add(item);
+                if (item != null && item.toString().equals("fault")) throw fault;
+                return item;
+            }
+        };
         var consumer = new Cycle();
         expect(consumer.run(unary, null) == null && consumer.relayed(unary, witness) == witness
-                && consumer.expression(unary, "").equals("") && seen.size() == 3 && seen.get(1) == witness, seen);
+                && consumer.expression(unary, "").equals("") && seen.size() == 3
+                && ((ceylon.language.String) seen.get(1)).toString() == witness, seen);
         try { consumer.relayed(unary, "fault"); throw new AssertionError("fault was suppressed"); }
         catch (IllegalStateException actual) { expect(actual == fault && seen.size() == 4, seen); }
-        var sequence = (Sequence<?>) Proxy.newProxyInstance(Sequence.class.getClassLoader(), new Class<?>[]{Sequence.class},
-                (receiver, method, parameters) -> InvocationHandler.invokeDefault(receiver, method, parameters));
-        expect(!sequence.getEmpty() && !sequence.$permitsEmpty(), Sequence.class);
-        var positioned = (List<?>) Proxy.newProxyInstance(List.class.getClassLoader(), new Class<?>[]{List.class},
-                (receiver, method, parameters) -> {
-                    if (method.getName().equals("getFromFirst")) {
-                        expect(parameters[0].equals(0L), method);
-                        return witness;
-                    }
-                    return InvocationHandler.invokeDefault(receiver, method, parameters);
-                });
-        expect(positioned.getFirst() == witness && List.class.getMethod("getLast").getDeclaringClass() == List.class,
-                List.class);
-        expect(Collection.class.getMethod("getEmpty").getDeclaringClass() == Collection.class, Collection.class);
+        var producer = new Producer();
+        expect(origin(Producer.class).equals(Path.of(args[2]).toRealPath()), Producer.class);
+        var input = ceylon.language.String.instance(witness);
+        var sequence = new Singleton<>(textType, input);
+        expect(!sequence.getEmpty() && sequence.getFirst() == input, sequence);
+        var mapped = sequence.map(nullableText, producer.capture(witness));
+        expect(mapped.getFirst().toString() == witness, mapped);
+        expect(sequence.map(nullableText, producer.capture(null)).getFirst() == null, sequence);
+        expect(consumer.run(producer.capture(witness), null) == witness
+                && consumer.relayed(producer.capture(null), witness) == null, producer);
+        var predicate = new AbstractCallable<ceylon.language.Boolean>(TypeDescriptor.klass(ceylon.language.Boolean.class),
+                TypeDescriptor.NothingType, "Boolean(String?)", (short) -1) {
+            @Override
+            public ceylon.language.Boolean $call$(Object input) {
+                seen.add(input);
+                return ceylon.language.Boolean.instance(input == null);
+            }
+        };
+        expect(origin(ceylon.language.Boolean.class).equals(runtime)
+                && consumer.test(predicate, null) && !consumer.test(predicate, witness)
+                && seen.size() == 6 && seen.get(4) == null
+                && ((ceylon.language.String) seen.get(5)).toString() == witness, seen);
         System.out.println("original native Callable descriptors preserve real sequence inheritance and dispatch");
     }
 }

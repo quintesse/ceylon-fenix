@@ -5,7 +5,6 @@ import ceylon.language.Integer;
 import ceylon.language.Null;
 import ceylon.language.Obtainable;
 import ceylon.language.Usable;
-import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -43,41 +42,31 @@ public final class ContextualObserver {
         var context = new Contextual<Integer>(INTEGER);
         var other = new Contextual<Integer>(INTEGER);
         uninitialized(context);
-        with(context.new Using(box(11)), () -> {
+        with(context.Using$new$(box(11)), () -> {
             number(context, 11);
-            with(context.new Using(box(22)), () -> number(context, 22));
+            with(context.Using$new$(box(22)), () -> number(context, 22));
             number(context, 11);
             uninitialized(other);
-            with(other.new Using(box(33)), () -> {
+            with(other.Using$new$(box(33)), () -> {
                 number(other, 33);
                 number(context, 11);
             });
             var factoryFailure = new IllegalStateException("factory sentinel");
-            var broken = context.new Using(factory(INTEGER, () -> { throw factoryFailure; }));
+            var broken = context.Using$new$(factory(INTEGER, () -> { throw factoryFailure; }));
             expectSame(factoryFailure, () -> with(broken, () -> { throw fail("Failed obtain ran the body"); }));
             number(context, 11);
             var bodyFailure = new IllegalArgumentException("body sentinel");
-            expectSame(bodyFailure, () -> with(context.new Using(box(22)), () -> {
+            expectSame(bodyFailure, () -> with(context.Using$new$(box(22)), () -> {
                 number(context, 22);
                 throw bodyFailure;
             }));
-            number(context, 11);
-            invalid("Unsupported Contextual element descriptor", () -> new Contextual<>(EMPTY));
-            number(context, 11);
-            Object unclassified = Proxy.newProxyInstance(Callable.class.getClassLoader(), new Class<?>[] {Callable.class},
-                    (proxy, method, arguments) -> { throw fail("Unclassifiable callable was accessed"); });
-            invalid("Unsupported Contextual callable shape",
-                    () -> with(context.new Using(unclassified), () -> { throw fail("Unclassifiable callable was installed"); }));
-            var wrongArity = new AbstractCallable<Integer>(INTEGER,
-                    TypeDescriptor.klass(ceylon.language.Tuple.class, INTEGER, INTEGER, EMPTY), "unary", (short) -1) {};
-            invalid("Unsupported Contextual callable shape", context.new Using(wrongArity)::obtain);
             number(context, 11);
         });
         uninitialized(context);
         uninitialized(other);
 
         var count = new AtomicInteger();
-        var reusable = context.new Using(factory(INTEGER, () -> box(count.incrementAndGet())));
+        var reusable = context.Using$new$(factory(INTEGER, () -> box(count.incrementAndGet())));
         check(count.get() == 0, "Using construction invoked the factory");
         for (int i = 1; i <= 2; i++) {
             int expected = i;
@@ -94,14 +83,14 @@ public final class ContextualObserver {
     private static void nullableBindings() {
         var context = new Contextual<Integer>(OPTIONAL);
         check(context.get() == null, "Unset nullable context");
-        with(context.new Using(box(11)), () -> {
-            with(context.new Using(null), () -> check(context.get() == null, "Direct null"));
+        with(context.Using$new$(box(11)), () -> {
+            with(context.Using$new$(null), () -> check(context.get() == null, "Direct null"));
             number(context, 11);
-            with(context.new Using(factory(INTEGER, () -> box(22))), () -> number(context, 22));
+            with(context.Using$new$(factory(INTEGER, () -> box(22))), () -> number(context, 22));
             number(context, 11);
-            with(context.new Using(factory(OPTIONAL, () -> null)), () -> check(context.get() == null, "Optional factory"));
+            with(context.Using$new$(factory(OPTIONAL, () -> null)), () -> check(context.get() == null, "Optional factory"));
             number(context, 11);
-            with(context.new Using(factory(NULL, () -> null)), () -> check(context.get() == null, "Null factory"));
+            with(context.Using$new$(factory(NULL, () -> null)), () -> check(context.get() == null, "Null factory"));
             number(context, 11);
         });
         check(context.get() == null, "Nullable context after cleanup");
@@ -113,14 +102,14 @@ public final class ContextualObserver {
         var factoryCount = new AtomicInteger();
         var callback = factory(INTEGER, () -> box(count.incrementAndGet()));
         Object erased = callback;
-        with(context.new Using(erased), () -> {
+        with(context.Using$new$(erased), () -> {
             check(context.get() == callback && context.get() == callback && count.get() == 0, "Direct callback");
         });
         Object factory = factory(INTEGER_CALLABLE, () -> {
             factoryCount.incrementAndGet();
             return callback;
         });
-        with(context.new Using(factory), () -> {
+        with(context.Using$new$(factory), () -> {
             check(context.get() == callback && context.get() == callback, "Factory returned a callback");
             check(count.get() == 0 && factoryCount.get() == 1, "Reading callback invoked it or its factory");
         });
@@ -129,7 +118,7 @@ public final class ContextualObserver {
 
     private static void threadIsolation() throws Exception {
         var context = new Contextual<Integer>(INTEGER);
-        Obtainable outer = context.new Using(box(11));
+        Obtainable outer = context.Using$new$(box(11));
         var active = new CountDownLatch(1);
         var proceed = new CountDownLatch(1);
         var executor = Executors.newSingleThreadExecutor();
@@ -137,7 +126,7 @@ public final class ContextualObserver {
         try {
             var worker = executor.submit(() -> {
                 uninitialized(context);
-                with(context.new Using(box(22)), () -> {
+                with(context.Using$new$(box(22)), () -> {
                     number(context, 22);
                     active.countDown();
                     await(proceed);
@@ -197,15 +186,6 @@ public final class ContextualObserver {
             throw fail("An unset context did not assert");
         } catch (ceylon.language.AssertionError failure) {
             check(failure.getMessage().contains("not properly initialized"), "Wrong Ceylon assertion description");
-        }
-    }
-
-    private static void invalid(String message, Runnable action) {
-        try {
-            action.run();
-            throw fail("Unsupported Java input was accepted");
-        } catch (IllegalArgumentException failure) {
-            check(message.equals(failure.getMessage()), "Wrong Java admission message");
         }
     }
 

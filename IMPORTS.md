@@ -2087,7 +2087,7 @@ upstream headers and are pinned individually.
 The trusted builder records their source digests in the product and projects
 parsed descriptor metadata into a UTF-8 JAR resource. The JVM-only import
 retains version `7` as declared and records the system module URI separately.
-[Usage and metadata format](docs/usage/jvm-language-library.md#build-the-descriptor-bearing-language-library)
+[Historical descriptor record](docs/history/milestone-189-language-descriptors.md) · [Runtime cutover](docs/history/r4-gate-audit.md#round-5-approval-and-closure)
 
 ## M191 runtime-owned Float box
 

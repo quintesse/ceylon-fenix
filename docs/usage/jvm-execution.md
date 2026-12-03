@@ -5,8 +5,6 @@ compiler. Parsing, checking, admission, lowering and publication remain distinct
 The checker accepts more constructs than the executable subset. Full Ceylon
 source compatibility remains the goal; the current bounds are temporary.
 
-Examples that build a historical runtime profile with a named `LanguageLibraryBuilder` flag describe M23 commit `6fa6c4d6`. See the [standalone native archive](jvm-language-library.md) and [M24 cutover record](../history/r4-gate-audit.md#2026-12-02-bootstrap-m24-baseline-dependency-and-witness-inventory) for the branch status.
-
 ## Compile, run and package
 
 Run from the project root after provisioning build dependencies:
@@ -32,10 +30,10 @@ parameterless void function. Repeat --java-dependency for local directories/JARs
 callers supply those same inputs at runtime. Dependencies are not bundled.
 See [Java interop](java-interop.md). No automatic remote module lookup occurs.
 
-Use `--language-runtime <slice.jar>` to link the standalone language-library
-artifact for Finished and native `className` calls. The boxed variant also
-supplies the Integer owner and accepts checked non-null Integer arguments to
-`className`. [Build and link the language slice](jvm-language-library.md#link-the-slice-to-a-ceylon-application)
+For first-version JVM execution, supply the pinned historical language JAR
+with `--language-runtime` and its matching common and model JARs with
+`--java-dependency`. Put those three JARs on the application's runtime
+classpath. [Provision the inputs and run the range example](#run-the-upstream-range-application)
 
 Status is 0 for success/help, 1 for source/admission errors, 2 for invalid
 input/options or I/O, and 3 for internal/bootstrap failure. Diagnostics on stderr
@@ -111,17 +109,6 @@ java --limit-modules java.base -Xverify:all -cp "build/upstream-formatter-observ
 The observer checks all nine original methods and obtains a genuine upstream
 range and cursor for forward, reverse, supplementary and singleton ranges.
 It also checks the canonical `Finished` singleton and Unicode overflow.
-
-Retained Float formatter slices and mixed Float runtimes require
-`FENIX_BOOTSTRAP_LIB` in the **executing** JVM's environment when a
-Character range is first used. Keep those slices on the application
-classpath. The range adapter verifies the three supplied archives and
-loads their checked class bytes with the platform loader as parent,
-so the upstream range uses its own language classes. The adapter gives
-slice callers the local Iterable, Iterator, Character and Finished
-values their existing ABI expects. A missing or modified archive fails
-linkage. The registered runtime's separate public range family still uses
-its registered Range and Span implementation for its existing callers.
 
 ### Pass empty and source-defined iterables
 
@@ -487,7 +474,7 @@ Choose a fresh output JAR for each compilation. Use `--library` with named
 source packages and an explicit `--source-root`. Use `--entry` for an application.
 The source library includes the first-access owners it emits. Use
 `--language-runtime` in library mode to link a verified runtime for
-[shared nullable Iterator](jvm-language-library.md#compile-independent-iterator-libraries).
+[independent nullable String Callable libraries](jvm-language-library.md#compile-independent-callable-libraries).
 Explicit `--java-dependency` inputs are validated for conflicts. The library
 subset resolves source members and admitted language operations within the
 supplied batch.
@@ -530,7 +517,7 @@ current compiler behavior.
 | GenericReferenceCompilerTest — [013](../../specs/013-generic-references.md) | Generic forwarding/containers, reference properties, covariant producers and result bridges |
 | InstanceStateCompilerTest — [014](../../specs/014-instance-state.md) | Ordered initialization, private parameters/fields and owner mutation |
 | InstanceStateCompilerTest and CompileCommandTest — [132](../../specs/132-first-access-top-level-values.md), [133](../../specs/133-first-access-top-level-objects.md) | First access for immutable top-level values and ordinary objects, loader ownership and retained failures |
-| LanguageLibraryBuilderTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
+| SourceLibraryCompilerTest and CompileCommandTest — [134](../../specs/134-source-libraries-and-reference-bridges.md) | Entryless source JARs, generic reference bridges and separately compiled Java callers |
 | JvmCompilerTest, JavaInteropCompilerTest and CompileCommandTest — [136](../../specs/136-typed-catch-and-throw.md) | Explicit OverflowException, matching catch, identity and unmatched Java failure propagation |
 | CallableCompilerTest — [015](../../specs/015-callable-capture.md), [135](../../specs/135-shared-integer-capture.md), [141](../../specs/141-positional-default-arguments.md), [142](../../specs/142-named-specified-arguments.md) | Required callables, bound references, transitive capture, shared local Integer mutation, live owner state, positional defaults and ordered named arguments |
 | GenericCallableCompilerTest — [016](../../specs/016-generic-callables.md) | Exact generic callback substitution, capture and required currying |

@@ -34,7 +34,7 @@ public final class ObserveCeylonIterable {
         var text=new String("雪🦆");
         var nav=new Navigation();
         var optional=new OptionalView(text);
-        must(optional.$permitsEmpty() && nav.observed(optional)==null && !nav.misses(optional),
+        must(nav.observed(optional)==null && !nav.misses(optional),
             "first null changed or wrong absence evidence");
         must(nav.terminal(optional)==text && nav.terminal(new OptionalView(null))==null,
             "last loses original nullable payload");
@@ -46,9 +46,8 @@ public final class ObserveCeylonIterable {
         var overrides=new OverrideView(text);
         must(nav.observed(overrides)==text && nav.terminal(overrides)==text && nav.misses(overrides), "Ceylon actual first lost virtual dispatch or empty iteration");
         var nonempty=new RequiredView(text);
-        must(!nonempty.$permitsEmpty() && nav.required(nonempty)==text,"checked Nothing failed to propagate");
+        must(nav.required(nonempty)==text,"checked Nothing failed to propagate");
         var forged=new FalseNonempty();
-        must(!forged.$permitsEmpty(),"checked absence erased on ordinary Ceylon producer");
         try { nav.required(forged); throw new java.lang.AssertionError("missing actual assertion"); }
         catch(ceylon.language.AssertionError error) {
             must(error.getMessage().contains("iterator for nonempty iterable must produce at"),error);
@@ -57,7 +56,7 @@ public final class ObserveCeylonIterable {
         var gate=new Checking();
         var candidate=new Matching(text);
         must(gate.lookup(candidate,new String(text)) && !gate.lookup(candidate,"other"),"Category dispatch lost actual Ceylon behavior");
-        Category<String> external = item -> item == text;
+        var external = new ObserveCategoryPredicates.Membership(item -> item.toString() == text);
         must(gate.lookup(external,text) && !gate.lookup(external,new String(text)),"Category dispatch lost distinct Java behavior");
         System.out.println("separate Ceylon producers and consumers preserve checked Null/Nothing and virtual Category ownership");
     }

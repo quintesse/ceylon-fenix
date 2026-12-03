@@ -12,6 +12,7 @@ import ceylon.language.plus_;
 import ceylon.language.smaller_;
 import ceylon.language.times_;
 import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.util.ArrayList;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.metadata.CaseTypes;
@@ -114,14 +115,48 @@ public final class CheckedNumericObserver {
         }
     }
 
-    private record Factor(long value) implements Numeric<Factor> {
+    private static final class Factor implements Numeric<Factor> {
+        private final long value;
+        private final ceylon.language.Invertible$impl<Factor> invertible =
+                new ceylon.language.Invertible$impl<>(TypeDescriptor.klass(Factor.class), this);
+        Factor(long value) { this.value = value; }
+        public ceylon.language.Invertible$impl<Factor> $ceylon$language$Invertible$impl() { return invertible; }
+        public Factor minus(Factor other) { return invertible.minus(other); }
         @Override public Factor plus(Factor other) { return new Factor(value + other.value); }
         @Override public Factor getNegated() { return new Factor(-value); }
         @Override public Factor times(Factor other) { return new Factor(value * other.value); }
         @Override public Factor divided(Factor other) { return new Factor(value / other.value); }
     }
 
-    private record Whole(Trace trace, long value) implements Integral<Whole>, Exponentiable<Whole, Factor>, Scalable<Factor, Whole> {
+    private static final class Whole implements Integral<Whole>, Exponentiable<Whole, Factor>, Scalable<Factor, Whole> {
+        private final Trace trace;
+        private final long value;
+        private final TypeDescriptor type = TypeDescriptor.klass(Whole.class);
+        private final ceylon.language.Invertible$impl<Whole> invertible = new ceylon.language.Invertible$impl<>(type, this);
+        private final ceylon.language.Number$impl<Whole> number = new ceylon.language.Number$impl<>(type, this);
+        private final ceylon.language.Comparable$impl<Whole> comparable = new ceylon.language.Comparable$impl<>(type, this);
+        private final ceylon.language.Enumerable$impl<Whole> enumerable = new ceylon.language.Enumerable$impl<>(type, this);
+        private final ceylon.language.Integral$impl<Whole> integral = new ceylon.language.Integral$impl<>(type, this);
+
+        Whole(Trace trace, long value) { this.trace = trace; this.value = value; }
+        public ceylon.language.Invertible$impl<Whole> $ceylon$language$Invertible$impl() { return invertible; }
+        public ceylon.language.Number$impl<Whole> $ceylon$language$Number$impl() { return number; }
+        public ceylon.language.Comparable$impl<Whole> $ceylon$language$Comparable$impl() { return comparable; }
+        public ceylon.language.Enumerable$impl<Whole> $ceylon$language$Enumerable$impl() { return enumerable; }
+        public ceylon.language.Integral$impl<Whole> $ceylon$language$Integral$impl() { return integral; }
+        public Whole minus(Whole other) { return invertible.minus(other); }
+        public Whole getMagnitude() { return number.getMagnitude(); }
+        public long getSign() { return number.getSign(); }
+        public ceylon.language.Comparison compare(Whole other) { return number.compare(other); }
+        public boolean largerThan(Whole other) { return comparable.largerThan(other); }
+        public boolean smallerThan(Whole other) { return comparable.smallerThan(other); }
+        public boolean notLargerThan(Whole other) { return comparable.notLargerThan(other); }
+        public boolean notSmallerThan(Whole other) { return comparable.notSmallerThan(other); }
+        public Whole getSuccessor() { return enumerable.getSuccessor(); }
+        public Whole getPredecessor() { return enumerable.getPredecessor(); }
+        public long offsetSign(Whole other) { return enumerable.offsetSign(other); }
+        public boolean divides(Whole other) { return integral.divides(other); }
+        public Whole modulo(Whole other) { return integral.modulo(other); }
         private Whole changed(long next) { return new Whole(trace, next); }
         @Override public Whole plus(Whole other) { trace.add("plus:" + value + ":" + other.value); return changed(value + other.value); }
         @Override public Whole getNegated() { trace.add("negate:" + value); return changed(-value); }
@@ -139,8 +174,7 @@ public final class CheckedNumericObserver {
         @Override public boolean getUnit() { return value == 1; }
         @Override public Whole neighbour(long offset) { return changed(value + offset); }
         @Override public long offset(Whole other) { return value - other.value; }
-        @Override public String getString() { trace.add("string:" + value); return "ceylon:" + value; }
-        @Override public String toString() { return "java:" + value; }
+        @Override public String toString() { trace.add("string:" + value); return "ceylon:" + value; }
         @Override public Whole power(Factor other) { trace.add("power:" + value + ":" + other.value); return powerOfInteger(other.value); }
         @Override public Whole scale(Factor other) { trace.add("scale:" + value + ":" + other.value); return timesInteger(other.value); }
     }
@@ -149,6 +183,13 @@ public final class CheckedNumericObserver {
         final long value;
         final Trace trace;
         Word(long value, Trace trace) { this.value = value; this.trace = trace; }
+        private final ceylon.language.Binary$impl<Word> defaults =
+                new ceylon.language.Binary$impl<>(TypeDescriptor.klass(Word.class), this);
+        public ceylon.language.Binary$impl<Word> $ceylon$language$Binary$impl() { return defaults; }
+        public Word set(long index) { return set(index, set$bit(index)); }
+        public boolean set$bit(long index) { return defaults.set$bit(index); }
+        public Word clear(long index) { return defaults.clear(index); }
+
         private Word changed(long next) { return new Word(next, trace); }
         @Override public Word getNot() { return changed(~value); }
         @Override public Word leftLogicalShift(long shift) { return changed(value << shift); }

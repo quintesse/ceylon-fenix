@@ -9,11 +9,12 @@ import java.util.Objects;
 final class OperatingSystemObserver {
     private record Classification(String property, String expected) {}
 
+    private static void origin(Class<?> type, Path expected) throws Exception {check(Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath().equals(expected.toRealPath()),type.getName());}
     static void verify(Path runtime, Path observer) throws Exception {
-        CategoryObserver.origin(OperatingSystemObserver.class, observer);
-        CategoryObserver.origin(operatingSystem_.class, runtime);
-        CategoryObserver.origin(process_.class, runtime);
-        CategoryObserver.origin(ceylon.language.String.class, runtime);
+        origin(OperatingSystemObserver.class, observer);
+        origin(operatingSystem_.class, runtime);
+        origin(process_.class, runtime);
+        origin(ceylon.language.String.class, runtime);
 
         var keys = List.of("os.name", "os.version", "file.separator", "path.separator", "line.separator", "fenix.m233.property");
         var saved = new LinkedHashMap<String, String>();
@@ -36,7 +37,7 @@ final class OperatingSystemObserver {
             var realVersion = Objects.requireNonNullElse(saved.get("os.version"), "Unknown");
             check(system.getName().equals(realName) && system.getVersion().equals(realVersion)
                     && system.getNewline().equals(newline)
-                    && system.getString().equals("operating system [" + realName + " / " + realVersion + "]"),
+                    && system.toString().equals("operating system [" + realName + " / " + realVersion + "]"),
                     "actual JVM properties and platform newline");
             for (var key : List.of("file.separator", "path.separator")) {
                 java.util.function.Supplier<String> getter = key.equals("file.separator") ? system::getFileSeparator : system::getPathSeparator;
@@ -59,12 +60,12 @@ final class OperatingSystemObserver {
             property("os.name", "Linux FreeBSD");
             property("os.version", "version-233");
             check(system.getVersion().equals("version-233")
-                    && system.getString().equals("operating system [linux / version-233]"), "distinctive version and rendering");
+                    && system.toString().equals("operating system [linux / version-233]"), "distinctive version and rendering");
             property("os.name", "Mac Linux");
             property("os.version", "");
-            check(system.getVersion().isEmpty() && system.getString().equals("operating system [mac / ]"), "empty version");
+            check(system.getVersion().isEmpty() && system.toString().equals("operating system [mac / ]"), "empty version");
             property("os.version", null);
-            check(system.getVersion().equals("Unknown") && system.getString().equals("operating system [mac / Unknown]"),
+            check(system.getVersion().equals("Unknown") && system.toString().equals("operating system [mac / Unknown]"),
                     "missing version");
             check(operatingSystem_.get_() == system, "same instance after changes");
 
@@ -95,9 +96,9 @@ final class OperatingSystemObserver {
 
             var key = "fenix.m233.property";
             property(key, null);
-            check(process_.$propertyValue$("") == null && process_.$propertyValue$(key) == null, "empty and missing property keys");
+            check(process_.get_().propertyValue("") == null && process_.get_().propertyValue(key) == null, "empty and missing property keys");
             property(key, "present");
-            check(process_.$propertyValue$(key).equals("present"), "Java property value bridge");
+            check(process_.get_().propertyValue(key).toString().equals("present"), "Java property value bridge");
         } finally {
             for (var key : keys) property(key, saved.get(key));
             Locale.setDefault(defaultLocale);

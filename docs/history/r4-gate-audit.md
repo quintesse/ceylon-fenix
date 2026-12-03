@@ -5963,3 +5963,229 @@ sources and authenticated archive inputs are unchanged.
 
 [Independent stock evidence](<E:/fenix-validation/bootstrap-m24-joined-split-evidence-20261203/independent review>)
 [Final freeze and integrated XML](<E:/fenix-validation/bootstrap-m24-checked-join-split-round-1-20261203/evidence>)
+
+### M24 recovery test audit
+
+On 2026-12-03, this process review compared the archived JUnit reports for frozen tree `88b0ff3b` with the test assertions and earlier independent replays. The wrapper had exited 1 in 471.014 seconds. CLI passed 102/140, JVM passed 377/444 and the typechecker passed 174/174, with zero skips. The last five documented clean runs through that freeze consumed about 40 minutes of wrapper time. The review reused those runs. [Frozen regression index](<E:/fenix-validation/bootstrap-m24-checked-join-split-round-1-20261203/evidence/regression-index.md>) · [Timed runs](development-feedback.md#checked-indexed-list-copy-and-projection)
+
+Of the 105 failed IDs, 34 JVM and five CLI first reported a missing expected diagnostic, unexpected emission or success where exit 1 was expected. This identifies cases to investigate. Execution and the remaining assertions in each group determine whether a refusal is obsolete. In the CLI, 25 of 38 stopped at required compilation or linkage before the positive observation. Ten CLI first messages cited the source-library type restriction. Fourteen JVM first messages cited the fixed-Tuple use restriction. Shared messages identify candidates for a common fix. Each affected program still needs its own outcome verified.
+
+| Reviewed case | Coverage to keep and change |
+| --- | --- |
+| `StreamCompilerTest.originalFoldExecutes` | All five expected output lines passed before the assertion requiring five emitted Iterable defaults observed one. Retain the output. Where unused emission matters, check the specific unwanted dependency. The neighboring size-only sample also hard-codes an obsolete count. |
+| `TupleCompilerTest.tupleLetKeepsOwnerEscapesAndOtherPatternsOutsideTheSubset` | Replay established the split values and identities for the first case. Give that case a positive execution assertion. The six remaining cases produced located diagnostics, including a semantic arity error. |
+| `SequenceCompilerTest.joinedDirectionalSlicesPreserveCutoverAndVirtualSpan` | The output and several identity assertions passed before a lookup for the private name `$reverse` failed. Replace that lookup with observable seam, identity and demand-order checks. Exercise the later checks that it prevented from running. |
+| `CompileCommandTest.invokesOriginalEveryPairAcrossIndependentLibraries` | Producer compilation failed before the consumer could exercise the binary callback, pull order, null and failure identity. Keep the independent consumer and check its runtime inputs when isolating the shared type boundary. |
+| Mixed CLI runtime fixtures | Retain exact catches, defining-loader identity, corrupt-input failures and cross-artifact ownership. Correct fixtures that assume application-owned error classes, invoke the retired registered launcher or run a second unrelated check against a still-corrupt bootstrap. Check source attribution against the artifact that owns the body. |
+
+During the plan update, the archived run for tree `3f99aded` showed 654/758 passing in 416.474 seconds, exit 1. The compound Range/Sequence CLI case recovered. Commit `47761a9f` includes an additional CLI test absent from that freeze. The audit counts above remain specific to `88b0ff3b`. [Later regression index](<E:/fenix-validation/bootstrap-m24-pinned-range-compound-round-1-20261203/evidence/regression-index.md>) · [Completion receipt](<E:/fenix-validation/bootstrap-m24-pinned-range-compound-round-1-20261203/evidence/completion.json>)
+
+### First-version runtime and resource removal
+
+On 2026-12-03 the user removed the smaller Fenix-built language archive and the entire JVM Fenix resource tree from first-version scope. Source inspection at `47761a9f` identified 169 tracked files under `jvm/src/main/resources/org/eclipse/ceylon/fenix/`, including 143 Java files. Of the 169, 148 are under `jvm/library` and 21 under `jvm/numeric`. Reproduce the inventory with `git ls-files jvm/src/main/resources/org/eclipse/ceylon/fenix`. The table records inspected dependencies. Execution against a resource-free candidate is pending.
+
+| Consumer | Effect on the cutover |
+| --- | --- |
+| `LanguageLibraryBuilder`, `LanguageRuntime.prepare`, `SourceLibraryCompiler` | Remove the builder and its slice-specific content pins and verification branch. Preserve upstream archive authentication, matching common/model inputs, collision detection and ordinary source-library JAR publication. The latter currently calls `LanguageLibraryBuilder.packageClasses`. |
+| `compileNumericAbi`, `NativeNumbers`, `ScalarLowering`, `JavaEmitter` | Gradle compiles the resource Java into three packaged numeric classfile descriptors. Lowering reads them for embedded numeric bindings. Generated boxes refer to Fenix's resource-supplied ByteValue and NumericValue interfaces. Application and library compilation also stage numeric or throwable source in selected paths. Use the actual runtime's descriptors, boxes and errors. |
+| `NativeArraySource`, `ScalarLowering`, `JavaEmitter` | Lowering reads the bundled native Array source and the emitter adapts selected method bodies to its own array storage. Some applications also stage the bundled Util source. The upstream path needs real receivers and verified calls for these operations, including cases currently mixing private and public representations. |
+| `PublishedProtocols` and CLI fixtures | The source-library protocol resolver restricts its unary Callable slot and native Boolean box paths to a non-upstream runtime. Verify the actual upstream signatures and calling conventions. The CLI test class contains 47 direct call statements to `copyRuntimeFixture`, which builds the smaller archive. A passing test may also need migration. Existing `stageUpstreamRuntime` fixtures exercise the three explicit JARs. |
+
+The checker loads its own pinned Ceylon bootstrap sources outside the named JVM directory. Its compile-time view of declarations and the ordinary source-library compiler are separate responsibilities. Earlier runtime-product and source-compilation demonstrations remain historical evidence. Running against the three historical JARs demonstrates Fenix caller interoperability. [Existing upstream application and independent-library commands](../usage/jvm-execution.md#run-the-upstream-range-application)
+
+
+### 2026-12-03 M24 smaller language archive retirement
+
+The implementation removes the standalone builder, slice content verification,
+its direct fixture construction and the remaining uses of the registered
+launcher in maintained CLI tests. The compiler snapshots the same pinned
+historical language JAR it verifies and requires the matching common and model
+JARs as explicit Java dependencies. Its class collision checks still cover
+every binary in the language archive. Ordinary `--library` output uses the
+same sorted, zero-timestamp JAR packaging and transactional publication.
+Library provenance reports the InitializationError source only when that
+class is emitted by the library.
+
+The migrated application checks values and effects in a class directory and
+JAR and checks the defining runtime loader, a pristine second compilation,
+an altered-archive rejection and disjoint runtime and application class
+entries. The independent Callable producer, consumer and Java observer check
+nullable text identity, exact Boolean boxes and results, call slots, owner
+paths, callback order and exception identity. Additive, Binary and named
+self-protocol tests exercise the historical runtime's verified erased slots
+and companion defaults, including virtual source refinements and the
+default-argument provider. The named ordering test retains written evaluation
+order. First-access and typed failure tests observe the authentic error
+owners when linked. A private cursor keeps host String payloads, and a
+source-library reader transports both host String and the supplied runtime's
+boxed String across the public Iterator slot without perturbing null or
+Finished.
+
+The resource tree and its generated numeric ABI are still present for the
+second increment. Existing archived descriptions of the former runtime
+products remain tied to their original revisions. Current quick-start
+instructions use the pinned JARs, and current library instructions use the
+independently compiled Callable example.
+
+[Matching clean-run evidence](development-feedback.md#m24-smaller-language-archive-retirement)
+
+
+#### Remaining mixed fixture work
+
+Round 1 source inspection identified fixture work independently of compiler
+diagnostics. These branches must reach their retained observations on the
+historical artifacts before marking coverage migrated.
+
+| Fixture path | Finding and follow-up |
+| --- | --- |
+| Numeric replay in `CompileCommandTest` | `compileNumericReplay` passes the language JAR without common and model. Build all compiler and observer classpaths from the same three paths. Remove `copyReplayLauncher` and the registered program and entry-index receipts. Keep independently compiled argument values, caller effects, exact runtime owners, transactional collision and one corrupted-class probe. |
+| Nominal Boolean and cursor test | Observer javac still receives the language JAR alone and the parent test expects the slice's entry count and three receipts. Supply the support JARs. Keep real parse outcomes, canonical singleton and descriptor observations, and check archive rejection by the whole-archive diagnostic. The original Ceylon fixture currently stops at the checked ParseException boundary. |
+| Contextual and mixed native String tests | Relocate all three specimen JARs with their applications. Private contextual, category and source-map receipts describe generated classes from retired profiles. Preserve ordinary Java observer values, class owner, exact failure identity and cursor order. Source compilation in the larger test currently stops before the observers. |
+| Float archive refusals | Mutating old binding records can no longer probe separate checked capabilities. Use an actual JVM owner mutation for each retained publication boundary and the authenticated historical diagnostic. Keep the error that escapes before ordinary publication and the independent producer and consumer. |
+| List prefix, public map and nominal Iterator callers | Some tests stop at checked receiver or source-library type admission before they reach their later observers. Retain the Ceylon sources and meaningful observations. Rebase bytecode or observer assumptions on authentic reified descriptors and runtime owner names as each path starts to compile. |
+
+The old archive receipt and incomplete classpath failures above are fixture
+defects. The historical runtime's reified Iterable.map invocation, source
+List positions and public nominal Integer and Character transports require
+compiler work. The original positive witnesses remain available to reproduce
+those boundaries.
+
+
+The frozen full run confirmed the two regressions in public List positions
+and reified Iterable.map at `Locator.ceylon:1:1` and `Cycle.ceylon:3:16`.
+The original Comparable trace and the historical Comparison case-owner
+checks pass. Source-defined classes in that witness still use a private
+checked Comparable representation. The old reflection assertion required
+the retired archive's public Comparable owner on the source class. Its
+authentic historical counterpart needs checked Comparable companion
+linkage before it can make the same public ownership assertion.
+
+The run also confirmed the linked private String cursor, named ordering,
+independent public String Iterator and native base iterator observations,
+both source-library companion defaults, and the original source first-access
+and exact assertion/overflow ownership. The ordinary source-library tests
+all ran under their new test class name. [Full results](development-feedback.md#m24-smaller-language-archive-retirement)
+
+
+#### Independent review round 1 and follow-up implementation
+
+Round 1 found that the first Callable witness exercised host Strings at both
+sides of the erased slot. A stock Singleton passed a boxed language String
+into a Fenix closure, and a stock AbstractCallable required the boxed value
+from a Fenix consumer. Both probes initially failed with ClassCastException.
+The closure now unboxes its checked arguments inside the erased slot and
+boxes its result. The consumer boxes and unboxes at the same boundary.
+The maintained observer uses separately compiled Fenix artifacts and stock
+Singleton and AbstractCallable receivers. It checks null, text identity,
+Boolean output, callback count and the original thrown instance.
+
+The public List and reified Iterable.map witnesses are restored. Public
+List position slots use ceylon.language.Integer for boxed indexes and the
+nonempty Sequence result. Lowering unboxes checked public String reads
+and evaluates the receiver before the index. The observer verifies signed
+positions, a virtual override and both failure cutoffs. The original source
+Iterable.map fixture binds the authenticated descriptor-bearing slot and
+derives the descriptor from the checked String or String? result. The
+historical Iterable Java signature represents the absent Null parameter as
+Object while the actual reified argument remains the language Null type.
+The observers exercise stock BaseIterable and Array receivers, independent
+cursors, lazy pull order, typed callback results, failure identity and exact
+artifact ownership.
+
+The existing Comparable effect and Comparison owner witness passes. A
+separately executable public Comparable ownership and loader test still
+fails at the expected return owner. Its source class implements the private
+checked Comparable representation. The independent stock Java extrema
+witness also remains live and exercises the authentic Comparable companion.
+
+The fixture changes remove registered numeric launcher use, archive index
+and profile receipts, and nominal archive-size checks. Surviving compiler
+and Java callers use the three explicit pinned artifacts, including the
+relocated Contextual observer. The latter uses the stock `Using$new$` JVM
+initializer. The nominal Java observer passes before its Ceylon application
+reports the existing ParseException admission gap. The rebuilt compiler
+also drops the unused checked publication result, the runtime publication
+mode, and the dead library emitter branches specific to the old builder.
+
+The final focused batch ran ten CLI cases and the five ordinary JVM source
+library cases. All JVM cases and eight CLI cases passed. The two failing
+CLI cases reported the Comparable public-owner and ParseException
+admission gaps above.
+
+#### Rounds 3 and 4
+
+A source-defined application Iterator returning text now boxes a host String
+when its checked return crosses the historical `Iterator.next()` slot. A
+recursive or forwarding implementation can return a previously boxed String
+through the same slot. The lowering evaluates the returned expression once,
+then supplies the runtime box, data null or the original Finished singleton.
+The application test checks the direct and recursive pull traces and repeated
+exhaustion. The embedded run was a focused development check.
+
+The source-library producer and reader use `Iterator<ceylon.language.String>`
+in Java. The historical Iterable defaults consumed the actual Fenix producer's
+erased next results in a separate Java process. The Fenix reader accepted a Java
+producer yielding the stock String box, null and Finished. Independent callers
+verified exact exception identity and read counts. Ordinary constructor and
+method String values still use `java.lang.String` at direct non-erased entry
+points. The frozen Round 4 run exposed an adjacent Java observer that still
+declares `AbstractIterator<java.lang.String>`. Its source-library reader now
+requires the historical String carrier.
+
+The relocated serialization and metadata observer runs before the category
+producer's separate admission failures. Independent stock runs also exercised
+the native portions of the Category/Iterable, Boolean stream, Integer parser,
+Integer formatting and follow, nullable Array snapshot, Sequence span, collect,
+primitive wrapper, Empty/Callable and Tuple witnesses. Their full cross-artifact
+observers still depend on successful compilation of the specific producer and
+consumer sources. The Float and Byte singleton transports, Character cursor,
+optional Singleton, closure and everyPair witnesses still stop at source-library
+type admission. Public Iterable still stops at checked refinement admission.
+The native String application stops at BaseTypeExpression. Those first
+diagnostics leave their subsequent source-dependent observations pending.
+
+A separate Java probe reproduced a defect in the pinned Float implementation.
+For the plain Iterable yielding 4, −3, 8 and 2, the historical `Float.min`
+returned 8. The Array route returned −3. Both summed to 11, produced −192
+and reported a maximum of 8. The historical generic minimum branch invokes
+`Math.max`. The maintained minimum expectation still exposes the defect.
+
+[Stock-only probes](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/stock-only>)
+[Independent cursor producer and reader](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-4-20261203/stock-cursor>)
+[Integrated results](development-feedback.md#m24-smaller-language-archive-retirement)
+
+#### Round 5
+
+The Java base-iterator observer now passes genuine `ceylon.language.String`
+boxes across the reader compiled by Fenix. It checks signed index wrapping,
+retry order, fault identity, data null, String identity and repeated Finished.
+The source-defined application iterator retains the linked direct and recursive
+checks. The separately compiled library test uses the same historical runtime
+as the application.
+
+The stock Java Float observer independently checks plain-Iterable sum, product
+and maximum, and historical Array extrema. The mixed source-dependent observer
+retains the expected plain minimum and signed zero after its other observations.
+The native Character checks also run with the stock Enumerable companion.
+Full source-dependent observations remain gated by the earlier admission
+failures.
+
+Seven focused CLI cases passed. The frozen sibling-free run completed in
+553.302 seconds and passed 663 of 760 tests. The base-iterator observer recovered.
+The remaining 97 failures include the separate public Comparable linkage
+assertion and the source admission and pre-existing JVM suite failures.
+[Final frozen run and focused XML](<E:/fenix-validation/bootstrap-m24-smaller-runtime-retirement-round-5-20261203/evidence>)
+
+#### Round 5 approval and closure
+
+Independent review approved the smaller-archive retirement on 2026-12-03.
+The reviewed Round 5 manifest
+`cd5e5801b03ca588e6b69a99d2a60991da090ca94b28340cb32ba8258b0081eb`
+covers 1,351 non-Markdown inputs. They matched the reviewed snapshot and the
+staged index, and the explicit historical language, common and model JAR
+digests matched before and after the run. The branch records the approved
+increment locally and remains unmerged.
+
+The clean wrapper exited 1 in 553.3015594 seconds. It reported 663 passes,
+97 failures and zero skips. The remaining suite failures and removal of the
+JVM resource tree belong to the still-open M24 work. [Completion evidence](development-feedback.md#m24-smaller-language-archive-retirement)

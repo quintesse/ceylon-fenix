@@ -30,9 +30,10 @@ public final class GenericInterfacesObserver {
     static void verify(Path runtime, Path observer) throws Exception {
         check(!runtime.equals(observer) && origin(GenericInterfacesObserver.class).equals(observer), "separate observer origin");
         for (var owner : List.of(CorrespondenceMutator.class, IndexedCorrespondenceMutator.class,
-                KeyedCorrespondenceMutator.class, Gettable.class, Array.class, TypeParameters.class)) {
+                KeyedCorrespondenceMutator.class, Gettable.class, Array.class)) {
             check(origin(owner).equals(runtime), "runtime contract origin " + owner);
         }
+        check(origin(TypeParameters.class).equals(origin(org.eclipse.ceylon.model.typechecker.model.Unit.class)), "metadata model owner");
         metadata();
         array();
         implementations();
@@ -73,7 +74,7 @@ public final class GenericInterfacesObserver {
         var escaped = gettable.getDeclaredMethod("$setIfAssignable", Object.class);
         formalVoid(escaped);
         check(escaped.getGenericParameterTypes()[0] == Object.class
-                && escaped.getAnnotation(Name.class).value().equals("setIfAssignable"), "escaped source name and Anything carrier");
+                && escaped.getParameters()[0].getAnnotation(Name.class).value().equals("newValue"), "escaped source name and Anything carrier");
     }
 
     private static void parameter(Class<?> owner, int index, String name, Variance variance, String defaultType, String... bounds) {
@@ -109,11 +110,7 @@ public final class GenericInterfacesObserver {
         var first = Integer.instance(1001);
         var changed = Integer.instance(2002);
         var descriptor = TypeDescriptor.union(TypeDescriptor.klass(Integer.class), TypeDescriptor.klass(Null.class));
-        var values = Arrays.asList(first, null, first);
-        var array = new Array<Integer>(descriptor, () -> {
-            var elements = values.iterator();
-            return () -> elements.hasNext() ? elements.next() : finished_.get_();
-        });
+        var array = new Array<Integer>(descriptor, 3, null); array.set(0, first); array.set(2, first);
         var tail = array.getRest();
         check(indexedWrite(array, 1, changed) == null && array.getFromFirst(1) == changed
                 && tail.getFromFirst(0) == changed, "interface dispatch stores boxed identity in live storage");

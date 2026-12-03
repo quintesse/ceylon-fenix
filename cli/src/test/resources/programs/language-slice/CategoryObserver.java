@@ -7,7 +7,9 @@ import ceylon.language.Null;
 import ceylon.language.String;
 import ceylon.language.empty_;
 import ceylon.language.finished_;
+import ceylon.language.impl.BaseIterable;
 import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
 public final class CategoryObserver {
     public static void main(java.lang.String[] args) throws Exception {
@@ -60,13 +62,15 @@ public final class CategoryObserver {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static final class Guarded implements Iterable<Object, Null> {
+    @SuppressWarnings("unchecked") // The historical BaseIterable has erased bridge returns.
+    private static final class Guarded extends BaseIterable<Object, Null> {
         private final boolean poisonExhaustion;
         private final Object[] values;
         private int opened;
         private int reads;
 
         Guarded(boolean poisonExhaustion, Object... values) {
+            super(TypeDescriptor.klass(Object.class), Null.$TypeDescriptor$);
             this.poisonExhaustion = poisonExhaustion;
             this.values = values;
         }

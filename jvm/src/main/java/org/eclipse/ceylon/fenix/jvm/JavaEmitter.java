@@ -23,13 +23,9 @@ final class JavaEmitter {
     private int deferredFloats;
     private int line = 1;
     private String instance = "this";
-    private String companionSelf;
-    private Set<String> companionSupertypes = Set.of();
     private String genericReturn;
     private Set<String> publishedProducerNames = Set.of();
     private NativeCallableSlots nativeCallableSlots;
-    private boolean reifiedLibraryOwner;
-    private String publicOwner;
     private SourceLibrarySymbols.Linkage library;
     private boolean checkPlatformResult;
     private boolean directReturns;
@@ -132,17 +128,8 @@ final class JavaEmitter {
         emitter.line("}", null);
         return emitter.output();
     }
-    static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library) {
-        return emitLibrary(app, library, null);
-    }
-
     static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
-            NativeCallableSlots nativeSlots) {
-        return emitLibrary(app, library, nativeSlots, Set.of());
-    }
-
-    static Map<String, Output> emitLibrary(Application app, SourceLibrarySymbols.Linkage library,
-            NativeCallableSlots nativeSlots, Set<String> reifiedOwners) {
+            NativeCallableSlots nativeSlots, PublishedProtocols protocols) {
         var output = new TreeMap<String, Output>();
         var cells = new TreeSet<String>();
         var producerNames = app.producers().stream().map(Producer::binding)
@@ -152,16 +139,10 @@ final class JavaEmitter {
             var emitter = libraryEmitter(library, owner.packageName());
             emitter.publishedProducerNames = producerNames;
             emitter.nativeCallableSlots = nativeSlots;
-            emitter.reifiedLibraryOwner = reifiedOwners.contains(owner.binaryName());
             var closures = nativeSlots != null && owner.shape() == SourceLibrarySymbols.Shape.INTERFACE ? List.<Closure>of()
                     : app.closures().stream().filter(closure -> object.type().equals(closure.libraryOwner())).toList();
-            emitter.libraryObject(object, owner, closures);
+            emitter.libraryObject(object, owner, closures, protocols);
             output.put(owner.binaryName(), emitter.output());
-            if (library.companions().contains(owner.binaryName())) {
-                var companion = libraryEmitter(library, owner.packageName());
-                companion.libraryCompanion(object, owner);
-                output.put(owner.binaryName() + "$impl", companion.output());
-            }
             if (object.singleton() instanceof FirstAccessObject) cells.add(owner.packageName());
         }
         if (nativeSlots != null) for (var closure : app.closures()) {
@@ -186,12 +167,6 @@ final class JavaEmitter {
             output.put(owner.binaryName(), emitter.output());
             cells.add(owner.packageName());
         }
-        for (var function : app.functions()) {
-            var exported = Objects.requireNonNull(library.functions().get(function.binding()));
-            var emitter = libraryEmitter(library, exported.owner().packageName());
-            emitter.libraryFunction(function, exported);
-            output.put(exported.owner().binaryName(), emitter.output());
-        }
         for (var pkg : cells) {
             var emitter = libraryEmitter(library, pkg);
             emitter.firstAccess(false);
@@ -211,37 +186,25 @@ final class JavaEmitter {
         return type.javaName();
     }
     private static String visibility(boolean shared) { return shared ? "public " : ""; }
-    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures) {
-        publicOwner = owner.binaryName();
+    private void libraryObject(ObjectType object, SourceLibrarySymbols.DeclarationShape owner, List<Closure> closures,
+            PublishedProtocols protocols) {
         boolean iface = owner.shape() == SourceLibrarySymbols.Shape.INTERFACE;
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
         var superclass = object.superclass() == null ? "" : " extends " + type(object.superclass());
         var parentTypes = new ArrayList<>(owner.physicalParents().stream().map(this::logicalType).toList());
-        if (reifiedLibraryOwner) parentTypes.add(reference("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType"));
         var parents = parentTypes.isEmpty() ? "" : (iface ? " extends " : " implements ") + String.join(", ", parentTypes);
         var kind = iface ? "interface " : object.abstractClass() ? "abstract class " : "final class ";
         line(visibility(owner.shared()) + kind + declaration + superclass + parents + " {", object.location());
         emitCondition();
         if (!iface) {
+            emitRuntimeProtocolDefaults(owner, protocols);
             boolean singleton = object.singleton() != null;
             var constructor = owner.constructor();
             var parameters = new ArrayList<String>();
             for (int i = 0; i < object.parameters().size(); i++)
                 parameters.add(logicalType(constructor.get(i).type()) + " " + object.parameters().get(i).binding());
-            var descriptors = new ArrayList<String>();
-            if (reifiedLibraryOwner) {
-                var type = reference("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor");
-                for (int i = 0; i < owner.variables().size(); i++) {
-                    var binding = "$reified$" + i;
-                    descriptors.add(binding);
-                    line("private final " + type + " " + binding + ";", object.location());
-                }
-                line("@Override public " + type + " $getType$() { return " + type + ".klass(" + owner.name()
-                        + ".class, " + String.join(", ", descriptors) + "); }", object.location());
-                parameters.addAll(0, descriptors.stream().map(binding -> type + " " + binding).toList());
-            }
-            objectConstructor(object, owner.name(), singleton ? "private " : visibility(owner.shared()), parameters, descriptors);
+            objectConstructor(object, owner.name(), singleton ? "private " : visibility(owner.shared()), parameters);
             for (var state : object.state())
                 if (state.getter() != null) libraryMember(state.getter(), false);
             if (object.singleton() instanceof FirstAccessObject first)
@@ -254,9 +217,7 @@ final class JavaEmitter {
         }
         streamAbsence(object);
         for (var member : object.members())
-            libraryMember(member, iface, owner, library.companions().contains(owner.binaryName()));
-        for (var defaults : library.defaults().getOrDefault(owner.binaryName(), List.of()))
-            libraryDefaultOverloads(defaults);
+            libraryMember(member, iface);
         for (var closure : closures) {
             if (nativeCallableSlots != null && closure.signature().binding().equals(PUBLIC_UNARY_CALLABLE))
                 publicFixedClosure(closure, true);
@@ -271,6 +232,41 @@ final class JavaEmitter {
         }
         line("}", null);
     }
+    private void emitRuntimeProtocolDefaults(SourceLibrarySymbols.DeclarationShape owner, PublishedProtocols protocols) {
+        for (var parent : owner.physicalParents()) {
+            var companion = protocols.companion(parent.erasure());
+            if (companion == null) continue;
+            var implementation = reference(companion.owner());
+            var descriptor = reference(LanguageRuntime.TYPE_DESCRIPTOR);
+            var companionType = implementation + "<" + owner.name() + ">";
+            var field = companion.accessor();
+            line("private final " + companionType + " " + field + " = new " + implementation + "<>("
+                    + descriptor + ".klass(" + owner.name() + ".class), this);", null);
+            line("@Override public " + companionType + " " + companion.accessor() + "() { return " + field + "; }", null);
+            for (var method : companion.defaults()) {
+                var arguments = new ArrayList<String>();
+                var parameters = new ArrayList<String>();
+                for (int i = 0; i < method.arguments().size(); i++) {
+                    var kind = method.arguments().get(i);
+                    var parameter = kind.equals(new Reference(parent.erasure())) ? owner.name() : type(kind);
+                    arguments.add("argument" + i);
+                    parameters.add(parameter + " " + arguments.getLast());
+                }
+                boolean refined = library.implementations().values().stream().anyMatch(member ->
+                        member.owner().equals(owner.binaryName()) && member.javaName().equals(method.name())
+                                && member.parameters().size() == parameters.size());
+                if (refined) continue;
+                var result = method.result().equals(new Reference(parent.erasure())) ? owner.name() : type(method.result());
+                line("@Override public " + result + " " + method.name() + "(" + String.join(", ", parameters)
+                        + ") { return " + field + "." + method.name() + "(" + String.join(", ", arguments) + "); }", null);
+            }
+            if (companion.binarySet()) {
+                line("@Override public boolean set$bit(long index) { return " + field + ".set$bit(index); }", null);
+                line("@Override public " + owner.name() + " set(long index) { return set(index, set$bit(index)); }", null);
+            }
+        }
+    }
+
     private String librarySlot(String binding) {
         return library == null || binding.equals(STREAM_PERMITS_EMPTY) ? binding
                 : Objects.requireNonNull(library.slots().get(binding), "Unlinked public member " + binding);
@@ -286,7 +282,7 @@ final class JavaEmitter {
     private void publicFixedClosure(Closure closure, boolean nested) {
         var at = closure.location();
         var result = closure.body().result();
-        var boxed = result == Kind.BOOLEAN ? reference(LanguageRuntime.BOOLEAN) : type(result);
+        var boxed = reference(UpstreamCallable.box(result));
         var inputs = closure.body().parameters();
         if (nativeCallableSlots.methods().stream().filter(slot -> slot.acceptsFixedArity(inputs.size())).count() != 1)
             throw new IllegalStateException("No unique native Callable slot for the checked closure arity");
@@ -306,13 +302,13 @@ final class JavaEmitter {
             for (int i = 0; i < slot.parameters().size(); i++) {
                 var name = "argument" + i;
                 input.add(slot.parameters().get(i) + " " + name);
-                if (slot.acceptsFixedArity(inputs.size())) recovered.add("(" + type(inputs.get(i).type()) + ")(" + name + ")");
+                if (slot.acceptsFixedArity(inputs.size())) recovered.add(erasedUnbox(inputs.get(i).type(), name));
             }
             var output = slot.result().equals("short") ? slot.result() : boxed;
             line("@Override public " + output + " " + slot.name() + "(" + String.join(", ", input) + ") {", at);
             if (slot.acceptsFixedArity(inputs.size())) {
                 line("var result = $invoke(" + String.join(", ", recovered) + ");", at);
-                line("return " + (result == Kind.BOOLEAN ? erasedBox(result, "result") : "result") + ";", at);
+                line("return " + erasedBox(result, "result") + ";", at);
             } else if (slot.result().equals("short")) {
                 line("return -1;", at);
             } else {
@@ -385,8 +381,6 @@ final class JavaEmitter {
 
     private String directTarget(String binding) {
         if (library == null) return binding;
-        var method = library.functions().get(binding);
-        if (method != null) return reference(method.owner().binaryName()) + "." + method.signature().javaName();
         return reference(Objects.requireNonNull(library.values().get(binding)).binaryName()) + ".get_";
     }
 
@@ -422,11 +416,6 @@ final class JavaEmitter {
     }
 
     private void libraryMember(Function function, boolean iface) {
-        libraryMember(function, iface, null, false);
-    }
-
-    private void libraryMember(Function function, boolean iface, SourceLibrarySymbols.DeclarationShape owner,
-            boolean companion) {
         var shape = Objects.requireNonNull(library.implementations().get(function.implementation()));
         var parameters = new ArrayList<String>();
         var recoveries = new ArrayList<String>();
@@ -445,23 +434,6 @@ final class JavaEmitter {
         var prefix = shape.shared() ? "public " : "private ";
         boolean implemented = function.bodyKind() != BodyKind.ABSTRACT;
         if (iface && implemented) prefix += "default ";
-        if (companion && iface && implemented) {
-            var inputs = new ArrayList<String>();
-            inputs.add("this");
-            for (var parameter : function.parameters()) inputs.add(parameter.binding());
-            var call = owner.name() + "$impl." + shape.javaName() + "(" + String.join(", ", inputs) + ");";
-            var exposed = new ArrayList<String>();
-            for (int i = 0; i < function.parameters().size(); i++)
-                exposed.add(logicalType(shape.parameters().get(i)) + " " + function.parameters().get(i).binding());
-            line(prefix + logicalType(shape.result()) + " " + shape.javaName() + "(" + String.join(", ", exposed)
-                    + ") { " + (function.result() == Kind.VOID ? "" : "return ") + call + " }", function.location());
-            return;
-        }
-        if (companion && !iface) {
-            var variables = owner.variables().stream().map(SourceLibrarySymbols.TypeVariable::name).toList();
-            parameters.addFirst(SourceLibrarySymbols.applied(owner.name(), variables) + " $self");
-            prefix += "static " + SourceLibrarySymbols.applied("", variables) + " ";
-        }
         var result = shape.result();
         boolean erasedResult = !result.javaName().equals(result.erasure());
         if (!recoveries.isEmpty() || erasedResult) line("@SuppressWarnings(" + quote("unchecked") + ")", function.location());
@@ -472,86 +444,6 @@ final class JavaEmitter {
         if (erasedResult) genericReturn = logicalType(result);
         functionBody(function, signature, iface, recoveries);
         genericReturn = null;
-    }
-
-    private void libraryCompanion(ObjectType object, SourceLibrarySymbols.DeclarationShape owner) {
-        publicOwner = owner.binaryName();
-        var name = owner.name() + "$impl";
-        line(visibility(owner.shared()) + "final class " + SourceLibrarySymbols.applied(name, owner.variables().stream()
-                .map(SourceLibrarySymbols.TypeVariable::name).toList()) + " {", object.location());
-        line("private " + name + "() {}", null);
-        emitCondition();
-        instance = "$self";
-        companionSelf = owner.binaryName();
-        companionSupertypes = librarySupertypes(owner);
-        for (var member : object.members())
-            if (member.bodyKind() != BodyKind.ABSTRACT) libraryMember(member, false, owner, true);
-        companionSelf = null;
-        companionSupertypes = Set.of();
-        instance = "this";
-        line("}", null);
-    }
-
-    private Set<String> librarySupertypes(SourceLibrarySymbols.DeclarationShape owner) {
-        var known = new TreeSet<String>();
-        var pending = new ArrayDeque<SourceLibrarySymbols.DeclarationShape>();
-        pending.add(owner);
-        while (!pending.isEmpty()) {
-            var next = pending.removeFirst();
-            if (!known.add(next.binaryName())) continue;
-            for (var parent : next.parents())
-                library.objects().values().stream().filter(candidate -> candidate.binaryName().equals(parent.erasure()))
-                        .findFirst().ifPresent(pending::addLast);
-        }
-        return Set.copyOf(known);
-    }
-
-    private void libraryDefaultOverloads(SourceLibrarySymbols.DefaultArguments defaults) {
-        var method = defaults.signature();
-        var parameters = method.parameters();
-        for (int arity = defaults.required(); arity < parameters.size(); arity++) {
-            var provided = new ArrayList<String>();
-            var names = new ArrayList<String>();
-            for (int i = 0; i < arity; i++) {
-                var name = "$arg" + i;
-                provided.add(logicalType(parameters.get(i)) + " " + name);
-                names.add(name);
-            }
-            line("public default " + logicalType(method.result()) + " " + method.javaName()
-                    + "(" + String.join(", ", provided) + ") {", null);
-            for (int i = arity; i < parameters.size(); i++) {
-                var name = "$arg" + i;
-                line("var " + name + " = " + defaults.providers().get(i - defaults.required())
-                        + "(" + String.join(", ", names) + ");", null);
-                names.add(name);
-            }
-            line((method.result().javaName().equals("void") ? "" : "return ") + method.javaName()
-                    + "(" + String.join(", ", names) + ");", null);
-            line("}", null);
-        }
-    }
-    private void libraryFunction(Function function, SourceLibrarySymbols.PublishedFunction exported) {
-        var owner = exported.owner();
-        var signature = exported.signature();
-        var at = function.location();
-        line(visibility(owner.shared()) + "final class " + owner.name() + " {", at);
-        emitCondition();
-        line("private " + owner.name() + "() {}", at);
-        var parameters = new ArrayList<String>();
-        for (int i = 0; i < function.parameters().size(); i++)
-            parameters.add(logicalType(signature.parameters().get(i)) + " " + function.parameters().get(i).binding());
-        var typeParameters = exported.typeParameters().isEmpty() ? ""
-                : "<" + String.join(", ", exported.typeParameters()) + "> ";
-        var variableTypes = new java.util.HashMap<Variable, SourceLibrarySymbols.TypeUse>();
-        if (function.result() instanceof Variable variable) variableTypes.put(variable, signature.result());
-        for (int i = 0; i < function.parameters().size(); i++)
-            if (function.parameters().get(i).type() instanceof Variable variable)
-                variableTypes.put(variable, signature.parameters().get(i));
-        libraryVariables = variableTypes;
-        functionBody(function, visibility(owner.shared()) + "static " + typeParameters
-                + logicalType(signature.result()) + " " + signature.javaName() + "(" + String.join(", ", parameters) + ")", false);
-        libraryVariables = Map.of();
-        line("}", null);
     }
 
     private void libraryValue(TopLevelValue value, SourceLibrarySymbols.DeclarationShape owner) {
@@ -810,10 +702,6 @@ final class JavaEmitter {
     }
 
     private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters) {
-        objectConstructor(object, name, visibility, parameters, List.of());
-    }
-
-    private void objectConstructor(ObjectType object, String name, String visibility, List<String> parameters, List<String> descriptors) {
         for (var state : object.state())
             line("private " + (state.mutable() ? "" : "final ") + type(state.type()) + " " + state.field() + ";", state.location());
         line(visibility + name + "(" + String.join(", ", parameters) + ") {", object.location());
@@ -823,8 +711,6 @@ final class JavaEmitter {
             var arguments = invocation.arguments().stream().map(arg -> mapped(arg, expression(arg))).toList();
             line("super(" + String.join(", ", arguments) + ");", invocation.location());
         }
-        for (var descriptor : descriptors)
-            line("this." + descriptor + " = " + descriptor + ";", object.location());
         statements(object.initializer());
         line("}", null);
     }
@@ -1277,38 +1163,7 @@ final class JavaEmitter {
         return mapped(access, expression);
     }
 
-    private String libraryArguments(String slot, List<Expr> inputs) {
-        var signature = library.publicSlots().get(slot);
-        if (signature == null) return arguments(inputs);
-        var result = new ArrayList<String>();
-        for (int i = 0; i < inputs.size(); i++) {
-            var value = inputs.get(i);
-            var parameter = signature.parameters().get(i);
-            var emitted = expression(value);
-            if (value.type() == Kind.ERASED && parameter.references().isEmpty()
-                    && (parameter.javaName().equals(parameter.erasure())
-                        || signature.owner().equals(publicOwner) && parameter.erasure().equals("java.lang.Object")))
-                emitted = "(" + logicalType(parameter) + ") (" + emitted + ")";
-            result.add(emitted);
-        }
-        return String.join(", ", result);
-    }
-
-    private String memberReceiver(Expr receiver) {
-        if (companionSelf != null) {
-            var value = receiver;
-            while (value instanceof CastExpr cast && cast.type() instanceof Reference
-                    && companionSupertypes.contains(type(cast.type()))) value = cast.operand();
-            if (value instanceof ThisExpr self && type(self.type()).equals(companionSelf))
-                return "((" + companionSelf + ") " + instance + ")";
-        }
-        return expression(receiver);
-    }
-    private Map<Variable, SourceLibrarySymbols.TypeUse> libraryVariables = Map.of();
-
     private String type(Kind k) {
-        var declared = libraryVariables.get(k);
-        if (declared != null) return logicalType(declared);
         // A private implementation signature allows a call in a Java throw
         // statement. The checked Ceylon body exits before any value can return.
         if (k == NonReturning.INSTANCE) return reference("java.lang.RuntimeException");
@@ -1639,8 +1494,8 @@ final class JavaEmitter {
             case PlatformAccess x -> platformAccess(x);
             case MemberCall x -> {
                 var binding = librarySlot(x.binding());
-                var call = "(" + memberReceiver(x.receiver()) + ")." + binding + "("
-                        + (library == null ? arguments(x.arguments()) : libraryArguments(x.binding(), x.arguments())) + ")";
+                var call = "(" + expression(x.receiver()) + ")." + binding + "("
+                        + arguments(x.arguments()) + ")";
                 if (x.type().equals(x.storedResult())) yield mapped(x, call);
                 if (numeric(x.type())) {
                     var number = publicNumericBox(x.type());

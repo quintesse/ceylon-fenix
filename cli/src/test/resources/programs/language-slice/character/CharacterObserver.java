@@ -34,7 +34,16 @@ public final class CharacterObserver {
         }
     }
 
-    private record Step(long value) implements Enumerable<Step> {
+    private static final class Step implements Enumerable<Step> {
+        private final long value;
+        private final ceylon.language.Enumerable$impl<Step> defaults =
+                new ceylon.language.Enumerable$impl<>(TypeDescriptor.klass(Step.class), this);
+        Step(long value) { this.value = value; }
+        long value() { return value; }
+        public ceylon.language.Enumerable$impl<Step> $ceylon$language$Enumerable$impl() { return defaults; }
+        public Step getSuccessor() { return defaults.getSuccessor(); }
+        public Step getPredecessor() { return defaults.getPredecessor(); }
+        public long offsetSign(Step other) { return defaults.offsetSign(other); }
         public Step neighbour(long offset) { return new Step(value + offset); }
         public long offset(Step other) { return value - other.value; }
     }
@@ -58,7 +67,7 @@ public final class CharacterObserver {
         require(value.hashCode() == second.hashCode() && value.hashCode() == 128512
                 && !value.equals(Character.instance(128513)), "value hash and inequality");
         require(value.$getType$() == Character.$TypeDescriptor$
-                && value.$getType$().getKlass() == Character.class && value.$getType$().arguments().isEmpty(),
+                && value.$getType$().equals(TypeDescriptor.klass(Character.class)),
                 "closed descriptor owner");
         require(Character.class.isAnnotationPresent(FinalAnnotation$annotation$.class), "final annotation");
         require(producer.next() == null && producer.next() == finished_.get_() && producer.next() == finished_.get_()
@@ -71,8 +80,8 @@ public final class CharacterObserver {
         require(ordered.compare(next) == smaller_.get_() && ordered.compare(second) == equal_.get_(), "generic ordering");
         require(enumerated.offset(next) == -1 && enumerated.offsetSign(next) == -1 && ordinal.getSuccessor().equals(next),
                 "generic enumeration");
-        require(Character.class.getMethod("compare", Object.class).isBridge()
-                && Character.class.getMethod("offset", Object.class).isBridge(), "javac bridges");
+        require(Character.class.getMethod("compare", Comparable.class).isBridge()
+                && Character.class.getMethod("offset", Enumerable.class).isBridge(), "javac bridges");
         var step = new Step(5);
         Enumerable<Step> defaulted = step;
         require(defaulted.getSuccessor().value() == 6 && defaulted.getPredecessor().value() == 4

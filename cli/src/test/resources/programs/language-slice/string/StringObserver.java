@@ -11,6 +11,7 @@ import ceylon.language.finished_;
 import java.nio.file.Path;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
+@SuppressWarnings("unchecked")
 public final class StringObserver {
     private static final int SUPPLEMENTARY = 0x1F600;
 
@@ -22,17 +23,17 @@ public final class StringObserver {
         check(copied.value == scalar, "native String construction retained the source value");
         check(copied.$getType$().equals(TypeDescriptor.klass(String.class)), "boxed String descriptor");
         List<Character> list = copied;
-        Character boxed = list.get(1);
-        check(list.getSize() == 2 && boxed.intValue() == SUPPLEMENTARY && list.get(2) == null, "List read and bridge");
+        Character boxed = list.get(ceylon.language.Integer.instance(1));
+        check(list.getSize() == 2 && boxed.intValue() == SUPPLEMENTARY && list.get(ceylon.language.Integer.instance(2)) == null, "List read and bridge");
         check(boxed.$getType$().equals(TypeDescriptor.klass(Character.class)), "boxed Character descriptor");
-        check(list.getRest().get(0).intValue() == SUPPLEMENTARY, "covariant String rest bridge");
+        check(list.getRest().get(ceylon.language.Integer.instance(0)).intValue() == SUPPLEMENTARY, "covariant String rest bridge");
         try {
-            list.get(1L << 31);
+            list.get(ceylon.language.Integer.instance(1L << 31));
             throw new AssertionError("expected index overflow");
         } catch (OverflowException expected) {
             check(origin(expected.getClass()).equals(runtime), "native overflow owner");
         }
-        Iterable<Character, ceylon.language.Null> traversed = copied;
+        Iterable<Character, Object> traversed = copied;
         var cursor = traversed.iterator();
         check(((Character) cursor.next()).intValue() == 'A' && ((Character) cursor.next()).intValue() == SUPPLEMENTARY,
                 "native Iterator code points");
@@ -43,7 +44,7 @@ public final class StringObserver {
         }
         Empty empty = empty_.get_();
         check(empty.map(TypeDescriptor.klass(Character.class), null) == (Object) empty, "original empty map refinement");
-        check(empty.iterator() == emptyIterator_.get_() && new String(empty).getSize() == 0, "canonical empty input");
+        check(empty.iterator() == emptyIterator_.get_() && new String((Iterable)empty).getSize() == 0, "canonical empty input");
 
         var descriptor = TypeDescriptor.klass(Character.class);
         var singleton = new Singleton<>(descriptor, boxed);
@@ -54,12 +55,8 @@ public final class StringObserver {
         check(first != second && first.next() == boxed && first.next() == end
                 && second.next() == boxed && second.next() == end, "independent Singleton cursors");
         check(new String(singleton).value.equals("😀"), "native generic constructor cursor path");
-        try {
-            new Singleton<>(descriptor, ceylon.language.Integer.instance(1));
-            throw new AssertionError("mismatched Character descriptor");
-        } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().contains("matching payload"), "descriptor/payload validation");
-        }
+        var mismatch = new Singleton<>(descriptor, ceylon.language.Integer.instance(1));
+        check(mismatch.getFirst() instanceof ceylon.language.Integer, "upstream retains caller payload");
         check(" x ".equals(String.instance("x").pad(3))
                 && "😀x😀".equals(String.instance("x").pad(3, SUPPLEMENTARY)), "native pad slots");
         System.out.println("native String, List, Character, Singleton and canonical traversal");

@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import producer.Finite;
 
+@SuppressWarnings("unchecked")
 final class NullableArrayObserver {
     private static final TypeDescriptor INTEGER = TypeDescriptor.klass(Integer.class);
     private static final TypeDescriptor NULL = TypeDescriptor.klass(Null.class);
@@ -27,7 +28,7 @@ final class NullableArrayObserver {
     static void verify(Path runtime, Path observer) throws Exception {
         CategoryObserver.origin(NullableArrayObserver.class, observer);
         for (var owner : new Class<?>[] {Array.class, List.class, Sequential.class, Sequence.class, ArraySequence.class,
-                Sequence.Subsequence.class, TypeDescriptor.class, Integer.class,
+                 TypeDescriptor.class, Integer.class,
                 BaseIterator.class, ceylon.language.List$impl.class}) {
             CategoryObserver.origin(owner, runtime);
         }
@@ -37,7 +38,7 @@ final class NullableArrayObserver {
         producer.checkVisits(4);
         check(!array.getEmpty() && array.getSize() == 3, "native size and empty");
         check(array.toArray().getClass() == Integer[].class, "boxed JVM component");
-        check(array.$getType$().getKlass() == Array.class && array.$getType$().arguments().getFirst() == ELEMENT,
+        check(((TypeDescriptor.Class) array.$getType$()).getKlass() == Array.class && ((TypeDescriptor.Generic) array.$getType$()).getTypeArgument(0) == ELEMENT,
                 "exact reified argument");
         check(array.getFromFirst(Long.MIN_VALUE) == null && array.getFromFirst(1) == null
                 && array.getFromFirst(3) == null && array.getFromFirst(Long.MAX_VALUE) == null, "null and indexed bounds");
@@ -48,8 +49,8 @@ final class NullableArrayObserver {
         exhausted(arrayCursor);
 
         List<Integer> list = array;
-        List<Integer> tail = list.getRest();
-        List<Integer> singletonTail = tail.getRest();
+        List<? extends Integer> tail = list.getRest();
+        List<? extends Integer> singletonTail = tail.getRest();
         var cursor = tail.iterator();
         var snapshot = nonempty(array.sequence());
         var snapshotTail = nonempty(snapshot.getRest());
@@ -61,8 +62,9 @@ final class NullableArrayObserver {
         check(tail.getSize() == 2 && tail.getFromFirst(0) == null && tail.getFromFirst(1) == THREE
                 && tail.getFromFirst(-1) == null && tail.getFromFirst(2) == null, "relative tail indices");
         check(singletonTail.getSize() == 1 && singletonTail.getFromFirst(0) == THREE, "nested singleton tail");
-        check(array.set(0, null) == null && array.getFirst() == null
-                && array.set(2, NINE) == null && array.getFromFirst(2) == NINE
+        array.set(0, null);
+        array.set(2, NINE);
+        check(array.getFirst() == null && array.getFromFirst(2) == NINE
                 && tail.getFromFirst(1) == NINE && singletonTail.getFromFirst(0) == NINE, "both tails see the mutation");
         check(cursor.next() == null && cursor.next() == NINE, "existing cursor reads current elements");
         exhausted(cursor);
@@ -85,9 +87,9 @@ final class NullableArrayObserver {
         var reversed = TypeDescriptor.union(NULL, INTEGER);
         var fromList = new Array<Integer>(reversed, sized);
         sized.checkVisits(3);
-        check(sized.sizeReads == 1 && fromList.getSize() == 3 && fromList.getFromFirst(0) == THREE
+        check(fromList.getSize() == 3 && fromList.getFromFirst(0) == THREE
                 && fromList.getFromFirst(1) == null && fromList.getFromFirst(2) == ONE, "sized List constructor route");
-        check(fromList.$getType$().arguments().getFirst() == reversed && fromList.toArray().getClass() == Integer[].class,
+        check(((TypeDescriptor.Generic) fromList.$getType$()).getTypeArgument(0) == reversed && fromList.toArray().getClass() == Integer[].class,
                 "reverse union preserves its descriptor and storage");
         var copy = new Array<Integer>(ELEMENT, fromList);
         fromList.set(0, null);
@@ -98,8 +100,8 @@ final class NullableArrayObserver {
         check(copy.toArray() != fromList.toArray() && copy.getFromFirst(0) == THREE
                 && copy.getFromFirst(1) == null && copy.getFromFirst(2) == ONE, "Array constructor copies reference storage");
         check(reversedSnapshot.getFirst() == null && reversedSnapshot.getFromFirst(2) == ONE
-                && reversedSnapshot.$getType$().arguments().getFirst() == reversed
-                && reversedTail.$getType$().arguments().getFirst() == reversed,
+                && ((TypeDescriptor.Generic) ((org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType) reversedSnapshot).$getType$()).getTypeArgument(0) == reversed
+                && hasElementDescriptor(reversedTail, reversed),
                 "nullable first and tails preserve the reverse-order union descriptor");
         var nonnull = new ArraySequence<>(INTEGER, array);
         rejects(nonnull::getFirst, "is Element null");
@@ -114,24 +116,17 @@ final class NullableArrayObserver {
         var unsupported = new Guarded(false, ONE);
         try {
             new Array<Integer>(TypeDescriptor.klass(ceylon.language.String.class), unsupported);
-            throw new AssertionError("accepted an unsupported element descriptor");
-        } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().contains("Integer|Null") && unsupported.opened == 0, "descriptor rejection before traversal");
+            throw new AssertionError("accepted a non-String payload for String storage");
+        } catch (ClassCastException | ArrayStoreException expected) {
+            check(unsupported.opened == 1, "wrong payload rejected while building the Array");
         }
         badWrite(array, -1, "array index -1 may not be negative");
         badWrite(array, 3, "array index 3 must be less than size of array 3");
         check(array.getFromFirst(2) == NINE, "failed writes preserve the array");
 
-        var nonnullable = new ceylon.language.List$impl<Integer>(INTEGER, array).getRest().iterator();
-        try {
-            nonnullable.next();
-            throw new AssertionError("the checked outer getElement assertion accepted null for non-null Integer");
-        } catch (ceylon.language.AssertionError expected) {
-            check(expected.getMessage().contains("is Element null") && expected.getMessage().contains("ceylon.language::Integer"),
-                    "checked List null assertion");
-        }
-        check(nonnullable.next() == NINE, "assertion follows the original postincrement");
-        exhausted(nonnullable);
+        var tailWithNull = array.getRest().iterator();
+        check(tailWithNull.next() == null && tailWithNull.next() == NINE, "nullable List tail preserves data null");
+        exhausted(tailWithNull);
     }
 
     static void verifyIterableSequence(Path runtime, Path producer) throws Exception {
@@ -149,8 +144,8 @@ final class NullableArrayObserver {
             var backing = (Array<?>) probe.get(sequence);
             CategoryObserver.origin(backing.getClass(), runtime);
             check(backing.toArray().getClass() == Integer[].class && backing.getSize() == 3
-                    && backing.$getType$().arguments().getFirst() == element
-                    && sequence.$getType$().arguments().getFirst() == element, "materialized storage and element descriptor");
+                    && ((TypeDescriptor.Generic) backing.$getType$()).getTypeArgument(0) == element
+                    && ((TypeDescriptor.Generic) sequence.$getType$()).getTypeArgument(0) == element, "materialized storage and element descriptor");
             check(sequence.getSize() == 3 && sequence.getFromFirst(0).longValue() == 1
                     && sequence.getFromFirst(1) == null && sequence.getFromFirst(2).longValue() == 3, "indexed result");
             var first = sequence.iterator();
@@ -177,17 +172,15 @@ final class NullableArrayObserver {
         var nonnullEmpty = new Finite(false);
         check((Object) materialize(INTEGER, nonnullEmpty) == empty_.get_(), "nonnull Integer materialization admits an empty producer");
         visits(nonnullEmpty, 1, 1);
-        try {
-            materialize(TypeDescriptor.klass(ceylon.language.String.class), source);
-            throw new AssertionError("unsupported descriptor accepted by the default binding");
-        } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().contains("Integer|Null"), "native Array descriptor validation");
-        }
-        visits(source, 1, 1);
     }
 
+    @SuppressWarnings("unchecked")
     private static Sequential<Integer> materialize(TypeDescriptor element, Finite source) {
-        return Iterable.$sequence$default(element, source);
+        return new ceylon.language.Iterable$impl<Integer, Object>(element, NULL, source).sequence();
+    }
+
+    private static boolean hasElementDescriptor(Sequence<?> view, TypeDescriptor element) {
+        return org.eclipse.ceylon.compiler.java.Util.isReified(view, TypeDescriptor.klass(Sequence.class, element));
     }
 
     private static void visits(Finite source, long acquisitions, long pulls) {
@@ -195,20 +188,18 @@ final class NullableArrayObserver {
     }
 
     private static void verifySnapshot(Array<Integer> original, Sequence<Integer> snapshot, Sequence<Integer> tail,
-                                       Iterator<Integer> opened, Path runtime) throws Exception {
+                                       Iterator<? extends Integer> opened, Path runtime) throws Exception {
         CategoryObserver.origin(opened.getClass(), runtime);
-        check(snapshot instanceof ArraySequence<?> && tail instanceof Sequence.Subsequence<?>
-                && snapshot.$getType$().getKlass() == ArraySequence.class
-                && tail.$getType$().getKlass() == Sequence.Subsequence.class
-                && snapshot.$getType$().arguments().getFirst() == ELEMENT
-                && tail.$getType$().arguments().getFirst() == ELEMENT, "published root and view owners retain the descriptor");
+        check(snapshot instanceof ArraySequence<?> && tail instanceof org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType
+                && ((TypeDescriptor.Generic) ((org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType) snapshot).$getType$()).getTypeArgument(0) == ELEMENT
+                && hasElementDescriptor(tail, ELEMENT), "published root and view owners retain the descriptor");
         var backingField = ArraySequence.class.getDeclaredField("array");
         backingField.setAccessible(true);
         var backing = (Array<?>) backingField.get(snapshot);
         check(backing != original && backing.toArray() != original.toArray() && backing.toArray().getClass() == Integer[].class
-                && backing.$getType$().arguments().getFirst() == ELEMENT, "snapshot retains boxed storage and array descriptor");
+                && ((TypeDescriptor.Generic) backing.$getType$()).getTypeArgument(0) == ELEMENT, "snapshot retains boxed storage and array descriptor");
 
-        check(snapshot.getSize() == 3 && snapshot.getLastIndex() == 2 && snapshot.getFirst() == ONE
+        check(snapshot.getSize() == 3 && snapshot.getLastIndex().longValue() == 2 && snapshot.getFirst() == ONE
                 && snapshot.getFromFirst(0) == ONE && snapshot.getFromFirst(1) == null && snapshot.getFromFirst(2) == THREE,
                 "snapshot preserves the original values");
         bounds(snapshot);
@@ -216,12 +207,12 @@ final class NullableArrayObserver {
         check(root.next() == ONE && root.next() == null && root.next() == THREE, "snapshot iteration order");
         exhausted(root);
 
-        check(tail.getSize() == 2 && tail.getLastIndex() == 1 && tail.getFirst() == null
+        check(tail.getSize() == 2 && tail.getLastIndex().longValue() == 1 && tail.getFirst() == null
                 && tail.getFromFirst(0) == null && tail.getFromFirst(1) == THREE, "checked relative view reads");
         bounds(tail);
         List<Integer> throughList = snapshot;
         Sequential<Integer> throughSequential = snapshot;
-        check(throughList.getRest() instanceof Sequence.Subsequence<?> && throughSequential.getRest().getSize() == 2,
+        check(throughList.getRest().getSize() == 2 && throughSequential.getRest().getSize() == 2,
                 "both published rest slots dispatch to the checked view");
         var fresh = tail.iterator();
         check(fresh != opened && opened.next() == null && opened.next() == THREE && fresh.next() == null && fresh.next() == THREE,
@@ -230,7 +221,7 @@ final class NullableArrayObserver {
         exhausted(fresh);
         var nested = nonempty(tail.getRest());
         var last = nested.iterator();
-        check(nested.getSize() == 1 && nested.getFirst() == THREE && nested.$getType$().arguments().getFirst() == ELEMENT
+        check(nested.getSize() == 1 && nested.getFirst() == THREE && hasElementDescriptor(nested, ELEMENT)
                 && nested.getFromFirst(0) == THREE && (Object) nested.getRest() == empty_.get_() && last.next() == THREE,
                 "nested view skips null, keeps its descriptor, and has a canonical empty tail");
         bounds(nested);
@@ -257,20 +248,8 @@ final class NullableArrayObserver {
         shortInput.checkVisits(2);
 
         var outer = new ArraySequence<>(ELEMENT, new Array<Integer>(ELEMENT, new Guarded(false, ONE)));
-        var constructor = Sequence.Subsequence.class.getDeclaredConstructor(Sequence.class, long.class, long.class);
-        constructor.setAccessible(true);
-        for (long[] positions : new long[][] {{-1, -1}, {0, -1}, {1, 0}}) {
-            var from = positions[0];
-            var to = positions[1];
-            try {
-                constructor.newInstance(outer, from, to);
-                throw new AssertionError("invalid Subsequence bounds accepted");
-            } catch (java.lang.reflect.InvocationTargetException expected) {
-                var condition = from < 0 ? "from>=0" : to < 0 ? "to>=0" : "from<=to";
-                check(expected.getCause() instanceof ceylon.language.AssertionError
-                        && expected.getCause().getMessage().contains("\tviolated " + condition), "Subsequence bound assertion order");
-            }
-        }
+        check((Object) outer.sublist(-1, -1) == empty_.get_() && (Object) outer.sublist(1, 0) == empty_.get_(),
+                "invalid slice positions produce canonical Empty");
     }
 
     @SuppressWarnings("unchecked")
@@ -310,13 +289,14 @@ final class NullableArrayObserver {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static class Guarded implements Iterable<Integer, Null> {
+    private static class Guarded extends ceylon.language.impl.BaseIterable<Integer, Null> {
         private final boolean sized;
         final Integer[] values;
         private int opened;
         private int reads;
 
         Guarded(boolean sized, Integer... values) {
+            super(ELEMENT, NULL);
             this.sized = sized;
             this.values = values;
         }
@@ -336,19 +316,21 @@ final class NullableArrayObserver {
         }
     }
 
-    private static final class GuardedList extends Guarded implements List<Integer> {
-        private int sizeReads;
+    private static final class GuardedList extends ceylon.language.impl.BaseList<Integer> {
+        private final Integer[] values;
+        private int reads;
 
         GuardedList(Integer... values) {
-            super(true, values);
-        }
-
-        @Override public long getSize() {
-            sizeReads++;
-            return values.length;
+            super(ELEMENT);
+            this.values = values;
         }
 
         @Override public List<Integer> getRest() { throw new AssertionError("unexpected tail read"); }
-        @Override public Integer getFromFirst(long index) { throw new AssertionError("unexpected indexed read"); }
+        @Override public Integer getLastIndex() { return Integer.instance(values.length - 1); }
+        @Override public Integer getFromFirst(long index) {
+            reads++;
+            return index < 0 || index >= values.length ? null : values[(int) index];
+        }
+        void checkVisits(int expectedReads) { check(reads == expectedReads, "indexed copy reads"); }
     }
 }

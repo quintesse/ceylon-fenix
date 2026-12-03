@@ -3,6 +3,7 @@ import ceylon.language.ParseException;
 import ceylon.language.false_;
 import ceylon.language.true_;
 import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
 public final class ObserveNativeTruth {
     private static void must(boolean condition) {
@@ -23,7 +24,7 @@ public final class ObserveNativeTruth {
         catch (ceylon.language.AssertionError thrown) {
             must("null argument in native code".equals(thrown.getMessage()));
         }
-        must(yes.$getType$().getKlass() == true_.class && no.$getType$().getKlass() == false_.class);
+        must(((TypeDescriptor.Class) yes.$getType$()).getKlass() == true_.class && ((TypeDescriptor.Class) no.$getType$()).getKlass() == false_.class);
         System.out.println("true and false retain native identity and original parse outcomes");
     }
 }

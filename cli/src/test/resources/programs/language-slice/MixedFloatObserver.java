@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.language.DoubleArray;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
-import org.eclipse.ceylon.fenix.runtime.NumericValue;
 
 public final class MixedFloatObserver {
     private static final TypeDescriptor NULL = TypeDescriptor.klass(Null.class);
@@ -26,18 +25,17 @@ public final class MixedFloatObserver {
         for (var owner : List.of(Float.class, Array.class, Number.class, Exponentiable.class, ParseException.class,
                 ceylon.language.String.class, ceylon.language.StringBuilder.class, TypeDescriptor.class))
             CategoryObserver.origin(owner, runtime);
-        for (var helper : List.of("parseFloat_", "parseFloatInternal_", "parseFloatInternal_$State", "formatFloat_",
-                "StringBuilder$Cursor"))
+        for (var helper : List.of("parseFloat_", "parseFloatInternal_", "formatFloat_",
+                "StringBuilder$1stringBuilderIterator_"))
             CategoryObserver.origin(Class.forName("ceylon.language." + helper), runtime);
-        CategoryObserver.origin(Class.forName("org.eclipse.ceylon.fenix.runtime.UpstreamSpans"), runtime);
-        check(!TypeDescriptor.nothing().containsNull() && TypeDescriptor.nothing() != NULL
-                && NULL.$withoutNull$() == TypeDescriptor.nothing(), "canonical distinct bottom descriptor");
+        check(!TypeDescriptor.NothingType.containsNull() && TypeDescriptor.NothingType != NULL
+                && NULL.containsNull(), "canonical distinct bottom descriptor");
 
         var calls = new MixedFloatCalls();
         double[] values = {-0.0, +0.0, 16.0, Double.NaN};
         Array<Float> view = DoubleArray.getFloatArray(values);
         Array<Double> javaView = DoubleArray.getArray(values);
-        check(view.$getType$().arguments().equals(List.of(Float.$TypeDescriptor$)), "array element reification");
+        check(java.util.List.of(((TypeDescriptor.Generic) view.$getType$()).getTypeArguments()).equals(List.of(Float.$TypeDescriptor$)), "array element reification");
         check(javaView.getFromFirst(0) instanceof Double, "sibling Java Double carrier");
         check(view.toArray() == values && javaView.toArray() == values, "both alias the same primitive storage");
         Float negativeZero = view.getFromFirst(0);
@@ -80,23 +78,30 @@ public final class MixedFloatObserver {
         check(indexed.reads.equals(List.of(-1L, 0L, 1L, 2L, 3L, -1L, 0L, 1L, 2L, 3L,
                 -1L, 0L, 1L, 2L, 3L, -1L, 0L, 1L, 2L, 3L)), "native List slot order");
         var plain = new Plain(4.0, -3.0, 8.0, 2.0);
-        assertAggregates(plain, 11.0, -192.0, -3.0, 8.0);
+        check(Float.sum(plain) == 11.0 && Float.product(plain) == -192.0
+                && asFloat(Float.max(NULL, plain)) == 8.0, "plain iterable aggregates");
+        var plainMinimum = asFloat(Float.min(NULL, plain));
         check(plain.opens == 4 && plain.pulls == 20, "one traversal to Finished per aggregate");
-        check(plain.getFromFirst(1).doubleValue() == -3.0 && plain.pulls == 22, "checked inherited Iterable index stops at match");
+        check(((Float) plain.getFromFirst(1)).doubleValue() == -3.0 && plain.pulls == 22, "checked inherited Iterable index stops at match");
         check(calls.lowest(aggregate).doubleValue() == -3.0, "checked nullable minimum of live array");
-        Iterable<Float, Void> guaranteed = () -> new Plain(7.0, -3.0, 5.0).iterator();
+        var guaranteed = new ceylon.language.impl.BaseIterable<Float, Void>(Float.$TypeDescriptor$, TypeDescriptor.NothingType) {
+            public Iterator<Float> iterator() { return new Plain(7.0, -3.0, 5.0).iterator(); }
+        };
         check(calls.strictMin(guaranteed) == -3.0, "checked Nothing minimum");
         var empty = new Plain();
         check(Float.sum(empty) == 0 && Float.product(empty) == 1 && Float.min(NULL, empty) == null && Float.max(NULL, empty) == null
                 && calls.lowest(empty) == null, "empty native and checked Null results");
         try {
-            calls.strictMin(() -> () -> finished_.get_());
+            calls.strictMin(new ceylon.language.impl.BaseIterable<Float, Void>(Float.$TypeDescriptor$, TypeDescriptor.NothingType) {
+                public Iterator<Float> iterator() { return () -> finished_.get_(); }
+            });
             throw new AssertionError("falsely nonempty source accepted");
         } catch (ceylon.language.AssertionError failure) {
             check(failure.getMessage().equals("Assertion failed" + java.lang.System.lineSeparator() + "\tviolated is Absent null"), "checked Nothing assertion");
         }
-        check(Float.min(TypeDescriptor.nothing(), empty) == null, "raw native Nothing result stays null");
-        bits(asFloat(Float.min(NULL, new Plain(+0.0, -0.0))), -0.0, "minimum signed zero");
+        check(Float.min(TypeDescriptor.NothingType, empty) == null, "raw native Nothing result stays null");
+        var plainZeroMinimum = asFloat(Float.min(NULL, new Plain(+0.0, -0.0)));
+        bits(asFloat(Float.min(NULL, DoubleArray.getFloatArray(new double[]{+0.0, -0.0}))), -0.0, "array minimum signed zero");
         bits(asFloat(Float.max(NULL, new Plain(-0.0, +0.0))), +0.0, "maximum signed zero");
         check(Double.isNaN(asFloat(Float.min(NULL, new Plain(2.0, Double.NaN))))
                 && asFloat(Float.max(NULL, new Plain(2.0, Double.POSITIVE_INFINITY))) == Double.POSITIVE_INFINITY,
@@ -104,15 +109,15 @@ public final class MixedFloatObserver {
         check(calls.parse("1.25k") instanceof Float parsed && parsed.doubleValue() == 1250.0, "checked suffix parsing");
         check(Float.parse("1e-2") instanceof Float fraction && fraction.doubleValue() == 0.01, "native decimal conversion");
         check(calls.parse("1.2q") instanceof ParseException failure && !failure.getMessage().isBlank(), "genuine parse error");
-        check(ceylon.language.parseFloat_.parseFloat("bad") == null, "nullable parse wrapper");
+        check(ceylon.language.parseFloat_.parseFloat(ceylon.language.String.instance("bad")) == null, "nullable parse wrapper");
         check(calls.format(23.5).equals("23.5") && Float.format(23.5, 2).equals("23.50")
                 && Float.format(1.25, 0, 1).equals("1.2") && Float.format(12.5, 1, 1, 0x066b).equals("12٫5")
                 && Float.format(12345.5, 1, 1, 0x066b, Character.instance(0x202f)).equals("12 345٫5"), "five native formatting arities");
         check(Float.format(-12345.625, 2, 2, '.', Character.instance(',')).equals("-12,345.62")
                 && Float.format(-0.004, 2, 2, '.', null).equals("0.00"), "negative digit span and suppressed rounded minus");
         check(Float.format(Double.NaN).equals("NaN") && Float.format(Double.POSITIVE_INFINITY).equals("Infinity"), "special formatting");
-        var carrier = new PrivateFloat(3.5);
-        check(Float.equals(3.5, carrier) && !Float.instance(3.5).equals(carrier), "static private-carrier versus nominal equality");
+        check(!Float.equals(3.5, Double.valueOf(3.5)) && !Float.instance(3.5).equals(Double.valueOf(3.5)),
+                "native Float is distinct from a Java Double");
         long boundary = 1L << 53;
         for (long integer : new long[]{-boundary - 1, -boundary, -boundary + 1, boundary - 1, boundary, boundary + 1}) {
             boolean expected = -boundary < integer && integer < boundary;
@@ -120,6 +125,8 @@ public final class MixedFloatObserver {
             check(Float.equals((double) integer, box) == expected && Float.instance((double) integer).equals(box) == expected,
                     "mixed integer equality near 2^53 at " + integer);
         }
+        check(plainMinimum == -3.0 && Double.doubleToRawLongBits(plainZeroMinimum) == Long.MIN_VALUE,
+                "plain iterable minima must preserve order and negative zero");
     }
 
     private static <T extends Number<T>> T magnitude(Number<T> value) { return value.getMagnitude(); }
@@ -128,21 +135,15 @@ public final class MixedFloatObserver {
     }
 
     private static double asFloat(Object value) { return ((Float) value).doubleValue(); }
-    private static void assertAggregates(Iterable<Float, Null> values, double sum, double product, double minimum, double maximum) {
+    private static void assertAggregates(Iterable<Float, ?> values, double sum, double product, double minimum, double maximum) {
         check(Float.sum(values) == sum && Float.product(values) == product && asFloat(Float.min(NULL, values)) == minimum
                 && asFloat(Float.max(NULL, values)) == maximum, "native aggregate branches");
     }
 
-    private record PrivateFloat(double value) implements NumericValue {
-        @Override public boolean $integer() { return false; }
-        @Override public long $long() { return (long) value; }
-        @Override public double $double() { return value; }
-    }
-
-    private static final class Plain implements Iterable<Float, Null> {
+    private static final class Plain extends ceylon.language.impl.BaseIterable<Float, Null> {
         private final double[] values;
         int opens, pulls;
-        Plain(double... values) { this.values = values; }
+        Plain(double... values) { super(Float.$TypeDescriptor$, NULL); this.values = values; }
         @Override public Iterator<Float> iterator() {
             opens++;
             return new Iterator<>() {
@@ -157,13 +158,15 @@ public final class MixedFloatObserver {
         }
     }
 
-    private static final class Indexed implements ceylon.language.List<Float>, Iterable<Float, Null> {
+    private static final class Indexed extends ceylon.language.impl.BaseList<Float> {
         private final double[] values;
         final List<Long> reads = new ArrayList<>();
-        Indexed(double... values) { this.values = values; }
+        Indexed(double... values) { super(Float.$TypeDescriptor$); this.values = values; }
         @Override public long getSize() { reads.add(-1L); return values.length; }
         @Override public Float getFromFirst(long index) { reads.add(index); return Float.instance(values[(int) index]); }
-        @Override public Iterator<Float> iterator() { throw new AssertionError("indexed branch opened cursor"); }
+        @Override public ceylon.language.Integer getLastIndex() {
+            return ceylon.language.Integer.instance(values.length - 1);
+        }
         @Override public ceylon.language.List<Float> getRest() { throw new AssertionError("indexed branch used rest"); }
     }
 

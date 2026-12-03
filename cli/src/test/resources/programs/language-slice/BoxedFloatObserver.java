@@ -1,9 +1,14 @@
 import ceylon.language.Float;
 import ceylon.language.Integer;
+import ceylon.language.Iterator;
+import ceylon.language.Null;
+import ceylon.language.finished_;
+import ceylon.language.impl.BaseIterable;
 import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.language.DoubleArray;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
-import org.eclipse.ceylon.fenix.runtime.NumericValue;
+
 
 public final class BoxedFloatObserver {
     public static void main(String[] args) throws Exception {
@@ -18,7 +23,7 @@ public final class BoxedFloatObserver {
         ReifiedType reified = negativeZero;
         var descriptor = reified.$getType$();
         require(descriptor == Float.$TypeDescriptor$ && descriptor == positiveZero.$getType$()
-                && descriptor.getKlass() == Float.class && descriptor.arguments().isEmpty()
+                && ((TypeDescriptor.Class)descriptor).getKlass() == Float.class && ((TypeDescriptor.Class)descriptor).getNumTypeArguments()==0
                 && descriptor.equals(TypeDescriptor.klass(Float.class)), "nominal Float descriptor");
 
         var zero = Integer.instance(0);
@@ -56,17 +61,32 @@ public final class BoxedFloatObserver {
                 && negativeInfinity.hashCode() == Double.hashCode(Double.NEGATIVE_INFINITY)
                 && !infinity.equals(negativeInfinity) && !infinity.equals(zero) && !zero.equals(infinity), "infinity rules");
 
-        for (var carrier : new Carrier[] {new Carrier(false), new Carrier(true)}) {
-            require(!negativeZero.equals(carrier) && !zero.equals(carrier), "public equality rejects implementation carriers");
-            require(Float.equals(0.0, carrier) && Integer.equals(0L, carrier), "static helper compatibility");
-        }
+        require(!Float.equals(0.0, java.lang.Double.valueOf(0.0)) && !Integer.equals(0L, java.lang.Long.valueOf(0)), "stock equality with host boxes");
+        historicalAggregates();
         System.out.println("linked Float boxes, nominal descriptor and native numeric equality");
     }
 
-    private record Carrier(boolean integer) implements NumericValue {
-        public boolean $integer() { return integer; }
-        public long $long() { return 0L; }
-        public double $double() { return 0.0; }
+    @SuppressWarnings("unchecked")
+    private static void historicalAggregates() {
+        double[] input = {4, -3, 8, 2};
+        var plain = new BaseIterable<Float, Null>(Float.$TypeDescriptor$, Null.$TypeDescriptor$) {
+            public Iterator<Float> iterator() {
+                return new Iterator<>() {
+                    private int position;
+
+                    public Object next() {
+                        return position == input.length ? finished_.get_() : Float.instance(input[position++]);
+                    }
+                };
+            }
+        };
+        require(Float.sum(plain) == 11.0 && Float.product(plain) == -192.0
+                && ((Float) Float.max(Null.$TypeDescriptor$, plain)).doubleValue() == 8.0,
+                "plain historical iterable sum, product and maximum");
+        var array = DoubleArray.getFloatArray(input);
+        require(((Float) Float.min(Null.$TypeDescriptor$, array)).doubleValue() == -3.0
+                && ((Float) Float.max(Null.$TypeDescriptor$, array)).doubleValue() == 8.0,
+                "historical Array minimum and maximum");
     }
 
     private static void sameNumber(Integer integer, Float floating) {

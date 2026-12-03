@@ -380,13 +380,10 @@ public final class PrimitiveArrayObserver {
         } catch (ClassCastException expected) {
             check(backing[1] == value, "wrong box leaves the backing unchanged");
         }
-        try {
-            new Array<>(TypeDescriptor.klass(Integer.class), view);
-            throw new AssertionError("admitted Java box descriptor in iterable constructor");
-        } catch (IllegalArgumentException expected) {
-            check(expected.getMessage().startsWith("Array requires Integer|Null or"),
-                    "original iterable constructor admission");
-        }
+        var copy = new Array<>(TypeDescriptor.klass(Integer.class), view);
+        check(copy.getSize() == view.getSize() && copy.getFromFirst(1).equals(view.getFromFirst(1)), "copy accepts Java integer boxes");
+        copy.set(1, value+1);
+        check(view.getFromFirst(1) == value, "copied backing is independent");
     }
 
     private static <Box> void badWrite(Array<Box> view, long index, Box value, String message) {

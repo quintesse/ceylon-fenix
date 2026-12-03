@@ -11,20 +11,10 @@ final class JvmInstanceMembers {
     record Slot(String name, String descriptor, boolean staticMethod) {}
     private final Map<String, byte[]> classfiles;
     private final Map<String, Map<Slot, Boolean>> owners = new ConcurrentHashMap<>();
-    private final boolean publicOwners;
 
     JvmInstanceMembers(Map<String, byte[]> classfiles) {
-        this(classfiles, true);
-        classfiles.forEach((name, _) -> slots(name));
-    }
-
-    private JvmInstanceMembers(Map<String, byte[]> classfiles, boolean publicOwners) {
         this.classfiles = Map.copyOf(classfiles);
-        this.publicOwners = publicOwners;
-    }
-
-    static JvmInstanceMembers forVerifiedArchive(Map<String, byte[]> classfiles) {
-        return new JvmInstanceMembers(classfiles, false);
+        classfiles.forEach((name, _) -> slots(name));
     }
 
     private Map<Slot, Boolean> slots(String ownerName) {
@@ -34,10 +24,7 @@ final class JvmInstanceMembers {
             var owner = ClassFile.of().parse(encoded);
             if (!owner.thisClass().asInternalName().replace('/', '.').equals(name))
                 throw new IllegalStateException("Invalid JVM owner " + name);
-            if (!owner.flags().has(AccessFlag.PUBLIC)) {
-                if (publicOwners) throw new IllegalStateException("Invalid public JVM owner " + name);
-                return Map.of();
-            }
+            if (!owner.flags().has(AccessFlag.PUBLIC)) throw new IllegalStateException("Invalid public JVM owner " + name);
             var slots = new HashMap<Slot, Boolean>();
             for (var method : owner.methods()) {
                 var flags = method.flags();

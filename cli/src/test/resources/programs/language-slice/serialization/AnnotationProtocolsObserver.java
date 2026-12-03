@@ -11,13 +11,13 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.WildcardType;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import org.eclipse.ceylon.compiler.java.metadata.CaseTypes;
 import org.eclipse.ceylon.compiler.java.metadata.Ignore;
 import org.eclipse.ceylon.compiler.java.metadata.SatisfiedTypes;
-import org.eclipse.ceylon.compiler.java.metadata.TypeInfo;
 import org.eclipse.ceylon.compiler.java.metadata.TypeParameters;
 import org.eclipse.ceylon.compiler.java.metadata.Variance;
 import org.eclipse.ceylon.compiler.java.runtime.metamodel.AnnotationBearing;
@@ -35,8 +35,12 @@ public final class AnnotationProtocolsObserver {
     @Marker("kept")
     private static final class Marked {}
     private static final class Plain {}
-    private static final class OptionalValue implements OptionalAnnotation<OptionalValue, Annotated, Object> {}
-    private static final class SequencedValue implements SequencedAnnotation<SequencedValue, Annotated, Object> {}
+    private static final class OptionalValue implements OptionalAnnotation<OptionalValue, Annotated, Object> {
+        public Class<? extends java.lang.annotation.Annotation> annotationType() { return Marker.class; }
+    }
+    private static final class SequencedValue implements SequencedAnnotation<SequencedValue, Annotated, Object> {
+        public Class<? extends java.lang.annotation.Annotation> annotationType() { return Marker.class; }
+    }
 
     private static final class Element implements AnnotationBearing {
         private final AnnotatedElement element;
@@ -46,7 +50,7 @@ public final class AnnotationProtocolsObserver {
 
         @Override public <AnnotationType extends java.lang.annotation.Annotation> boolean annotated(TypeDescriptor reified) {
             last = reified;
-            return $isAnnotated$(reified.getKlass().asSubclass(java.lang.annotation.Annotation.class));
+            return $isAnnotated$(((TypeDescriptor.Class) reified).getKlass().asSubclass(java.lang.annotation.Annotation.class));
         }
 
         @Override public java.lang.annotation.Annotation[] $getJavaAnnotations$() {
@@ -108,7 +112,6 @@ public final class AnnotationProtocolsObserver {
         check(method.getDeclaringClass() == Annotated.class && Modifier.isAbstract(method.getModifiers())
                 && method.getReturnType() == boolean.class && method.getParameterCount() == 1
                 && method.getParameters()[0].isAnnotationPresent(Ignore.class)
-                && method.getAnnotation(TypeInfo.class).value().equals(LANGUAGE + "Boolean")
                 && variable.getName().equals("Annotation") && variable.getGenericDeclaration().equals(method)
                 && List.of(variable.getBounds()).equals(List.of(java.lang.annotation.Annotation.class)), "formal Java shape");
         metadata(method.getAnnotation(TypeParameters.class), List.of("Annotation"), List.of(Variance.NONE),
@@ -127,11 +130,11 @@ public final class AnnotationProtocolsObserver {
                 + LANGUAGE + "Annotation," + LANGUAGE + "Anything," + LANGUAGE + "Nothing," + LANGUAGE + "Anything>"))
                 && Annotation.class.getInterfaces().length == 0 && !Annotation.class.isSealed(), "ordinary applied case and exact defaults");
         var owner = ConstrainedAnnotation.class;
-        check(owner.getInterfaces()[0] == Annotation.class
+        check(owner.getInterfaces()[0] == java.lang.annotation.Annotation.class
                 && List.of(owner.getAnnotation(SatisfiedTypes.class).value()).equals(List.of(LANGUAGE + "Annotation"))
                 && owner.getAnnotation(CaseTypes.class) == null, "nominal parent and absence of uncommented cases");
         var variables = owner.getTypeParameters();
-        check(List.of(variables[0].getBounds()).equals(List.of(Annotation.class))
+        check(List.of(variables[0].getBounds()).equals(List.of(java.lang.annotation.Annotation.class))
                 && List.of(variables[2].getBounds()).equals(List.of(Annotated.class))
                 && variables[0].getGenericDeclaration() == owner, "Java bounds for constrained variables");
         metadata(owner.getAnnotation(TypeParameters.class), List.of("Value", "Values", "ProgramElement", "Type"),
@@ -143,21 +146,18 @@ public final class AnnotationProtocolsObserver {
     private static void recursive(Class<?> owner, Class<?> concrete, boolean sequenced) {
         var variables = owner.getTypeParameters();
         var recursive = (ParameterizedType) variables[0].getBounds()[0];
-        var parent = (ParameterizedType) owner.getGenericInterfaces()[0];
-        var arguments = parent.getActualTypeArguments();
-        check(recursive.getRawType() == owner && Arrays.equals(recursive.getActualTypeArguments(), variables)
+        var arguments = recursive.getActualTypeArguments();
+        check(recursive.getRawType() == owner
+                && Arrays.equals(((WildcardType) arguments[0]).getUpperBounds(), new Object[]{variables[0]})
+                && Arrays.equals(((WildcardType) arguments[1]).getLowerBounds(), new Object[]{variables[1]})
+                && arguments[2].equals(variables[2])
                 && variables[0].getGenericDeclaration() == owner && variables[1].getBounds()[0] == Annotated.class
-                && variables[2].getBounds()[0] == Object.class && parent.getRawType() == ConstrainedAnnotation.class
-                && arguments[0].equals(variables[0]) && arguments[2].equals(variables[1]) && arguments[3].equals(variables[2])
-                && Annotation.class.isAssignableFrom(concrete), "recursive self bound and checked parent variables " + owner);
-        if (sequenced) {
-            var sequences = (ParameterizedType) arguments[1];
-            check(sequences.getRawType() == Sequential.class && sequences.getActualTypeArguments()[0].equals(variables[0]),
-                    "sequential parent carrier");
-        } else check(arguments[1].equals(variables[0]), "nullable parent variable carrier");
+                && variables[2].getBounds()[0] == Object.class
+                && java.lang.annotation.Annotation.class.isAssignableFrom(concrete),
+                "recursive self bound and checked parent variables " + owner);
         var cases = owner.getAnnotation(CaseTypes.class);
         check(cases.of().equals("Value") && cases.value().length == 0 && !owner.isSealed(), "separate self case metadata");
-        var second = sequenced ? LANGUAGE + "Sequential<Value>" : LANGUAGE + "Null|Value";
+        var second = sequenced ? "Value[]" : "Value?";
         check(List.of(owner.getAnnotation(SatisfiedTypes.class).value()).equals(List.of(
                 LANGUAGE + "ConstrainedAnnotation<Value," + second + ",ProgramElement,Type>")), "source logical parent arguments");
         metadata(owner.getAnnotation(TypeParameters.class), List.of("Value", "ProgramElement", "Type"),

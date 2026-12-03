@@ -63,7 +63,10 @@ public final class EveryPairObserver {
         check(consumer.nullableLeft(input("L", (Character) null), input("R", SUPPLEMENTARY), nullableLeft),
                 "a null on the left reaches the other logical position");
         expect("L open", "R open", "L pull 0", "R pull 0", "L pull 1");
-        check(consumer.nullableLeft(NullCursor::new, input("R", SUPPLEMENTARY), nullableLeft),
+        var nullableSource = new ceylon.language.impl.BaseIterable<Character, Null>(optional, Null.$TypeDescriptor$) {
+            public Iterator<? extends Character> iterator() { return new NullCursor(); }
+        };
+        check(consumer.nullableLeft(nullableSource, input("R", SUPPLEMENTARY), nullableLeft),
                 "separately compiled Ceylon Iterator yields data null before Finished");
         expect("R open", "R pull 0");
         check(consumer.listShape(input("L", SUPPLEMENTARY), input("R", new Object()), fallback),
@@ -98,9 +101,9 @@ public final class EveryPairObserver {
 
     private static TypeDescriptor verifyDescriptor(Callable<Boolean> callback, TypeDescriptor result,
             TypeDescriptor element, TypeDescriptor left, TypeDescriptor right) {
-        var descriptor = ((AbstractCallable<?>) callback).$getType$();
-        check(descriptor.getKlass() == AbstractCallable.class && descriptor.arguments().getFirst().equals(result), "Callable result");
-        var pair = descriptor.arguments().getLast();
+        var descriptor = (TypeDescriptor.Class) ((AbstractCallable<?>) callback).$getType$();
+        check(descriptor.getKlass() == Callable.class && descriptor.getTypeArgument(0).equals(result), "Callable result");
+        var pair = descriptor.getTypeArgument(1);
         var tail = TypeDescriptor.klass(Tuple.class, right, right, TypeDescriptor.klass(Empty.class));
         check(pair.equals(TypeDescriptor.klass(Tuple.class, element, left, tail)), "ordered two-position Tuple descriptor");
         return pair;
@@ -108,16 +111,18 @@ public final class EveryPairObserver {
 
     @SafeVarargs
     private final <T> Iterable<T,Null> input(String side, T... values) {
-        return () -> {
-            trace.add(side + " open");
-            return new Iterator<>() {
-                private int position;
+        return new ceylon.language.impl.BaseIterable<T, Null>(Anything.$TypeDescriptor$, Null.$TypeDescriptor$) {
+            public Iterator<T> iterator() {
+                trace.add(side + " open");
+                return new Iterator<>() {
+                    private int position;
 
-                @Override public Object next() {
-                    trace.add(side + " pull " + position);
-                    return position < values.length ? values[position++] : finished_.get_();
-                }
-            };
+                    @Override public Object next() {
+                        trace.add(side + " pull " + position);
+                        return position < values.length ? values[position++] : finished_.get_();
+                    }
+                };
+            }
         };
     }
 

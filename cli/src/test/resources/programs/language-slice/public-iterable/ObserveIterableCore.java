@@ -2,10 +2,13 @@ import ceylon.language.Category;
 import ceylon.language.Iterable;
 import ceylon.language.Iterator;
 import ceylon.language.finished_;
+import ceylon.language.impl.BaseIterable;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+@SuppressWarnings("unchecked")
 public final class ObserveIterableCore {
     static final Object FINISHED = finished_.get_();
 
@@ -13,14 +16,14 @@ public final class ObserveIterableCore {
         if (!good) throw new AssertionError(detail);
     }
 
-    static class Trace<T,A> implements Iterable<T,A> {
+    static class Trace<T,A> extends BaseIterable<T,A> {
         final List<String> operations = new ArrayList<>();
         private final List<Object[]> scripts;
-        private final boolean acceptsAbsence;
         private int opened;
 
         Trace(boolean acceptsAbsence, Object[]... scripts) {
-            this.acceptsAbsence = acceptsAbsence;
+            super(ceylon.language.Anything.$TypeDescriptor$,
+                    acceptsAbsence ? ceylon.language.Null.$TypeDescriptor$ : TypeDescriptor.NothingType);
             this.scripts = Arrays.asList(scripts);
         }
 
@@ -40,11 +43,6 @@ public final class ObserveIterableCore {
             };
         }
 
-        @Override public boolean $permitsEmpty() {
-            operations.add("absence");
-            return acceptsAbsence;
-        }
-
         @Override public boolean contains(Object element) {
             operations.add("contains " + element);
             return element instanceof String text && text.equals("allowed");
@@ -60,7 +58,7 @@ public final class ObserveIterableCore {
         var nullableFirst=new Trace<String,Void>(false,steps(null,unicode,FINISHED));
         expect(nullableFirst.getFirst()==null && nullableFirst.operations.equals(List.of("open 0","pull 0:0")),nullableFirst.operations);
         var absentFirst=new Trace<String,Void>(true,steps(FINISHED));
-        expect(absentFirst.getFirst()==null && absentFirst.operations.equals(List.of("open 0","pull 0:0","absence")),absentFirst.operations);
+        expect(absentFirst.getFirst()==null && absentFirst.operations.equals(List.of("open 0","pull 0:0")),absentFirst.operations);
         var empty=new Trace<String,Void>(false,steps(FINISHED),steps(null,FINISHED));
         expect(empty.getEmpty() && !empty.getEmpty()
             && empty.operations.equals(List.of("open 0","pull 0:0","open 1","pull 1:0")),empty.operations);
@@ -71,7 +69,7 @@ public final class ObserveIterableCore {
         } catch(ceylon.language.AssertionError expected) {
             expect(expected.getMessage().contains("iterator for nonempty iterable must produce at"),expected);
         }
-        expect(forged.operations.equals(List.of("open 0","pull 0:0","absence")),forged.operations);
+        expect(forged.operations.equals(List.of("open 0","pull 0:0")),forged.operations);
 
         var plain=new Trace<Object,Void>(false,steps(unicode,FINISHED),steps(unicode,tail,null,FINISHED));
         expect(plain.getLast()==null && plain.operations.equals(List.of("open 0","pull 0:0","open 1","pull 1:0","pull 1:1",
@@ -84,7 +82,7 @@ public final class ObserveIterableCore {
         };
         expect(overriding.getLast()==unicode && overriding.operations.equals(List.of("actual first","open 0","pull 0:0")),overriding.operations);
         var another=new Trace<Object,Void>(true,steps(FINISHED),steps(FINISHED));
-        expect(another.getLast()==null && another.operations.equals(List.of("open 0","pull 0:0","absence","open 1","pull 1:0")),another.operations);
+        expect(another.getLast()==null && another.operations.equals(List.of("open 0","pull 0:0","open 1","pull 1:0")),another.operations);
         var hostError=new IllegalStateException("opening");
         var failing=new Trace<String,Void>(true,steps(new Opening(hostError)));
         try { failing.getFirst(); throw new java.lang.AssertionError(); }

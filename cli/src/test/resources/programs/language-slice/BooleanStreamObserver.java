@@ -17,6 +17,7 @@ import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import producer.Finite;
 
+@SuppressWarnings("unchecked")
 public final class BooleanStreamObserver {
     private static final TypeDescriptor BOOLEAN = TypeDescriptor.klass(Boolean.class);
     private static final TypeDescriptor NULL = TypeDescriptor.klass(Null.class);
@@ -38,9 +39,9 @@ public final class BooleanStreamObserver {
         composed(runtime);
     }
 
-    private static boolean any(Iterable<Boolean, Null> stream) { return any_.any(stream); }
-    private static boolean every(Iterable<Boolean, Null> stream) { return every_.every(stream); }
-    private static long count(Iterable<Boolean, Null> stream) { return count_.count(stream); }
+    private static boolean any(Iterable<? extends Boolean, ?> stream) { return any_.any(stream); }
+    private static boolean every(Iterable<? extends Boolean, ?> stream) { return every_.every(stream); }
+    private static long count(Iterable<? extends Boolean, ?> stream) { return count_.count(stream); }
 
     private static void guarded() {
         var empty = new Guarded(true);
@@ -75,7 +76,7 @@ public final class BooleanStreamObserver {
         var immediate = new Mapper(null, unreachable, true);
         var mapped = source.map(BOOLEAN, immediate);
         CategoryObserver.origin(mapped.getClass(), runtime);
-        var descriptors = ((ReifiedType) mapped).$getType$().arguments();
+        var descriptors = java.util.List.of(((TypeDescriptor.Generic) ((ReifiedType) mapped).$getType$()).getTypeArguments());
         check(descriptors.getFirst() == BOOLEAN && descriptors.getLast().equals(NULL)
                 && source.acquisitions() == 0 && source.pulls() == 0 && immediate.calls == 0, "lazy native Boolean map");
         check(any(mapped) && source.acquisitions() == 1 && source.pulls() == 1 && immediate.calls == 1,
@@ -144,7 +145,7 @@ public final class BooleanStreamObserver {
         }
     }
 
-    private static final class InspectedFinite implements Iterable<Integer, Null> {
+    private static final class InspectedFinite extends ceylon.language.impl.BaseIterable<Integer, Null> {
         private final Finite source = new Finite(true);
         private final RuntimeException failure;
         private final int failureIndex;
@@ -152,6 +153,7 @@ public final class BooleanStreamObserver {
         private int reads;
 
         InspectedFinite(RuntimeException failure, int failureIndex) {
+            super(INPUT, NULL);
             this.failure = failure;
             this.failureIndex = failureIndex;
         }
@@ -174,12 +176,13 @@ public final class BooleanStreamObserver {
         }
     }
 
-    private static final class Guarded implements Iterable<Boolean, Null> {
+    private static final class Guarded extends ceylon.language.impl.BaseIterable<Boolean, Null> {
         private final boolean exhausted;
         private final boolean[] flags;
         private final List<java.lang.Integer> pulls = new ArrayList<>();
 
         Guarded(boolean exhausted, boolean... flags) {
+            super(BOOLEAN, NULL);
             this.exhausted = exhausted;
             this.flags = flags;
         }

@@ -1,4 +1,7 @@
 import ceylon.language.Binary;
+import ceylon.language.Binary$impl;
+import java.nio.file.Path;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.util.ArrayList;
 import java.util.List;
 import witness.Bit;
@@ -22,9 +25,11 @@ public final class BinaryObserver {
         check(direct.set$bit(-1), "original default provider");
         check(!direct.clear(0).getStored(), "Java inherited clear");
         check(direct.set(0).getStored(), "Java inherited set overload");
-        check(Bit.class.getMethod("clear", long.class).getDeclaringClass() == Binary.class, "default owner");
+        check(Bit.class.getMethod("clear", long.class).getDeclaringClass() == Bit.class, "default forwarder");
         check(!Binary.class.getProtectionDomain().getCodeSource().getLocation()
                 .equals(Bit.class.getProtectionDomain().getCodeSource().getLocation()), "independent artifacts");
+        check(Path.of(Binary.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath()
+                .equals(Path.of(args[0]).toRealPath()), "supplied Binary owner");
         System.out.println("independent Binary defaults");
     }
 
@@ -33,7 +38,12 @@ public final class BinaryObserver {
     }
 
     private static final class Probe implements Binary<Bit> {
+        private final Binary$impl<Bit> companion = new Binary$impl<>(TypeDescriptor.klass(Bit.class), this);
         private final Bit value;
+
+        public Binary$impl<Bit> $ceylon$language$Binary$impl() { return companion; }
+        public Bit clear(long index) { return companion.clear(index); }
+        public Bit set(long index) { return set(index, set$bit(index)); }
         private final List<String> events = new ArrayList<>();
 
         Probe(Bit value) { this.value = value; }
@@ -56,7 +66,7 @@ public final class BinaryObserver {
         public boolean set$bit(long index) {
             events.add("provider:" + index);
             System.out.println("provider");
-            return Binary.super.set$bit(index);
+            return companion.set$bit(index);
         }
     }
 }

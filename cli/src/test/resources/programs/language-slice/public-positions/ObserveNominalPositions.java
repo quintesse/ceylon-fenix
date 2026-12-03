@@ -1,7 +1,8 @@
-import ceylon.language.List;
-import ceylon.language.Sequence;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
+import ceylon.language.Integer;
+import ceylon.language.Iterator;
+import ceylon.language.Singleton;
+import ceylon.language.impl.BaseList;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.util.ArrayList;
 
 public final class ObserveNominalPositions {
@@ -17,24 +18,31 @@ public final class ObserveNominalPositions {
         var error=new IllegalArgumentException("size failure");
         var sizeFails=new boolean[1];
         var actualLast=new boolean[1];
-        var list=(List<?>)Proxy.newProxyInstance(List.class.getClassLoader(),new Class<?>[]{List.class},(receiver,slot,params)->{
-            var name=slot.getName();
-            if(name.equals("getFromFirst")) {events.add("first "+params[0]);return value;}
-            if(name.equals("getFromLast")&&actualLast[0]) {events.add("actual last "+params[0]);return expected;}
-            if(name.equals("getSize")) {events.add("size");if(sizeFails[0]) throw error;return 3L;}
-            if(name.equals("iterator")) throw new AssertionError("original positional default opened a cursor");
-            return InvocationHandler.invokeDefault(receiver,slot,params);
-        });
+        var type = TypeDescriptor.klass(Object.class);
+        var list = new BaseList<Object>(type) {
+            @Override public Integer getLastIndex() { return Integer.instance(2); }
+            @Override public Object getFromFirst(long index) { events.add("first " + index); return value; }
+            @Override public long getSize() {
+                events.add("size");
+                if (sizeFails[0]) throw error;
+                return 3;
+            }
+            @Override public Object getFromLast(long index) {
+                if (!actualLast[0]) return super.getFromLast(index);
+                events.add("actual last " + index);
+                return expected;
+            }
+            @Override public Iterator<?> iterator() { throw new AssertionError("unexpected cursor"); }
+        };
         must(list.getFirst()==value,"original first reference");trace(events,"first 0");
         must(list.getLast()==value,"original last reference");trace(events,"size","first 2");
         must(list.getFromLast(Long.MIN_VALUE)==value,"original signed wrap");trace(events,"size","first "+(2L-Long.MIN_VALUE));
         must(list.getFromLast(Long.MAX_VALUE)==value,"original signed wrap");trace(events,"size","first "+(2L-Long.MAX_VALUE));
-        var defines=List.class.getMethod("defines",Long.class);
-        must(defines.invoke(list,-1L).equals(false),"negative index");trace(events);
-        must(defines.invoke(list,Long.MAX_VALUE).equals(false),"positive overflow index");trace(events,"size");
-        must(defines.invoke(list,2L).equals(true),"existing index");trace(events,"size");
-        var get=List.class.getMethod("get",Long.class);
-        must(get.invoke(list,Long.MIN_VALUE)==value,"exact native position forwarded");trace(events,"first "+Long.MIN_VALUE);
+        must(!list.defines(Integer.instance(-1)), "negative index"); trace(events);
+        must(!list.defines(Integer.instance(Long.MAX_VALUE)), "positive overflow index"); trace(events, "size");
+        must(list.defines(Integer.instance(2)), "existing index"); trace(events, "size");
+        must(list.get(Integer.instance(Long.MIN_VALUE)) == value, "exact native position forwarded");
+        trace(events, "first " + Long.MIN_VALUE);
         actualLast[0]=true;
         must(list.getLast()==expected,"virtual actual getFromLast override");trace(events,"actual last 0");
         actualLast[0]=false;
@@ -42,22 +50,19 @@ public final class ObserveNominalPositions {
         try { list.getLast(); throw new AssertionError("expected size fault"); }
         catch(IllegalArgumentException caught){must(caught==error,"wrong throwable");}
         trace(events,"size");
-        var lastIndex=new Long[1];
-        var indexed=(List<?>)Proxy.newProxyInstance(List.class.getClassLoader(),new Class<?>[]{List.class},(receiver,slot,params)->{
-            if(slot.getName().equals("getLastIndex")){events.add("last index");return lastIndex[0];}
-            if(slot.getName().equals("iterator")) throw new AssertionError("size unnecessarily opened a cursor");
-            return InvocationHandler.invokeDefault(receiver,slot,params);
-        });
+        var lastIndex = new Integer[1];
+        var indexed = new BaseList<Object>(type) {
+            @Override public Integer getLastIndex() { events.add("last index"); return lastIndex[0]; }
+            @Override public Object getFromFirst(long index) { throw new AssertionError("unexpected element read"); }
+            @Override public Iterator<?> iterator() { throw new AssertionError("unexpected cursor"); }
+        };
         must(indexed.getSize()==0L,"exact missing-index size");trace(events,"last index");
-        lastIndex[0]=4L;
+        lastIndex[0] = Integer.instance(4);
         must(indexed.getSize()==5L,"exact checked default cardinality");trace(events,"last index");
-        lastIndex[0]=Long.MAX_VALUE;
+        lastIndex[0] = Integer.instance(Long.MAX_VALUE);
         must(indexed.getSize()==Long.MIN_VALUE,"signed size addition wraps as original checked Integer");trace(events,"last index");
-        var sequence=(Sequence<?>)Proxy.newProxyInstance(Sequence.class.getClassLoader(),new Class<?>[]{Sequence.class},(receiver,slot,params)->{
-            if(slot.getName().equals("iterator")) throw new AssertionError("nonempty Sequence asked to open iterator");
-            return InvocationHandler.invokeDefault(receiver,slot,params);
-        });
-        must(!sequence.getEmpty()&&!sequence.$permitsEmpty(),"selected real Sequence emptiness and absence");
+        var sequence = new Singleton<>(type, value);
+        must(!sequence.getEmpty() && sequence.getFirst() == value, "selected real Sequence emptiness and identity");
         System.out.println("original checked List positions retain virtual override, signed offset and exact failure order");
     }
 }

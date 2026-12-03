@@ -1036,8 +1036,12 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
 
     @Test void nullablePairedInputsKeepTheirExactSignaturesAndTreatNullAsData() throws Exception {
         var source = Files.readString(Path.of("src/test/resources/programs/streams/nullable-pairs.ceylon"));
-        var runtime = temp.resolve("language.jar");
-        LanguageLibraryBuilder.build(runtime);
+        var configured = System.getenv("FENIX_BOOTSTRAP_LIB");
+        var bootstrap = configured != null && !configured.isBlank() ? Path.of(configured)
+                : Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib");
+        var runtime = bootstrap.resolve("ceylon.language-1.3.4-SNAPSHOT.jar");
+        var support = List.of(bootstrap.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"),
+                bootstrap.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));
         var expected = List.of("true", "-1", "10", "true", "false", "10", "-2", "20", "2", "true",
                 "left open", "right open", "left pull", "right pull", "-3", "-4",
                 "left pull", "right pull", "2", "2", "left pull", "false",
@@ -1045,7 +1049,7 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
         for (boolean linked : List.of(false, true)) {
             var output = temp.resolve(linked ? "linked-pairs" : "embedded-pairs");
             var options = new JvmCompileOptions(new EntryPoint("", "run"), output,
-                    org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.empty(), linked ? runtime : null);
+                    new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(linked ? support : List.of()), linked ? runtime : null);
             var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("nullable-pairs.ceylon", "", source)), options,
                     app -> {
                         var predicates = app.functions().stream().filter(f -> f.location() != null
@@ -1062,7 +1066,10 @@ class PairedStreamCompilerTest extends StreamCompilerTestSupport {
                         return new JavaEmitter().emit(app);
                     }, stage -> {});
             var cp = objects.helper.classes(result).toString();
-            if (linked) cp += java.io.File.pathSeparator + runtime;
+            if (linked) {
+                cp += java.io.File.pathSeparator + runtime;
+                for (var dependency : support) cp += java.io.File.pathSeparator + dependency;
+            }
             var run = objects.helper.tool("java", "--limit-modules", "java.base", "-cp", cp, result.mainClass());
             assertEquals(0, run.exit(), run.output());
             assertEquals(expected, run.output().lines().toList());

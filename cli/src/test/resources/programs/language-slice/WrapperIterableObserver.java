@@ -31,10 +31,11 @@ import org.eclipse.ceylon.compiler.java.metadata.ConstructorName;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
+@SuppressWarnings("unchecked")
 final class WrapperIterableObserver {
     static void verify(Path runtime, Path observer) throws Exception {
         CategoryObserver.origin(WrapperIterableObserver.class, observer);
-        CategoryObserver.origin(NonNull.class, runtime);
+        CategoryObserver.origin(NonNull.class, runtime.resolveSibling("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"));
         var booleans = new boolean[]{true, false, true, false, true};
         family(runtime, BooleanArray.class, boolean[].class, BooleanArray.getIterable(booleans),
                 BooleanArray.getIterable(new boolean[0]), Boolean.$TypeDescriptor$, boolean[].class,
@@ -79,8 +80,8 @@ final class WrapperIterableObserver {
         var doubleNan = base(DoubleArray.getIterable(new double[]{java.lang.Double.NaN, -0.0}));
         for (var values : List.of(floatNan, doubleNan)) {
             check(!values.contains(Float.instance(java.lang.Double.NaN)) && values.contains(Float.instance(0.0)), "native primitive == NaN and signed zero");
-            check(java.lang.Double.isNaN(values.sequence().getFromFirst(0).doubleValue()), "snapshot preserves NaN");
-            check(java.lang.Double.doubleToRawLongBits(values.sequence().getFromFirst(1).doubleValue())
+            check(java.lang.Double.isNaN(((Float) values.sequence().getFromFirst(0)).doubleValue()), "snapshot preserves NaN");
+            check(java.lang.Double.doubleToRawLongBits(((Float) values.sequence().getFromFirst(1)).doubleValue())
                     == java.lang.Double.doubleToRawLongBits(-0.0), "snapshot preserves signed zero");
         }
 
@@ -116,7 +117,7 @@ final class WrapperIterableObserver {
                 "actual wrapper iterator companion");
         check(empty.iterator() == emptyIterator_.get_() && empty.iterator().next() == finished_.get_()
                 && (Object) emptyView.sequence() == empty_.get_(), "canonical empty iterator, Finished and sequence");
-        var arguments = view.$getType$().arguments();
+        var arguments = java.util.List.of(((TypeDescriptor.Generic) view.$getType$()).getTypeArguments());
         check(arguments.getFirst() == valueType && arguments.getLast() == Null.$TypeDescriptor$, "wrapper constructor descriptors");
         check(cursor != factory.iterator() && cursor.next().equals(values.getFirst()) && factory.iterator().next().equals(values.getFirst()),
                 "independent native cursors");
@@ -153,9 +154,9 @@ final class WrapperIterableObserver {
                 && nestedCopy.getFromFirst(1).equals(values.get(4)), "nested by/skip/take snapshot follows cursor order");
 
         var snapshot = view.sequence();
-        var independent = new Array<E>(TypeDescriptor.klass(valueType.getKlass()), new Sized<>(values));
+        var independent = new Array<E>(TypeDescriptor.klass(((TypeDescriptor.Class) valueType).getKlass()), new Sized<>(values));
         var original = new Array<E>(valueType, factory);
-        var copy = new Array<E>(TypeDescriptor.klass(valueType.getKlass()), original);
+        var copy = new Array<E>(TypeDescriptor.klass(((TypeDescriptor.Class) valueType).getKlass()), original);
         check(independent.toArray().getClass() == storage && copy.toArray().getClass() == storage
                 && original.toArray().getClass() == storage && copy.toArray() != original.toArray()
                 && read(original).equals(values) && read(independent).equals(values) && read(copy).equals(values),
@@ -165,7 +166,7 @@ final class WrapperIterableObserver {
         mutation.run();
         check(view.getFirst().equals(updated) && beforeWrite.next().equals(updated), "original and existing iterator see carrier mutation");
         check(snapshot.getSize() == 5 && snapshot.getFromFirst(0).equals(values.getFirst())
-                && ((ReifiedType) snapshot).$getType$().arguments().getFirst() == valueType
+                && ((TypeDescriptor.Generic) ((ReifiedType) snapshot).$getType$()).getTypeArgument(0) == valueType
                 && copy.getFromFirst(0).equals(values.getFirst()) && independent.getFromFirst(0).equals(values.getFirst()),
                 "snapshots preserve value and exact descriptor independently");
     }
@@ -178,10 +179,16 @@ final class WrapperIterableObserver {
     }
 
     private static Iterable<Object, Null> probe(AtomicInteger reads, Object... values) {
-        return () -> () -> {
-            int i = reads.getAndIncrement();
-            if (i == values.length) throw new AssertionError("membership failed to short-circuit");
-            return values[i];
+        return new BaseIterable<>(ceylon.language.Anything.$TypeDescriptor$, ceylon.language.Null.$TypeDescriptor$) {
+            @Override public Iterator<Object> iterator() {
+                return new Iterator<>() {
+                    private int index;
+                    @Override public Object next() {
+                        reads.incrementAndGet();
+                        return index < values.length ? values[index++] : finished_.get_();
+                    }
+                };
+            }
         };
     }
 
@@ -195,7 +202,10 @@ final class WrapperIterableObserver {
     @SuppressWarnings("unchecked")
     private static <E> BaseIterable<E, Null> base(Iterable<E, ?> value) { return (BaseIterable<E, Null>) value; }
 
-    private record Sized<E>(List<E> values) implements ceylon.language.List<E>, Iterable<E, Null> {
+    private static final class Sized<E> extends ceylon.language.impl.BaseList<E> {
+        private final List<E> values;
+        Sized(List<E> values) { super(ceylon.language.Anything.$TypeDescriptor$); this.values = values; }
+        @Override public Integer getLastIndex() { return values.isEmpty() ? null : Integer.instance(values.size() - 1); }
         @Override public long getSize() { return values.size(); }
         @Override public E getFromFirst(long index) { return index < 0 || index >= values.size() ? null : values.get((int) index); }
         @Override public ceylon.language.List<E> getRest() { return new Sized<>(values.subList(Math.min(1, values.size()), values.size())); }

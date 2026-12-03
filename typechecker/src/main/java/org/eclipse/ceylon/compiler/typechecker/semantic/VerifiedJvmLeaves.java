@@ -42,9 +42,6 @@ public final class VerifiedJvmLeaves {
 
     public record Body(Leaf leaf, Key platform, Tree.Declaration header, Tree.Declaration implementation,
                        Tree.Return result, Tree.BaseMemberExpression argument, Tree.QualifiedMemberExpression member) {}
-    public record Publication(CheckedUnit unit, Leaf leaf, Tree.Declaration implementation,
-                              Map<Declaration, PlatformJavaMembers.Member> symbols) {}
-
     public static boolean ownsHeader(Declaration declaration) {
         if (!declaration.isNative()) return false;
         var header = declaration.isNativeImplementation() ? ModelUtil.getNativeHeader(declaration) : declaration;
@@ -85,26 +82,6 @@ public final class VerifiedJvmLeaves {
             var unit = units.stream().filter(u -> u.sourceName().equals(leaf.source())).findFirst().orElseThrow();
             return verify(leaf, unit, diagnostics);
         }).filter(Objects::nonNull).toList();
-    }
-
-    List<Publication> select(List<CheckedUnit> units) {
-        var symbols = new IdentityHashMap<Declaration, PlatformJavaMembers.Member>();
-        bindings.values().forEach(binding -> symbols.put(binding.member(), binding.target()));
-        var detached = Collections.unmodifiableMap(symbols);
-        return Arrays.stream(Leaf.values()).map(leaf -> {
-            var unit = units.stream().filter(candidate -> candidate.sourceName().equals(leaf.source()))
-                    .findFirst().orElseThrow();
-            var root = unit.compilationUnit();
-            var header = leaf.declaration(root.getUnit());
-            if (header == null || !header.isNativeHeader() || !header.isShared())
-                throw new IllegalStateException("Missing checked native header of " + leaf.upstream());
-            var implementation = ModelUtil.getNativeDeclaration(header, Backend.Java);
-            var site = syntax(root, implementation);
-            if (site == null || !implementation.getNativeBackends().equals(Backend.Java.asSet())
-                    || ModelUtil.getNativeHeader(implementation) != header)
-                throw new IllegalStateException("Missing checked JVM realization of " + leaf.upstream());
-            return new Publication(unit, leaf, site, detached);
-        }).toList();
     }
 
     Body verify(Leaf leaf, CheckedUnit checked, SemanticDiagnostics diagnostics) {

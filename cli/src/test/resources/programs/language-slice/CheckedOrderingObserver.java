@@ -17,6 +17,7 @@ import org.eclipse.ceylon.compiler.java.metadata.TypeParameters;
 import org.eclipse.ceylon.compiler.java.metadata.Variance;
 import producer.greatest_;
 import producer.least_;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
 public final class CheckedOrderingObserver {
     static void verify(Path runtime, Path observer, Path producer) throws Exception {
@@ -41,7 +42,7 @@ public final class CheckedOrderingObserver {
                 check(opposite.getClass().getMethod("getReversed").invoke(opposite) == one, "reverse round-trip");
                 var equal = loader.loadClass("ceylon.language.equal_").getMethod("get_").invoke(null);
                 check(equal.getClass().getMethod("getReversed").invoke(equal) == equal, "equal reverse identity");
-                check(one.getClass().getMethod("getString").invoke(one).equals(first), "constructor string");
+                check(one.toString().equals(first), "constructor string");
             }
         }
         var small = Character.instance('A');
@@ -97,7 +98,21 @@ public final class CheckedOrderingObserver {
         int offsets;
         boolean unordered;
 
+        private final ceylon.language.Comparable$impl<Rank> order =
+                new ceylon.language.Comparable$impl<>(TypeDescriptor.klass(Rank.class), this);
+        private final ceylon.language.Enumerable$impl<Rank> sequence =
+                new ceylon.language.Enumerable$impl<>(TypeDescriptor.klass(Rank.class), this);
+
         Rank(int value) { this.value = value; }
+        public ceylon.language.Comparable$impl<Rank> $ceylon$language$Comparable$impl() { return order; }
+        public ceylon.language.Enumerable$impl<Rank> $ceylon$language$Enumerable$impl() { return sequence; }
+        public boolean largerThan(Rank other) { return order.largerThan(other); }
+        public boolean smallerThan(Rank other) { return order.smallerThan(other); }
+        public boolean notLargerThan(Rank other) { return order.notLargerThan(other); }
+        public boolean notSmallerThan(Rank other) { return order.notSmallerThan(other); }
+        public Rank getSuccessor() { return sequence.getSuccessor(); }
+        public Rank getPredecessor() { return sequence.getPredecessor(); }
+        public long offsetSign(Rank other) { return sequence.offsetSign(other); }
         @Override public Comparison compare(Rank argument) {
             comparisons++;
             other = argument;

@@ -47,7 +47,7 @@ final class SingletonMapObserver {
         var mappedNull = consumer.projectOptional(optionalSource, optional);
         demand(producer.count() == 2 && producer.nullCount() == 1);
         demand(mappedNull.getFirst().longValue() == 42 && optionalSource.getFirst() == null);
-        demand(optionalSource.$getType$().arguments().equals(List.of(OPTIONAL)));
+        demand(optionalSource.$getType$().equals(TypeDescriptor.klass(Singleton.class, OPTIONAL)));
         traversal(mappedNull, mappedNull.getFirst());
         demand(producer.count() == 2 && producer.nullCount() == 1);
         var presentOptional = consumer.projectOptional(producer.optionalOne(Integer.instance(41)), optional);
@@ -136,9 +136,8 @@ final class SingletonMapObserver {
 
         var lazy = (Iterable<?, ?>) dispatch.invoke(null, input, projection);
         demand(calls[0] == 1);
-        var type = ((ReifiedType) lazy).$getType$();
-        demand(type.getKlass() == Iterable.class && type.arguments().getFirst() == ((ReifiedType) lazy.iterator()).$getType$().arguments().getFirst()
-                && type.arguments().equals(List.of(INTEGER, TypeDescriptor.klass(Null.class))));
+        var type = (TypeDescriptor.Class) ((ReifiedType) lazy).$getType$();
+        demand(type.getTypeArgument(0).equals(INTEGER) && type.getTypeArgument(1).equals(Null.$TypeDescriptor$));
         var cursor = lazy.iterator();
         demand(calls[0] == 1 && lazyValue.equals(cursor.next()) && calls[0] == 2);
         demand(cursor.next() == done && cursor.next() == done && calls[0] == 2);
@@ -224,17 +223,16 @@ final class SingletonMapObserver {
 
     private static void descriptor(Callable<Integer> callback, TypeDescriptor input) {
         var type = ((AbstractCallable<?>) callback).$getType$();
-        demand(type.getKlass() == AbstractCallable.class);
-        demand(type.arguments().equals(List.of(INTEGER, tuple(input))));
+        demand(type.equals(TypeDescriptor.klass(Callable.class, INTEGER, tuple(input))));
         demand(callback.$getVariadicParameterIndex$() == -1);
     }
 
     private static void traversal(Singleton<Integer> result, Integer item) {
         demand(result.getClass() == Singleton.class && result.$getType$().equals(RESULT));
-        demand(result.getSize() == 1 && result.getFirst() == item && result.get(0) == item);
+        demand(result.getSize() == 1 && result.getFirst() == item && result.get(Integer.instance(0)) == item);
         var first = result.iterator();
         var second = result.iterator();
-        demand(((BaseIterator<?>) first).$getType$().arguments().equals(List.of(INTEGER)));
+        demand(((ReifiedType) first).$getType$().equals(TypeDescriptor.klass(BaseIterator.class, INTEGER)));
         var finished = finished_.get_();
         demand(first.next() == item && second.next() == item);
         demand(first.next() == finished && first.next() == finished && second.next() == finished);

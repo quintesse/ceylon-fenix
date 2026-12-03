@@ -23,6 +23,7 @@ import org.eclipse.ceylon.compiler.java.language.AbstractCallable;
 import org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 
+@SuppressWarnings("unchecked")
 public final class SerializationHelpersObserver {
     private static final TypeDescriptor CHARACTER = TypeDescriptor.klass(Character.class);
     private static final TypeDescriptor NULL = TypeDescriptor.klass(Null.class);
@@ -97,12 +98,13 @@ public final class SerializationHelpersObserver {
                 && list(sameDefault).equals(current.stream().map(value -> value == null ? zero : value).toList())
                 && list(mixedDefault).equals(current.stream().map(value -> value == null ? first : value).toList()),
                 "nullable map values preserve order across real null filter and virtual map");
-        var coalescedType = ((ReifiedType) coalesced).$getType$().arguments().getFirst();
-        var sameType = ((ReifiedType) sameDefault).$getType$().arguments().getFirst();
-        var mixedType = ((ReifiedType) mixedDefault).$getType$().arguments().getFirst();
-        check(coalescedType.equals(integer) && sameType.equals(integer) && !mixedType.containsNull()
-                && java.util.Set.of(mixedType.getMembers()).equals(java.util.Set.of(integer, character))
-                && !mixedType.equals(OPTIONAL_INTEGER), "reified same type and genuine Integer|Character result union");
+        var coalescedType = ((TypeDescriptor.Generic) ((ReifiedType) coalesced).$getType$()).getTypeArgument(0);
+        var sameType = ((TypeDescriptor.Generic) ((ReifiedType) sameDefault).$getType$()).getTypeArgument(0);
+        var mixedType = ((TypeDescriptor.Generic) ((ReifiedType) mixedDefault).$getType$()).getTypeArgument(0);
+        var definite = TypeDescriptor.intersection(OPTIONAL_INTEGER, ceylon.language.Object.$TypeDescriptor$);
+        check(coalescedType.equals(definite) && sameType.equals(TypeDescriptor.union(integer, definite))
+                && mixedType.equals(TypeDescriptor.union(character, definite)) && !mixedType.containsNull(),
+                "reified null exclusion and genuine mixed result union");
         var keyCopy = keys.sequence();
         var valueCopy = items.sequence();
         var keyOrder = list(keys);
@@ -127,9 +129,11 @@ public final class SerializationHelpersObserver {
     }
 
     private static Iterable<Object, Null> elements(Object... values) {
-        return () -> {
-            var cursor = Arrays.asList(values).iterator();
-            return () -> cursor.hasNext() ? cursor.next() : FINISHED;
+        return new BaseIterable<>(ceylon.language.Anything.$TypeDescriptor$, Null.$TypeDescriptor$) {
+            @Override public ceylon.language.Iterator<Object> iterator() {
+                var cursor = Arrays.asList(values).iterator();
+                return () -> cursor.hasNext() ? cursor.next() : FINISHED;
+            }
         };
     }
 
@@ -153,7 +157,7 @@ public final class SerializationHelpersObserver {
         var second = Character.instance('y');
         map.put(key, first);
         check(map.get(key) == first && map.getSize() == 1, "insert boxed identity");
-        check(map.getString().equals(java.util.Map.of(key, first).toString()), "backing Java map string");
+        check(map.toString().equals(java.util.Map.of(key, first).toString()), "backing Java map string");
         map.put(Character.instance('x'), changed);
         check(map.get(key) == changed && map.getSize() == 1 && map.contains(key), "overwrite by equal key");
         map.put(second, changed);
@@ -208,7 +212,7 @@ public final class SerializationHelpersObserver {
         var oracle = new HashMap<Integer, Character>();
         oracle.put(null, one);
         oracle.put(key, two);
-        check(map.getString().equals(oracle.toString()), "same backing map string");
+        check(map.toString().equals(oracle.toString()), "same backing map string");
     }
 
     private static void deque() {
@@ -227,7 +231,7 @@ public final class SerializationHelpersObserver {
         oracle.addLast(end);
         rejected(() -> deque.pushFront(null));
         rejected(() -> deque.pushBack(null));
-        check(!deque.getEmpty() && deque.getString().equals(oracle.toString()), "mixed pushes and Java string");
+        check(!deque.getEmpty() && deque.toString().equals(oracle.toString()), "mixed pushes and Java string");
         check(other.getEmpty() && other.popFront() == null, "independent deque instances");
         check(deque.popFront() == front && deque.popFront() == middle && !deque.getEmpty() && deque.popFront() == end,
                 "original order, identity and contents after rejected pushes");
@@ -256,7 +260,13 @@ public final class SerializationHelpersObserver {
 
     private static void descriptor(Object value, Class<?> owner, TypeDescriptor... arguments) {
         var type = ((ReifiedType) value).$getType$();
-        check(type.getKlass() == owner && type.arguments().equals(List.of(arguments)), "reified arguments for " + owner);
+        if (type instanceof TypeDescriptor.Member member) type = member.getMember();
+        check(owner.isInstance(value), "reified owner " + owner);
+        if (((TypeDescriptor.Class) type).getKlass() == owner)
+            check(List.of(((TypeDescriptor.Generic) type).getTypeArguments()).equals(List.of(arguments)),
+                    "reified arguments for " + owner);
+        else check(org.eclipse.ceylon.compiler.java.Util.isReified(value, TypeDescriptor.klass(owner, arguments)),
+                "reified parent arguments for " + owner);
     }
 
     private static Path origin(Class<?> owner) throws Exception {

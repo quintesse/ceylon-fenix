@@ -56,14 +56,6 @@ public final class FloatWitness {
                     Iterator.class, Singleton.class, Finished.class, finished_.class))
                 requireOwner(type, runtime, runtimePath);
             for (var type : runtimeObjects) requireOwner(type, runtime, runtimePath);
-            if (Boolean.getBoolean("fenix.replay.registered")) {
-                require(application != ClassLoader.getSystemClassLoader()
-                        && "ceylon-fenix-application".equals(application.getName()) && application.getParent() == runtime
-                        && "ceylon-fenix-language".equals(runtime.getName())
-                        && runtime.getParent() == ClassLoader.getPlatformClassLoader(), "registered loader boundary");
-            } else {
-                require(application == ClassLoader.getSystemClassLoader() && runtime == application, "ordinary loader boundary");
-            }
         } catch (ClassNotFoundException | URISyntaxException | IOException failure) {
             throw new AssertionError(failure);
         }

@@ -1,7 +1,9 @@
 import ceylon.language.List;
-import ceylon.language.Sequence;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
+import ceylon.language.Integer;
+import ceylon.language.Iterator;
+import ceylon.language.Singleton;
+import ceylon.language.impl.BaseList;
+import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import shelf.Locator;
@@ -18,16 +20,19 @@ public final class ObserveExternalListOrdering {
         var failReceiver=new IllegalArgumentException("receiver");
         var failIndex=new IllegalStateException("index");
         var stage=new int[1];
-        @SuppressWarnings("unchecked")
-        var list=(List<String>)Proxy.newProxyInstance(List.class.getClassLoader(),new Class<?>[]{List.class},(receiver,slot,params)->{
-            var name=slot.getName();
-            if(name.equals("getFromFirst")){events.add("first "+params[0]);return text;}
-            if(name.equals("getSize")){events.add("size"); return 3L;}
-            if(name.equals("iterator")) throw new AssertionError("unexpected cursor");
-            return InvocationHandler.invokeDefault(receiver,slot,params);
-        });
+        var textType = TypeDescriptor.klass(ceylon.language.String.class);
+        var boxed = ceylon.language.String.instance(text);
+        var list = new BaseList<ceylon.language.String>(textType) {
+            @Override public ceylon.language.String getFromFirst(long index) {
+                events.add("first " + index);
+                return boxed;
+            }
+            @Override public Integer getLastIndex() { return Integer.instance(2); }
+            @Override public long getSize() { events.add("size"); return 3; }
+            @Override public Iterator<ceylon.language.String> iterator() { throw new AssertionError("unexpected cursor"); }
+        };
         Source source=new Source(){
-            @Override public List<String> acquire(){events.add("receiver");if(stage[0]==1)throw failReceiver; return list;}
+            @Override public List<ceylon.language.String> acquire(){events.add("receiver");if(stage[0]==1)throw failReceiver; return list;}
             @Override public long select(){events.add("index");if(stage[0]==2)throw failIndex;return Long.MAX_VALUE;}
         };
         var consumer=new Locator();
@@ -47,16 +52,9 @@ public final class ObserveExternalListOrdering {
         must(consumer.latest(list)==text,"virtual last position");confirm(events,"size","first 2");
         must(!consumer.available(list,-1),"short circuit negative");confirm(events);
         must(consumer.count(list)==3L,"direct cardinality dispatch");confirm(events,"size");
-        @SuppressWarnings("unchecked")
-        var sequence = (Sequence<String>) Proxy.newProxyInstance(Sequence.class.getClassLoader(),
-                new Class<?>[] { Sequence.class }, (receiver, slot, operands) -> {
-                    if (slot.getName().equals("getSize")) {
-                        events.add("nonempty size");
-                        return 5L;
-                    }
-                    return InvocationHandler.invokeDefault(receiver, slot, operands);
-                });
-        must(consumer.endIndex(sequence) == 4L, "original nonempty lastIndex");confirm(events,"nonempty size");
+        var sequence = new Singleton<>(textType, boxed);
+        must(consumer.endIndex(sequence) == 0L, "original nonempty lastIndex");
+        confirm(events);
         System.out.println("separate Ceylon ordered call preserves authentic boxed index and exact source/index/virtual effects");
     }
 }

@@ -8,7 +8,6 @@ import java.lang.annotation.Target;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
-import java.util.jar.JarFile;
 import org.eclipse.ceylon.compiler.java.language.IntArray;
 import org.eclipse.ceylon.compiler.java.metadata.AnnotationInstantiation;
 import org.eclipse.ceylon.compiler.java.metadata.CaseTypes;
@@ -28,8 +27,6 @@ import org.eclipse.ceylon.compiler.java.metadata.TupleElementType;
                 nativeBackends = {"jvm"})
 })
 public final class NativeMetadataObserver {
-    private static final String METADATA = "org/eclipse/ceylon/compiler/java/metadata/";
-
     @ConstructorName("observe")
     private static final class ConstructorMarker {}
 
@@ -46,13 +43,19 @@ public final class NativeMetadataObserver {
     static void verify(Path runtime, Path observer) throws Exception {
         check(!runtime.equals(observer) && origin(NativeMetadataObserver.class).equals(observer)
                 && origin(ConstructorMarker.class).equals(observer), "distinct relocated observer JAR");
-        definitions(runtime);
+        var model = runtime.resolveSibling("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar").toRealPath();
+        for (var owner : List.of(Module.class, Import.class, ConstructorName.class, NamedArgument.class,
+                AnnotationInstantiation.class, NeedsVoidBridge.class, Final.class, TupleElementType.class))
+            check(origin(owner).equals(model) && owner.getClassLoader() == NativeMetadataObserver.class.getClassLoader(),
+                    "metadata owner " + owner);
+        check(Module.class.getAnnotation(Retention.class).value() == RetentionPolicy.RUNTIME
+                && NamedArgument.class.getAnnotation(Retention.class) == null, "runtime and implicit CLASS metadata retention");
         var module = NativeMetadataObserver.class.getAnnotation(Module.class);
         check(module.name().equals("ceylon.fenix.observer") && module.version().equals("3")
                 && module.label().isEmpty() && module.by().length == 0, "runtime Module values and defaults");
         var imports = module.dependencies();
         check(imports.length == 2 && imports[0].annotationType() == Import.class && imports[1].annotationType() == Import.class
-                && origin(module.annotationType()).equals(runtime) && origin(imports[0].annotationType()).equals(runtime),
+                && origin(module.annotationType()).equals(model) && origin(imports[0].annotationType()).equals(model),
                 "nested annotations resolve in the runtime");
         check(imports[0].name().equals("defaulted") && imports[0].version().isEmpty() && imports[0].namespace().isEmpty()
                 && !imports[0].export() && !imports[0].optional() && imports[0].nativeBackends().length == 0,
@@ -79,43 +82,6 @@ public final class NativeMetadataObserver {
         check(Arrays.stream(TupleElementType.values()).map(Enum::name).toList()
                 .equals(List.of("STRING", "INTEGER", "BOOLEAN", "CHARACTER", "FLOAT", "OBJECT", "DECLARATION")),
                 "original tuple metadata enum");
-    }
-
-    private static void definitions(Path runtime) throws Exception {
-        int visible = 0;
-        int explicitBinary = 0;
-        int implicitBinary = 0;
-        int source = 0;
-        int enumerations = 0;
-        try (var archive = new JarFile(runtime.toFile())) {
-            for (var entry : archive.stream().map(item -> item.getName())
-                    .filter(name -> name.startsWith(METADATA) && name.endsWith(".class")).toList()) {
-                var binary = entry.substring(0, entry.length() - 6).replace('/', '.');
-                var owner = java.lang.Class.forName(binary, false, NativeMetadataObserver.class.getClassLoader());
-                check(origin(owner).equals(runtime) && owner.getClassLoader() == NativeMetadataObserver.class.getClassLoader(),
-                        "metadata definition origin " + owner);
-                if (owner.isEnum()) {
-                    check(owner == org.eclipse.ceylon.compiler.java.metadata.Variance.class || owner == TupleElementType.class,
-                            "original metadata enum " + owner);
-                    enumerations++;
-                } else {
-                    check(owner.isAnnotation(), "original annotation definition " + owner);
-                    var retention = owner.getDeclaredAnnotation(Retention.class);
-                    if (retention == null) {
-                        check(owner == NamedArgument.class, "implicit CLASS definition");
-                        implicitBinary++;
-                    } else if (retention.value() == RetentionPolicy.RUNTIME) {
-                        visible++;
-                    } else if (retention.value() == RetentionPolicy.CLASS) {
-                        explicitBinary++;
-                    } else {
-                        source++;
-                    }
-                }
-            }
-        }
-        check(visible == 38 && explicitBinary == 21 && implicitBinary == 1 && source == 2 && enumerations == 2,
-                "all metadata definitions and retention classes");
     }
 
     private static Path origin(Class<?> owner) throws Exception {

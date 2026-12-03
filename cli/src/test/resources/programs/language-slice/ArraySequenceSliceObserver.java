@@ -9,7 +9,6 @@ import ceylon.language.finished_;
 import java.nio.file.Path;
 import java.util.Objects;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
-import org.eclipse.ceylon.fenix.runtime.ArraySequenceSlices;
 import producer.Finite;
 import producer.SliceReader;
 
@@ -20,12 +19,12 @@ final class ArraySequenceSliceObserver {
     static void verify(Path runtime, Path observer, Path producer) throws Exception {
         CategoryObserver.origin(ArraySequenceSliceObserver.class, observer);
         CategoryObserver.origin(SliceReader.class, producer);
-        CategoryObserver.origin(ArraySequenceSlices.class, runtime);
+        CategoryObserver.origin(ArraySequence.class, runtime);
 
         var finite = new Finite(true);
         var sequence = nonempty(finite.collectOffset(8));
         var backing = backing(sequence);
-        var descriptor = sequence.$getType$().arguments().getFirst();
+        var descriptor = ((TypeDescriptor.Generic) sequence.$getType$()).getTypeArgument(0);
         var reader = new SliceReader();
 
         var full = verifyCopy(runtime, reader.measure(sequence, 0, 3), backing, descriptor, NINE, null, ELEVEN);
@@ -46,7 +45,7 @@ final class ArraySequenceSliceObserver {
             empty(reader.measure(sequence, bounds[0], bounds[1]));
 
         var other = (Sequence<Integer>) sequence.getRest();
-        check(other instanceof Sequence.Subsequence<?> && reader.spanFrom(other, 1) == other
+        check(reader.spanFrom(other, 1) == other
                 && reader.spanTo(other, 0) == other && reader.measure(other, 0, 1) == other,
                 "another Sequence implementation follows the source fallback");
 
@@ -58,12 +57,11 @@ final class ArraySequenceSliceObserver {
         verifyCopy(runtime, reader.spanTo(reversedUnion, 1), reverseBacking, reverseDescriptor, Integer.instance(1), null);
 
         var descending = backing.span(Integer.instance(2), Integer.instance(0));
-        check(descending.$getType$().arguments().getFirst() == descriptor && descending.toArray() != backing.toArray()
+        check(((TypeDescriptor.Generic) descending.$getType$()).getTypeArgument(0) == descriptor && descending.toArray() != backing.toArray()
                 && descending.getSize() == 3 && ELEVEN.equals(descending.getFromFirst(0))
                 && descending.getFromFirst(1) == null && NINE.equals(descending.getFromFirst(2)), "native descending copy");
         var nativeEmpty = backing.measure(Integer.instance(1), Long.MAX_VALUE);
-        check(nativeEmpty.getEmpty() && nativeEmpty.toArray().getClass() == Object[].class
-                && nativeEmpty.$getType$().arguments().getFirst() == descriptor, "native empty sentinel storage");
+        check(nativeEmpty.getEmpty() && ((TypeDescriptor.Generic) nativeEmpty.$getType$()).getTypeArgument(0) == descriptor, "native empty sentinel storage");
 
         backing.set(0, Integer.instance(77));
         check(Integer.instance(77).equals(sequence.getFromFirst(0)) && NINE.equals(full.getFromFirst(0)),
@@ -79,8 +77,8 @@ final class ArraySequenceSliceObserver {
         CategoryObserver.origin(sequence.getClass(), runtime);
         CategoryObserver.origin(copy.getClass(), runtime);
         check(copy != original && copy.toArray() != original.toArray() && copy.toArray().getClass() == Integer[].class
-                && copy.$getType$().arguments().getFirst() == descriptor
-                && sequence.$getType$().arguments().getFirst() == descriptor
+                && ((TypeDescriptor.Generic) copy.$getType$()).getTypeArgument(0) == descriptor
+                && ((TypeDescriptor.Generic) sequence.$getType$()).getTypeArgument(0) == descriptor
                 && sequence.getSize() == expected.length, "independent nullable Integer storage and preserved descriptor");
         var first = sequence.iterator();
         var second = sequence.iterator();
