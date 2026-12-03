@@ -96,6 +96,7 @@ final class ScalarIr {
     // Callable equality retains singleton Boolean types despite their shared primitive carrier.
     enum BooleanDomain { GENERAL, TRUE, FALSE }
     enum StreamAbsence { NONE, MAY_BE_EMPTY, NONEMPTY, OPEN }
+    static final String PUBLIC_UNARY_CALLABLE = "$publicUnaryCallable";
     static final String STREAM_PERMITS_EMPTY = "$permitsEmpty";
     record Logical(Kind carrier, List<Logical> arguments, List<Projection> projections, BooleanDomain booleanDomain,
                    boolean presentStreamElement, StreamAbsence streamAbsence) {

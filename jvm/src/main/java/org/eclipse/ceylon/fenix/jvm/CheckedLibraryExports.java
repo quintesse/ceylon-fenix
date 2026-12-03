@@ -89,6 +89,7 @@ final class CheckedLibraryExports {
         var variables = new ArrayList<TypeVariable>();
         var constructor = new ArrayList<ConstructorParameter>();
         List<TypeUse> interfaces = List.of();
+        List<TypeUse> physicalInterfaces = List.of();
         var name = ownerName(declaration.getName(), declaration instanceof ClassOrInterface);
         if (model instanceof ClassOrInterface owner) {
             for (var parameter : owner.getTypeParameters()) {
@@ -96,6 +97,9 @@ final class CheckedLibraryExports {
                 variables.add(new TypeVariable(unit.packageName() + "." + name, variables.size(), parameter.getName(), variance));
             }
             interfaces = owner.getSatisfiedTypes().stream().map(CheckedLibraryExports::type).toList();
+            physicalInterfaces = owner.getSatisfiedTypes().stream().filter(parent -> owner.getSatisfiedTypes().stream()
+                    .noneMatch(other -> other != parent && other.getSupertype(parent.getDeclaration()) instanceof Type inherited
+                            && parent.isSubtypeOf(inherited))).map(CheckedLibraryExports::type).toList();
             if (owner instanceof org.eclipse.ceylon.model.typechecker.model.Class concrete
                     && concrete.getParameterList() != null) {
                 for (var parameter : concrete.getParameterList().getParameters())
@@ -103,7 +107,7 @@ final class CheckedLibraryExports {
             }
         }
         return new DeclarationShape(unit.packageName(), name, kind, declaration.isShared(), unit.sourceName(),
-                List.copyOf(variables), interfaces, List.copyOf(constructor), null);
+                List.copyOf(variables), interfaces, List.copyOf(constructor), null, physicalInterfaces);
     }
 
     private void member(ClassOrInterface owner, ScalarIr.Function method, Map<String, Member> implementations,
@@ -178,7 +182,18 @@ final class CheckedLibraryExports {
         var name = memberName(declaration);
         return new Member(owner.binaryName(), name, declaration.isShared(), declaration.getName(), result, publicParameters,
                 root.getContainer() instanceof ClassOrInterface type ? type.getQualifiedNameString() : owner.binaryName(),
-                name, false, parameters);
+                name, false, parameters, declaration instanceof Function method
+                        ? method.getTypeParameters().stream().map(this::methodParameter).toList() : List.of());
+    }
+
+    static boolean hasSignatureOwners(TypedDeclaration declaration, Set<String> owners) {
+        var references = new java.util.LinkedHashSet<>(type(declaration.getType()).references());
+        if (declaration instanceof Function method) {
+            for (var formal : method.getFirstParameterList().getParameters()) references.addAll(type(formal.getType()).references());
+            for (var parameter : method.getTypeParameters())
+                for (var bound : parameter.getSatisfiedTypes()) references.addAll(type(bound).references());
+        }
+        return references.stream().allMatch(reference -> !reference.startsWith("ceylon.language.") || owners.contains(reference));
     }
 
     private static TypeUse erased(TypeUse checked) {
@@ -215,12 +230,24 @@ final class CheckedLibraryExports {
             return new TypeUse(parameter.getName(), erased, parameter.getName(), Set.of());
         }
         var binary = binaryName(type);
-        var arguments = type.getTypeArgumentList().stream().map(CheckedLibraryExports::type).toList();
+        var arguments = type.getTypeArgumentList().stream().map(CheckedLibraryExports::argumentType).toList();
         var references = new java.util.LinkedHashSet<String>();
         references.add(binary);
         arguments.forEach(argument -> references.addAll(argument.references()));
         return new TypeUse(applied(binary, arguments.stream().map(TypeUse::javaName).toList()), binary,
                 type.asString(), references);
+    }
+
+    private static TypeUse argumentType(Type checked) {
+        var arg = type(checked);
+        if (!arg.references().isEmpty() || arg.javaName().equals("void") || !arg.javaName().equals(arg.erasure())) return arg;
+        var boxed = switch (arg.javaName()) {
+            case "long" -> "java.lang.Long";
+            case "boolean" -> "java.lang.Boolean";
+            case "double" -> "java.lang.Double";
+            default -> arg.javaName();
+        };
+        return new TypeUse(boxed, boxed, arg.logical(), Set.of(boxed));
     }
 
     static String memberName(TypedDeclaration declaration) {

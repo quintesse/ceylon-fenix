@@ -211,6 +211,8 @@ final class LanguageBootstrap {
                 verifyBytes(source, bytes, pin.bytes(), pin.sha256());
             if (source.equals(VerifiedFinishedUnit.SOURCE))
                 verifyBytes(source, bytes, VerifiedFinishedUnit.BYTES, VerifiedFinishedUnit.SHA256);
+            if (source.equals(VerifiedLanguageSlice.CALLABLE))
+                verifyBytes(source, bytes, 2688, VerifiedLanguageSlice.CALLABLE_SHA256);
             if (source.equals(VerifiedLanguageSlice.CLASS_NAME))
                 verifyBytes(source, bytes, 1157, VerifiedLanguageSlice.CLASS_NAME_SHA256);
             if (source.equals(VerifiedComparisonUnit.SOURCE))

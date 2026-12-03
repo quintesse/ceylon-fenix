@@ -2,7 +2,7 @@
 
 ## Bootstrap M24 — retire specialized runtime builders and callers
 
-**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `c2bc045f95b6eeb39c3aa98c54e3d3b1a298de42`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
+**Open. Merge recommendation: hold `codex/m24-bulk-retirement`.** The current frozen source tree is `79bc052aef9f4dcc42efd67401a8799a4f9f20e8`. Relative to the M23 closure `6fa6c4d6`, M24 removes all 78 Product and 46 Linked production files, retires 47 named builder flags and the registered launcher, and preserves every tracked original Ceylon source. The compiler discovers callable declarations and verifies JVM slots against authenticated classfiles. Its native archive builds the original className implementation.
 
 The approved recovery in `fa14e118` restored six private Iterable cases. The approved inherited defaults and finite bound callable arities in `e217879f` restored six further cases, including original Binary behavior and source dispatch. Four preserved tests fail because they expect those inherited calls to be rejected. Two preserved tests expect the earlier counts of emitted private defaults.
 
@@ -50,8 +50,11 @@ The approved public Iterator cohort publishes the checked interface and original
 The approved public Iterable reads cohort publishes Category's membership formal, Iterable's iterator formal, and the original empty, first and last bodies. The independently compiled Java and Ceylon observers pass, including the original nonempty assertion and covariant virtual override. The clean suite ran 738 cases in 441.749 seconds with 628 passes and 110 failures.
 [Iterable publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-category-and-iterable-reads) · [Frozen Iterable evidence](docs/history/development-feedback.md#public-category-and-iterable-reads)
 
-The approved Category membership checkpoint publishes the original containsAny and containsEvery bodies and links them through independently compiled Ceylon and Java. The clean suite ran 738 cases in 442.883 seconds with 628 passes and 110 failures. Next are native Callable and its checked nominal dependencies and consumers, followed by public producer classes for checked map.
+The approved Category membership checkpoint publishes the original containsAny and containsEvery bodies and links them through independently compiled Ceylon and Java. The clean suite ran 738 cases in 442.883 seconds with 628 passes and 110 failures.
 [Membership publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-public-category-membership-defaults) · [Frozen membership evidence](docs/history/development-feedback.md#public-category-membership-defaults)
+
+The approved native Callable checkpoint publishes the original Java interface and its checked nominal sequence dependencies. Independently compiled Ceylon libraries invoke externally supplied nullable reference callbacks through the authentic unary slot. The clean suite ran 739 cases in 451.867 seconds with 629 passes and 110 failures. Next are native Boolean, shared public closure emission and the original Iterable map producer.
+[Native Callable publication and review](docs/history/r4-gate-audit.md#m24-demand-recovery-for-native-callable-and-sequence-contracts) · [Frozen Callable evidence](docs/history/development-feedback.md#native-callable-and-sequence-contracts)
 
 For the remainder of M24, record elapsed time and test totals from the prescribed timed suite. A run below 600 seconds needs no runtime-growth investigation. This milestone-specific decision applies to all remaining M24 recovery increments.
 

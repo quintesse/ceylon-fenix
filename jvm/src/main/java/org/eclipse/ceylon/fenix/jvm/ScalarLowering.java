@@ -534,6 +534,8 @@ final class ScalarLowering {
     private boolean replacingNullElements;
     private final Set<Declaration> rejectedPublicMembers = Collections.newSetFromMap(new IdentityHashMap<>());
     Set<Declaration> rejectedPublicMembers() { return Collections.unmodifiableSet(rejectedPublicMembers); }
+    private final Set<Declaration> publishedAbstractSlots = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Declaration> publishedAbstractOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Declaration> publishedIterationOwners = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean streamProtocol(Declaration declaration) {
         return declaration==originalIterator || declaration==originalIterable || publishedIterationOwners.contains(declaration);
@@ -1058,6 +1060,9 @@ final class ScalarLowering {
                     super.visitAny(n);
                     return;
                 }
+                if (sourceLibrary && publishedProtocols.unaryCallable() && n instanceof Tree.Type syntax
+                        && syntax.getTypeModel() != null
+                        && syntax.getTypeModel().getDeclaration() == n.getUnit().getCallableDeclaration()) return;
                 if (n instanceof Tree.Term term && !libraryUnits.contains(u)) {
                     if (pairStreamType(term.getTypeModel(), n.getUnit())) pairStreams.add(term);
                     if (entryStreamType(term.getTypeModel())) entryStreams.add(term);
@@ -2783,6 +2788,10 @@ final class ScalarLowering {
             return SEQUENTIAL;
         }
         if (selectedSequenceBody() && t.isNothing()) return Kind.BOTTOM;
+        if (t.isUnion() && publishedAbstractOwners.contains(owner)
+                && t.getCaseTypes().stream().allMatch(part -> part.isSubtypeOf(unit.getNullType())
+                    || part.getDeclaration() instanceof TypeParameter parameter && openVirtualParameter(parameter)))
+            return Kind.ERASED;
         if (sequenceElement(d)) return Kind.ERASED;
         if (sequences != null && d == sequences.list().declaration()
                 && !selectedSequenceBody())
@@ -3075,7 +3084,15 @@ final class ScalarLowering {
     }
     private Callable callable(Type t, Node n, boolean applied) {
         if (sourceLibrary) {
-            reject(n, "JVM callable publication requires a supported public calling convention");
+            var types = unit.getCallableArgumentTypes(t);
+            if (!publishedProtocols.unaryCallable() || types.size() != 1
+                    || !unit.getCallableTuple(t).isExactly(unit.getTupleType(types, null, -1)))
+                reject(n, "JVM callable publication requires a supported public calling convention");
+            var input = scalar(types.getFirst(), n);
+            var result = scalar(unit.getCallableReturnType(t), n);
+            if (!publicCallableReference(input) || !publicCallableReference(result))
+                reject(n, "JVM callable publication requires checked reference carriers");
+            return new Callable(PUBLIC_UNARY_CALLABLE, new Logical(result, List.of()), List.of(new Logical(input, List.of())));
         }
         var tuple = required(unit.getCallableTuple(t));
         var types = unit.getCallableArgumentTypes(t);
@@ -3682,7 +3699,8 @@ final class ScalarLowering {
         var t = required(type).resolveAliases();
         var declaration = required(t.getDeclaration());
         if (!references.containsKey(declaration)) reject(n, "Generic arguments require non-null admitted source references");
-        if(streamProtocol(declaration)) { streamApplication(t,n);return; }
+        if(declaration == originalIterable || declaration == originalIterator) { streamApplication(t,n);return; }
+        if (publishedIterationOwners.contains(declaration)) return;
         if (array != null && declaration == array.declaration()) {
             if (t.getTypeArgumentList().size() != 1 || !t.getVarianceOverrides().isEmpty())
                 reject(n, "Array requires an exact invariant element type");
@@ -3742,7 +3760,8 @@ final class ScalarLowering {
         if (sequences != null && d == sequences.list().declaration())
             return false;
         return RuntimeTopLevels.header(d)
-                || publishedProtocols != null && publishedProtocols.singleton(d) != null
+                || publishedProtocols != null && (publishedProtocols.singleton(d) != null
+                    || publishedProtocols.unaryCallable() && d == d.getUnit().getCallableDeclaration())
                 || linkedCharacter != null && (d == linkedCharacter.character || linkedCharacter.protocols.containsKey(d))
                 || (!sourceLibrary || linkedNativeThrowables) && caughtFailure(d) != null
                 || originalResources != null && d == originalResources.throwable()
@@ -3913,6 +3932,40 @@ final class ScalarLowering {
                 streamMetadata.addAll(roots);
             }
         }
+        var publishedVirtualRoots = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        streamBodies.values().forEach(bodies -> bodies.forEach(body -> publishedVirtualRoots.add(PublishedProtocols.root(body.getDeclarationModel()))));
+        var signatureOwners = units.stream().flatMap(source -> source.compilationUnit().getDeclarations().stream())
+                .map(Tree.Declaration::getDeclarationModel).filter(ClassOrInterface.class::isInstance)
+                .map(declaration -> declaration.getQualifiedNameString().replace("::", "."))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        for (var source : certificate.callableContracts()) {
+            if (!units.contains(source)) continue;
+            var protocol = (Tree.InterfaceDefinition) source.compilationUnit().getDeclarations().getFirst();
+            var model = protocol.getDeclarationModel();
+            publishedAbstractOwners.add(model);
+            selectedOwners.put(source, Set.of(protocol));
+            publishedIterationOwners.add(model);
+            streamMetadata.add(protocol);
+            var contracts = protocol.getInterfaceBody().getStatements().stream()
+                    .filter(Tree.Declaration.class::isInstance).map(Tree.Declaration.class::cast)
+                    .filter(declaration -> declaration.getDeclarationModel() instanceof TypedDeclaration member
+                            && (member.isFormal() || publishedVirtualRoots.contains(PublishedProtocols.root(member))
+                                || model.getInheritedMembers(member.getName()).stream()
+                                    .anyMatch(inherited -> publishedVirtualRoots.contains(PublishedProtocols.root(inherited))))
+                            && CheckedLibraryExports.hasSignatureOwners(member, signatureOwners)).toList();
+            streamBodies.put(model,contracts);
+            for (var item : contracts) {
+                var member = item.getDeclarationModel();
+                if (member.isFormal() || !(item instanceof Tree.AttributeDeclaration) || skippedPublicMembers.contains(member))
+                    publishedAbstractSlots.add(member);
+                item.visit(new Visitor() {
+                    @Override public void visit(Tree.Declaration child) {
+                        streamMetadata.add(child);
+                        super.visit(child);
+                    }
+                });
+            }
+        }
         var emptyCursor = certificate.emptyIterator();
         if (units.contains(emptyCursor.unit()) && emptyCursor.syntax() instanceof Tree.ObjectDefinition singleton) {
             selectedOwners.put(emptyCursor.unit(), Set.of(singleton));
@@ -3954,6 +4007,18 @@ final class ScalarLowering {
         for (var function : certificate.extrema()) metadataSites.add(function.method());
         libraryUnits.addAll(units);
         return lowerUnits(units, null);
+    }
+
+    private Function publishedFormal(TypedDeclaration formal, Node site) {
+        var parameters = new ArrayList<Parameter>();
+        var result = CheckedLibraryExports.carrier(formal.getType());
+        if (formal instanceof org.eclipse.ceylon.model.typechecker.model.Function method) {
+            for (var argument : method.getFirstParameterList().getParameters())
+                parameters.add(new Parameter(CheckedLibraryExports.carrier(parameterType(argument)), bind(argument.getModel())));
+            if (method.isDeclaredVoid()) result = Kind.VOID;
+        }
+        var binding = bind(formal);
+        return new Function(binding, result, parameters, List.of(), loc(site), BodyKind.ABSTRACT, binding);
     }
 
     private boolean publicIterationInput(org.eclipse.ceylon.model.typechecker.model.Function method) {
@@ -5010,6 +5075,7 @@ final class ScalarLowering {
             boolean entryMember = entryMemberParameter(pm);
             if (!(p instanceof Tree.ValueParameterDeclaration) && !(p instanceof Tree.FunctionalParameterDeclaration
                     && (entryConstructor || entryMember || upstreamOrdinaryRefinement(model) != null
+                            || sourceLibrary && publishedProtocols.unaryCallable()
                             || projected(model) && list == 0 || streamDispatch(model) || genericMember(model) || voidParameter(p, model) || applied)))
                 reject(p, "Only required value parameters and admitted projection parameters are supported");
             if (pm.isDefaulted() && !ordinaryApplicationFunctions.contains(model) && defaults == null
@@ -6303,6 +6369,8 @@ final class ScalarLowering {
     }
     private void consume(Expr value, Kind expected, Node n) {
         if (PublicAppliedTypes.map(expected) && expected.equals(value.type())) return;
+        if (expected instanceof Callable signature && signature.binding().equals(PUBLIC_UNARY_CALLABLE)
+                && expected.equals(value.type())) return;
         if (ENTRY_VALUE.equals(value.type()) || ENTRY_VALUE.equals(expected)) {
             var payload = expected instanceof NextResult next ? next.element() : expected;
             if (!value.type().equals(payload)) reject(n, "Entry requires an exact checked carrier");
@@ -10208,7 +10276,15 @@ final class ScalarLowering {
         return new CastExpr(SEQUENTIAL,new SingletonRead(EMPTY_SEQUENCE,loc(node)),loc(node));
     }
 
+    private boolean publicCallableReference(Kind kind) {
+        return kind instanceof Reference || kind == Kind.STRING || kind == Kind.NULLABLE_STRING;
+    }
+
     private Expr indirectCall(Callable signature, Expr callee, List<Expr> arguments, Node site) {
+        if (signature.binding().equals(PUBLIC_UNARY_CALLABLE)) {
+            var call = new RuntimeMemberCall(Kind.ERASED, callee, "$call$", arguments, loc(site));
+            return boundary(call, signature.result().carrier(), site);
+        }
         return new IndirectCall(signature.result().carrier(), callee, arguments, loc(site));
     }
 
@@ -11421,13 +11497,13 @@ final class ScalarLowering {
             var stream=originalIterable==null?null:specializedType(model.getType().getSupertype(originalIterable));
             boolean publicFloatStream = false;
             var streamAbsence=model==originalIterable?StreamAbsence.OPEN
-                    :!formalOwner && nonemptyStream(stream)?StreamAbsence.NONEMPTY:StreamAbsence.NONE;
+                    :(publishedAbstractOwners.contains(model) || !formalOwner) && nonemptyStream(stream)?StreamAbsence.NONEMPTY:StreamAbsence.NONE;
             if(!formalOwner && originalIterator!=null) {
                 var cursor=model.getType().getSupertype(originalIterator);
                 if(cursor!=null && stream!=null && !cursor.getTypeArgumentList().getFirst().isExactly(stream.getTypeArgumentList().getFirst()))
                     reject(syntax,"Classes satisfying both stream protocols require exactly matching element arguments");
             }
-            if (formalOwner && model.getSatisfiedTypes().size() > 1 && !numericProtocols.contains(model))
+            if (formalOwner && model.getSatisfiedTypes().size() > 1 && !numericProtocols.contains(model) && !publishedIterationOwners.contains(model))
                 reject(syntax, "Executable interfaces require at most one source-interface parent");
             var interfaces = new ArrayList<Reference>();
             var seen = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
@@ -11506,7 +11582,7 @@ final class ScalarLowering {
                     superInvocation = superInvocation(superclass, klass.getExtendedType().getInvocationExpression(), incoming);
             } else {
                 var iface = (Tree.InterfaceDefinition)syntax;
-                if (iface.getCaseTypes() != null && !numericProtocols.contains(model)
+                if (iface.getCaseTypes() != null && !numericProtocols.contains(model) && !publishedIterationOwners.contains(model)
                         && !(originalResources != null && originalResources.owns(model))
                         || iface.getTypeConstraintList() != null && !selfProtocols.contains(model) && !streamProtocol(model) || iface.getDynamic())
                     reject(iface, "Only plain direct interfaces are executable");
@@ -11596,6 +11672,10 @@ final class ScalarLowering {
                     }
                     var declaration = (Tree.Declaration)statement;
                     var member = required(declaration.getDeclarationModel());
+                    if (publishedAbstractSlots.contains(member) && member instanceof TypedDeclaration formal) {
+                        lowered.add(publishedFormal(formal, declaration));
+                        continue;
+                    }
                     signatureCompatible(member, declaration);
                     var parameter = initializerParameters.remove(member);
                     if (parameter != null) {
@@ -11648,7 +11728,7 @@ final class ScalarLowering {
                     } else reject(declaration, "Unsupported object member declaration");
                 } catch (Rejected ignored) {
                     if (publishedIterationOwners.contains(model) && statement instanceof Tree.Declaration declaration
-                            && !declaration.getDeclarationModel().isFormal())
+                            && !publishedAbstractSlots.contains(declaration.getDeclarationModel()) && !declaration.getDeclarationModel().isFormal())
                         rejectedPublicMembers.add(declaration.getDeclarationModel());
                 }
                 finally { loops.clear(); }

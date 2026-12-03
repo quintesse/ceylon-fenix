@@ -112,6 +112,7 @@ public record VerifiedSequences(Owner arraySequence, Owner sequence, Owner seque
         new Pin("Sequence",15465,"fa24314b136af27f6f336f295f95636acef606d32acacb998438b8a6d780e348"),
         new Pin("Sequential",8147,"34c1a9f4aaddd0d12a99b65933bd3962033742b35e9baed436604f8789c443b6"),
         new Pin("Empty",7676,"56e17c397e31331695cac8347a8b844ec56c5194699a1531ce27ea7e7ec420ff"),
+        new Pin("Collection",9531,"e5d0cb0933099814a9f805935f7a200df3c77724b2b8e44086b9759d634c976a"),
         new Pin("List",29399,"05280bc8994f8b6e6b8e5570a574b855c3c8e97a6fcb25080366d343de2be723"),
         new Pin("Ranged",6846,"4723994b2dc4ae87b34ea1464a7bb9780ef2e81a7d964d48d9ae46b9d78366ea"),
         new Pin("Correspondence",6984,"d29dfc1507eb0f66a45acfb903d7cabcfb9f805aecb10f0eaaec53f3b8d68284"),

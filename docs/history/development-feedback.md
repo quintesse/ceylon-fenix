@@ -19330,3 +19330,29 @@ runtime JAR digests matched. Every prior test status and diagnostic
 classification held. Archive SHA-256 was
 `65566f42f3b85b7475f07c583bbbfbf3d7f9db33e4189081873d1347ed36cd96`.
 [Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence/status-vs-iterable-reads.json>)
+
+### Native Callable and sequence contracts
+
+Focused validation passed the native Callable witness, the independent
+Iterable and Iterator witnesses, and both self-protocol neighbors. The
+new Java observer invokes the original fixed and variadic interfaces and
+an independently compiled Ceylon consumer. The source consumer receives
+the same nullable callback through abbreviated, aliased explicit and
+functional-parameter signatures. Runtime provenance checks reject a
+modified contract receipt without publication.
+
+The sibling-free clean check and compiler preparation command ran on tree
+`79bc052aef9f4dcc42efd67401a8799a4f9f20e8` with Windows 11 Pro build
+26200, Ryzen 9 5950X and Temurin JDK 25.0.4.1.
+
+~~~powershell
+.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+~~~
+
+The wrapper exited 1 in 451.867 seconds. Of 739 tests, 629 passed,
+110 failed and zero skipped. CLI passed 100 of 135, JVM passed 355 of
+430 and the typechecker passed all 174. All 1,974 inputs and three pinned
+runtime JAR digests matched. Every prior test status and diagnostic
+classification held. The standalone archive SHA-256 was
+`025ee3b429e1ecf5aecb3ede4bc24285b63b8d2d3227f6bf29bdc8e9d959e0a7`.
+[Frozen wrapper, input hashes, and XML](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence>) · [Status comparison](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence/status-vs-category-membership.json>)

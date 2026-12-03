@@ -440,6 +440,22 @@ See the independent source libraries and Java observers
 for matching examples.
 [Public Iterable fixtures](../../cli/src/test/resources/programs/language-slice/public-iterable)
 
+### Receive native Callable values from Java
+
+The archive also supplies the original native `ceylon.language.Callable`
+interface with its full fixed and variadic JVM signatures. The checked
+nominal interfaces needed by its `Sequential` argument are in the same
+archive. The contract receipt retains the original Ceylon parents and
+the Java classfile projection.
+
+An independent Ceylon `--library` consumer can receive an externally
+supplied fixed unary callback with admitted reference input and result
+types. The abbreviated and explicit type spellings use the same
+authenticated `Callable.$call$(Object)` slot. Null and reference identity
+cross directly. Authored closures and additional logical calling forms
+remain open.
+[Native Callable and source consumer fixture](../../cli/src/test/resources/programs/language-slice/public-callable)
+
 ## Read the JVM runtime and system objects
 
 `--runtime-objects` or `LanguageLibraryBuilder.buildWithRuntimeObjects(Path)`

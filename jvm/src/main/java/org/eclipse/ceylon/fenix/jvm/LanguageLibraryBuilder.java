@@ -32,6 +32,11 @@ public final class LanguageLibraryBuilder {
             metadata("Ignore", "615e561cb47bb4b1a2c2168f456287544ce62b5b8b965e6e3b03faa4d0078250"),
             metadata("Method", "38b960bb18fac64fa6db23f693a9c5535ee70aaeefbecf9657b7aabd1e864687"),
             metadata("Name", "bdcb7cee6bfbb99e913d58463364a33e5bada3758b1bc392f85932304739821d"),
+            new Pin("ceylon/language/Callable.java", "language/runtime/ceylon/language/Callable.java",
+                    "cccd5bb1f97f19da85c2fcd5babdfce024c8879f5614b9f95ef5b63539f748f9"),
+            metadata("TypeParameter", "792d978fd6fa44e7b7d1e667a3f4aa276fee3719db72257b727f1b3c1969f36f"),
+            metadata("TypeParameters", "1cab5454f45045f9f65f8aa86777ada38a607b98320f8c1bae1a29337bb8fe51"),
+            metadata("Variance", "29dae379077539e605c5541922a6fb7f0103b2936540850238b361e69bf5dd92"),
             metadata("TypeInfo", "4d988d2ec2b3ac151ced14ec33194f82cdd194ef031de605751e3b1d7133206f"),
             new Pin("META-INF/licenses/language-LICENSE", "language/LICENSE", LICENSE_HASH),
             new Pin("META-INF/licenses/model-LICENSE", "model/LICENSE", LICENSE_HASH));
@@ -79,7 +84,7 @@ public final class LanguageLibraryBuilder {
                 var file = sources.resolve("ceylon/language/" + annotation.owner() + ".java");
                 javaFiles.add(write(file, project(annotation).getBytes(StandardCharsets.UTF_8)));
             }
-            var emitted = addCheckedDeclarations(checked, sources, javaFiles, provenance);
+            var emitted = addCheckedDeclarations(checked, sources, classes, javaFiles, provenance);
             recordJvmOrigins(checked, emitted, classes);
             recordNativeObjects(checked, emitted, classes);
             recordCheckedSourceMap(emitted, classes);
@@ -105,7 +110,7 @@ public final class LanguageLibraryBuilder {
         }
     }
 
-    private static Map<String, JavaEmitter.Output> addCheckedDeclarations(VerifiedLanguageSlice checked, Path root, List<Path> javaFiles,
+    private static Map<String, JavaEmitter.Output> addCheckedDeclarations(VerifiedLanguageSlice checked, Path root, Path classes, List<Path> javaFiles,
             Map<String, String> provenance) throws IOException {
         var diagnostics = new ArrayList<org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic>();
         var units = new ArrayList<>(checked.orderingUnits());
@@ -117,6 +122,10 @@ public final class LanguageLibraryBuilder {
         units.add(checked.iterable().unit());
         units.add(checked.iterator().unit());
         units.add(checked.emptyIterator().unit());
+        units.addAll(checked.callableContracts());
+        provenance.put("language/src/ceylon/language/Callable.ceylon", VerifiedLanguageSlice.CALLABLE_SHA256);
+        for (var source : VerifiedSequences.PINS) if (checked.callableContracts().stream().anyMatch(unit -> unit.sourceName().equals(source.source())))
+            provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
         for (var source : VerifiedStreamUnit.RESOURCES) if (iterationUnits.contains(source.source()))
             provenance.put("language/src/ceylon/language/" + source.name() + ".ceylon", source.sha256());
         for (var source : VerifiedSequences.PINS) if (iterationUnits.contains(source.source()))
@@ -147,6 +156,15 @@ public final class LanguageLibraryBuilder {
         if (!diagnostics.isEmpty()) throw new IOException("Cannot lower verified library declarations: " + diagnostics);
         var symbols = lowering.verifiedLibraryLinkage(application, units);
         var emitted = JavaEmitter.emitLibrary(application, symbols);
+        var contracts = new StringBuilder("owner\tview\tparent\n");
+        symbols.objects().values().stream().filter(shape -> !shape.parents().isEmpty())
+                .sorted(Comparator.comparing(SourceLibrarySymbols.DeclarationShape::binaryName)).forEach(shape -> {
+                    for (var parent : shape.parents())
+                        contracts.append(shape.binaryName()).append("\tchecked\t").append(parent.logical()).append('\n');
+                    for (var parent : shape.physicalParents())
+                        contracts.append(shape.binaryName()).append("\tjvm\t").append(parent.javaName()).append('\n');
+                });
+        write(classes.resolve("META-INF/ceylon-fenix/library-contracts.tsv"), contracts.toString().getBytes(StandardCharsets.UTF_8));
         if (application.objects().stream().anyMatch(object -> object.singleton() instanceof ScalarIr.FirstAccessObject)) {
             emitted.put(LanguageRuntime.INITIALIZATION_ERROR, JavaEmitter.emitInitializationError(checked.initializationError()));
             var support = NativeNumbers.stage(root, Set.of(LanguageRuntime.ASSERTION_ERROR));

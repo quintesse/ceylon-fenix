@@ -183,8 +183,8 @@ final class JavaEmitter {
         var declaration = SourceLibrarySymbols.applied(owner.name(), owner.variables().stream()
                 .map(SourceLibrarySymbols.TypeVariable::name).toList());
         var superclass = object.superclass() == null ? "" : " extends " + type(object.superclass());
-        var parents = owner.parents().isEmpty() ? "" : (iface ? " extends " : " implements ")
-                + String.join(", ", owner.parents().stream().map(this::logicalType).toList());
+        var parents = owner.physicalParents().isEmpty() ? "" : (iface ? " extends " : " implements ")
+                + String.join(", ", owner.physicalParents().stream().map(this::logicalType).toList());
         var kind = iface ? "interface " : object.abstractClass() ? "abstract class " : "final class ";
         line(visibility(owner.shared()) + kind + declaration + superclass + parents + " {", object.location());
         emitCondition();
@@ -229,7 +229,7 @@ final class JavaEmitter {
         if (object.streamAbsence() == StreamAbsence.OPEN)
             line("public default boolean " + STREAM_PERMITS_EMPTY + "() { return true; }", object.location());
         if (object.streamAbsence() == StreamAbsence.NONEMPTY)
-            line("public boolean " + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
+            line((object.formal() ? "public default boolean " : "public boolean ") + STREAM_PERMITS_EMPTY + "() { return false; }", object.location());
     }
 
     private void erasedClosure(Closure closure, boolean standalone) {
@@ -369,6 +369,8 @@ final class JavaEmitter {
         var result = shape.result();
         boolean erasedResult = !result.javaName().equals(result.erasure());
         if (!recoveries.isEmpty() || erasedResult) line("@SuppressWarnings(" + quote("unchecked") + ")", function.location());
+        if (!shape.typeParameters().isEmpty())
+            prefix += "<" + String.join(", ", shape.typeParameters()) + "> ";
         var signature = prefix + logicalType(shape.result()) + " " + shape.javaName() + "("
                 + String.join(", ", parameters) + ")";
         if (erasedResult) genericReturn = logicalType(result);
@@ -1072,6 +1074,9 @@ final class JavaEmitter {
         if (k instanceof CaughtFailure failure) return reference(failure.owner);
         if (k instanceof ThrowableValue) return reference("java.lang.Throwable");
         if (k instanceof Callable c) {
+            if (c.binding().equals(PUBLIC_UNARY_CALLABLE))
+                return reference(LanguageRuntime.CALLABLE) + "<?>";
+
             if (ReifiedIterableMembers.refinementCallback(c))
                 return reference(LanguageRuntime.CALLABLE) + "<?>";
             if (UpstreamCallable.accepts(c))

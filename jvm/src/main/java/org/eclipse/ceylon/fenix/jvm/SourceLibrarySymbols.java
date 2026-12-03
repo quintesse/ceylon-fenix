@@ -28,13 +28,20 @@ final class SourceLibrarySymbols {
     record ConstructorParameter(String name, TypeUse type) {}
     record Member(String owner, String javaName, boolean shared, String sourceName,
                   TypeUse result, List<TypeUse> parameters, String rootOwner, String rootName, boolean callable,
-                  List<TypeUse> bodyParameters) {
+                  List<TypeUse> bodyParameters, List<String> typeParameters) {
         Member(String owner, String javaName, boolean shared, String sourceName, TypeUse result,
                 List<TypeUse> parameters, String rootOwner, String rootName, boolean callable) {
-            this(owner, javaName, shared, sourceName, result, parameters, rootOwner, rootName, callable, parameters);
+            this(owner, javaName, shared, sourceName, result, parameters, rootOwner, rootName, callable, parameters, List.of());
+        }
+
+        Member(String owner, String javaName, boolean shared, String sourceName, TypeUse result,
+                List<TypeUse> parameters, String rootOwner, String rootName, boolean callable,
+                List<TypeUse> bodyParameters) {
+            this(owner, javaName, shared, sourceName, result, parameters, rootOwner, rootName, callable, bodyParameters, List.of());
         }
 
         Member {
+            typeParameters = List.copyOf(typeParameters);
             parameters = List.copyOf(parameters);
             bodyParameters = List.copyOf(bodyParameters);
         }
@@ -44,7 +51,12 @@ final class SourceLibrarySymbols {
     }
     record DeclarationShape(String packageName, String name, Shape shape, boolean shared, String sourceName,
                             List<TypeVariable> variables, List<TypeUse> parents,
-                            List<ConstructorParameter> constructor, TypeUse valueType) {
+                            List<ConstructorParameter> constructor, TypeUse valueType, List<TypeUse> physicalParents) {
+        DeclarationShape(String packageName, String name, Shape shape, boolean shared, String sourceName,
+                List<TypeVariable> variables, List<TypeUse> parents, List<ConstructorParameter> constructor, TypeUse valueType) {
+            this(packageName, name, shape, shared, sourceName, variables, parents, constructor, valueType, parents);
+        }
+
         String binaryName() { return packageName + "." + name; }
     }
     record PublishedFunction(DeclarationShape owner, Member signature, List<String> typeParameters) {}
@@ -152,6 +164,7 @@ final class SourceLibrarySymbols {
                 && members.getImportMemberOrTypes().stream().allMatch(member -> member.getImportMemberOrTypeList() == null
                     && (protocols.owner(member.getDeclarationModel()) != null
                         || protocols.singleton(member.getDeclarationModel()) != null
+                        || protocols.unaryCallable() && member.getDeclarationModel() == member.getUnit().getCallableDeclaration()
                         || Set.of("String", "null", "print", "shared", "formal", "default", "actual")
                             .contains(member.getDeclarationModel().getName())))) return;
         diagnose(imported, "Source libraries support imports from the supplied source packages and admitted language declarations");
@@ -298,11 +311,15 @@ final class SourceLibrarySymbols {
                             && parameter instanceof Tree.ValueParameterDeclaration value
                             && value.getTypedDeclaration() instanceof Tree.AttributeDeclaration attribute
                             && attribute.getSpecifierOrInitializerExpression() == null;
-                    if (checked.isDefaulted() && !inherited || checked.isSequenced()
-                            || !(parameter instanceof Tree.ValueParameterDeclaration && checked.getModel() instanceof Value))
+                    var reference = parameter instanceof Tree.ValueParameterDeclaration && checked.getModel() instanceof Value;
+                    var callable = parameter instanceof Tree.FunctionalParameterDeclaration && checked.getModel() instanceof Function
+                            && protocols.unaryCallable();
+                    if (checked.isDefaulted() && !inherited || checked.isSequenced() || !(reference || callable))
                         reject(parameter, "Source library methods require inline required reference parameters");
                     requireName(checked.getName(), false, parameter);
-                    inputs.add(type(checked.getType(), owner, model, exported, parameter));
+                    var checkedType = callable
+                            ? declaration.getTypedReference().getTypedParameter(checked).getFullType() : checked.getType();
+                    inputs.add(type(checkedType, owner, model, exported, parameter));
                     parameters.add(checked.getModel());
                 }
                 member(declaration, method, owner, model, inputs, declaration.isDeclaredVoid() ? null : declaration.getType());
@@ -360,6 +377,18 @@ final class SourceLibrarySymbols {
         if (type.isExactly(unit.getObjectType()) || type.isExactly(unit.getAnythingType()))
             return CheckedLibraryExports.type(type);
         if (type.isExactly(unit.getBooleanType())) return BOOLEAN;
+        if (declaration == unit.getCallableDeclaration()) {
+            var formals = unit.getCallableArgumentTypes(type);
+            if (!protocols.unaryCallable() || formals.size() != 1
+                    || !unit.getCallableTuple(type).isExactly(unit.getTupleType(formals, null, -1)))
+                reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
+            var inputType = type(formals.getFirst(), owner, model, exported, site);
+            var result = type(unit.getCallableReturnType(type), owner, model, exported, site);
+            if (inputType.references().isEmpty() || result.references().isEmpty())
+                reject(site, "Source library Callable requires an authenticated fixed unary reference signature");
+            return new TypeUse(applied(LanguageRuntime.CALLABLE, List.of(result.javaName())), LanguageRuntime.CALLABLE,
+                    type.asString(), Set.copyOf(List.of(LanguageRuntime.CALLABLE, result.erasure())));
+        }
         if (type.isUnion()) {
             var finished = unit.getLanguageModuleDeclaration("Finished");
             if (protocols.owner(finished) != null && type.getCaseTypes().stream().anyMatch(part -> part.getDeclaration() == finished)
@@ -612,13 +641,25 @@ final class SourceLibrarySymbols {
 
     private void invocation(Tree.InvocationExpression invocation) {
         var primary = invocation.getPrimary();
+        if (primary instanceof Tree.BaseMemberExpression member && parameters.contains(member.getDeclaration())
+                && member.getTypeModel().getDeclaration() == invocation.getUnit().getCallableDeclaration()
+                && protocols.unaryCallable()) {
+            var formals = invocation.getUnit().getCallableArgumentTypes(member.getTypeModel());
+            if (formals.size() != 1 || invocation.getPositionalArgumentList() == null
+                    || invocation.getPositionalArgumentList().getPositionalArguments().size() != 1
+                    || !(invocation.getPositionalArgumentList().getPositionalArguments().getFirst() instanceof Tree.ListedArgument))
+                reject(invocation, "Source library Callable requires an exact checked unary invocation");
+            var operand = (Tree.ListedArgument) invocation.getPositionalArgumentList().getPositionalArguments().getFirst();
+            typedExpression(operand.getExpression(), formals.getFirst());
+            return;
+        }
         if (primary instanceof Tree.BaseTypeExpression constructor) {
             var owner = owners.get(constructor.getDeclaration());
             if (owner == null || owner.shape() != Shape.CLASS)
                 reject(constructor, "Source library construction requires a supplied concrete class");
         } else if (primary instanceof Tree.BaseMemberExpression member
                 && member.getDeclaration() instanceof Function
-                && (memberShape(member.getDeclaration()) != null
+                && (memberShape(member.getDeclaration()) != null || parameters.contains(member.getDeclaration())
                     || member.getDeclaration() == invocation.getUnit().getLanguageModuleDeclaration("print"))) {
             // A supplied instance method or an admitted top-level call.
         } else if (primary instanceof Tree.QualifiedMemberExpression member

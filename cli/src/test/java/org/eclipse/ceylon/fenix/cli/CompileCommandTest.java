@@ -9449,6 +9449,51 @@ class CompileCommandTest {
         return call.owner().asInternalName() + "." + call.name().stringValue() + call.type().stringValue();
     }
 
+    @Test void linksOriginalNativeCallableAndCheckedSequenceContractsAcrossArtifacts() throws Exception {
+        var root = Files.createDirectory(dir.resolve("sources"));
+        for (var file : List.of("cycle/Cycle.ceylon", "ObserveCallableContracts.java")) {
+            var path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            try (var input = getClass().getResourceAsStream("/programs/language-slice/public-callable/" + file)) {
+                Files.copy(input, path);
+            }
+        }
+        var runtime = dir.resolve("relocated callable owners").resolve("language.jar");
+        var consumer = dir.resolve("consumer.jar");
+        copyRuntimeFixture(runtime);
+        assertBatchExit("Compiled library to " + consumer + System.lineSeparator(),
+                command("--library", "--source-root", "sources", "--out", "consumer.jar", "--language-runtime",
+                        runtime.toString(), "sources/cycle/Cycle.ceylon"));
+        assertEquals(Set.of("cycle/Cycle.class"), jarClassDigests(consumer).keySet());
+        var provenance = "META-INF/ceylon-fenix/library-contracts.tsv";
+        try (var archive = new JarFile(runtime.toFile());
+             var artifact = new JarFile(consumer.toFile())) {
+            var contracts = jarText(archive, provenance);
+            assertTrue(contracts.contains("ceylon.language.Sequential\tchecked\tRanged<Integer,Element,Element[]>"), contracts);
+            assertTrue(contracts.contains("ceylon.language.Sequential\tjvm\tceylon.language.List<Element>"), contracts);
+            var originals = jarText(archive, "META-INF/ceylon-fenix/library-sources.tsv");
+            assertTrue(originals.contains("cccd5bb1f97f19da85c2fcd5babdfce024c8879f5614b9f95ef5b63539f748f9"
+                    + "\tlanguage/runtime/ceylon/language/Callable.java"), originals);
+            var calls = invocations(jarBytes(artifact, "cycle/Cycle.class"));
+            assertEquals(2, calls.stream().filter(call -> call.opcode() == Opcode.INVOKEINTERFACE
+                    && memberKey(call).equals("ceylon/language/Callable.$call$(Ljava/lang/Object;)Ljava/lang/Object;")).count(),
+                    calls::toString);
+        }
+        var classPath = String.join(File.pathSeparator, runtime.toString(), consumer.toString());
+        Files.createDirectory(dir.resolve("empty"));
+        assertBatchExit("", compileObserver(classPath, "sources/ObserveCallableContracts.java"));
+        assertBatchExit("original native Callable descriptors preserve real sequence inheritance and dispatch\n",
+                process("java", List.of("--limit-modules", "java.base", "-Xverify:all", "-cp",
+                        classPath + File.pathSeparator + "observer", "ObserveCallableContracts", runtime.toString(), consumer.toString())));
+        var tampered = dir.resolve("tampered-contract.jar");
+        rewriteRuntime(runtime, tampered, provenance, new byte[]{0});
+        var rejected = command("--library", "--source-root", "sources", "--out", "rejected.jar", "--language-runtime",
+                tampered.toString(), "sources/cycle/Cycle.ceylon");
+        assertEquals(2, rejected.exit(), rejected.err());
+        assertTrue(rejected.err().contains(provenance), rejected.err());
+        assertFalse(Files.exists(dir.resolve("rejected.jar")));
+    }
+
     @Test void linksCheckedIterableReadsAndCategoryAcrossIndependentArtifacts() throws Exception {
         var root = Files.createDirectory(dir.resolve("sources"));
         for (var file : List.of("real/Views.ceylon", "bag/Checking.ceylon", "passing/Navigation.ceylon",

@@ -5529,3 +5529,33 @@ producer and original membership callbacks with authenticated pinned
 native dependencies. The release archive still awaits its own Callable
 dependency and producer closure. The branch remains on hold.
 [Frozen validation](<E:/fenix-validation/bootstrap-m24-category-membership-round-1-20261203/evidence>) · [Independent replay and exploratory source probes](<E:/fenix-validation/bootstrap-m24-public-iterable-20261203/independent review>)
+
+### M24 demand recovery for native Callable and sequence contracts
+
+The archive builds the byte-pinned native Callable Java interface against
+the compiler's emitted checked sequence contracts. Independent javap
+comparison verified all 15 native slots including the four Sequential
+suffix overloads. Checked bounds and direct parents determine the
+nominal dependency inventory. The archive records the original Ceylon
+parent applications and the Java inheritance projection. Sequential's
+physical List parent already supplies the nominal Ranged interface,
+while the checked Ranged application remains recorded.
+
+The original Sequence.empty body and the checked nonempty marker
+preserve the no-pull result. List.first invokes its original positional
+slot. Collection.empty and List.last explicitly retain their specific
+abstract physical slots while their bodies await publication. They
+avoid falling through to a different Iterable default. An unresolved
+Tuple result remains a bounded signature dependency. Native Java
+callers and a separately compiled Ceylon library use the authentic
+reference-only unary slot with nullable payload and throwable identity.
+The current compiler does not yet publish authored closures here.
+
+Independent review approved matching tree
+`79bc052aef9f4dcc42efd67401a8799a4f9f20e8`. The maintained linkage test
+passes. Separate replay classified six raw already-red differences as
+bootstrap stack locations, equivalent or later located library
+refusals, Java name resolution advancing past Callable, and one
+unordered diagnostic print. Existing test assertions remain active.
+The original Ceylon sources remain intact, and the branch stays on hold.
+[Frozen validation](<E:/fenix-validation/bootstrap-m24-native-callable-round-1-20261203/evidence>) · [Independent replay](<E:/fenix-validation/bootstrap-m24-public-callable-20261203/independent review>)

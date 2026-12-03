@@ -18,11 +18,14 @@ final class PublishedProtocols {
 
     private final Map<ClassOrInterface, String> owners = new IdentityHashMap<>();
     private final Map<Declaration, Slot> slots = new IdentityHashMap<>();
+    private boolean unaryCallable;
     private final Map<Declaration, ScalarIr.Reference> singletons = new IdentityHashMap<>();
 
     static PublishedProtocols resolve(TypecheckResult checked, LanguageRuntime runtime) {
         var result = new PublishedProtocols();
         if (runtime == null) return result;
+        result.unaryCallable = !runtime.isUpstream() && runtime.members().contains(LanguageRuntime.CALLABLE,
+                "$call$", "(Ljava/lang/Object;)Ljava/lang/Object;");
         for (var protocol : checked.executableNumericUnits()) {
             var declaration = protocol.declaration();
             if (declaration.getSelfType() != null) result.index(declaration, runtime);
@@ -75,6 +78,8 @@ final class PublishedProtocols {
         for (var parent : declaration.getSatisfiedTypes()) if (parent.getDeclaration() instanceof ClassOrInterface inherited
                 && !owners.containsKey(inherited)) index(inherited, runtime);
     }
+
+    boolean unaryCallable() { return unaryCallable; }
 
     String owner(Declaration declaration) { return owners.get(declaration); }
     Slot slot(Declaration declaration) { return slots.get(declaration); }
