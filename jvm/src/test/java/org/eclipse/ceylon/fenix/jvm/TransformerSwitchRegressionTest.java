@@ -142,4 +142,7 @@ class TransformerSwitchRegressionTest {
     @Test void boxedMembershipKeepsItsBooleanResultType() throws Exception {
         run("shared void run(){print('0' in \"09\");}", "true\n");
     }
+    @Test void staticGenericReferencesRecoverTheirAppliedReturnType() throws Exception {
+        run("shared void run(){value required=Float.max<Nothing>;value optional=Float.max<Null>;print(required(Singleton(2.25)));print(optional(empty));}", "2.25\n<null>\n");
+    }
 }

@@ -527,10 +527,13 @@ public class CallableBuilder {
         
         // Need to worry about boxing for Function and FunctionalParameter 
         if (methodOrClass instanceof TypedDeclaration) {
-            innerInvocation = gen.expressionGen().applyErasureAndBoxing(innerInvocation, 
-                    methodOrClass.getType(),
-                    !CodegenUtil.isUnBoxed((TypedDeclaration)methodOrClass), 
-                    BoxingStrategy.BOXED, methodOrClass.getType());
+            // Fenix: Ceylon static methods may erase a union/type parameter to
+            // Object. Use the applied Callable result, as for instance references.
+            Type returnType = gen.getReturnTypeOfCallable(typeModel);
+            innerInvocation = gen.expressionGen().applyErasureAndBoxing(innerInvocation,
+                    returnType, CodegenUtil.hasTypeErased((TypedDeclaration)methodOrClass),
+                    !CodegenUtil.isUnBoxed((TypedDeclaration)methodOrClass),
+                    BoxingStrategy.BOXED, returnType, 0);
         } else if (Strategy.isInstantiatorUntyped((Class)methodOrClass)) {
             // $new method declared to return Object, so needs typecast
             innerInvocation = gen.make().TypeCast(gen.makeJavaType(

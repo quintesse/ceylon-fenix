@@ -265,3 +265,7 @@ boxing. New regression passes (**1 / 1**; combined name-capture check **2 / 2**,
 bindings obscure packages; javac hides unused prefix classes while all explicit
 inputs stay authenticated/indexed. Package-prefix regression **1 / 1**; CLI
 integer-parser/string-category **2 / 2**, classes and executable JARs, **6s**.
+
+7b static generic callables: reuse applied-result erasure/boxing for static
+references, matching instance references. New Float/absence regression **1 / 1**,
+**6s**. Byte replay already passes both classes and executable JARs.
