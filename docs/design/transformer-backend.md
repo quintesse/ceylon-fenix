@@ -289,6 +289,10 @@ Before codegen, checked language interfaces receive the same binary-companion
 presence flag as legacy `AbstractModelLoader.setupCompanionClass`: an absent
 authenticated `$impl` owner means no companion field or delegate is emitted.
 The source declarations and their Ceylon types retain their identity.
+After source declaration preparation, matched runtime methods/getters supply the
+legacy binary-loader erasure and untrusted-result flags. Source-compilation
+widening flags must not override the ABI of an already compiled language method
+(notably scalar element results inside spread references).
 
 All four Task 4 programs compile and run in fresh JVMs with only their classes
 and the three pinned runtime JARs: hello world; arithmetic plus string template;

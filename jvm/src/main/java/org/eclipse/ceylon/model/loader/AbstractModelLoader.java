@@ -5001,7 +5001,8 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         }
     }
 
-    private void markTypeErased(TypedDeclaration decl, AnnotatedMirror typedMirror, TypeMirror type) {
+    // Fenix: also apply binary ABI flags to identity-preserved checked language models.
+    protected void markTypeErased(TypedDeclaration decl, AnnotatedMirror typedMirror, TypeMirror type) {
         if (BooleanUtil.isTrue(getAnnotationBooleanValue(typedMirror, CEYLON_TYPE_INFO_ANNOTATION, "erased"))) {
             decl.setTypeErased(true);
         } else {
@@ -5009,7 +5010,7 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         }
     }
     
-    private void markUntrustedType(TypedDeclaration decl, AnnotatedMirror typedMirror, TypeMirror type) {
+    protected void markUntrustedType(TypedDeclaration decl, AnnotatedMirror typedMirror, TypeMirror type) {
         boolean untrusted = BooleanUtil.isTrue(getAnnotationBooleanValue(typedMirror, CEYLON_TYPE_INFO_ANNOTATION, "untrusted"));
         if ("org.eclipse.ceylon.compiler.java.test.structure.klass::IterableSequence.sequence".equals(decl.getQualifiedNameString())
                 || "ceylon.language::Iterable.sequence".equals(decl.getQualifiedNameString())) {

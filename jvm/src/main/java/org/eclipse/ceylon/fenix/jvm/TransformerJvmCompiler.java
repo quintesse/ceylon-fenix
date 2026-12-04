@@ -71,7 +71,7 @@ public final class TransformerJvmCompiler {
         var generated = new LinkedHashMap<String, String>();
         {
             var transformer = CeylonTransformer.getInstance(context);
-            prepare(checked, transformer, runtime);
+            prepare(checked, transformer, runtime, binaryModels);
             for (var unit : checked.units()) {
                 var input = sources.stream().filter(s -> s.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
                 var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
@@ -149,7 +149,7 @@ public final class TransformerJvmCompiler {
     }
 
     // Fenix: CeylonEnter's preparation passes, preserving batch boundaries and ordering.
-    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime) {
+    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime, ClassFileModelInputs binaryModels) {
         var boxing = new CompilerBoxingDeclarationVisitor(gen);
         var visited = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
         var language = checked.units().getFirst().compilationUnit().getUnit().getPackage().getModule().getLanguageModule();
@@ -157,6 +157,7 @@ public final class TransformerJvmCompiler {
             if (languagePackage instanceof org.eclipse.ceylon.model.loader.model.LazyPackage) continue;
             for (var declaration : languagePackage.getMembers()) prepareLanguageBoxing(declaration, boxing, visited);
         }
+        binaryModels.prepareLanguageAbi();
         var forced = new ForcedCaptureVisitor();
         for (var unit : checked.units()) {
             var tree = unit.compilationUnit();
