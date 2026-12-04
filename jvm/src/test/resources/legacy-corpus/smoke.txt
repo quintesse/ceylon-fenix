@@ -1,0 +1,25 @@
+# Stable normal-test sample across folders, plus all Task 4 programs.
+annotations/AnnotationsTests/testAnonymousAnnotation
+annotations/AnnotationsTests/testAttribute
+expression/ExpressionTests/testAtrAttributeAccess
+expression/ExpressionTests/testAtrAttributeAssign
+input/interop/packageannotations/pkg/Iface.ceylon
+input/issues/bug16xx/bug1631/run.ceylon
+input/issues/bug19xx/Bug1969.ceylon
+input/metamodel/types.ceylon
+metamodel/MetamodelTests/testBug1205
+misc/MiscTests/runHelloWorld
+misc/MiscTests/testCompileTwoClasses
+input/nativecode/nativemulti/test.ceylon
+nativecode/NativeTests/testNativeAttributeSharedInvalid
+quoting/QuotingTests/testKeywordInClassMethod
+quoting/QuotingTests/testKeywordInClassObject
+reporting/ReportingTests/testAnnoAlreadySuppressed
+statement/OptimizationTests/testLopOptimArrayIterationDynamic
+statement/OptimizationTests/testLopOptimArrayIterationStatic
+input/structure/importIt/pkg/C1.ceylon
+input/structure/importIt/pkg/C2.ceylon
+task4/hello
+task4/arithmetic
+task4/class
+task4/range
