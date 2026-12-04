@@ -94,7 +94,7 @@ public final class LegacyCorpusRunner {
         String frame = Arrays.stream(root.getStackTrace())
                 .filter(f -> f.getClassName().startsWith("org.eclipse.ceylon.compiler.java.codegen."))
                 .findFirst().or(() -> Arrays.stream(firstCause.getStackTrace())
-                        .filter(f -> f.getClassName().startsWith(TransformerJvmCompiler.class.getName())).findFirst())
+                        .filter(f -> f.getClassName().startsWith(CeylonJvmCompiler.class.getName())).findFirst())
                 .map(f -> f.getClassName().substring(f.getClassName().lastIndexOf('.') + 1) + "." + f.getMethodName()).orElse("");
         if (phase.equals("runtime")) return "runtime failure: " + root.getClass().getName();
         if (phase.equals("javac")) return "javac crash: " + root.getClass().getName();
@@ -103,7 +103,7 @@ public final class LegacyCorpusRunner {
         return (phase.equals("typechecker") ? "typechecker exception: " : "codegen exception: ")
                 + root.getClass().getName() + (frame.isEmpty() ? "" : " @ " + frame);
     }
-    static final class Observation implements TransformerJvmCompiler.Observer {
+    static final class Observation implements CeylonJvmCompiler.Observer {
         final Path directory;
         String phase = "typechecker", cause = "";
         List<Diagnostic> errors = List.of();
@@ -184,7 +184,7 @@ public final class LegacyCorpusRunner {
                 if (!sources.isEmpty()) {
                     observation.phase = "typechecker";
                     observation.sources = sources;
-                    result = TransformerJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, deps), observation);
+                    result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, deps), observation);
                 }
                 String lines = i < expected.length ? expected[i] : "";
                 if (!lines.isEmpty()) {

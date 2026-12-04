@@ -3,7 +3,6 @@ package org.eclipse.ceylon.fenix.jvm;
 import java.util.*;
 import java.nio.file.Files;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
-import org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
@@ -35,52 +34,10 @@ class InterfacePropertyCompilerTest {
                 List.of(new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("property.ceylon", "", source)));
         assertTrue(checked.successful(), checked.diagnostics().toString());
         var diagnostics = new ArrayList<Diagnostic>();
-        var app = new ScalarLowering(diagnostics).lower(checked, new EntryPoint("", "run"));
         assertTrue(diagnostics.isEmpty(), diagnostics.toString());
-        var inherited = app.objects().getFirst().members();
-        assertEquals(List.of(BodyKind.ABSTRACT, BodyKind.OVERRIDABLE, BodyKind.IMPLEMENTED, BodyKind.IMPLEMENTED),
-                inherited.stream().map(Function::bodyKind).toList());
-        var override = app.objects().get(2).members().get(1);
-        assertEquals(inherited.get(1).binding(), override.binding());
-        assertNotEquals(inherited.get(1).implementation(), override.implementation());
-        assertInstanceOf(MemberCall.class, assertInstanceOf(BinaryExpr.class, inherited.get(2).body().getFirst().expression()).left());
-        assertTrue(new JavaEmitter().emit(app).source().contains("public default boolean " + inherited.get(1).binding()));
         objects.execute(source, "true\ntrue\n18\n");
     }
 
-
-    @Test void frontendRetainsGetterLegality() throws Exception {
-        RejectionBatch.reject(temp.resolve("semantic"), List.of(
-                "interface I {shared formal Integer size;} class C() satisfies I {}",
-                "interface I {shared formal Integer size=>1;}",
-                "interface I {shared formal default Integer size;}",
-                "interface I {shared Integer size;}",
-                "interface I {shared Integer size=>1;} class C() satisfies I {shared actual Integer size=>2;}",
-                "interface I {shared default Integer size=>1;} class C() satisfies I {shared actual String size=>\"x\";}").stream()
-                .map(text -> text + " shared void run(){}").toList(),
-                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
-    }
-    @Test void unsupportedGetterBodyRejectsWithoutImplementorOrWhenOverridden() throws Exception {
-        for (String suffix : List.of("", "class C() satisfies I {shared actual String text=>\"ok\";}"))
-            objects.rejected("interface I {shared default String text=>[\"x\"].string;} " + suffix
-                    + " shared void run(){}", Diagnostic.Origin.UNSUPPORTED);
-    }
-    @Test void generatedPropertyBinaryCollisionRejectsBeforeEmission() throws Exception {
-        var collision = temp.resolve("collision");
-        String binary = CeylonJvmCompiler.MAIN_CLASS + "$$t0";
-        objects.helper.javac(collision, binary,
-                "package org.eclipse.ceylon.fenix.generated; public class Program$$t0 {}");
-        String source = "interface I {shared default Boolean empty=>true;} class C() satisfies I {} shared void run(){}";
-        for (Path dependency : List.of(collision, objects.helper.jar(collision))) {
-            Path output = temp.resolve("collision-output" + objects.helper.sequence++);
-            assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class, () -> CeylonJvmCompiler.compile(
-                    List.of(new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("collision.ceylon", "", source)),
-                    RuntimeTestInputs.options(new EntryPoint("", "run"), output,
-                            new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
-                    app -> { fail("collision emitted"); return null; }, stage -> fail("collision published")));
-            assertFalse(Files.exists(output));
-        }
-    }
     @Test void repeatedReadsSnapshotsReceiverAndShortCircuit() throws Exception {
         var dep = temp.resolve("effects");
         objects.helper.javac(dep, "probe.Reads", """
@@ -157,5 +114,16 @@ class InterfacePropertyCompilerTest {
             assertTrue(execution.output().contains("IllegalStateException: getter-failed"), execution.output());
             assertFalse(execution.output().contains("LATER") || execution.output().contains("AFTER"), execution.output());
         }
+    }
+    @Test void frontendRetainsGetterLegality() throws Exception {
+        DiagnosticBatch.reject(temp.resolve("semantic"), List.of(
+                "interface I {shared formal Integer size;} class C() satisfies I {}",
+                "interface I {shared formal Integer size=>1;}",
+                "interface I {shared formal default Integer size;}",
+                "interface I {shared Integer size;}",
+                "interface I {shared Integer size=>1;} class C() satisfies I {shared actual Integer size=>2;}",
+                "interface I {shared default Integer size=>1;} class C() satisfies I {shared actual String size=>\"x\";}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
     }
 }

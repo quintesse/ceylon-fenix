@@ -15,12 +15,12 @@ class TransformerBinaryModelsTest {
     @TempDir Path temp;
     @Test void explicitSourceOverridesAnEarlierBinaryDefinition() throws Exception {
         var old = temp.resolve("old");
-        var produced = TransformerJvmCompiler.compile(List.of(new SourceUnit("Thing.ceylon", "sample",
+        var produced = CeylonJvmCompiler.compile(List.of(new SourceUnit("Thing.ceylon", "sample",
                 "shared class Thing() { shared String text => \"old\"; }")),
-                RuntimeTestInputs.options(null, old), TransformerJvmCompiler.Observer.NONE);
+                RuntimeTestInputs.options(null, old), CeylonJvmCompiler.Observer.NONE);
         assertTrue(produced.successful(), produced.diagnostics().toString());
         var output = temp.resolve("new");
-        var result = TransformerJvmCompiler.compile(List.of(
+        var result = CeylonJvmCompiler.compile(List.of(
                 new SourceUnit("Thing.ceylon", "sample", "shared class Thing() { shared String text => \"new\"; }"),
                 new SourceUnit("run.ceylon", "sample", "import sample { ... } shared void run() { print(Thing().text); }")),
                 RuntimeTestInputs.options(new EntryPoint("sample", "run"), output, new JavaDependencyInputs(List.of(old.resolve("classes")))));
@@ -29,15 +29,15 @@ class TransformerBinaryModelsTest {
     }
     @Test void compiledCeylonModuleRetainsGenericsGettersAndDefaultArguments() throws Exception {
         Path producer = temp.resolve("producer");
-        var produced = TransformerJvmCompiler.compile(List.of(
+        var produced = CeylonJvmCompiler.compile(List.of(
                 new SourceUnit("lib/module.ceylon", "lib", "module lib \"1\" {}"),
                 new SourceUnit("lib/package.ceylon", "lib", "shared package lib;"),
                 new SourceUnit("lib/Box.ceylon", "lib", "shared class Box<T>(shared T item) {}"),
                 new SourceUnit("lib/answer.ceylon", "lib", "shared Integer answer(Integer n=40) => n+2;")),
-                RuntimeTestInputs.options(null, producer), TransformerJvmCompiler.Observer.NONE);
+                RuntimeTestInputs.options(null, producer), CeylonJvmCompiler.Observer.NONE);
         assertTrue(produced.successful(), produced.diagnostics().toString());
         var consumer = temp.resolve("consumer");
-        var consumed = TransformerJvmCompiler.compile(List.of(
+        var consumed = CeylonJvmCompiler.compile(List.of(
                 new SourceUnit("app/module.ceylon", "app", "module app \"1\" { import lib \"1\"; }"),
                 new SourceUnit("app/run.ceylon", "app", "import lib { Box, answer } shared void run() { print(answer()); print(Box(\"box\").item); }")),
                 RuntimeTestInputs.options(new EntryPoint("app", "run"), consumer,
@@ -62,7 +62,7 @@ class TransformerBinaryModelsTest {
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         assertTrue(IsolatedJavac.compile(List.of(file), fixture, List.of(), diagnostics, new StringWriter(), m -> m), diagnostics.getDiagnostics().toString());
         var output = temp.resolve("output");
-        var result = TransformerJvmCompiler.compile(List.of(
+        var result = CeylonJvmCompiler.compile(List.of(
                 new SourceUnit("module.ceylon", "sample", "native(\"jvm\") module sample \"1\" {}"),
                 new SourceUnit("run.ceylon", "sample",
                 "import sample { Counter { Nested } } shared void run() { value c=Counter(40); print(c.add(2)); print(c.\\ivalue); print(Nested.twice(3)); }")),
@@ -85,7 +85,7 @@ class TransformerBinaryModelsTest {
             stream.write(Files.readAllBytes(fixture.resolve("fixtureapi/Api.class"))); stream.closeEntry();
         }
         var output = temp.resolve("output");
-        var result = TransformerJvmCompiler.compile(List.of(
+        var result = CeylonJvmCompiler.compile(List.of(
                 new SourceUnit("module.ceylon", "app", "native(\"jvm\") module app \"1\" { import explicit.fixture \"1\"; }"),
                 new SourceUnit("run.ceylon", "app", "import fixtureapi { Api } shared void run() { print(Api.answer()); }")),
                 RuntimeTestInputs.options(new EntryPoint("app", "run"), output, new JavaDependencyInputs(List.of(jar))));

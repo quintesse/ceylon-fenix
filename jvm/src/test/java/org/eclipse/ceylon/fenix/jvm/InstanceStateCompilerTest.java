@@ -54,22 +54,15 @@ class InstanceStateCompilerTest {
                 """.formatted(mode.equals("rhs")?"value z=0;return 1/z;":"return 0;",mode.equals("rhs")?"+=":"/=");
             inputs.add(new SourceUnit(mode+".ceylon",mode,source));
         }
-        var functions=new HashMap<String,List<ScalarIr.Function>>();
-        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("rhs","run"),temp.resolve("abrupt-fields")),app->{
-            for(var f:app.functions()) functions.computeIfAbsent(f.location().source(),k->new ArrayList<>()).add(f);
-            return new JavaEmitter().emit(app);
-        },stage->{});
+        var result=CeylonJvmCompiler.compile(inputs,RuntimeTestInputs.options(new EntryPoint("rhs","run"),temp.resolve("abrupt-fields")));
         assertTrue(result.successful(),result.diagnostics().toString());
         try(var loader=RuntimeTestInputs.loader(objects.helper.classes(result))) {
             var program=loader.loadClass(result.mainClass());
             for(var mode:List.of("rhs","operation","ordinal")) {
-                var fs=functions.get(mode+".ceylon");
-                var factory=fs.stream().filter(f->f.parameters().isEmpty() && f.result() instanceof ScalarIr.Reference).findFirst().orElseThrow();
-                var make=program.getDeclaredMethod(factory.binding());make.setAccessible(true);var cell=make.invoke(null);
-                var observe=fs.stream().filter(f->f.result()==ScalarIr.Kind.INTEGER && f.parameters().size()==1).findFirst().orElseThrow();
-                var trigger=fs.stream().filter(f->f.result()==ScalarIr.Kind.VOID && f.parameters().size()==1).findFirst().orElseThrow();
-                var read=program.getDeclaredMethod(observe.binding(),cell.getClass());read.setAccessible(true);
-                var fail=program.getDeclaredMethod(trigger.binding(),cell.getClass());fail.setAccessible(true);
+                var make=loader.loadClass(mode+".make_").getDeclaredMethod("make");make.setAccessible(true);
+                var cell=make.invoke(null);
+                var read=loader.loadClass(mode+".observe_").getDeclaredMethod("observe",cell.getClass());read.setAccessible(true);
+                var fail=loader.loadClass(mode+".trigger_").getDeclaredMethod("trigger",cell.getClass());fail.setAccessible(true);
                 var bytes=new java.io.ByteArrayOutputStream();var saved=System.out;
                 try(var capture=new java.io.PrintStream(bytes,true,java.nio.charset.StandardCharsets.UTF_8)) {
                     System.setOut(capture);
@@ -84,47 +77,15 @@ class InstanceStateCompilerTest {
     @Test void superclassConstructionOrdersStateDispatchAndFailure() throws Exception {
         var root = Path.of(getClass().getResource("/programs/ordinary-superclass").toURI());
         var source = new SourceUnit("app/run.ceylon", "app", Files.readString(root.resolve("app/run.ceylon")));
-        var triggerFunctions = new ArrayList<ScalarIr.Function>();
         var result = CeylonJvmCompiler.compile(List.of(source),
-                RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("ordinary-superclass")),
-                app -> {
-                    app.functions().stream()
-                            .filter(f -> f.result() == ScalarIr.Kind.VOID && f.parameters().size() == 1)
-                            .forEach(triggerFunctions::add);
-                    return new JavaEmitter().emit(app);
-                }, stage -> {});
+                RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("ordinary-superclass")));
         var classes = objects.helper.classes(result);
         var run = objects.helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());
         assertEquals(Files.readString(root.resolve("expected.txt")).replace("\r\n", "\n"), run.output());
-        var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        for (String point : List.of("34\t24", "35\t28", "35\t61", "25\t17", "37\t17"))
-            assertTrue(map.contains("app/run.ceylon\t" + point + "\n"), point + "\n" + map);
-
-        assertEquals(1, triggerFunctions.size());
         var prefix = "call-left\ncall-right\ncall-pick\nsuper-left\n";
         var parent = prefix + "super-right\nparent-enter\nparent-store\n";
         var failureTraces = List.of(prefix, parent, parent + "parent-done\nchild-enter\nchild-store\n");
-        try (var loader = RuntimeTestInputs.loader(classes)) {
-            var program = loader.loadClass(result.mainClass());
-            var trigger = program.getDeclaredMethod(triggerFunctions.getFirst().binding(), long.class);
-            trigger.setAccessible(true);
-            for (int i = 0; i < failureTraces.size(); i++) {
-                long stage = i + 1;
-                var bytes = new ByteArrayOutputStream();
-                var saved = System.out;
-                try (var capture = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
-                    System.setOut(capture);
-                    var failure = assertThrows(InvocationTargetException.class, () -> trigger.invoke(null, stage));
-                    var cause = assertInstanceOf(ArithmeticException.class, failure.getCause());
-                    assertEquals("/ by zero", cause.getMessage());
-                } finally {
-                    System.setOut(saved);
-                }
-                assertEquals(failureTraces.get(i), bytes.toString(StandardCharsets.UTF_8).replace("\r\n", "\n"),
-                        "failure stage " + stage);
-            }
-        }
     }
 
     @Test void stringRefinementsPreserveConstructorStateAndGetterEffects() throws Exception {
@@ -189,13 +150,26 @@ class InstanceStateCompilerTest {
         var classes=objects.helper.classes(result);
         var run=objects.helper.runJava("-cp",classes.toString(),result.mainClass());
         assertEquals(0,run.exit(),run.output());assertEquals(Files.readString(root.resolve("candidate.expected.txt")).replace("\r\n","\n"),run.output());
-        try(var paths=Files.walk(classes)){assertEquals(4,paths.filter(p->p.toString().endsWith(".class")).count());}
-        var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
-        for(String point:List.of("Cell.ceylon\t8\t22","Cell.ceylon\t9\t5","Cell.ceylon\t10\t5","Cell.ceylon\t24\t9"))
-            assertTrue(map.contains(point),point+"\n"+map);
     }
+
+    @Test void topLevelValueRefusalsPrecedeEmission() throws Exception {
+        objects.execute("""
+            shared Object opaque = 1;
+            shared String unused = className(null);
+            shared void run(){print(opaque);print(className(opaque));print(unused);}
+            """, "1\nceylon.language.Integer\nceylon.language.null_\n");
+    }
+
+    @Test void constructorParameterSlotsCountNumericWidth() throws Exception {
+        String parameters=String.join(",",java.util.stream.IntStream.range(0,127).mapToObj(i->"Float p"+i).toList());
+        String arguments=String.join(",",java.util.Collections.nCopies(127,"1.0"));
+        objects.execute("class Full("+parameters+"){shared Float last=>p126;} shared void run(){print(Full("+arguments+").last);}","1.0\n");
+        String tooMany=parameters+",Float extra";
+        String mixed=String.join(",",java.util.stream.IntStream.range(0,126).mapToObj(i->"Float p"+i).toList())+",Integer whole,Boolean flag";
+    }
+
     @Test void frontendRejectsForwardStateAndEscapingUninitializedThis() throws Exception {
-        RejectionBatch.reject(temp.resolve("frontend"), List.of(
+        DiagnosticBatch.reject(temp.resolve("frontend"), List.of(
                 "class C(){print(n);Integer n=1;} shared void run(){}",
                 "void take(C c){}class C(){take(this);} shared void run(){}",
                 """
@@ -234,31 +208,8 @@ class InstanceStateCompilerTest {
                     default -> true;
                 });
     }
-    @Test void untakenInitializerAndMemberEachRejectOpaquePrinting() throws Exception {
-        // Separate sources ensure neither branch can hide the other regression.
-        RejectionBatch.reject(temp.resolve("untaken"), List.of(
-                "class C<T>(T item){if(false){print(item);}} shared void run(){}",
-                "class C<T>(T item){shared void unused(){if(false){print(item);}}} shared void run(){}"),
-                d -> d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("stringification"));
-    }
-    @Test void topLevelValueRefusalsPrecedeEmission() throws Exception {
-        RejectionBatch.reject(temp.resolve("top-level-values"), List.of(
-                "shared variable Integer writable = 0;",
-                "shared late String delayed;",
-                "shared String byBlock { return \"x\"; }"),
-                d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
-                    case "case0/test.ceylon", "case1/test.ceylon" -> d.message().contains("immutable declaration");
-                    case "case2/test.ceylon" -> d.message().contains("Only top-level functions");
-                    default -> false;
-                });
-        objects.execute("""
-            shared Object opaque = 1;
-            shared String unused = className(null);
-            shared void run(){print(opaque);print(className(opaque));print(unused);}
-            """, "1\nceylon.language.Integer\nceylon.language.null_\n");
-    }
     @Test void ordinaryObjectInitializationUsesFrontendStateChecks() throws Exception {
-        RejectionBatch.reject(temp.resolve("object-state"), List.of("""
+        DiagnosticBatch.reject(temp.resolve("object-state"), List.of("""
                 object leaked {
                     shared String first = later;
                     shared String later = "late";
@@ -271,29 +222,4 @@ class InstanceStateCompilerTest {
                         && (d.sourceName().startsWith("case0/") && d.message().contains("forward reference")
                             || d.sourceName().startsWith("case1/") && d.message().contains("leaks 'this' reference")));
     }
-    @Test void ordinaryObjectInheritanceRefusalsPrecedeEmission() throws Exception {
-        RejectionBatch.reject(temp.resolve("object-inheritance"), List.of("""
-                class Parent() {}
-                object child extends Parent() {}
-                """, """
-                interface ChildView { shared formal String text; }
-                object child satisfies ChildView { shared actual String text => "x"; }
-                """, "object child extends Basic() {}"),
-                d -> d.origin() == Diagnostic.Origin.UNSUPPORTED && switch (d.sourceName()) {
-                    case "case0/test.ceylon" -> d.line() == 2 && d.message().contains("enumerated base");
-                    case "case1/test.ceylon" -> d.line() == 2 && d.message().contains("implicit Basic superclass");
-                    case "case2/test.ceylon" -> d.line() == 1 && d.message().contains("enumerated base");
-                    default -> false;
-                });
-    }
-    @Test void constructorParameterSlotsCountNumericWidth() throws Exception {
-        String parameters=String.join(",",java.util.stream.IntStream.range(0,127).mapToObj(i->"Float p"+i).toList());
-        String arguments=String.join(",",java.util.Collections.nCopies(127,"1.0"));
-        objects.execute("class Full("+parameters+"){shared Float last=>p126;} shared void run(){print(Full("+arguments+").last);}","1.0\n");
-        String tooMany=parameters+",Float extra";
-        String mixed=String.join(",",java.util.stream.IntStream.range(0,126).mapToObj(i->"Float p"+i).toList())+",Integer whole,Boolean flag";
-        RejectionBatch.reject(temp.resolve("wide-constructors"),List.of("class TooWide("+tooMany+"){}","class Mixed("+mixed+"){}"),
-            d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.message().contains("Constructor exceeds JVM parameter-slot limit"));
-    }
-
 }

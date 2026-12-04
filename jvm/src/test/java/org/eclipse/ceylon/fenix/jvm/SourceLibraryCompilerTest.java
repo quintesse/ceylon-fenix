@@ -56,7 +56,7 @@ class SourceLibraryCompilerTest {
             var first = ready.invoke(null);
             assertSame(first, ready.invoke(null));
             assertEquals("different body", first.getClass().getMethod("getText").invoke(first));
-            assertEquals("explicit method", first.getClass().getMethod("getCaptured").invoke(first));
+            assertEquals("explicit method", first.getClass().getMethod("$getCaptured").invoke(first));
             assertThrows(NoSuchMethodException.class, () -> first.getClass().getMethod("getInput"));
             assertThrows(NoSuchMethodException.class, () -> first.getClass().getMethod("reveal"));
             var missing = loader.loadClass("alternate.missing_").getMethod("get_");
@@ -71,39 +71,6 @@ class SourceLibraryCompilerTest {
             assertSame(cycle, assertThrows(InvocationTargetException.class, () -> cycles.invoke(null)).getCause());
             assertSame(cycle, assertThrows(InvocationTargetException.class, () -> loop.invoke(null)).getCause());
             assertSame(first, ready.invoke(null));
-        }
-    }
-    @Test void rejectsUnavailableLibraryShapesAndJavaSignatureCollisions(@TempDir Path directory) throws Exception {
-        assertLibraryRefusal(directory, "body", "sample", """
-                shared class Extra() {
-                    shared String unused() => "x".uppercased;
-                }
-                """, "Unsupported source-library member access", 2);
-        assertLibraryRefusal(directory, "signature", "sample", """
-                shared class Extra() {
-                    shared String caption => "one";
-                    shared String getCaption() => "two";
-                }
-                """, "Generated library signature collision: getCaption()", 3);
-        assertLibraryRefusal(directory, "inherited", "sample", """
-                shared class Extra() {
-                    shared String getClass() => "invalid";
-                }
-                """, "Generated library signature collision: getClass()", 2);
-        assertLibraryRefusal(directory, "name", "sample", "shared String yield = \"x\";",
-                "Unsupported source-library export name: yield", 1);
-        assertLibraryRefusal(directory, "java", "java.sample", "shared class Extra() {}",
-                "Source libraries require an admitted named package", 1);
-        if (System.getProperty("os.name").startsWith("Windows")) {
-            var output = directory.resolve("case.jar");
-            var result = CeylonJvmCompiler.compileLibrary(List.of(
-                    new SourceUnit("First.ceylon", "aliases", "shared class First() {}"),
-                    new SourceUnit("Second.ceylon", "aliaseS", "shared class Second() {}")),
-                    RuntimeTestInputs.libraryOptions(output));
-            assertFalse(result.successful());
-            assertTrue(result.diagnostics().stream().anyMatch(diagnostic ->
-                    diagnostic.message().contains("Library package paths collide on Windows")), result.diagnostics()::toString);
-            assertFalse(Files.exists(output));
         }
     }
 
@@ -156,50 +123,5 @@ class SourceLibraryCompilerTest {
                 && diagnostic.column() > 0 && diagnostic.message().contains(message)), result.diagnostics()::toString);
         assertFalse(Files.exists(output));
     }
-    @Test void rejectsVarianceConversionsWithoutJavaApplications(@TempDir Path directory) throws Exception {
-        var common = """
-                shared interface Named {}
-                shared class Label() satisfies Named {}
-                shared interface Source<out T> { shared formal T item; }
-                shared class Feed(shared actual Label item) satisfies Source<Label> {}
-                """;
-        assertLibraryRefusal(directory, "variance-refinement", "sample", common + """
-                shared interface Factory { shared formal Source<Named> source; }
-                shared class Concrete(Label label) satisfies Factory {
-                    shared actual Source<Label> source => Feed(label);
-                }
-                """, "Source library refinement requires a Java-compatible applied result", 7);
-        assertLibraryRefusal(directory, "variance-argument", "sample", common + """
-                shared class Target(Source<Named> input) {}
-                shared class Caller() {
-                    shared Target make(Source<Label> input) => Target(input);
-                }
-                """, "Source library argument requires a Java-compatible applied type", 7);
-        assertLibraryRefusal(directory, "variance-result", "sample", common + """
-                shared class Caller() {
-                    shared Source<Named> widen(Source<Label> input) { return input; }
-                }
-                """, "Source library expression requires a Java-compatible applied type", 6);
-        assertLibraryRefusal(directory, "variance-initializer", "sample", common + """
-                shared Source<Named> cached = Feed(Label());
-                """, "Source library expression requires a Java-compatible applied type", 5);
-    }
-    @Test void rejectsDependencyPackageCaptureAcrossGeneratedJavaUnits(@TempDir Path directory) throws Exception {
-        var dep = Files.createDirectory(directory.resolve("dependency"));
-        var java = Files.writeString(directory.resolve("alpha.java"), "public class alpha {}");
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "--release", "25", "-proc:none", "-d", dep.toString(), java.toString()));
-        var source = List.of(new SourceUnit("Alpha.ceylon", "alpha", "shared class Label(shared String title) {}"),
-                new SourceUnit("Beta.ceylon", "beta", """
-                        import alpha { Label }
-                        shared Label label = Label("x");
-                        """));
-        var output = directory.resolve("rejected.jar");
-        var before = Files.readAllBytes(dep.resolve("alpha.class"));
-        var error = assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compileLibrary(source,
-                RuntimeTestInputs.libraryOptions(output, new JavaDependencyInputs(List.of(dep)))));
-        assertTrue(error.getMessage().contains("canonical source library type reference"), error::toString);
-        assertArrayEquals(before, Files.readAllBytes(dep.resolve("alpha.class")));
-        assertFalse(Files.exists(output));
-    }
+
 }

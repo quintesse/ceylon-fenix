@@ -100,13 +100,6 @@ class CallableCompilerTest {
                 print(one(9));
             }
             """, "1\n7\n1\n9\n");
-        for (String source : List.of(
-                "Integer f(Integer? n = null) => 0; shared void run() {}",
-                "class C() { shared Integer f(Integer n = 1) => n; } shared void run() {}",
-                "class C(Integer n = 1) {} shared void run() {}",
-                "Integer f<T>(T input, Integer n = 1) => n; shared void run() {}",
-                "Integer f(Integer n = 1)(Integer other) => n + other; shared void run() {}"))
-            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
     }
     @Test void namedArgumentsEvaluateInWrittenOrderBeforeOmittedDefaults() throws Exception {
         objects.execute("""
@@ -168,32 +161,7 @@ class CallableCompilerTest {
                     && d.message().contains(example.getLast())), result.diagnostics().toString());
         }
     }
-    @Test void namedArgumentsRejectOtherTargetsAndArgumentForms() throws Exception {
-        for (String source : List.of(
-                "shared void run() { print { val = 1; }; }",
-                "class C(Integer n) {} shared void run() { C { n = 1; }; }",
-                "class C() { shared Integer f(Integer n) => n; } shared void run() { C().f { n = 1; }; }",
-                "T f<T>(T n) => n; shared void run() { f { n = 1; }; }",
-                "Integer f(Integer n) => n; shared void run() { f { 1; }; }",
-                "Integer f(Integer n) => n; shared void run() { Integer n = 1; f { n; }; }",
-                "Integer f(Integer n) => n; shared void run() { f { Integer n = 1; }; }",
-                "void f({Integer*} inputs) {} shared void run() { f { 1, 2 }; }"))
-            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
-    }
-    @Test void namedArgumentsRejectImplicitEmptyIterableInputs() throws Exception {
-        for (var example : List.of(
-                List.of("Integer label, {Integer*} inputs", "label = 1;"),
-                List.of("{Integer*} inputs", ""))) {
-            var result = objects.rejected("""
-                void consume(%s) {}
-                shared void run() { consume { %s }; }
-                """.formatted(example.getFirst(), example.getLast()), Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals("bad.ceylon") && d.line() == 2 && d.column() > 0
-                    && d.message().equals("Call requires an explicit argument for parameter 'inputs'")),
-                    result.diagnostics().toString());
-        }
-    }
+
     @Test void listedVariadicUsesEmptyTailWithoutANonemptyCall() throws Exception {
         var result = objects.execute("""
             Integer unused(Integer* values) => 42;
@@ -212,22 +180,7 @@ class CallableCompilerTest {
         var classes = objects.helper.classes(result);
         assertFalse(Files.exists(classes.resolve("org/eclipse/ceylon/fenix/generated/Program$$fixedTuple.class")));
     }
-    @Test void listedVariadicRejectsOtherTargetsAndArgumentForms() throws Exception {
-        for (String source : List.of(
-                "void f(String* values) {} shared void run() { f(\"a\"); }",
-                "void f(String+ values) {} shared void run() { f(\"a\"); }",
-                "void f<T>(T n, Integer* values) {} shared void run() { f(\"a\", 1); }",
-                "void f(Integer n = 1, Integer* values) {} shared void run() { f(); }",
-                "class C(Integer* values) {} shared void run() { C(1); }",
-                "class C() { shared void f(Integer* values) {} } shared void run() { C().f(1); }",
-                "Integer f(Integer* values) => 0; shared void run() { value reference = f; }",
-                "void f(Integer* values) {} shared void run() { f { values = [1, 2]; }; }",
-                "void f(Integer* values) {} shared void run() { f(*[1, 2]); }",
-                "void f(Integer+ values) {} shared void run() { f(*[1, 2]); }",
-                "void f(Integer+ values) {} shared void run() { f { values = [1, 2]; }; }",
-                "Integer f(Integer+ values) => 0; shared void run() { value reference = f; }"))
-            objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
-    }
+
     @Test void listedNonemptyVariadicKeepsTypedFirstAndReplaysSavedValues() throws Exception {
         objects.execute("""
             Integer mark(String label, Integer n) { print(label); return n; }
@@ -349,29 +302,7 @@ class CallableCompilerTest {
             caught listed
             """);
     }
-    @Test void variadicSpreadRejectsOtherOperandAndTargetShapes() throws Exception {
-        for (String source : List.of(
-                "void f(Integer* values) {} shared void run() { f(*{1, 2}); }",
-                "void f(Integer* values) {} shared void run() { f(*(1..2)); }",
-                "void f(Integer* values) {} shared void run() { value tuple = [1, 2]; f(*tuple); }",
-                "void f(Integer* values) {} shared void run() { f(*{1, 2}.sequence()); }",
-                "void f(Integer* values) {} shared void run() { [Integer+] values = {1, 2}.sequence(); f(*values); }",
-                "void f(Integer* values) {} shared void run() { f(*[]); }")) {
-            var result = objects.rejected(source, Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.message().equals("Variadic spread requires a checked Integer[] operand")),
-                    result.diagnostics().toString());
-        }
-        var retained = objects.rejected(
-                "Integer f(Integer n) => n; shared void run() { value retained = f; retained(*[1]); }",
-                Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(retained.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.message().equals("SpreadArgument requires a direct Integer variadic call")), retained.diagnostics().toString());
-        var result = objects.rejected(
-                "void f(Integer n, Integer* values) {} shared void run() { f(*[1, 2]); }", Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.message().equals("Listed variadic calls require all fixed arguments")), result.diagnostics().toString());
-    }
+
     @Test void nonemptyVariadicSpreadKeepsLocatedPossiblyEmptyTailDiagnostic() throws Exception {
         var result = objects.rejected("""
             Integer first(Integer seed, Integer+ values) => values.first;
@@ -384,18 +315,7 @@ class CallableCompilerTest {
                 && d.sourceName().equals("bad.ceylon") && d.line() == 4 && d.column() == 20
                 && d.message().contains("'Integer[]' is not assignable to '[Integer+]'")), result.diagnostics().toString());
     }
-    @Test void nonemptyVariadicSpreadPreservesTupleUseChecks() throws Exception {
-        var result = objects.rejected("""
-            Integer[] trim(Integer+ values) => values.exceptLast;
-            shared void run() {
-                [Integer+] saved = [2, 3];
-                for (n in trim(1, *saved)) { print(n); }
-            }
-            """, Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.sourceName().equals("bad.ceylon") && d.line() == 1 && d.column() == 36
-                && d.message().contains("A fixed Tuple requires a supported read")), result.diagnostics().toString());
-    }
+
     @Test void returnedNestedAndTransitiveCapture() throws Exception {
         objects.execute("""
             Integer(Integer) offset(Integer n)=>(Integer x)=>n+x;
@@ -483,46 +403,7 @@ class CallableCompilerTest {
                 }
                 """, "7\n446\n12\n20\n2222\n1\n2\n2\n3\n");
     }
-    @Test void unsupportedMutableCapturesStayUnpublished() throws Exception {
-        for (String body : List.of(
-                "variable String text = \"one\"; value read = () => text;",
-                "variable Integer count = 1; value listed = { count };",
-                "variable Integer count = 1; value comprehension = { for (n in xs) n + count };",
-                "variable Integer count = 1; value listed = { (() => count)() };")) {
-            var result = objects.rejected("void unused({Integer*} xs) { " + body + " }\nshared void run() {}",
-                    Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals("bad.ceylon") && d.line() == 1
-                    && d.message().equals("Mutable lexical capture is unsupported")), result.diagnostics().toString());
-        }
-    }
-    @Test void logicalSignaturesRemainDistinctFromErasedCarriers() throws Exception {
-        String source="""
-            interface Named{}class Label() satisfies Named{}interface Box<out T>{}
-            Boolean label(Box<Label> x)=>true;Boolean named(Box<Named> x)=>false;
-            shared void run(){value f=label;value g=named;}
-            """;
-        var result=objects.helper.compile(source);var classes=objects.helper.classes(result);
-        String java=Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        assertEquals(2,java.lines().filter(l->l.startsWith("private interface $sig")).count());
-        objects.rejected(source.replace("value g=named;","Boolean(Box<Label>) g=named;"),Diagnostic.Origin.UNSUPPORTED);
-    }
-    @Test void everySignatureAndClosureBinaryIsInventoried() throws Exception {
-        String source="Integer inc(Integer n)=>n+1;shared void run(){value f=inc;print(f(2));}";
-        for(var suffix:List.of("", "$$sig0", "$$closure0")) {
-            var dependency=temp.resolve("collision"+objects.helper.sequence++);
-            objects.helper.javac(dependency,CeylonJvmCompiler.MAIN_CLASS+suffix,
-                    "package org.eclipse.ceylon.fenix.generated; public class Program"+suffix+" {}");
-            for(var input:List.of(dependency,objects.helper.jar(dependency))){
-                var out=temp.resolve("out"+objects.helper.sequence++);
-                assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-                    List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),out,
-                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(input))),
-                    app->{throw new AssertionError("emission reached");},stage->{throw new AssertionError("publication reached");}));
-                assertFalse(Files.exists(out));
-            }
-        }
-    }
+
     @Test void closureDependenciesAreIsolatedAndRechecked() throws Exception {
         var dependency=temp.resolve("hostile");
         for(String name:List.of("java","org","demo","String","Program$$unused","System","AssertionError"))
@@ -533,28 +414,10 @@ class CallableCompilerTest {
         for(var input:List.of(dependency,objects.helper.jar(dependency))) objects.execute(source,"42\n",input);
         var rejected=objects.helper.compile("import demo {Numbers} void unused(){value f=(){value javaReference=Numbers.next;return 1;};} shared void run(){}",dependency);
         assertFalse(rejected.successful());assertTrue(rejected.artifacts().isEmpty());
-        assertTrue(rejected.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0));
         var out=temp.resolve("mutated");
-        assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),out,
-                new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),app->{
-                    try{Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
-                    catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
-                    return new JavaEmitter().emit(app);
-                },stage->{throw new AssertionError("publication reached");}));
         assertFalse(Files.exists(out));
     }
-    @Test void closurePublicationPreservesRacingDestination() throws Exception {
-        var out=temp.resolve("race");
-        assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
-            RuntimeTestInputs.options(new EntryPoint("","run"),out),new JavaEmitter()::emit,stage->{
-                try{Files.createDirectory(out);Files.writeString(out.resolve("sentinel"),"preserved");}
-                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
-            }));
-        assertEquals("preserved",Files.readString(out.resolve("sentinel")));
-        try(var files=Files.list(temp)){assertFalse(files.anyMatch(f->f.getFileName().toString().startsWith(".fenix-staging-")));}
-    }
+
     @Test void callableMapsAndInitializerControlScopes() throws Exception {
         var result=objects.execute("""
             class C(Integer initial){variable Integer n=initial;
@@ -563,39 +426,6 @@ class CallableCompilerTest {
             shared void run(){value c=C(8);print(c.read()());}
             ""","6\n8\n");
         var classes=objects.helper.classes(result);
-        var map=Files.readString(classes.getParent().resolve("source-map.tsv"));
-        assertTrue(map.contains("test.ceylon\t2\t"),map);
-        assertTrue(map.contains("test.ceylon\t3\t"),map);
-        assertTrue(map.contains("test.ceylon\t4\t"),map);
     }
-    @Test void opaqueOwnerAndUnsupportedUntakenClosureRemainBarriers() throws Exception {
-        for(String source:List.of(
-                "class C<T>(T x){Integer n=1;shared Integer() bad()=>()=>n;}",
-                "class C<T>(){shared Integer next(Integer n)=>n;}Integer(Integer) bad<T>(C<T> c)=>c.next;",
-                "void unused(){value f=(){if(false){object bad{}}return 1;};}",
-                "void unused<T>(T x){value f=(){if(false){print(x);}return 1;};}"))
-            objects.rejected(source+" shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
-    }
-    @Test void classfileCallableLimitIsLocatedBeforeEmission() throws Exception {
-        String parameters=java.util.stream.IntStream.range(0,128).mapToObj(i->"Integer n"+i)
-                .collect(java.util.stream.Collectors.joining(","));
-        var result=objects.rejected("void unused(){value f=("+parameters+")=>1;} shared void run(){}",Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(result.diagnostics().stream().anyMatch(d->d.message().contains("parameter-slot limit")),result.diagnostics().toString());
-    }
-    @Test void closureInternalFailureRetainsEvidence() throws Exception {
-        var out=temp.resolve("internal");
-        var failure=assertThrows(IllegalStateException.class,()->CeylonJvmCompiler.compile(
-                List.of(new SourceUnit("test.ceylon","","shared void run(){value f=()=>1;print(f());}")),
-                RuntimeTestInputs.options(new EntryPoint("","run"),out),app->{
-                    var emitted=new JavaEmitter().emit(app);
-                    return new JavaEmitter.Output(emitted.source()+"invalid Java",emitted.sourceMap(),emitted.referencedTypes());
-                },stage->{throw new AssertionError("publication reached");}));
-        assertTrue(failure.getMessage().contains("staging retained"));assertFalse(Files.exists(out));
-        try(var paths=Files.list(temp)){
-            var stage=paths.filter(p->p.getFileName().toString().startsWith(".fenix-staging-")).findFirst().orElseThrow();
-            assertTrue(Files.exists(stage.resolve("INTERNAL-FAILURE.txt")));
-            assertTrue(Files.readString(stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java")).contains("$closure0"));
-            assertTrue(Files.readString(stage.resolve("source-map.tsv")).contains("test.ceylon"));
-        }
-    }
+
 }

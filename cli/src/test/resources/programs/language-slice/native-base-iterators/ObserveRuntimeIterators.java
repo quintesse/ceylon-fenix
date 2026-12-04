@@ -54,9 +54,9 @@ public final class ObserveRuntimeIterators {
 
         var indices = new ArrayList<Integer>();
         var fault = new IllegalArgumentException("indexed failure");
-        var text = new String("雪🦆");
+        var text = ceylon.language.String.instance(new String("雪🦆"));
         var boxedText = new AbstractIterator<ceylon.language.String>(textType) {
-            @Override public Object next() { return ceylon.language.String.instance(text); }
+            @Override public Object next() { return text; }
         };
         require(reader.transfer(boxedText) == text, "runtime String boundary");
         var cursor = new AbstractArrayIterator<ceylon.language.String>(textType, Integer.MAX_VALUE, 3, 2) {
@@ -68,7 +68,7 @@ public final class ObserveRuntimeIterators {
                     retry = true;
                     throw fault;
                 }
-                return index == Integer.MAX_VALUE ? null : ceylon.language.String.instance(text);
+                return index == Integer.MAX_VALUE ? null : text;
             }
         };
         require(expectedType.equals(cursor.$getType$()) && indices.isEmpty(), indices);

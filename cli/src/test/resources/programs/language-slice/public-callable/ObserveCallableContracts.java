@@ -69,7 +69,7 @@ public final class ObserveCallableContracts {
                     expect(parameters[0].equals("head") && parameters[1]==tail,method);
                     return ((Sequential<?>)parameters[1]).iterator();
                 });
-        var witness=new String("雪🦆");
+        var witness=ceylon.language.String.instance(new String("雪🦆"));
         expect(project(callback,witness)==witness
                 && variadic(callback,"head",tail)==emptyIterator_.get_()
                 && tail.getSize()==0L && tail.span(ceylon.language.Integer.instance(0), ceylon.language.Integer.instance(0))==tail
@@ -91,17 +91,17 @@ public final class ObserveCallableContracts {
         };
         var consumer = new Cycle();
         expect(consumer.run(unary, null) == null && consumer.relayed(unary, witness) == witness
-                && consumer.expression(unary, "").equals("") && seen.size() == 3
-                && ((ceylon.language.String) seen.get(1)).toString() == witness, seen);
-        try { consumer.relayed(unary, "fault"); throw new AssertionError("fault was suppressed"); }
+                && consumer.expression(unary, ceylon.language.String.instance("")).toString().equals("") && seen.size() == 3
+                && seen.get(1) == witness, seen);
+        try { consumer.relayed(unary, ceylon.language.String.instance("fault")); throw new AssertionError("fault was suppressed"); }
         catch (IllegalStateException actual) { expect(actual == fault && seen.size() == 4, seen); }
         var producer = new Producer();
         expect(origin(Producer.class).equals(Path.of(args[2]).toRealPath()), Producer.class);
-        var input = ceylon.language.String.instance(witness);
+        var input = witness;
         var sequence = new Singleton<>(textType, input);
         expect(!sequence.getEmpty() && sequence.getFirst() == input, sequence);
         var mapped = sequence.map(nullableText, producer.capture(witness));
-        expect(mapped.getFirst().toString() == witness, mapped);
+        expect(mapped.getFirst() == witness, mapped);
         expect(sequence.map(nullableText, producer.capture(null)).getFirst() == null, sequence);
         expect(consumer.run(producer.capture(witness), null) == witness
                 && consumer.relayed(producer.capture(null), witness) == null, producer);
@@ -116,7 +116,7 @@ public final class ObserveCallableContracts {
         expect(origin(ceylon.language.Boolean.class).equals(runtime)
                 && consumer.test(predicate, null) && !consumer.test(predicate, witness)
                 && seen.size() == 6 && seen.get(4) == null
-                && ((ceylon.language.String) seen.get(5)).toString() == witness, seen);
+                && seen.get(5) == witness, seen);
         System.out.println("original native Callable descriptors preserve real sequence inheritance and dispatch");
     }
 }

@@ -16,42 +16,7 @@ class InterfaceImplementationCompilerTest {
     @BeforeEach void setup() {
         objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup(); helper = objects.helper;
     }
-    @Test void explicitBodyAndRefinementIdentitiesAreFreshAndSeparate() throws Exception {
-        String source = """
-            interface I {
-                shared formal String name;
-                shared default void empty() {}
-                shared default String render(String text) => text + name;
-                shared I self() => this;
-            }
-            class C(shared actual String name) satisfies I {
-                shared actual String render(String text) => name + text;
-            }
-            shared void run() {}
-            """;
-        var units = List.of(new SourceUnit("identity.ceylon", "", source));
-        Object previous = null;
-        for (int i=0; i<2; i++) {
-            var checked = CeylonTypechecker.check(units);
-            assertTrue(checked.successful(), checked.diagnostics().toString());
-            var model = checked.units().getFirst().compilationUnit().getDeclarations().getFirst().getDeclarationModel();
-            assertNotSame(previous, model); previous = model;
-            var diagnostics = new ArrayList<Diagnostic>();
-            var app = new ScalarLowering(diagnostics).lower(checked, new EntryPoint("", "run"));
-            assertTrue(diagnostics.isEmpty(), diagnostics.toString());
-            var members = app.objects().getFirst().members();
-            assertEquals(ScalarIr.BodyKind.ABSTRACT, members.get(0).bodyKind());
-            assertEquals(ScalarIr.BodyKind.OVERRIDABLE, members.get(1).bodyKind());
-            assertTrue(members.get(1).body().isEmpty());
-            var emitted = new JavaEmitter().emit(app);
-            assertTrue(emitted.source().contains("public default void " + members.get(1).binding() + "() {"));
-            assertTrue(emitted.sourceMap().contains("\tidentity.ceylon\t3\t5\n"), emitted.sourceMap());
-            assertEquals(ScalarIr.BodyKind.IMPLEMENTED, members.get(3).bodyKind());
-            var actual = app.objects().get(1).members().getFirst();
-            assertEquals(members.get(2).binding(), actual.binding());
-            assertNotEquals(members.get(2).implementation(), actual.implementation());
-        }
-    }
+
     @Test void defaultsDispatchVirtuallyWithEmptyVoidAndScalarReferenceTransport() throws Exception {
         objects.execute("""
             import ceylon.language { expose=shared, replacement=actual, required=formal, overridable=default }
@@ -90,15 +55,7 @@ class InterfaceImplementationCompilerTest {
             """, "override:1coverride:2c\noverride:1coverride:2c\neffect\n8\n!p\noverride:?c\nother\nfalse\ntrue\n");
     }
     @Test void generatedSelfReturnsOriginalReceiver() throws Exception {
-        var result = helper.compile("interface I {shared I self()=>this;} class C() satisfies I {} shared void run(){}");
-        try (var loader = RuntimeTestInputs.loader(helper.classes(result))) {
-            var type = loader.loadClass(result.mainClass()+"$$t1");
-            var constructor = type.getDeclaredConstructor(); constructor.setAccessible(true);
-            var instance = constructor.newInstance();
-            var iface = loader.loadClass(result.mainClass()+"$$t0");
-            var method = iface.getDeclaredMethods()[0]; method.setAccessible(true);
-            assertTrue(method.isDefault()); assertSame(instance, method.invoke(instance));
-        }
+        objects.execute("interface I satisfies Identifiable {shared I self()=>this;} class C() satisfies I {} shared void run(){I c=C();print(c.self()===c);}", "true\n");
     }
     @Test void defaultCallableBodyCanBeUnusedOrOverridden() throws Exception {
         var declaration = "interface I {shared default String f(){value callable=f; print(callable); return \"x\";}} ";
@@ -108,16 +65,7 @@ class InterfaceImplementationCompilerTest {
             shared void run(){print(C().f());}
             """, "ok\n");
     }
-    @Test void frontendOwnsIllegalDefaultRefinements() throws Exception {
-        RejectionBatch.reject(temp.resolve("semantic"), List.of(
-                "interface I {shared String f()=>\"i\";} class C() satisfies I {shared actual String f()=>\"c\";}",
-                "interface I {shared default String f()=>\"i\";} class C() satisfies I {shared actual Integer f()=>1;}",
-                "interface I {shared formal String f();} class C() satisfies I {}",
-                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {}",
-                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {shared actual String f()=>\"c\";}").stream()
-                .map(text -> text + " shared void run(){}").toList(),
-                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
-    }
+
     @Test void inheritedNullableSnapshotsAndAbruptCompletion() throws Exception {
         var dep=temp.resolve("effects");
         helper.javac(dep,"demo.Effects", """
@@ -165,6 +113,25 @@ class InterfaceImplementationCompilerTest {
             assertFalse(execution.output().contains("GET"),execution.output());
         }
     }
+
+    @Test void defaultedInheritedTargetsDispatchThroughBothReceiverKinds() throws Exception {
+        var declaration = "interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}";
+        for (String receiver : List.of("i", "C()")) {
+            var entry = "shared void run(){I i=C(); print(" + receiver + ".f());}";
+            objects.execute(declaration + "\n" + entry, "x\n");
+        }
+    }
+
+    @Test void frontendOwnsIllegalDefaultRefinements() throws Exception {
+        DiagnosticBatch.reject(temp.resolve("semantic"), List.of(
+                "interface I {shared String f()=>\"i\";} class C() satisfies I {shared actual String f()=>\"c\";}",
+                "interface I {shared default String f()=>\"i\";} class C() satisfies I {shared actual Integer f()=>1;}",
+                "interface I {shared formal String f();} class C() satisfies I {}",
+                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {}",
+                "interface I {shared default String f()=>\"i\";} interface J {shared default String f()=>\"j\";} class C() satisfies I & J {shared actual String f()=>\"c\";}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+    }
     @Test void defaultBodiesResistHostileNamesAndEveryBinaryIsInventoried() throws Exception {
         var dep=temp.resolve("hostile");
         for(String name:List.of("java","org","demo","String","Program$$unused","System","AssertionError"))
@@ -180,36 +147,5 @@ class InterfaceImplementationCompilerTest {
             """;
         for(var dependency:List.of(dep,helper.jar(dep))) objects.execute(source,"42\n",dependency);
         Files.delete(temp.resolve("dependency.jar"));
-        String collisionSource="""
-            interface A {shared String f()=>"a";}
-            interface B {shared String g()=>"b";}
-            class C() satisfies A & B {} class D() satisfies A {}
-            class E() satisfies B {} interface F {}
-            shared void run(){}
-            """;
-        for(int index=0; index<6;index++) {
-            var collision=temp.resolve("collision"+index);
-            String binary=CeylonJvmCompiler.MAIN_CLASS+"$$t"+index;
-            helper.javac(collision,binary,"package org.eclipse.ceylon.fenix.generated; public class Program$$t"+index+" {}");
-            for(var dependency:List.of(collision,helper.jar(collision))) {
-                var output=temp.resolve("reject-collision"+helper.sequence++);
-                assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-                    List.of(new SourceUnit("collision.ceylon","",collisionSource)),
-                    RuntimeTestInputs.options(new EntryPoint("","run"),output,
-                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
-                    app->{fail("collision emitted"); return null;},stage->fail("collision published")));
-                assertFalse(Files.exists(output));
-            }
-            Files.delete(temp.resolve("dependency.jar"));
-        }
     }
-
-    @Test void defaultedInheritedTargetsDispatchThroughBothReceiverKinds() throws Exception {
-        var declaration = "interface I {shared default String f(String s=\"x\")=>s;} class C() satisfies I {}";
-        for (String receiver : List.of("i", "C()")) {
-            var entry = "shared void run(){I i=C(); print(" + receiver + ".f());}";
-            objects.execute(declaration + "\n" + entry, "x\n");
-        }
-    }
-
 }

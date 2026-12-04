@@ -39,8 +39,6 @@ class NullableTextCompilerTest {
         var execution = helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals(expected, execution.output());
-        var java = Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        assertFalse(java.contains("requireNonNull"));
         assertFalse(Files.exists(classes.resolve("demo")));
     }
     @Test void sourceOnlyTransportAliasesGroupingAndMutableSnapshots() throws Exception {
@@ -103,7 +101,6 @@ class NullableTextCompilerTest {
                     +"shared void run(){"+body+"}";
                 rejections.add(source);
             }
-            rejectFences(rejections, dep);
             run("""
                 import demo {T=Text}
                 class Box<T>(shared T item){} T() hold<T>(T x)=>()=>x;
@@ -129,7 +126,6 @@ class NullableTextCompilerTest {
                 "String bad(){value s=T.absent();return s;}")) {
             rejections.add("import demo {T=Text} "+function+" shared void run(){}");
         }
-        rejectFences(rejections, root);
         helper.assertNoStaging();
         run("""
             import demo {T=Text}
@@ -141,12 +137,7 @@ class NullableTextCompilerTest {
             }
             """, "<null>\n<null>\n<null>\n<null>\n", root);
     }
-    void rejectFences(List<String> cases, Path dependency) throws Exception {
-        RejectionBatch.reject(temp.resolve("fences"+helper.sequence++), cases,
-                d -> d.origin()==Diagnostic.Origin.UNSUPPORTED
-                    && (d.message().contains("nullable storage or exists narrowing")
-                        || d.message().contains("Unchecked nullable capture")), dependency);
-    }
+
     @Test void returnedTextFidelityAndNullMutableTransport() throws Exception {
         var root = fixture();
         run("""

@@ -38,8 +38,8 @@ public final class ObserveExternalListOrdering {
         var consumer=new Locator();
         must(Path.of(consumer.getClass().getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath()
                 .equals(Path.of(args[0]).toRealPath()), "separately compiled source artifact");
-        must(consumer.ordered(source)==text,"exact nullable carrier reference");confirm(events,"receiver","index","first "+Long.MAX_VALUE);
-        must(consumer.bracket(source)==text,"checked bracket virtual reference");confirm(events,"receiver","index","first "+Long.MAX_VALUE);
+        must(consumer.ordered(source)==boxed,"exact nullable carrier reference");confirm(events,"receiver","index","first "+Long.MAX_VALUE);
+        must(consumer.bracket(source)==boxed,"checked bracket virtual reference");confirm(events,"receiver","index","first "+Long.MAX_VALUE);
         stage[0]=1;
         try { consumer.ordered(source);throw new AssertionError("receiver fault missing"); }
         catch(IllegalArgumentException caught){must(caught==failReceiver,caught);}
@@ -48,8 +48,8 @@ public final class ObserveExternalListOrdering {
         try { consumer.ordered(source);throw new AssertionError("index fault missing"); }
         catch(IllegalStateException caught){must(caught==failIndex,caught);}
         confirm(events,"receiver","index");
-        must(consumer.fromEnd(list,1)==text,"checked positional dispatch");confirm(events,"size","first 1");
-        must(consumer.latest(list)==text,"virtual last position");confirm(events,"size","first 2");
+        must(consumer.fromEnd(list,1)==boxed,"checked positional dispatch");confirm(events,"size","first 1");
+        must(consumer.latest(list)==boxed,"virtual last position");confirm(events,"size","first 2");
         must(!consumer.available(list,-1),"short circuit negative");confirm(events);
         must(consumer.count(list)==3L,"direct cardinality dispatch");confirm(events,"size");
         var sequence = new Singleton<>(textType, boxed);

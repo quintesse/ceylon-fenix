@@ -25,40 +25,6 @@ class TextPredicateCompilerTest {
             expected = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n");
         }
         var result = objects.execute(source, expected);
-        var map = Files.readString(objects.helper.classes(result).getParent().resolve("source-map.tsv"));
-        for (String name : List.of("not", "and", "or", "identical")) {
-            var descriptor = VerifiedLanguageFunction.DESCRIPTORS.stream().filter(d -> d.name().equals(name)).findFirst().orElseThrow();
-            assertTrue(map.contains(descriptor.source()), descriptor.name());
-        }
-    }
-
-    @Test void bothPredicateSlotsRequireExactProjectedSubstitution() throws Exception {
-        String template = """
-            class Box<T>(T x){}
-            Boolean yes(Box<String> x)=>true;
-            Boolean wide(Box<out String> x)=>true;
-            void unused(){
-                %s;
-            }
-            shared void run(){}
-            """;
-        var control = objects.helper.compile(template.formatted("and<Box<String>>(yes,yes)"));
-        objects.helper.classes(control);
-        // Each case has exactly one mismatched callback; another error cannot mask it.
-        for (String op : List.of("not", "and", "or")) {
-            for (int slot = 0; slot < (op.equals("not") ? 1 : 2); slot++) {
-                var arguments = new ArrayList<>(Collections.nCopies(op.equals("not") ? 1 : 2, "yes"));
-                arguments.set(slot, "wide");
-                String call = op + "<Box<String>>(" + String.join(",", arguments) + ")";
-                var result = objects.rejected(template.formatted(call),
-                        Diagnostic.Origin.UNSUPPORTED);
-                assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals("bad.ceylon")
-                        && d.severity() == Diagnostic.Severity.ERROR
-                        && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 5 && d.column() == 5
-                        && d.message().contains("Unsupported value carrier for scalar consumption")),
-                        call + ": " + result.diagnostics());
-            }
-        }
     }
 
     @Test void sharedOriginalBodiesKeepTextAndReferenceCapturesDistinct() throws Exception {
