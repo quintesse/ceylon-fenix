@@ -274,3 +274,6 @@ throwable via a generic helper, preserving signatures and catch/finally order.
 
 Package declarations, generated binary keys and entry names use the legacy keyword
 quoting rules consistently with the transformer's qualified type/member references.
+
+A `super` used as a value denotes the same instance as `this` (legacy Gen/Items);
+receiver and constructor positions retain `super` and its nonvirtual dispatch.

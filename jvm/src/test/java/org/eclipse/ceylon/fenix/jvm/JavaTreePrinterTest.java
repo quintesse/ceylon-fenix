@@ -85,6 +85,22 @@ class JavaTreePrinterTest {
                 trace, tick, nothing));
     }
 
+    @Test void superValuesUseThisWithoutChangingSuperDispatchOrDelegation() throws Exception {
+        var base = clazz("Base", 0, method(PUBLIC, "read", integer(), List.nil(), block(m.Return(lit(1)))));
+        var same = call(q("java.util.Objects.equals"), id("super"), id("this"));
+        var qualifiedSame = call(q("java.util.Objects.equals"), select(id("Program"), "super"), id("this"));
+        var comparison = m.Binary(PLUS, call(select(m.Parens(id("super")), "read")),
+                m.Conditional(m.Binary(AND, same, qualifiedSame), lit(10), lit(0)));
+        var constructor = m.MethodDef(m.Modifiers(0), n("<init>"), null, List.nil(), List.nil(), List.nil(),
+                block(m.Exec(call(id("super")))), null);
+        var program = m.ClassDef(m.Modifiers(PUBLIC), n("Program"), List.nil(), id("Base"), List.nil(), List.of(
+                constructor, method(PUBLIC, "read", integer(), List.nil(), block(m.Return(lit(2)))),
+                method(PUBLIC, "compare", integer(), List.nil(), block(m.Return(comparison))),
+                method(PUBLIC | STATIC, "run", q("java.lang.Object"), List.nil(), block(m.Return(call(select(
+                        m.NewClass(null, List.nil(), id("Program"), List.nil(), null), "compare")))))));
+        assertEquals(11, compileAndRun(m.TopLevel(List.nil(), null, List.of(base, program)), "Program"));
+    }
+
     @Test void arithmeticGroupingAndUnaryTokenBoundaries() throws Exception {
         // 10 - (5 - 2), then multiply by a negated negative: losing either grouping changes the result.
         var expr = m.Binary(MUL, m.Binary(MINUS, lit(10), m.Binary(MINUS, lit(5), lit(2))), m.Unary(NEG, lit(-2)));
