@@ -906,3 +906,9 @@ expression/ExpressionTests/testInsGenericClassInstantiation
 expression/ExpressionTests2/testInvGenericMethodInvocation
 expression/ExpressionTests2/testInvGenericMethodInvocationMixed
 structure/StructureTests/testKlsFunctionalParameter
+
+# Task 6 round 4: remaining checked-result and cast recoveries
+issues/IssuesTests_0500_0999/testBug708
+issues/IssuesTests_1000_1499/testBug1431
+issues/IssuesTests_2000_2499/testBug2099
+structure/StructureTests/testAtrSmallInteger
