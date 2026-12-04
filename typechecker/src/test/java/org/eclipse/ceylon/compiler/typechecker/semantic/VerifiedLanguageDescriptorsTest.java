@@ -28,19 +28,18 @@ class VerifiedLanguageDescriptorsTest {
                 visibility.getMessage());
     }
 
-    @Test void descriptorSyntaxRemainsUnsupportedInOrdinarySourceBatches() {
+    @Test void missingExplicitModuleIsReportedAtItsImport() {
         var result = CeylonTypechecker.check(List.of(
                 new SourceUnit("demo/module.ceylon", "demo", "module demo \"1\" { import unavailable \"2\"; }"),
                 new SourceUnit("demo/package.ceylon", "demo", "shared package demo;")));
         assertFalse(result.successful());
         assertFalse(result.analysisCompleted());
-        assertEquals(List.of("demo/module.ceylon", "demo/package.ceylon"),
-                result.diagnostics().stream().map(Diagnostic::sourceName).toList());
+        assertEquals(List.of("demo/module.ceylon"), result.diagnostics().stream().map(Diagnostic::sourceName).toList());
         for (var diagnostic : result.diagnostics()) {
-            assertEquals(Diagnostic.Origin.UNSUPPORTED, diagnostic.origin());
+            assertEquals(Diagnostic.Origin.SEMANTIC, diagnostic.origin());
             assertEquals(1, diagnostic.line());
             assertTrue(diagnostic.column() > 0);
-            assertEquals("Module and package descriptors are not supported in source batches", diagnostic.message());
+            assertEquals("unavailable module: unavailable", diagnostic.message());
         }
     }
 }

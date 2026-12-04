@@ -49,6 +49,16 @@ reads the reference checkout. The old backend files are unchanged.
 
 ## Current JVM runtime provenance
 
+Task 6 round 2 frontend imports, revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:
+
+| Original path / group | Adaptation |
+| --- | --- |
+| `typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/ModuleVisitor.java` | Preserve descriptor validation and metadata; replace repository namespace constants with their literal syntax. Fenix ModuleSourceMapper keeps only node/dependency links. |
+| `model/src/org/eclipse/ceylon/model/typechecker/util/ModuleManager.java` | Preserve in-memory registry and package binding; remove artifact/repository overrides. |
+| `common/src/org/eclipse/ceylon/common/Versions.java` | Unchanged version/metadata constants. |
+| `common/src/org/eclipse/ceylon/common/ModuleUtil.java` | Extract module identity/namespace and binary-version helpers; omit filesystem/repository helpers and Android selection. |
+| `model/src/org/eclipse/ceylon/model/cmr/JDKUtils.java` (JDK alias table) | Extract as JdkModules; use the running JDK's modules and feature version instead of historical package lists, retaining 7/8 module aliases. |
+
 The pinned historical language, common and model JARs supply JVM language
 implementations. Callers provide those JARs as explicit local inputs.
 Fenix retains the original source-checking bootstrap in `typechecker` and the

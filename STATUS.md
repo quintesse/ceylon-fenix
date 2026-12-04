@@ -80,6 +80,29 @@ Round 2 frontend fixes (focused checks; full corpus refresh pending):
   language headers (runtime authentication remains in codegen). 47/53 baseline
   failures now pass, including 36 run cases; must-pass grows to 559. Focused
   checker and transformer compile/run tests pass; the native probe took 25s.
+- Source descriptors: port ModuleVisitor and the in-memory ModuleManager; bind
+  packages to the longest explicit source module root, respect visibility and
+  import versions, and preserve legacy JDK aliases. 35/94 descriptor failures
+  pass (including five run cases); must-pass is now 594. Two-module compile/run,
+  visibility/version checking, checker and CLI typecheck tests pass. Binary
+  module descriptors remain for the compiled-metadata fix. No repository lookup.
+
+Unavailable explicit module imports found so far (42 cases; full refresh pending):
+`ceylon.collection`, `ceylon.file`, `ceylon.interop.java`, `ceylon.math`,
+`ceylon.numeric`, `com.ceylon.java8`, `com.ceylon.java9`,
+`com.google.android:android`, `com.google.code.findbugs:jsr305`,
+`com.google.guava:guava`, `com.google.inject:guice`,
+`com.thoughtworks.xstream:xstream`, `com.vaadin:vaadin-cdi`, `com.zaxxer:HikariCP`,
+`io.reactivex:rxjava`, `io.vertx.ceylon.core`, `javax:javaee-api`, `javax.inject`,
+`javax.javaeeapi`, `javax.servlet`, `javax.xml.bind:jaxb-api`,
+`org.eclipse.ceylon.compiler.java.test.interop.bug4389.a`,
+`org.eclipse.ceylon.compiler.java.test.issues.bug17xx.bug1755.mod1`,
+`org.eclipse.ceylon.compiler.java.test.issues.bug67xx.dyn:a`,
+`org.eclipse.ceylon.compiler.java.test.structure.ee.enabledModule`,
+`org.eclipse.ceylon.typechecker`,
+`org.hibernate.javax.persistence:hibernate-jpa-2.1-api`, `org.jboss.modules`,
+`org.jboss.xnio.nio`, `org.netbeans.api:org-netbeans-modules-editor-mimelookup`,
+`org.springframework:spring-core`, `org.springframework.boot:spring-boot-starter-web`.
 
 Counts group newly passing cases by their baseline first blocker; some require
 several fixes. Interface-header counts include the related `expected` parse errors.

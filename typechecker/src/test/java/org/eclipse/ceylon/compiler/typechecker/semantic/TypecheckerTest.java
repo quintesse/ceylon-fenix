@@ -127,7 +127,7 @@ class TypecheckerTest {
 
     @Test void syntaxAndUnsupportedBatchesNeverBootstrap() {
         for (String text : List.of("shared void run( { }", "shared void run() { value [a,",
-                "module demo \"1\" {}", "shared package demo;", "shared void run() { dynamic { missing(); } }",
+                "shared void run() { dynamic { missing(); } }",
                 "shared void run() { dynamic x = nothing; }", "shared void run() { value x = dynamic []; }")) {
             var result = CeylonTypechecker.check(List.of(source(text)), () -> { throw new AssertionError("Preflight bootstrapped: " + text); }, units -> {});
             assertFalse(result.analysisCompleted(), text);

@@ -47,7 +47,9 @@ public final class JdkModelProjection implements AutoCloseable {
         javaBase.setAvailable(true);
         javaBase.setLanguageModule(modules.getLanguageModule());
         modules.getListOfModules().add(javaBase);
-        modules.getDefaultModule().addImport(new ModuleImport(null, javaBase, false, false, Backend.Java.asSet()));
+        for (var module : modules.getListOfModules())
+            if (module != javaBase && !module.isLanguageModule())
+                module.addImport(new ModuleImport(null, javaBase, false, false, Backend.Java.asSet()));
     }
 
     public Module module() { return javaBase; }

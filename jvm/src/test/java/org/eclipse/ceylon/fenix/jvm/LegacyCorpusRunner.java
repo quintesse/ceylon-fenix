@@ -111,7 +111,10 @@ public final class LegacyCorpusRunner {
         @Override public void checked(TypecheckResult checked) throws IOException {
             errors = checked.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
             Files.writeString(directory.resolve("typechecker.txt"), checked.diagnostics().toString());
-            if (!errors.isEmpty()) cause = "typechecker error: " + normalize(errors.getFirst().message());
+            if (!errors.isEmpty()) {
+                String message = errors.getFirst().message();
+                cause = message.startsWith("unavailable module: ") ? message : "typechecker error: " + normalize(message);
+            }
             phase = "codegen";
         }
         @Override public void generated(String name, String source) throws IOException {
