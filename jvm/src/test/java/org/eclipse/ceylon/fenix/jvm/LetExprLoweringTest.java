@@ -82,6 +82,13 @@ class LetExprLoweringTest {
                 List.of(m.Catch(caught, block(m.Return(m.Literal(7))))), null)), fail, read));
     }
 
+    @Test void checkedResultTypeSupportsCallsUnavailableToSyntaxInference() throws Exception {
+        var text = method(STATIC, "text", m.qualified("java.lang.String"), List.nil(), block(m.Return(m.Literal("ok"))));
+        var let = m.LetExpr(List.of(var("unused", m.Literal(1))), call("text"))
+                .withResultType(m.qualified("java.lang.String"));
+        assertEquals("value=ok", run(block(m.Return(m.Binary(PLUS, m.Literal("value="), let))), text));
+    }
+
     private Object run(JCBlock body, JCTree... extra) throws Exception {
         var members = new ListBuffer<JCTree>().append(method(PUBLIC | STATIC, "run", m.qualified("java.lang.Object"), List.nil(), body))
                 .appendList(List.from(extra));

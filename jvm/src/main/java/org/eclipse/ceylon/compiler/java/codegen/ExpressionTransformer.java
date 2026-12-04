@@ -396,6 +396,15 @@ public class ExpressionTransformer extends AbstractTransformer {
         }
         result = applyErasureAndBoxing(result, expr, boxingStrategy, expectedType, flags);
 
+        // Fenix: retain the checked result's Java syntax for helper extraction.
+        // The fork attributed LetExpr later; stock Java requires a method signature.
+        if (result instanceof JCTree.LetExpr let) {
+            Type resultType = expectedType == null ? expr.getTypeModel() : expectedType;
+            boolean primitive = boxingStrategy == BoxingStrategy.UNBOXED
+                    || boxingStrategy == BoxingStrategy.INDIFFERENT && CodegenUtil.isUnBoxed(expr);
+            let.withResultType(makeJavaType(resultType, primitive ? 0 : JT_NO_PRIMITIVES));
+        }
+
         return result;
     }
 
