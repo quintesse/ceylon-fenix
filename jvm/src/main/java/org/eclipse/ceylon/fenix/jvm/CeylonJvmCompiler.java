@@ -109,46 +109,50 @@ public final class CeylonJvmCompiler {
         factory.setPackage(pkg);
         context.put(TypeFactory.class, factory);
 
-        var generated = new LinkedHashMap<String, String>();
-        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses())) {
-            var transformer = CeylonTransformer.getInstance(context);
-            try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
-            for (var unit : checked.units()) {
-                var input = sources.stream().filter(s -> s.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
-                var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
-                    @Override public CharSequence getCharContent(boolean ignore) { return input.source(); }
-                };
-                transformer.setFileObject(file);
-                CeylonLog.instance(context).useSource(file);
-                char[] text = input.source().toCharArray();
-                transformer.setMap(Position.makeLineMap(text, text.length, false));
-                var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
-                var codegenDiagnostics = codegenDiagnostics(unit);
-                if (!codegenDiagnostics.isEmpty()) return failure(codegenDiagnostics);
-                String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
-                for (var tree : trees) {
-                    if (!(tree instanceof JCClassDecl declaration))
-                        throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
-                    try (var phase = CompilerPhase.start("lowering")) {
-                        generics.lower(declaration);
-                        LetExprLowering.lower(declaration);
-                        JavaSourceLowering.lower(declaration);
-                    }
-                    var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
-                            javaPackage.isEmpty() ? null : TreeMaker.instance(context).qualified(javaPackage),
-                            org.eclipse.ceylon.fenix.javatree.List.of(declaration));
-                    String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
-                    // Explicit source definitions replace earlier classpath binaries,
-                    // matching legacy source registration and stock javac precedence.
-                    String java;
-                    try (var phase = CompilerPhase.start("emission")) { java = new JavaPrinter().print(compilation); }
-                    observer.generated(name, java);
-                    if (generated.put(name, java) != null)
-                        throw new IllegalStateException("Duplicate generated class: " + name);
-                }
+        var declarations = new LinkedHashMap<String, JCClassDecl>();
+        var transformer = CeylonTransformer.getInstance(context);
+        try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
+        for (var unit : checked.units()) {
+            var input = sources.stream().filter(source -> source.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
+            var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
+                @Override public CharSequence getCharContent(boolean ignore) { return input.source(); }
+            };
+            transformer.setFileObject(file);
+            CeylonLog.instance(context).useSource(file);
+            char[] text = input.source().toCharArray();
+            transformer.setMap(Position.makeLineMap(text, text.length, false));
+            var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
+            var codegenDiagnostics = codegenDiagnostics(unit);
+            if (!codegenDiagnostics.isEmpty()) return failure(codegenDiagnostics);
+            String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
+            for (var tree : trees) {
+                if (!(tree instanceof JCClassDecl declaration))
+                    throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
+                String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
+                if (declarations.put(name, declaration) != null) throw new IllegalStateException("Duplicate generated class: " + name);
             }
-            if (!CeylonLog.instance(context).errors().isEmpty())
-                throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
+        }
+        if (!CeylonLog.instance(context).errors().isEmpty())
+            throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
+        var generated = new LinkedHashMap<String, String>();
+        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses(), declarations)) {
+            for (var entry : declarations.entrySet()) {
+                var declaration = entry.getValue();
+                try (var phase = CompilerPhase.start("lowering")) {
+                    generics.lower(declaration);
+                    LetExprLowering.lower(declaration);
+                    JavaSourceLowering.lower(declaration);
+                }
+                int dot = entry.getKey().lastIndexOf('.');
+                var make = TreeMaker.instance(context);
+                var compilation = make.TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
+                        dot < 0 ? null : make.qualified(entry.getKey().substring(0, dot)),
+                        org.eclipse.ceylon.fenix.javatree.List.of(declaration));
+                String java;
+                try (var phase = CompilerPhase.start("emission")) { java = new JavaPrinter().print(compilation); }
+                observer.generated(entry.getKey(), java);
+                generated.put(entry.getKey(), java);
+            }
         }
         String main = options.entryPoint() == null ? null : (options.entryPoint().packageName().isEmpty() ? "" : org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(options.entryPoint().packageName()) + ".")
                 + options.entryPoint().functionName() + "_";
