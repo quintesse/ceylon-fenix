@@ -272,6 +272,11 @@ Those restrictions apply to the retained prototype. The installed model loader
 supports Java members and explicit dependency modules; serialization, compiler
 Getter models and runtime metamodel integration still need further work.
 
+Before codegen, checked language interfaces receive the same binary-companion
+presence flag as legacy `AbstractModelLoader.setupCompanionClass`: an absent
+authenticated `$impl` owner means no companion field or delegate is emitted.
+The source declarations and their Ceylon types retain their identity.
+
 All four Task 4 programs compile and run in fresh JVMs with only their classes
 and the three pinned runtime JARs: hello world; arithmetic plus string template;
 class with constructor/initialized attributes and a method; inclusive range loop.

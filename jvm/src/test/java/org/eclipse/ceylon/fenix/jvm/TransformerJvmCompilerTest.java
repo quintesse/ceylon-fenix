@@ -25,6 +25,15 @@ class TransformerJvmCompilerTest {
                 """, "HELLO\n1\n97\n");
     }
 
+    @Test void languageInterfacesWithoutBinaryCompanionsDoNotRequireThem() throws Exception {
+        run("""
+                class Amount(shared Integer amount) satisfies Summable<Amount> {
+                    shared actual Amount plus(Amount other) => Amount(amount+other.amount);
+                }
+                shared void run() { print((Amount(2)+Amount(3)).amount); }
+                """, "5\n");
+    }
+
     @Test void keywordPackageUsesTheLegacyBinaryNamespace() throws Exception {
         run("shared void run() { print(\"keyword-ok\"); }", "keyword-ok\n", "sample.static.goto");
     }

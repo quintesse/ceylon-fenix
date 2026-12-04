@@ -139,6 +139,15 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         // Internal codegen queries need java.base even when the source has no Java imports.
         Module base = registry.getOrCreateModule(List.of("java", "base"), jdkProvider.getJDKVersion());
         for (var source : sourceModules) source.addImport(new ModuleImport(null, base, false, false));
+        // Fenix: AbstractModelLoader.setupCompanionClass tests the binary owner.
+        // Preserve checked language declarations, but give codegen the same ABI fact
+        // as a LazyInterface loaded from the authenticated runtime.
+        for (var pkg : languageSourcePackages) for (var declaration : pkg.getMembers()) {
+            if (declaration instanceof Interface iface && iface.isToplevel()) {
+                String owner = Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(pkg.getNameAsString()), iface);
+                iface.setCompanionClassNeeded(mirrors.find(owner + "$impl") != null);
+            }
+        }
     }
     private static String packageName(String name) { int dot = name.lastIndexOf('.'); return dot < 0 ? "" : name.substring(0, dot); }
     private Declaration languageSource(String name, DeclarationType kind) {

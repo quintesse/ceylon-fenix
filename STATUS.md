@@ -79,6 +79,12 @@ receive `unavailable module: <name>`. There is no repository lookup or user clas
 loading. Source language model identities and the public API are preserved.
 Imported files and adaptations are recorded in IMPORTS.md.
 
+Round 3 in progress: runtime companion discovery (legacy
+AbstractModelLoader.setupCompanionClass behavior applied to checked language
+interfaces) recovers **52** prior `cant.resolve.location` cases in the 273-case
+javac/D3/D4 selection. The new Summable compile/run regression passes. These
+52 cases are guarded (760 must-pass entries); full totals await the final run.
+
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
 expectations and pinned language sources are unchanged.
