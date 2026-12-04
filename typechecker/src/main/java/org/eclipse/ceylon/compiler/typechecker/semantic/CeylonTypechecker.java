@@ -4,6 +4,8 @@ import java.util.*;
 import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 import java.io.*;
 import org.eclipse.ceylon.fenix.interop.*;
+import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.compiler.typechecker.analyzer.MissingNativeVisitor;
 import org.antlr.runtime.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
@@ -74,23 +76,14 @@ public final class CeylonTypechecker {
             module.setLanguageModule(language.module());
             module.addImport(new ModuleImport(null, language.module(), false, false));
             var packages = new HashMap<String, Package>();
-            for (var unit : units) LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
-                    name -> LanguageBootstrap.newPackage(module, name)));
+            for (var unit : units) {
+                LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
+                        name -> LanguageBootstrap.newPackage(module, name)));
+                unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
+            }
             var javaBindings = interop == null ? JavaBindings.empty() : interop.attach(units);
             beforeAnalysis.accept(List.copyOf(units));
             SemanticPipeline.declarations(units);
-            // Also catches aliases to the native annotation resolved by declaration analysis.
-            for (var unit : units) SemanticPipeline.visit(unit.compilationUnit(), new Visitor() {
-                @Override public void visit(Tree.Declaration declaration) {
-                    if (declaration.getDeclarationModel() != null && declaration.getDeclarationModel().isNative())
-                        diagnostics.unsupported(unit.sourceName(), declaration, "User native declarations are not supported");
-                    super.visit(declaration);
-                }
-            });
-            if (diagnostics.hasErrors()) {
-                diagnostics.collect(units);
-                return new TypecheckResult(units, diagnostics.sorted(), false);
-            }
             SemanticPipeline.imports(units);
             if (interop != null && !interop.admit(units, javaBindings).isEmpty()) {
                 diagnostics.collect(units);
@@ -98,6 +91,13 @@ public final class CeylonTypechecker {
                 return new TypecheckResult(units, sorted(all), false);
             }
             SemanticPipeline.afterImports(units);
+            for (var unit : units) SemanticPipeline.visit(unit.compilationUnit(), new MissingNativeVisitor(Backend.Java) {
+                @Override protected boolean checkNative(Node node, org.eclipse.ceylon.model.typechecker.model.Declaration model) {
+                    // The bootstrap supplies language native headers. The JVM backend
+                    // separately authenticates their implementations in the pinned runtime.
+                    return org.eclipse.ceylon.model.typechecker.model.ModelUtil.getPackage(model).getModule().isLanguageModule();
+                }
+            });
             diagnostics.collect(units);
             var all = new ArrayList<>(diagnostics.sorted());
             if (interop != null && !diagnostics.hasErrors()) {
@@ -123,10 +123,6 @@ public final class CeylonTypechecker {
                     diagnostics.unsupported(unit.sourceName(), node, "Module and package descriptors are not supported in source batches");
                 if (node instanceof Tree.Dynamic || node instanceof Tree.DynamicModifier || node instanceof Tree.DynamicStatement)
                     diagnostics.unsupported(unit.sourceName(), node, "Dynamic constructs are not supported");
-                if (node instanceof Tree.Annotation annotation
-                        && annotation.getPrimary() instanceof Tree.BaseMemberExpression member
-                        && member.getIdentifier() != null && member.getIdentifier().getText().equals("native"))
-                    diagnostics.unsupported(unit.sourceName(), node, "User native declarations are not supported");
                 super.visitAny(node);
             }
         });

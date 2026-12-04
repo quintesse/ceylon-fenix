@@ -127,8 +127,7 @@ class TypecheckerTest {
 
     @Test void syntaxAndUnsupportedBatchesNeverBootstrap() {
         for (String text : List.of("shared void run( { }", "shared void run() { value [a,",
-                "module demo \"1\" {}", "shared package demo;", "native shared void run();",
-                "native(\"jvm\") shared void run() {}", "shared void run() { dynamic { missing(); } }",
+                "module demo \"1\" {}", "shared package demo;", "shared void run() { dynamic { missing(); } }",
                 "shared void run() { dynamic x = nothing; }", "shared void run() { value x = dynamic []; }")) {
             var result = CeylonTypechecker.check(List.of(source(text)), () -> { throw new AssertionError("Preflight bootstrapped: " + text); }, units -> {});
             assertFalse(result.analysisCompleted(), text);
@@ -166,6 +165,19 @@ class TypecheckerTest {
                 new SourceUnit("let/answer.ceylon", "let", "shared Integer answer => 42;"),
                 source("import \\ilet { answer } shared Integer result => answer;")));
         assertTrue(result.successful(), result.diagnostics().toString());
+    }
+
+    @Test void nativeHeadersSelectJvmImplementationsAndDiagnoseMissingBodies() {
+        var result = check("native shared Integer answer(); "
+                + "native(\"jvm\") shared Integer answer() => 42; "
+                + "native(\"js\") shared Integer answer() => 0; "
+                + "shared Integer result => answer();");
+        assertTrue(result.successful(), result.diagnostics().toString());
+        var missing = check("native shared Integer answer(); shared Integer result => answer();");
+        assertFalse(missing.successful());
+        assertTrue(missing.analysisCompleted());
+        assertTrue(missing.diagnostics().stream().anyMatch(d -> d.message().contains("no native implementation for backend")),
+                missing.diagnostics().toString());
     }
 
     @Test void invocationIsolationAndCacheRestorationIncludingFailures() {

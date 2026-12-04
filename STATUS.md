@@ -74,7 +74,12 @@ Round 2 frontend fixes (focused checks; full corpus refresh pending):
   escaped Ceylon spelling. All 27 `IllegalArgumentException` cases advance;
   20 pass and join must-pass (now 512). Remaining: five metadata refusals and
   two `javac compiler.err.already.defined` LetExpr cases. Typechecker tests and
-  corpus smoke/runner checks pass; the 27-case corpus check took 18s.
+  corpus smoke/runner checks pass; the 27-case corpus check took 19.079s.
+- Native declarations: remove both wrapper preflight gates; select JVM backends
+  on user units and run the original missing-native visitor, accepting bootstrap
+  language headers (runtime authentication remains in codegen). 47/53 baseline
+  failures now pass, including 36 run cases; must-pass grows to 559. Focused
+  checker and transformer compile/run tests pass; the native probe took 25s.
 
 Counts group newly passing cases by their baseline first blocker; some require
 several fixes. Interface-header counts include the related `expected` parse errors.
