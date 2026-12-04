@@ -8,8 +8,7 @@ The Fenix-owned syntax API is implemented independently in `org.eclipse.ceylon.f
 ## Factories
 
 46 direct `make().X(...)` factories; `Import` and `Continue` also occur through `at(node)`.
-Every factory below exists. All source-producing factories have javac compile/run coverage;
-`LetExpr` and `Erroneous` are tested for explicit printer rejection. Imported visitor-only nodes
+Every factory below exists. All source-producing factories have javac compile/run coverage; `LetExpr` and `Erroneous` are tested for explicit printer rejection. Imported visitor-only nodes
 also have factories and compile/run coverage (`Skip`, `Assert`, `Parens`, `Synchronized`).
 
 | API | Uses | Shim / printer coverage |
@@ -35,7 +34,7 @@ also have factories and compile/run coverage (`Skip`, `Assert`, `Parens`, `Synch
 | `If` | 46 | Matching syntax factory and Java source |
 | `Indexed` | 11 | Matching syntax factory and Java source |
 | `Labelled` | 10 | Matching syntax factory and Java source |
-| `LetExpr` | 28 | All five overloads; task 4 lowers; printer fails clearly |
+| `LetExpr` | 28 | All five overloads; statement hoisting/private helpers in LetExprLowering; raw printer rejects |
 | `Literal` | 196 | Object and TypeTag overloads; escapes, limits, NaN/infinity |
 | `MethodDef` | 7 | With and without receiver parameter |
 | `Modifiers` | 69 | With and without annotations |
@@ -140,10 +139,11 @@ Task 2 semantic adaptations (no javac Symbol/Type/Scope emulation):
 - CeylonCompilationUnit has no javac package/import scopes. TreeValidator traverses syntax; InitializerBuilder copies syntax and every `pos` with TreeTools.
 - ClassWriter/FileObject fork wrappers, Target branches, javac options and repository/archive support are deleted. AssertionBuilder reads standard JavaFileObject text; CeylonLog retains source/position diagnostics.
 - The 13 `recovery/` files compile (only Errors needs a Context import change). Task 2 adds the omitted direct `syms.ceylonLazyIterableType`: **145** named fields total; its qualified name is tested.
-- The empty root qualifier prints without a leading dot. Apply/NewClass keep the approved shim's null argument-list normalization. LetExpr lowering and pipeline wiring remain Task 4.
+- The empty root qualifier prints without a leading dot. Apply/NewClass keep the approved shim's null argument-list normalization. Task 4 wires the separate TransformerJvmCompiler and lowers LetExpr by conservative hoisting/private helpers; raw printer rejection remains intact.
 
 ## Deferred
 
 - **D1 — JavaPositionsRetriever:** mapping printed Java offsets/lines back to Ceylon needs printer instrumentation; retrieval/output APIs throw `UnsupportedOperationException("Fenix: Java output position mapping needs printer instrumentation")`. Source-tree `pos`, line maps and source-node collection remain intact.
-- **D2 — unavailable checked models:** CeylonModelLoader and TypeFactory reject missing declarations/java.base/serialization/repeatable annotation containers with `UnsupportedOperationException("Fenix: ...")`. The frontend does not yet supply full JDK/dependency, serialization or compiler-runtime `Getter*` models. Supplied checked models resolve directly; classfile loading is not emulated.
+- **D2 — unavailable checked models:** Task 4 resolves java.base type headers generically on demand through stock javac Elements/Types (JdkModelProjection); no per-type adapters. Java member requests throw `UnsupportedOperationException("Fenix: D2 ...")`. Full JDK/dependency members, non-java.base models, serialization, compiler-runtime `Getter*` models and repeatable annotation containers remain deferred; supplied checked declarations resolve directly. Phase 3 will port the full model loader.
 - **D3 — unqualified generic calls:** CallBuilder, default-argument delegates and generic setters use TreeTools.apply, which throws `UnsupportedOperationException("Fenix: unqualified generic invocation needs a model-derived receiver")` for bare explicit-type method calls. Qualified calls and this/super constructor calls retain their syntax; model-derived receiver selection remains to be ported.
+- **D4 — LetExpr helper limits:** helper extraction rejects writes to enclosing local bindings and result types unavailable from syntax/enclosing expected type, with `UnsupportedOperationException("Fenix: D4 LetExpr ...")`. Hoisting supports local updates when evaluation order allows. Broader normalization/type propagation awaits corpus evidence.

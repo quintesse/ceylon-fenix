@@ -21,9 +21,17 @@ from `compiler-java/LICENSE` (GPLv2 with Classpath Exception).
 | `model/src/org/eclipse/ceylon/model/loader/model/{AnnotationProxyClass,AnnotationProxyMethod,FieldValue,JavaBeanValue,JavaMethod,JavaParameterValue,LazyClass,LazyClassAlias,LazyContainer,LazyFunction,LazyInterface,LazyInterfaceAlias,LazyTypeAlias,LazyValue,LocalDeclarationContainer,SetterWithLocalDeclarations}.java` | Keep model wrappers; replace loader metadata constants with qualified names; call the split annotation target helpers. No LazyModule/manager/package repository infrastructure. |
 | `model/src/org/eclipse/ceylon/model/loader/model/AnnotationTarget.java` (model-dependent helper methods) | Extract as AnnotationTargets in the same package under jvm so the existing model-core enum does not depend on jvm's lazy/mirror types. Original methods/behavior and Apache header retained. |
 
-Fenix-owned `CeylonModelLoader`, `CeylonLog` and `TreeTools` supply only the
-members used by the port: checked-model queries, source/position diagnostics,
-and syntax copying/naming. They do not emulate javac semantics. No build task
+Task 4 additions at the same legacy revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:
+
+| Original path | Adaptation |
+| --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/ForcedCaptureVisitor.java` | Imported unchanged for CeylonEnter-order capture preparation. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/MethodOrValueReferenceVisitor.java` | Preserve capture analysis; explicitly import checked model Package instead of the legacy loader subclass. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/JvmMissingNativeVisitor.java` | Preserve native checks; accept a language native header only when its generated owner is present in the authenticated pinned runtime. |
+
+Fenix-owned `CeylonModelLoader`, `JdkModelProjection`, `CeylonLog` and `TreeTools` supply only the
+members used by the port: checked-model queries and public-javac JDK type-header
+projection, source/position diagnostics, and syntax copying/naming. They do not emulate javac semantics. No build task
 reads the reference checkout. The old backend files are unchanged.
 
 ## Current JVM runtime provenance
