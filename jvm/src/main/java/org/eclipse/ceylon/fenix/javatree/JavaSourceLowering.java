@@ -90,7 +90,15 @@ public final class JavaSourceLowering {
         if (!needed) return;
         Name thrown = fresh(names, used, "$fenix$Thrown$");
         var exception = make.Ident(caught);
-        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | Flags.STATIC), helper,
+        List<JCAnnotation> annotations = List.nil();
+        // Match legacy DISABLE_MODEL_ANNOS: annotation-free owners stay annotation-free.
+        for (var annotation : declaration.mods.annotations) {
+            if (new JavaPrinter().print(annotation.annotationType).equals("org.eclipse.ceylon.compiler.java.metadata.Ceylon")) {
+                annotations = List.of(make.Annotation(make.qualified("org.eclipse.ceylon.compiler.java.metadata.Ignore"), List.nil()));
+                break;
+            }
+        }
+        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | Flags.STATIC, annotations), helper,
                 make.qualified("java.lang.RuntimeException"),
                 List.of(make.TypeParameter(thrown, List.of(make.qualified("java.lang.Throwable")))),
                 List.of(make.VarDef(make.Modifiers(Flags.PARAMETER), caught, make.qualified("java.lang.Throwable"), null)),

@@ -74,6 +74,26 @@ class JavaSourceLoweringTest {
                 value, target, constructor));
     }
 
+    @Test void generatedHelpersStayOutOfCeylonMetamodel() throws Exception {
+        var regression = LegacyCorpusRunner.cases().stream()
+                .filter(c -> c.id().equals("issues/IssuesTests_2000_2499/testBug2334"))
+                .findFirst().orElseThrow();
+        try (var worker = new LegacyCorpusRunner.Worker(0, false, temp.resolve("metamodel"))) {
+            var result = worker.run(regression);
+            assertTrue(result.passed(), result.cause() + "\n" + result.detail());
+        }
+    }
+
+    @Test void annotationFreeOwnersRemainPlainJavaDependencies() throws Exception {
+        var regression = LegacyCorpusRunner.cases().stream()
+                .filter(c -> c.id().equals("issues/PackageIssuesTests/testBug148"))
+                .findFirst().orElseThrow();
+        try (var worker = new LegacyCorpusRunner.Worker(0, false, temp.resolve("plain-java"))) {
+            var result = worker.run(regression);
+            assertTrue(result.passed(), result.cause() + "\n" + result.detail());
+        }
+    }
+
     Object run(JCBlock body, JCTree... extra) throws Exception {
         var members = new ListBuffer<JCTree>().append(method(PUBLIC | STATIC, "run", m.qualified("java.lang.Object"), body))
                 .appendList(List.from(extra));
