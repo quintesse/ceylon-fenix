@@ -229,7 +229,7 @@ type. These cases throw `UnsupportedOperationException("Fenix: D4 LetExpr ...")`
 future corpus work must supply more type information or a broader statement
 normalization. Do not silently substitute a lambda or move evaluations.
 
-## D2: on-demand JDK type headers
+## D2: binary and JDK models
 
 Task 6 round 2 supersedes the header-only installation in TransformerJvmCompiler:
 ClassFileModelInputs installs the original AbstractModelLoader and LazyPackage/
@@ -244,8 +244,8 @@ on the local classpath. Ordinary Java JAR module identities/versions come from
 their module metadata or automatic-module descriptors, without repository lookup.
 The standalone JdkModelProjection below remains as the tested Task 4 prototype.
 
-The accepted Task 4 decision is implemented by `JdkModelProjection`, owned and
-closed by each transformer compilation. An isolated stock javac task exposes
+The Task 4 prototype, `JdkModelProjection`, owns and closes an isolated stock
+javac task. It exposes
 public `Elements`/`Types`, with empty source, class, module and processor paths.
 Qualified-name lookups project java.base declarations into checked Ceylon models,
 registering the module, package, ExternalUnit and Java class/interface kind.
@@ -261,8 +261,9 @@ recursive Enum bounds, Map.Entry and Class's wildcard supertype. Optional packag
 probes for absent synthetic array names return null; explicit unavailable
 projection requests fail. Java methods/fields are deliberately unavailable:
 member lookups/enumeration throw `UnsupportedOperationException("Fenix: D2 ...")`.
-This is not the Phase 3 model loader. Serialization, compiler Getter models,
-Java members and non-java.base/dependency models remain deferred.
+Those restrictions apply to the retained prototype. The installed model loader
+supports Java members and explicit dependency modules; serialization, compiler
+Getter models and runtime metamodel integration still need further work.
 
 All four Task 4 programs compile and run in fresh JVMs with only their classes
 and the three pinned runtime JARs: hello world; arithmetic plus string template;
