@@ -16,6 +16,7 @@ public final class JavaSourceLowering {
         for (var member : declaration.defs) scan(member, tree -> {
             if (tree instanceof JCClassDecl nested) lower(nested);
         });
+        uncheckedBoundaries(declaration);
     }
 
     private static void relaxRecoveryFields(JCClassDecl declaration) {
@@ -44,6 +45,77 @@ public final class JavaSourceLowering {
                 }
             });
         }
+    }
+
+    private static void uncheckedBoundaries(JCClassDecl declaration) {
+        var make = new TreeMaker();
+        var names = new Names();
+        var used = new HashSet<String>();
+        for (var member : declaration.defs) scan(member, tree -> {
+            if (tree instanceof JCIdent id) used.add(id.name.toString());
+            if (tree instanceof JCVariableDecl variable) used.add(variable.name.toString());
+            if (tree instanceof JCMethodDecl method) used.add(method.name.toString());
+            if (tree instanceof JCTypeParameter parameter) used.add(parameter.name.toString());
+        });
+        Name helper = fresh(names, used, "$fenix$rethrow$");
+        Name caught = fresh(names, used, "$fenix$caught$");
+        boolean needed = false;
+        for (var member : declaration.defs) {
+            if (member instanceof JCMethodDecl method && method.body != null && method.body.stats.nonEmpty()) {
+                // JDK 25 permits a constructor prologue, but delegation cannot be inside a try.
+                var prefix = new ListBuffer<JCStatement>();
+                var remaining = method.body.stats;
+                if (method.name.contentEquals("<init>")) {
+                    int delegation = -1;
+                    int index = 0;
+                    for (var statement : remaining) {
+                        if (isDelegation(statement)) delegation = index;
+                        index++;
+                    }
+                    for (int i = 0; i <= delegation; i++) {
+                        prefix.append(remaining.head);
+                        remaining = remaining.tail;
+                    }
+                }
+                if (remaining.nonEmpty()) {
+                    prefix.append(boundary(make, helper, caught, make.Block(0, remaining)));
+                    method.body.stats = prefix.toList();
+                    needed = true;
+                }
+            } else if (member instanceof JCBlock initializer && initializer.stats.nonEmpty()) {
+                initializer.stats = List.of(boundary(make, helper, caught, make.Block(0, initializer.stats)));
+                needed = true;
+            }
+        }
+        if (!needed) return;
+        Name thrown = fresh(names, used, "$fenix$Thrown$");
+        var exception = make.Ident(caught);
+        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | Flags.STATIC), helper,
+                make.qualified("java.lang.RuntimeException"),
+                List.of(make.TypeParameter(thrown, List.of(make.qualified("java.lang.Throwable")))),
+                List.of(make.VarDef(make.Modifiers(Flags.PARAMETER), caught, make.qualified("java.lang.Throwable"), null)),
+                List.of(make.Ident(thrown)), make.Block(0, List.of(make.Throw(make.TypeCast(make.Ident(thrown), exception)))), null);
+        declaration.defs = declaration.defs.append(method);
+    }
+
+    private static Name fresh(Names names, Set<String> used, String prefix) {
+        int index = 0;
+        while (!used.add(prefix + index)) index++;
+        return names.fromString(prefix + index);
+    }
+
+    private static boolean isDelegation(JCStatement statement) {
+        if (!(statement instanceof JCExpressionStatement exec) || !(exec.expr instanceof JCMethodInvocation invocation)) return false;
+        Name name = invocation.meth instanceof JCIdent id ? id.name
+                : invocation.meth instanceof JCFieldAccess access ? access.name : null;
+        return name != null && (name.contentEquals("this") || name.contentEquals("super"));
+    }
+
+    private static JCTry boundary(TreeMaker make, Name helper, Name caught, JCBlock body) {
+        var parameter = make.VarDef(make.Modifiers(0), caught, make.qualified("java.lang.Throwable"), null);
+        // A throws-only type variable infers RuntimeException (JLS 18.4); no wrapper is allocated.
+        var rethrow = make.Throw(make.Apply(List.nil(), make.Ident(helper), List.of(make.Ident(caught))));
+        return make.Try(body, List.of(make.Catch(parameter, make.Block(0, List.of(rethrow)))), null);
     }
 
     private static Set<String> assignedNames(JCTree tree) {
