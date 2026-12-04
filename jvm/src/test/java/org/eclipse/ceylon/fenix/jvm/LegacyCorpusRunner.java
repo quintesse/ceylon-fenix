@@ -377,7 +377,7 @@ public final class LegacyCorpusRunner {
         List<Case> selected = all.stream().filter(c -> folder.isEmpty() || Arrays.asList(folder.split(",")).contains(c.folder))
                 .filter(c -> ids == null || ids.contains(c.id)).limit(limit).toList();
         if (selected.isEmpty()) throw new IllegalArgumentException("No corpus cases selected");
-        int workers = Math.max(1, Integer.getInteger("fenix.corpus.workers", Math.min(4, Runtime.getRuntime().availableProcessors())));
+        int workers = Math.max(1, Integer.getInteger("fenix.corpus.workers", Math.min(8, Runtime.getRuntime().availableProcessors())));
         Files.createDirectories(OUTPUT);
         var next = new AtomicInteger(); var done = new AtomicInteger();
         var results = new ConcurrentLinkedQueue<Result>();

@@ -21,7 +21,7 @@ existing backend until Task 7. No manifest expectations or classifications chang
 | Deferred entries | D1–D4 in [javac-surface.md](docs/design/javac-surface.md); no D2/D3/D4 implementation changes this round |
 | Full suite baseline (Task 5) | 838 tests: 765 pass / 73 fail in 8m 11s |
 | Full suite after Task 6 | 1,336 tests: 1,263 pass / 73 fail in 36m 51s; failure count unchanged |
-| Round 2 fast suite | 7m 44s; 24/24 smoke cases pass, 73 baseline failures plus a worker-cleanup failure; cleanup correction awaiting verification |
+| Round 2 fast suite | 7m 44s; 24/24 smoke cases pass. Worker-cleanup failure corrected and focused rerun green; final full run pending |
 | Focused compiler tests | 58 pass / 0 fail (47 printer, 5 source-flow/metadata, 6 transformer acceptance) |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
 | Legacy corpus (excluding Task 4) | 2,046 cases: 1,111 compiled, 91 ran, 1,119 passed |
@@ -52,15 +52,18 @@ existing backend until Task 7. No manifest expectations or classifications chang
 Passes comprise 1,019 compile, 82 run and 22 expected-error-line cases. All 2,050
 cases produced results; no timeouts or worker deaths. Generated Java remains in
 `jvm/build/corpus/`. The denominator and every case expectation are unchanged.
-Full measurement: **11m 45.207s** (705,207 ms), four workers; Gradle **11m 46s**.
+Round 1 full measurement: **11m 45.207s** (705,207 ms), four workers.
+Round 2 unchanged compiler: **7m 18.347s** (438,347 ms), eight workers;
+Gradle **7m 47s** including changed test compilation. Every result and first
+cause matches round 1, including all 492 must-pass cases. Eight workers are now
+the default (bounded by available processors).
 Use `.\gradlew.bat :jvm:corpus --offline`; it remains separate from `test`.
 
 Round 2 profiling: 48 expression cases, 41 passes with both 4 and 8 workers.
 Four workers: 27.882s wall, 105.147s aggregate, 77.998s bootstrap (74%). Eight:
 26.886s wall, 204.832s aggregate, 153.407s bootstrap. Keep fresh models:
 `prepareLanguageBoxing` changes language declarations and their types, and the
-graph is mutable; no isolation proof justifies sharing it. A full eight-worker
-measurement is running before choosing the default. Smoke tests reuse a worker
+graph is mutable; no isolation proof justifies sharing it. Smoke tests reuse a worker
 process; selected-ID/output options permit focused checks without losing reports.
 
 ## Javac fixes and recovered cases
@@ -132,6 +135,6 @@ None.
 
 ## Recent
 
-- 2026-12-04: Fast suite measured 7m 44s; 24/24 smoke cases passed, worker-cleanup correction awaiting verification. Full corpus retains must-pass enforcement; fresh language graphs retained after profiling.
+- 2026-12-04: Fast suite measured 7m 44s; smoke cleanup corrected and focused rerun green. Full corpus 11m 45s → 7m 18s with eight workers; all 2,050 case results/causes identical, 492 must-pass green; fresh models retained.
 - 2026-12-04: Task 6 javac round committed: corpus 1,123/2,050 (+488), 492/492 guards and 58 focused tests green; full 1,263/73 in 36m 51s (baseline failure count); no exclusions or API changes.
 - 2026-12-04: Task 5 measured 635/2,050 corpus passes; full suite 765/73 in 8m 11s; review approved.
