@@ -142,6 +142,11 @@ public final class TransformerJvmCompiler {
 
     // Fenix: CeylonEnter's preparation passes, preserving batch boundaries and ordering.
     private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime) {
+        var boxing = new CompilerBoxingDeclarationVisitor(gen);
+        var visited = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
+        var language = checked.units().getFirst().compilationUnit().getUnit().getPackage().getModule().getLanguageModule();
+        for (var languagePackage : language.getPackages())
+            for (var declaration : languagePackage.getMembers()) prepareLanguageBoxing(declaration, boxing, visited);
         var forced = new ForcedCaptureVisitor();
         for (var unit : checked.units()) {
             var tree = unit.compilationUnit();
@@ -160,6 +165,17 @@ public final class TransformerJvmCompiler {
                     && runtime.owns(Naming.toplevelClassName(pkg.getNameAsString(), model));
         }), new CompilerBoxingVisitor(gen), new SmallVisitor(),
                 new DeferredVisitor(), new DefiniteAssignmentVisitor(), new TypeParameterCaptureVisitor(), new InterfaceVisitor());
+    }
+
+    // Source-loaded language models need the same boxing preparation as source declarations.
+    private static void prepareLanguageBoxing(org.eclipse.ceylon.model.typechecker.model.Declaration declaration,
+            CompilerBoxingDeclarationVisitor boxing, Set<org.eclipse.ceylon.model.typechecker.model.Declaration> visited) {
+        if (!visited.add(declaration)) return;
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Scope scope)
+            for (var member : scope.getMembers()) prepareLanguageBoxing(member, boxing, visited);
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                && !(typed instanceof org.eclipse.ceylon.model.typechecker.model.Setter))
+            boxing.prepareExternalDeclaration(typed);
     }
 
     private static void visit(TypecheckResult checked, Visitor... visitors) {

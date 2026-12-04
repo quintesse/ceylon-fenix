@@ -265,3 +265,6 @@ conditionals become branches so void calls remain valid statement expressions.
 
 Private static blank fields written in both initializer success and recovery paths
 lose Java `final`; Ceylon immutability and the original publication order remain.
+
+Checked language source declarations receive the legacy boxing preparation before
+application passes; scalar value types retain their pinned runtime `@ValueType` meaning.

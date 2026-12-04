@@ -35,6 +35,13 @@ Task 4 additions at the same legacy revision `060c4faecbcf0f334565832354683b4bb1
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/MethodOrValueReferenceVisitor.java` | Preserve capture analysis; explicitly import checked model Package instead of the legacy loader subclass. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/JvmMissingNativeVisitor.java` | Preserve native checks; accept a language native header only when its generated owner is present in the authenticated pinned runtime. |
 
+Task 6 adaptations at the same legacy revision:
+
+| Original path | Adaptation |
+| --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/Decl.java` | Recognize pinned scalar value types in checked source models as well as binary LazyClass metadata. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/BoxingDeclarationVisitor.java` | Expose existing declaration boxing rules for source-loaded language declarations before application preparation. |
+
 Fenix-owned `CeylonModelLoader`, `JdkModelProjection`, `CeylonLog` and `TreeTools` supply only the
 members used by the port: checked-model queries and public-javac JDK type-header
 projection, source/position diagnostics, and syntax copying/naming. They do not emulate javac semantics. No build task

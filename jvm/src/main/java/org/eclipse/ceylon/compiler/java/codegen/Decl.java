@@ -277,6 +277,11 @@ public class Decl {
             if (decl instanceof LazyClass) {
                 return ((LazyClass)decl).isValueType();
             }
+            // Fenix: checked language source models have no LazyClass @ValueType metadata.
+            if (type.isString() || type.isInteger() || type.isFloat() || type.isBoolean()
+                    || type.isCharacter() || type.isByte()) {
+                return true;
+            }
         }
         return false;
     }
