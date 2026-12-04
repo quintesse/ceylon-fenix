@@ -167,6 +167,9 @@ public final class LetExprLowering {
         if (expression == null) return null;
         make.at(expression.pos);
         if (expression instanceof LetExpr let) {
+            // Let scopes may reuse names and syntax nodes. Give each evaluation
+            // independent bindings before either hoisting or helper extraction.
+            let = freshBindings(TreeCopier.copy(let));
             if (prefix == null) return helper(let, expected, environment);
             var local = new LinkedHashMap<>(environment);
             for (var definition : let.defs) {
@@ -197,6 +200,89 @@ public final class LetExprLowering {
             children(expression, child -> rewrite(child, environment));
         }
         return expression;
+    }
+
+    private Name freshBinding() {
+        Name name;
+        do { name = names.fromString("$fenix$binding$" + sequence++); } while (!reserved.add(name.toString()));
+        return name;
+    }
+
+    private LetExpr freshBindings(LetExpr let) {
+        var substitutions = new LinkedHashMap<String, Name>();
+        for (var definition : let.defs) {
+            if (definition instanceof JCVariableDecl variable) {
+                variable.init = (JCExpression)rename(variable.init, substitutions);
+                variable.vartype = (JCExpression)rename(variable.vartype, substitutions);
+                Name original = variable.name;
+                variable.name = freshBinding();
+                substitutions.put(original.toString(), variable.name);
+            } else if (definition instanceof JCClassDecl declaration) {
+                // A metadata-bearing local class has an observable binary name
+                // recorded by LocalDeclarations. Compiler-only classes may be fresh.
+                boolean metadata = false;
+                for (var annotation : declaration.mods.annotations)
+                    metadata |= new JavaPrinter().print(annotation.annotationType)
+                            .equals("org.eclipse.ceylon.compiler.java.metadata.Ceylon");
+                if (!metadata) {
+                    Name original = declaration.name;
+                    declaration.name = freshBinding();
+                    substitutions.put(original.toString(), declaration.name);
+                }
+                rename(declaration, substitutions);
+            } else rename(definition, substitutions);
+        }
+        let.expr = rename(let.expr, substitutions);
+        let.withResultType((JCExpression)rename(let.resultType(), substitutions));
+        return let;
+    }
+
+    private JCTree rename(JCTree tree, Map<String, Name> substitutions) {
+        if (tree == null) return null;
+        if (tree instanceof JCIdent id) {
+            Name replacement = substitutions.get(id.name.toString());
+            if (replacement != null) id.name = replacement;
+            return id;
+        }
+        if (tree instanceof JCBlock block) {
+            var scope = new LinkedHashMap<>(substitutions);
+            for (var statement : block.stats) rename(statement, scope);
+            return block;
+        }
+        if (tree instanceof JCVariableDecl variable) {
+            variable.init = (JCExpression)rename(variable.init, substitutions);
+            variable.vartype = (JCExpression)rename(variable.vartype, substitutions);
+            substitutions.remove(variable.name.toString());
+            return variable;
+        }
+        if (tree instanceof JCClassDecl declaration) {
+            var scope = new LinkedHashMap<>(substitutions);
+            for (var member : declaration.defs) if (member instanceof JCVariableDecl field) scope.remove(field.name.toString());
+            declaration.extending = (JCExpression)rename(declaration.extending, scope);
+            for (var implemented : declaration.implementing) rename(implemented, scope);
+            for (var member : declaration.defs) rename(member, new LinkedHashMap<>(scope));
+            return declaration;
+        }
+        if (tree instanceof JCMethodDecl method) {
+            method.restype = (JCExpression)rename(method.restype, substitutions);
+            var scope = new LinkedHashMap<>(substitutions);
+            for (var parameter : method.params) {
+                parameter.vartype = (JCExpression)rename(parameter.vartype, substitutions);
+                scope.remove(parameter.name.toString());
+            }
+            method.body = (JCBlock)rename(method.body, scope);
+            return method;
+        }
+        if (tree instanceof JCForLoop loop) {
+            var scope = new LinkedHashMap<>(substitutions);
+            for (var init : loop.init) rename(init, scope);
+            rename(loop.cond, scope);
+            for (var step : loop.step) rename(step, scope);
+            rename(loop.body, scope);
+            return loop;
+        }
+        children(tree, child -> rename(child, new LinkedHashMap<>(substitutions)));
+        return tree;
     }
 
     private List<JCExpression> mapExpressions(List<JCExpression> expressions, Map<String, JCExpression> environment) {

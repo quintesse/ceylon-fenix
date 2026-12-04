@@ -120,6 +120,21 @@ class LetExprLoweringTest {
         assertEquals("b", run(block(m.Return(call("read", m.Literal("a"), m.Literal("b")))), read));
     }
 
+    @Test void independentLetBindingsMayShadowAndReuseTheSameSyntax() throws Exception {
+        var shared = m.LetExpr(var("x", m.Literal(2)), id("x"));
+        assertEquals(54, run(block(var("x", m.Literal(5)), var("first", shared), var("second", shared),
+                m.Return(m.Binary(PLUS, m.Binary(MUL, id("x"), m.Literal(10)), m.Binary(PLUS, id("first"), id("second")))))));
+    }
+
+    @Test void repeatedLocalClassDefinitionsKeepTheirOwnScopes() throws Exception {
+        var local = m.ClassDef(m.Modifiers(0), names.fromString("Local"), List.nil(), null, List.nil(),
+                List.of(method(0, "read", integer(), List.nil(), block(m.Return(m.Literal(3))))));
+        var creation = m.NewClass(null, List.nil(), id("Local"), List.nil(), null);
+        var shared = m.LetExpr(List.of(local), m.Apply(List.nil(), m.Select(creation, names.fromString("read")), List.nil()))
+                .withResultType(integer());
+        assertEquals(6, run(block(var("first", shared), var("second", shared), m.Return(m.Binary(PLUS, id("first"), id("second"))))));
+    }
+
     private Object run(JCBlock body, JCTree... extra) throws Exception {
         var members = new ListBuffer<JCTree>().append(method(PUBLIC | STATIC, "run", m.qualified("java.lang.Object"), List.nil(), body))
                 .appendList(List.from(extra));
