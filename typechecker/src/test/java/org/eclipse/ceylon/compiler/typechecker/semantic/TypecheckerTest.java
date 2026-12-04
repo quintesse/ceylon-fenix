@@ -110,7 +110,8 @@ class TypecheckerTest {
         for (var pkg : List.of("java.lang", "omitted.local")) {
             var result = check("import " + pkg + " { Thing } shared void run() {}");
             assertFalse(result.successful());
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.code() == 7000 && d.message().contains("supplied sources")), result.diagnostics().toString());
+            assertTrue(result.diagnostics().stream().anyMatch(d -> d.code() == 7000
+                    && d.message().contains("package not found in imported modules")), result.diagnostics().toString());
         }
     }
 

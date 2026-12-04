@@ -45,9 +45,11 @@ public final class TransformerJvmCompiler {
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
         var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        var checked = CeylonTypechecker.checkPrepared(sources, dependencies);
+        var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses());
+        var checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
         observer.checked(checked);
         if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
+        binaryModels.prepareCodegen();
 
         var context = new Context();
         var pkg = checked.units().getFirst().compilationUnit().getUnit().getPackage();
@@ -67,8 +69,7 @@ public final class TransformerJvmCompiler {
         context.put(TypeFactory.class, factory);
 
         var generated = new LinkedHashMap<String, String>();
-        try (var projection = new JdkModelProjection(modules)) {
-            context.put(JdkModelProjection.class, projection);
+        {
             var transformer = CeylonTransformer.getInstance(context);
             prepare(checked, transformer, runtime);
             for (var unit : checked.units()) {
@@ -92,7 +93,8 @@ public final class TransformerJvmCompiler {
                             javaPackage.isEmpty() ? null : TreeMaker.instance(context).qualified(javaPackage),
                             org.eclipse.ceylon.fenix.javatree.List.of(declaration));
                     String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
-                    dependencies.rejectBinaryCollision(name);
+                    // Explicit source definitions replace earlier classpath binaries,
+                    // matching legacy source registration and stock javac precedence.
                     String java = new JavaPrinter().print(compilation);
                     observer.generated(name, java);
                     if (generated.put(name, java) != null)
@@ -151,8 +153,10 @@ public final class TransformerJvmCompiler {
         var boxing = new CompilerBoxingDeclarationVisitor(gen);
         var visited = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
         var language = checked.units().getFirst().compilationUnit().getUnit().getPackage().getModule().getLanguageModule();
-        for (var languagePackage : language.getPackages())
+        for (var languagePackage : language.getPackages()) {
+            if (languagePackage instanceof org.eclipse.ceylon.model.loader.model.LazyPackage) continue;
             for (var declaration : languagePackage.getMembers()) prepareLanguageBoxing(declaration, boxing, visited);
+        }
         var forced = new ForcedCaptureVisitor();
         for (var unit : checked.units()) {
             var tree = unit.compilationUnit();

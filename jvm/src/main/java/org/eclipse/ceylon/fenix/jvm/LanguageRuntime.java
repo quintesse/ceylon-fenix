@@ -72,6 +72,15 @@ final class LanguageRuntime {
     private final byte[] archive;
     private final Set<String> classEntries;
     private final JvmInstanceMembers members;
+    Map<String, byte[]> modelClasses() throws IOException {
+        var result = new TreeMap<String, byte[]>();
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry())
+                if (entry.getName().endsWith(".class"))
+                    result.put(entry.getName().substring(0, entry.getName().length() - 6).replace('/', '.'), zip.readAllBytes());
+        }
+        return result;
+    }
     final RuntimeTopLevels topLevels;
 
     private LanguageRuntime(byte[] archive, Set<String> classEntries,

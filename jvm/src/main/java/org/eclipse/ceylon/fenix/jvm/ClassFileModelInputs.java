@@ -1,0 +1,242 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.*;
+import java.lang.module.ModuleFinder;
+import java.util.*;
+import org.eclipse.ceylon.common.Backend;
+import org.eclipse.ceylon.common.JVMModuleUtil;
+import org.eclipse.ceylon.compiler.java.loader.AnnotationLoader;
+import org.eclipse.ceylon.compiler.java.loader.SourceDeclarationVisitor;
+import org.eclipse.ceylon.compiler.java.codegen.Naming;
+import org.eclipse.ceylon.compiler.typechecker.tree.Tree;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
+import org.eclipse.ceylon.model.loader.*;
+import org.eclipse.ceylon.model.loader.Timer;
+import org.eclipse.ceylon.model.loader.mirror.*;
+import org.eclipse.ceylon.model.loader.model.*;
+import org.eclipse.ceylon.model.typechecker.model.*;
+import org.eclipse.ceylon.model.typechecker.model.Module;
+import org.eclipse.ceylon.model.typechecker.model.Package;
+import org.eclipse.ceylon.model.typechecker.util.JdkModules;
+import org.eclipse.ceylon.model.typechecker.util.ModuleManager;
+
+/** Installs the legacy metadata loader over detached classfile mirrors, before checking sources. */
+final class ClassFileModelInputs extends AbstractModelLoader implements ExternalModelInputs {
+    private final ClassFileMirrors mirrors;
+    private final Set<String> names;
+    private final PreparedJavaDependencies dependencies;
+    private final Map<java.nio.file.Path, Module> javaModules = new HashMap<>();
+    private final Map<String, Module> packageOwners = new HashMap<>();
+    private final Set<Module> compiledModules = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Module> sourceModules = Collections.newSetFromMap(new IdentityHashMap<>());
+    private ModuleManager registry;
+    private Module classpath;
+    private AnnotationLoader annotations;
+    private List<Package> languageSourcePackages;
+    private final Set<String> sourceDeclarations = new HashSet<>();
+
+    ClassFileModelInputs(PreparedJavaDependencies dependencies, Map<String, byte[]> runtime) {
+        this.dependencies = dependencies;
+        mirrors = new ClassFileMirrors(dependencies, runtime); names = mirrors.names();
+    }
+    @Override public void initialize(Modules modules, ModuleManager registry) {
+        this.modules = modules; this.registry = registry;
+        languageSourcePackages = modules.getLanguageModule().getPackages().stream()
+                .sorted(Comparator.comparingInt((Package p) -> p.getNameAsString().length()).reversed()).toList();
+        initModuleManager(registry); jdkProvider = new JdkProvider();
+        typeFactory = new Unit(); typeParser = new TypeParser(this); timer = new Timer(false);
+        isBootstrap = true; setupWithNoStandardModules(); annotations = new AnnotationLoader(this, typeFactory);
+        classpath = registry.getOrCreateModule(List.of("fenix", "java", "classpath"), "unversioned");
+        ((LazyModule)classpath).setJava(true); classpath.setAvailable(true);
+        for (String name : names) if (name.endsWith("." + NamingBase.MODULE_DESCRIPTOR_CLASS_NAME)) {
+            var mirror = mirrors.find(name);
+            var metadata = mirror.getAnnotation(CEYLON_MODULE_ANNOTATION);
+            if (metadata == null) continue;
+            String moduleName = (String)metadata.getValue("name"), version = (String)metadata.getValue("version");
+            if (moduleName == null || version == null || moduleName.equals(CEYLON_LANGUAGE)) continue;
+            compiledModules.add(registry.getOrCreateModule(ModuleManager.splitModuleName(moduleName), version));
+        }
+        for (var root : dependencies.classPath()) if (java.nio.file.Files.isRegularFile(root)) {
+            try {
+                for (var reference : ModuleFinder.of(root).findAll()) {
+                    var descriptor = reference.descriptor();
+                    var module = registry.getOrCreateModule(List.of(descriptor.name().split("\\.")), descriptor.rawVersion().orElse("unversioned"));
+                    if (compiledModules.contains(module)) continue;
+                    ((LazyModule)module).setJava(true); module.setNativeBackends(Backend.Java.asSet()); module.setAvailable(true);
+                    ((LazyModule)module).setExportedJavaPackages(descriptor.isAutomatic() ? List.copyOf(descriptor.packages())
+                            : descriptor.exports().stream().filter(e -> !e.isQualified()).map(e -> e.source()).toList());
+                    javaModules.put(root, module);
+                }
+            } catch (java.lang.module.FindException invalidAutomaticIdentity) {
+                // Still a valid explicit classpath input; it advertises no usable module identity.
+            }
+        }
+    }
+    @Override public Module createModule(List<String> name, String version) {
+        var result = new LazyModule() { @Override protected AbstractModelLoader getModelLoader() { return ClassFileModelInputs.this; } };
+        result.setName(name); result.setVersion(version); result.setLanguageModule(modules.getLanguageModule());
+        String moduleName = result.getNameAsString();
+        if (jdkProvider.isJDKModule(moduleName) && JdkModules.supportedVersion(version)) {
+            result.setJava(true); result.setNativeBackends(Backend.Java.asSet()); result.setAvailable(true);
+            var descriptor = ModuleFinder.ofSystem().find(moduleName).orElseThrow().descriptor();
+            result.setExportedJavaPackages(descriptor.exports().stream().filter(e -> !e.isQualified()).map(e -> e.source()).toList());
+        }
+        result.setPackagePathsProvider(() -> packageOwners.entrySet().stream().filter(e -> e.getValue() == result)
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
+        return result;
+    }
+    @Override public Package sourcePackage(Module module, String name) {
+        var pkg = findOrCreatePackage(module, name); pkg.setDescriptorLoaded(true); return pkg;
+    }
+    @Override public void sourcesBound(List<CheckedUnit> units) {
+        // Fenix: CeylonModelLoader.setupSourceFileObjects registers these names
+        // with ClassReader. Our detached reader records source precedence directly.
+        for (var unit : units) unit.compilationUnit().visit(new SourceDeclarationVisitor() {
+            private void register(String name) { sourceDeclarations.add(name.replace("\\i", "").replace("\\I", "")); }
+            private String prefix() { return unit.packageName().isEmpty() ? "" : JVMModuleUtil.quoteJavaKeywords(unit.packageName()) + "."; }
+            @Override public void loadFromSource(Tree.Declaration declaration) {
+                if (checkNative(declaration)) register(Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(unit.packageName()), declaration));
+            }
+            @Override public void loadFromSource(Tree.ModuleDescriptor descriptor) { register(prefix() + Naming.MODULE_DESCRIPTOR_CLASS_NAME); }
+            @Override public void loadFromSource(Tree.PackageDescriptor descriptor) { register(prefix() + Naming.PACKAGE_DESCRIPTOR_CLASS_NAME); }
+        }.setExceptionHandler((failure, node) -> { throw new IllegalStateException("Source registration failed at " + node.getLocation(), failure); }));
+        // Source module discovery can rebind a package from default to its named module.
+        packagesByName.clear();
+        for (var unit : units) {
+            var pkg = unit.compilationUnit().getUnit().getPackage(); sourceModules.add(pkg.getModule());
+            packageOwners.put(pkg.getNameAsString(), pkg.getModule()); findOrCreatePackage(pkg.getModule(), pkg.getNameAsString());
+        }
+        for (String module : jdkProvider.getJDKModuleNames()) registry.getOrCreateModule(List.of(module.split("\\.")), jdkProvider.getJDKVersion());
+        for (String name : names) {
+            String pkg = packageName(name).replace("$", "");
+            if (packageOwners.containsKey(pkg)) continue;
+            Module owner = javaModules.getOrDefault(dependencies.classPathRoot(name), classpath);
+            if (pkg.equals(CEYLON_LANGUAGE) || pkg.startsWith(CEYLON_LANGUAGE + ".")
+                    || pkg.startsWith("org.eclipse.ceylon.compiler.java.language")
+                    || pkg.startsWith("org.eclipse.ceylon.compiler.java.runtime")
+                    || pkg.startsWith("org.eclipse.ceylon.compiler.java.metadata")) owner = modules.getLanguageModule();
+            else for (var module : compiledModules)
+                if ((pkg.equals(module.getNameAsString()) || pkg.startsWith(module.getNameAsString() + "."))
+                        && (!compiledModules.contains(owner) || module.getNameAsString().length() > owner.getNameAsString().length())) owner = module;
+            packageOwners.put(pkg, owner);
+        }
+        for (var entry : packageOwners.entrySet()) {
+            if (entry.getValue().getDirectPackage(entry.getKey()) == null) findOrCreatePackage(entry.getValue(), entry.getKey());
+        }
+        for (var module : compiledModules) if (!sourceModules.contains(module)) loadCompiledModule(module);
+        for (var module : sourceModules) {
+            module.addImport(new ModuleImport(null, classpath, false, false));
+            if (module.isDefaultModule()) {
+                for (var dependency : List.copyOf(modules.getListOfModules()))
+                    if (dependency != module && (dependency.isJava() || compiledModules.contains(dependency)))
+                        module.addImport(new ModuleImport(null, dependency, false, false));
+            }
+        }
+        loadPackageDescriptors();
+    }
+    void prepareCodegen() {
+        // Internal codegen queries need java.base even when the source has no Java imports.
+        Module base = registry.getOrCreateModule(List.of("java", "base"), jdkProvider.getJDKVersion());
+        for (var source : sourceModules) source.addImport(new ModuleImport(null, base, false, false));
+    }
+    private static String packageName(String name) { int dot = name.lastIndexOf('.'); return dot < 0 ? "" : name.substring(0, dot); }
+    private Declaration languageSource(String name, DeclarationType kind) {
+        String logical = name.replace('$', '.');
+        for (var pkg : languageSourcePackages) {
+            if (!logical.startsWith(pkg.getNameAsString() + ".")) continue;
+            String relative = logical.substring(pkg.getNameAsString().length() + 1);
+            Declaration result = null; Scope scope = pkg;
+            for (String part : relative.split("\\.")) {
+                if (scope == null) return null;
+                result = scope.getDirectMember(part, null, false);
+                if (result == null && part.endsWith("_")) result = scope.getDirectMember(part.substring(0, part.length() - 1), null, false);
+                if (result == null) return null;
+                scope = result instanceof Scope nested ? nested : null;
+            }
+            if (kind == DeclarationType.TYPE && result instanceof Value value) return value.getTypeDeclaration();
+            return result;
+        }
+        return null;
+    }
+    @Override public Declaration convertToDeclaration(Module module, String name, DeclarationType kind) {
+        Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
+        return source == null ? super.convertToDeclaration(module, name, kind) : source;
+    }
+    @Override protected ClassMirror lookupNewClassMirror(Module module, String name) {
+        String binary = JVMModuleUtil.quoteJavaKeywords(name);
+        if (isSourceDeclaration(binary)) return null;
+        if (name.startsWith(CEYLON_LANGUAGE + ".") && languageSource(name, DeclarationType.TYPE) != null) return null;
+        var mirror = mirrors.find(name);
+        if (mirror == null && lastPartHasLowerInitial(name) && !name.endsWith("_") && !sourceDeclarations.contains(binary + "_")) mirror = mirrors.find(name + "_");
+        return mirror;
+    }
+    private boolean isSourceDeclaration(String binary) {
+        for (String source : sourceDeclarations) if (binary.equals(source) || binary.startsWith(source + "$")) return true;
+        return false;
+    }
+    @Override protected String assembleJavaClass(String name, String pkg) {
+        String relative = pkg.isEmpty() ? name : name.substring(pkg.length() + 1);
+        return (pkg.isEmpty() ? "" : pkg + ".") + relative.replace('.', '$');
+    }
+    @Override public Module findModuleForClassMirror(ClassMirror mirror) {
+        String pkg = mirror.getPackage().getQualifiedName().replace("$", "");
+        String platform = jdkProvider.getJDKModuleNameForPackage(pkg);
+        return platform == null ? packageOwners.getOrDefault(pkg, classpath)
+                : registry.getOrCreateModule(List.of(platform.split("\\.")), jdkProvider.getJDKVersion());
+    }
+    @Override public boolean loadPackage(Module module, String pkg, boolean declarations) {
+        boolean platform = jdkProvider.isJDKPackage(module.getNameAsString(), pkg);
+        boolean exists = platform || packageOwners.get(pkg) == module;
+        if (!exists) return false;
+        if (declarations && loadedPackages.add(cacheKeyByModule(module, pkg))) {
+            Set<String> files = new TreeSet<>();
+            if (platform) {
+                var path = java.nio.file.FileSystems.getFileSystem(java.net.URI.create("jrt:/"))
+                        .getPath("modules", module.getNameAsString(), pkg.replace('.', '/'));
+                try (var stream = java.nio.file.Files.list(path)) {
+                    stream.filter(p -> p.toString().endsWith(".class")).forEach(p -> files.add(pkg + "." + p.getFileName().toString().replaceFirst("\\.class$", "")));
+                } catch (IOException e) { throw new UncheckedIOException(e); }
+            } else for (String name : names) if (packageName(name).replace("$", "").equals(pkg)) files.add(name);
+            for (String name : files) {
+                String simple = name.substring(name.lastIndexOf('.') + 1);
+                if (simple.indexOf('$', 1) >= 0 || isModuleOrPackageDescriptorName(simple)
+                        || isSourceDeclaration(name) || isTypeHidden(module, name)) continue;
+                convertToDeclaration(module, name, DeclarationType.TYPE);
+            }
+            if (module.getNameAsString().equals(JAVA_BASE_MODULE_NAME) && pkg.equals("java.lang")) loadJavaBaseExtras();
+        }
+        return true;
+    }
+    @Override protected boolean isOverridingMethod(MethodMirror method) { return inheritedMethods(method).stream().anyMatch(m -> sameParameters(method, m)); }
+    @Override protected boolean isOverloadingMethod(MethodMirror method) { return inheritedMethods(method).stream().anyMatch(m -> !sameParameters(method, m)); }
+    private List<MethodMirror> inheritedMethods(MethodMirror method) {
+        var result = new ArrayList<MethodMirror>(); var pending = new ArrayDeque<ClassMirror>(); var seen = new HashSet<String>();
+        pending.add(method.getEnclosingClass());
+        while (!pending.isEmpty()) {
+            var cls = pending.remove(); if (!seen.add(cls.getFlatName())) continue;
+            if (cls != method.getEnclosingClass()) for (var candidate : cls.getDirectMethods())
+                if (candidate.getName().equals(method.getName()) && (candidate.isPublic() || candidate.isProtected() || candidate.isDefaultAccess()) && !candidate.isStatic()) result.add(candidate);
+            var parent = cls.getSuperclass(); if (parent != null && parent.getDeclaredClass() != null) pending.add(parent.getDeclaredClass());
+            for (var type : cls.getInterfaces()) if (type.getDeclaredClass() != null) pending.add(type.getDeclaredClass());
+        }
+        return result;
+    }
+    private static boolean sameParameters(MethodMirror left, MethodMirror right) {
+        if (left instanceof ClassFileMirrors.BinaryMethod a && right instanceof ClassFileMirrors.BinaryMethod b) {
+            String x = a.model.methodType().stringValue(), y = b.model.methodType().stringValue();
+            return x.substring(0, x.indexOf(')')).equals(y.substring(0, y.indexOf(')')));
+        }
+        return false;
+    }
+    @Override protected void logWarning(String message) { /* Legacy nonfatal model warnings do not replace located diagnostics. */ }
+    @Override protected void logVerbose(String message) {}
+    @Override protected void logError(String message) { throw new ModelResolutionException(message); }
+    @Override protected UnknownType.ErrorReporter makeModelErrorReporter(Module module, String message) {
+        return new UnknownType.ErrorReporter(message) { @Override public void reportError() { throw new ModelResolutionException(getMessage()); } };
+    }
+    @Override protected void setAnnotationConstructor(LazyFunction method, MethodMirror mirror) { annotations.setAnnotationConstructor(method, mirror); }
+    @Override protected void makeInteropAnnotationConstructorInvocation(AnnotationProxyMethod ctor, AnnotationProxyClass klass, List<Parameter> params) {
+        annotations.makeInterorAnnotationConstructorInvocation(ctor, klass, params);
+    }
+}

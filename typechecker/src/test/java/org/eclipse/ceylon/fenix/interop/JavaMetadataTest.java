@@ -14,7 +14,7 @@ class JavaMetadataTest {
                 () -> PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)), List.of()));
         assertTrue(error.getMessage().contains(expected), error.toString());
     }
-    @Test void rawMarkersWithoutAnnotationClasses() throws Exception {
+    @Test void rawMetadataIsIndexedWithoutLoadingAnnotationClasses() throws Exception {
         int index = 0;
         for (var namespace : List.of("org.eclipse.ceylon.compiler.java.metadata", "com.redhat.ceylon.compiler.java.metadata")) {
             for (var retention : List.of("RUNTIME", "CLASS")) {
@@ -27,13 +27,15 @@ class JavaMetadataTest {
                         "public final class Owner { private void helper(){ @MARK String text=\"\"; } }")) {
                     var root = temp.resolve("metadata" + index++);
                     JavaInputsTest.compile(root, "demo.Owner", "package demo; " + body.replace("MARK", namespace + ".TypeInfo"), annotations);
-                    reject(root, "L" + namespace.replace('.', '/') + "/TypeInfo;");
+                    assertTrue(PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)), List.of())
+                            .entries.containsKey("demo.Owner"));
                 }
                 var root = temp.resolve("package" + index++); Files.createDirectories(root);
                 var descriptor = java.lang.classfile.ClassFile.of().build(java.lang.constant.ClassDesc.of("demo.package-info"), b -> b.with(
                         java.lang.classfile.attribute.RuntimeInvisibleAnnotationsAttribute.of(java.lang.classfile.Annotation.of(java.lang.constant.ClassDesc.of(namespace + ".TypeInfo")))));
                 Files.createDirectories(root.resolve("demo")); Files.write(root.resolve("demo/package-info.class"), descriptor);
-                reject(root, "TypeInfo;");
+                assertTrue(PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)), List.of())
+                        .entries.containsKey("demo.package-info"));
             }
         }
     }

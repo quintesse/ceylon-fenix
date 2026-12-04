@@ -1693,7 +1693,10 @@ public class AnalyzerUtil {
                     }
                 }
             }
-            String help = " (package must be present in supplied sources or explicitly supplied supported Java dependencies)";
+            String help = module.isDefaultModule() ?
+                    " (define a module and add module import to its module descriptor)" :
+                    " (add module import to module descriptor of '" +
+                        module.getNameAsString() + "')";
             path.addError("package not found in imported modules: '" + 
                     nameToImport + "'" + help, 7000);
         }

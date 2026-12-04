@@ -47,6 +47,22 @@ members used by the port: checked-model queries and public-javac JDK type-header
 projection, source/position diagnostics, and syntax copying/naming. They do not emulate javac semantics. No build task
 reads the reference checkout. The old backend files are unchanged.
 
+Task 6 round 2 compiled-model imports at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:
+
+| Original path / group | Adaptation |
+| --- | --- |
+| `model/src/org/eclipse/ceylon/model/loader/AbstractModelLoader.java` | Preserve metadata/declaration completion; omit repository and alternate-JDK setup, use the split AnnotationTargets helpers, and bind binary language imports to the one checked/pinned graph. Checked language source packages remain source models; other pinned language packages load their real binary descriptors. |
+| `model/src/org/eclipse/ceylon/model/loader/{ModelLoader,ModelResolutionException,ParameterNameLexer,ParameterNameParser,ParameterNameParserException,SimpleReflType,Timer,TypeLexer,TypeParser,TypeParserException}.java` | Unchanged loader contracts, type/parameter metadata parsers and helpers. |
+| `model/src/org/eclipse/ceylon/model/loader/model/LazyModule.java` | Preserve package/module lookup; remove repository artifact package-list loading. Inventories come from explicitly supplied classfiles. |
+| `model/src/org/eclipse/ceylon/model/loader/model/LazyPackage.java` | Unchanged source/binary package lookup and metadata completion. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/AnnotationLoader.java` | Unchanged annotation-constructor and Java annotation proxy decoder. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/CeylonModelLoader.java` (`setupSourceFileObjects`) | Port source declaration/descriptor registration into ClassFileModelInputs using the existing SourceDeclarationVisitor and Naming rules, so explicit sources take precedence over earlier classfiles. |
+
+Fenix-owned ClassFileMirrors and ClassFileModelInputs connect the legacy loader to
+JDK 25 ClassFile data from explicit dependencies, the authenticated runtime snapshot
+and jrt. JdkProvider uses immutable facts from the running JDK; no repository,
+reflection, user class loading or javac internals are involved.
+
 ## Current JVM runtime provenance
 
 Task 6 round 2 frontend imports, revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:

@@ -55,12 +55,11 @@ class JavaPolicyTest {
         var module = result.units().getFirst().compilationUnit().getUnit().getPackage().getModule();
         assertNull(module.getPackage("demo").getMember("Helper", null, false));
     }
-    @Test void sourceConflictReservedNamesAndChangedInputs() throws Exception {
+    @Test void packageSiblingsReservedNamesAndChangedInputs() throws Exception {
         var root = temp.resolve("classes"); JavaInputsTest.compile(root, "demo.Owner", "package demo; public final class Owner {}");
         var input = new JavaDependencyInputs(List.of(root));
-        assertThrows(DependencyInputException.class, () -> PreparedJavaDependencies.prepare(input,
-                List.of(new SourceUnit("test.ceylon", "demo", "shared void run(){}"))));
-        var prepared = PreparedJavaDependencies.prepare(input, List.of());
+        var prepared = PreparedJavaDependencies.prepare(input,
+                List.of(new SourceUnit("test.ceylon", "demo", "shared void run(){}")));
         Files.write(root.resolve("demo/Owner.class"), new byte[]{1});
         assertThrows(DependencyInputException.class, prepared::recheck);
         for (String pkg : List.of("ceylon.language.hidden", "java.hidden", "javax.tools")) {
