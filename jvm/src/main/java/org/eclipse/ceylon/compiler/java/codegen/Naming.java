@@ -597,6 +597,8 @@ public class Naming extends NamingBase implements LocalId {
         if (decl instanceof ClassOrInterface
                 || decl instanceof TypeAlias) {
             b.append(decl.getName());
+            // Fenix: native anonymous class types use their singleton's binary owner.
+            if (decl instanceof org.eclipse.ceylon.model.typechecker.model.Class klass && klass.isAnonymous()) b.append('_');
         } else if (decl instanceof TypedDeclaration){
             b.append(decl.getName());
             b.append('_');

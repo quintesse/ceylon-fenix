@@ -729,9 +729,12 @@ public class StatementTransformer extends AbstractTransformer {
     List<JCStatement> transform(Tree.WhileStatement stmt) {
         Name tempForFailVariable = currentForFailVariable;
         currentForFailVariable = null;
+        // Fenix: an inner while must not use a surrounding optimized-for continue target.
+        Transformer<JCStatement, Tree.Continue> previousContinue = continueTransformer;
+        continueTransformer = defaultContinueTransformer;
         final List<JCStatement> res;
-        res =  new WhileCondList(stmt.getWhileClause()).getResult();
-        currentForFailVariable = tempForFailVariable;
+        try { res = new WhileCondList(stmt.getWhileClause()).getResult(); }
+        finally { continueTransformer = previousContinue; currentForFailVariable = tempForFailVariable; }
         
         return res;
     }
@@ -5295,6 +5298,11 @@ public class StatementTransformer extends AbstractTransformer {
             Tree.IsCase isCase, 
             JCStatement last, Type expressionType) {
         at(isCase);
+        // Fenix: an expression selector can have an is-case without a synthetic variable.
+        if (isCase.getVariable() == null) {
+            JCExpression condition = makeTypeTest(null, selectorAlias, getIsCaseType(isCase), expressionType);
+            return make().If(condition, transformCaseClauseBlock(caseClause, tmpVar, outerExpression, expectedType), last);
+        }
         // Use the type of the variable, which is more precise than the type we test for.
         Type varType = isCase.getVariable().getDeclarationModel().getType();
         Type caseType = getIsCaseType(isCase);

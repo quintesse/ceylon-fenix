@@ -384,3 +384,13 @@ Declaration-level union erasure remains part of the call result syntax: a Ceylon
 instantiation may narrow `Absent|Value` to Integer while the Java method still
 returns Object. Helper extraction retains Object until the caller's existing
 Ceylon erasure cast/unboxing. The original Bug973 guards this boundary.
+
+Stock-source boundary fixes preserve qualified outer `this` without type
+arguments; type-only cases of expression selectors need no narrowing binding.
+A self-captured local object's cell precedes its class declaration with an Object
+carrier and checked reads; allocation follows the class declaration. Constructor
+argument helpers are static, and nested while loops restore their own continue
+target inside optimized range loops. Primitive anonymous-class captures exceeding
+the classfile constructor limit are grouped into immutable arrays. Oversized
+String constants are assembled from modified-UTF-8-sized chunks. Invalid Ceylon
+literals return located codegen diagnostics rather than internal exceptions.

@@ -175,7 +175,8 @@ public final class JavaPrinter {
             case JCErroneous t -> throw unsupported(t, "Erroneous tree cannot be printed as Java");
             case JCIdent t -> !receiver && t.name.contentEquals("super") ? "this" : t.name.toString();
             case JCFieldAccess t -> t.selected instanceof JCIdent root && root.name.length() == 0
-                    ? t.name.toString() : expression(t.selected, 16, true) + "."
+                    ? t.name.toString() : expression((t.name.contentEquals("this") || t.name.contentEquals("super")) && t.selected instanceof JCTypeApply application
+                            ? application.clazz : t.selected, 16, true) + "."
                             + (!receiver && t.name.contentEquals("super") ? "this" : t.name);
             case JCLiteral t -> literal(t);
             case JCPrimitiveTypeTree t -> primitive(t.typetag);
@@ -279,7 +280,7 @@ public final class JavaPrinter {
             case BOT -> "null";
             case BOOLEAN -> Boolean.TRUE.equals(t.value) || t.value instanceof Number n && n.intValue() != 0 ? "true" : "false";
             case CHAR -> "'" + escape(Character.toString(t.value instanceof Character c ? c : (char) ((Number) t.value).intValue()), '\'') + "'";
-            case CLASS -> "\"" + escape((String) t.value, '"') + "\"";
+            case CLASS -> stringLiteral((String) t.value);
             case LONG -> t.value + "L";
             case FLOAT -> floating(((Number) t.value).floatValue(), true);
             case DOUBLE -> floating(((Number) t.value).doubleValue(), false);
@@ -287,6 +288,29 @@ public final class JavaPrinter {
             default -> throw unsupported(t, "Unsupported literal type " + t.typetag);
         };
     }
+    private String stringLiteral(String text) {
+        // Classfile CONSTANT_Utf8 uses modified UTF-8, including two-byte NULs.
+        int bytes = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            bytes += ch == 0 ? 2 : ch < 128 ? 1 : ch < 2048 ? 2 : 3;
+        }
+        if (bytes <= 65535) return "\"" + escape(text, '"') + "\"";
+        var result = new StringBuilder("new java.lang.StringBuilder()");
+        int start = 0;
+        bytes = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            int width = ch == 0 ? 2 : ch < 128 ? 1 : ch < 2048 ? 2 : 3;
+            if (bytes + width > 60000) {
+                result.append(".append(\"").append(escape(text.substring(start, i), '"')).append("\")");
+                start = i; bytes = 0;
+            }
+            bytes += width;
+        }
+        return result.append(".append(\"").append(escape(text.substring(start), '"')).append("\").toString()").toString();
+    }
+
     private String floating(double value, boolean single) {
         String owner = single ? "java.lang.Float" : "java.lang.Double";
         if (Double.isNaN(value)) return owner + ".NaN";
