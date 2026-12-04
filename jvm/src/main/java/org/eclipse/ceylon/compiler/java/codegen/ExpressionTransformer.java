@@ -4260,6 +4260,9 @@ public class ExpressionTransformer extends AbstractTransformer {
         boolean prevFnCall = withinInvocation(true);
         try {
             final CallBuilder callBuilder = CallBuilder.instance(this);
+            // Fenix: statement invocations can bypass transformExpression's result hint.
+            if (invocation.getReturnType() != null)
+                callBuilder.resultType(makeJavaType(invocation.getReturnType(), invocation.unboxed ? 0 : JT_NO_PRIMITIVES));
             if (invocation.getPrimary() instanceof Tree.StaticMemberOrTypeExpression){
                 transformTypeArguments(callBuilder, 
                         (Tree.StaticMemberOrTypeExpression)invocation.getPrimary());

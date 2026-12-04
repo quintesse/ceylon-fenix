@@ -100,6 +100,8 @@ Fresh independent LetExpr variable/compiler-only-class bindings recover **15**
 more selected duplicate-definition cases. The metamodel
 local-class regression is fixed by retaining metadata-bearing binary class names;
 no selected pass lost. Must-pass has 839 entries.
+Checked invocation hints also cover statement calls that bypass transformExpression,
+recovering **1** further selected case (840 guards); 14 selected D4 signatures remain.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
