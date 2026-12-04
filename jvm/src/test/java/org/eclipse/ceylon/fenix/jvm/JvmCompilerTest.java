@@ -788,7 +788,7 @@ class JvmCompilerTest {
 
     @Test void largeStringExplicitLimitAndNoConcatFolding() throws Exception {
         var tooLarge = compile("shared void run() { print(\"" + "a".repeat(60001) + "\"); }");
-        assertFalse(tooLarge.successful()); assertTrue(tooLarge.diagnostics().toString().contains("size limit"));
+        assertEquals("a".repeat(60001)+"\n",run(tooLarge));
         String text = "a".repeat(35000);
         var large = compile("shared void run() { print(\"" + text + "\" + \"" + text + "\"); }");
         assertEquals(text + text + "\n", run(large));
@@ -860,11 +860,31 @@ class JvmCompilerTest {
     @Test void floatLiteralDiagnosticsAndScalarIsolation() throws Exception {
         var result=compile("shared void run(){print(-1.0e-999);print(-1.0e-9999999999999999);print(0.0e-9999999999999999);}");
         assertEquals("-0.0\n-0.0\n0.0\n",run(result));
-        assertEquals(2,result.diagnostics().stream().filter(d->d.severity()==Diagnostic.Severity.WARNING&&d.line()==1&&d.column()>0&&d.message().contains("underflows")).count());
+        var underflows=result.diagnostics().stream().filter(d->d.severity()==Diagnostic.Severity.WARNING
+                &&d.origin()==Diagnostic.Origin.CODEGEN&&d.message().contains("'1.0e-")).toList();
+        assertEquals(2,underflows.size(),result.diagnostics().toString());
+        assertTrue(underflows.stream().allMatch(d->d.line()==1&&d.column()>0
+                &&d.message().contains("indistinguishable from zero")));
         var rejected=compile("shared void run(){print(1.0e9999999999999999);}");
-        assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.line()==1&&d.column()>0&&d.message().contains("binary64")));
+        assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.line()==1&&d.column()>0&&d.origin()==Diagnostic.Origin.CODEGEN));
         var isolated=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(1.5+2);}")),options("run"));
         assertEquals("3.5\n",run(isolated));
     }
 
+    @Test void publicationRetryPublishesCompleteArtifactsWithoutRecompiling() throws Exception {
+        var opts=options("run");int[] checked={0};
+        var result=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(42);}")),opts,
+                new CeylonJvmCompiler.Observer(){@Override public void checked(TypecheckResult result){checked[0]++;}});
+        Path target=dir.resolve("retried");int[] moves={0};var delays=new ArrayList<Long>();
+        assertTrue(target.toAbsolutePath().normalize().startsWith(dir.toAbsolutePath().normalize()));
+        new OutputPublication((stage,output)->{
+            if(++moves[0]==1)throw new AccessDeniedException(stage.toString());
+            Files.move(stage,output);
+        },delays::add).publish(opts.outputDirectory(),target);
+        assertEquals(1,checked[0]);assertEquals(2,moves[0]);assertEquals(List.of(25L),delays);
+        var artifacts=result.artifacts().stream().map(p->target.resolve(opts.outputDirectory().relativize(p))).toList();
+        var relocated=new JvmCompileResult(true,result.diagnostics(),result.mainClass(),artifacts);
+        assertEquals("42\n",run(relocated));
+        try(var files=Files.walk(target)){assertEquals(files.filter(Files::isRegularFile).sorted().toList(),relocated.artifacts());}
+    }
 }
