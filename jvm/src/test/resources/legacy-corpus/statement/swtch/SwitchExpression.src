@@ -1,0 +1,203 @@
+package org.eclipse.ceylon.compiler.java.test.statement.swtch;
+
+final class switchExpression_ {
+    
+    private switchExpression_() {
+    }
+    
+    static void switchExpression(final .java.lang.Object val) {
+        final .java.lang.String s1 = (
+            let
+            {
+                .java.lang.String $ceylontmp$ifResult$0;
+                {
+                    .java.lang.Object sel$1 = val;
+                    if (sel$1 == .ceylon.language.Boolean.instance(true)) {
+                        final boolean val$5 = ((.ceylon.language.Boolean)sel$1).booleanValue();
+                        $ceylontmp$ifResult$0 = "true";
+                    } else if (sel$1 == .ceylon.language.Boolean.instance(false)) {
+                        final boolean val$4 = ((.ceylon.language.Boolean)sel$1).booleanValue();
+                        $ceylontmp$ifResult$0 = "false";
+                    } else if (sel$1 instanceof .ceylon.language.Float) {
+                        final double val$3 = ((.ceylon.language.Float)sel$1).doubleValue();
+                        $ceylontmp$ifResult$0 = .ceylon.language.Float.toString(val$3 + val$3);
+                    } else {
+                        final .java.lang.Object val$2 = (.java.lang.Object)sel$1;
+                        $ceylontmp$ifResult$0 = val$2.toString();
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$0;
+        );
+        final .java.lang.Object val2 = val;
+        final .ceylon.language.String s2 = (
+            let
+            {
+                .ceylon.language.String $ceylontmp$ifResult$6;
+                {
+                    .java.lang.Object sel$7 = val2;
+                    if (sel$7 == null || sel$7 instanceof .ceylon.language.String) {
+                        final .ceylon.language.String val2$9 = (.ceylon.language.String)sel$7;
+                        $ceylontmp$ifResult$6 = val2$9;
+                    } else {
+                        final .java.lang.Object val2$8 = (.java.lang.Object)sel$7;
+                        $ceylontmp$ifResult$6 = .ceylon.language.String.instance("asd");
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$6;
+        );
+        {
+            .java.lang.Object sel$10 = val2;
+            if (sel$10 == null || sel$10 instanceof .ceylon.language.String) {
+                final .ceylon.language.String val2$12 = (.ceylon.language.String)sel$10;
+                .ceylon.language.print_.print(val2$12);
+            } else {
+                final .java.lang.Object val2$11 = (.java.lang.Object)sel$10;
+                .ceylon.language.print_.print(.ceylon.language.String.instance("asd"));
+            }
+        }
+    }
+}
+class SwitchExpressionTop implements .org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType, .java.io.Serializable {
+    
+    protected SwitchExpressionTop() {
+        super();
+    }
+    
+    SwitchExpressionTop(final .java.lang.Object a) {
+    }
+    
+    @.java.lang.Override
+    public .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor $getType$() {
+        return .org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionTop.$TypeDescriptor$;
+    }
+    public static final .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor $TypeDescriptor$ = .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor.klass(.org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionTop.class);
+}
+class SwitchExpressionBottom extends .org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionTop {
+    
+    protected SwitchExpressionBottom() {
+        super();
+    }
+    
+    SwitchExpressionBottom(final .java.lang.Object val) {
+        super((
+            let
+            {
+                .ceylon.language.String $ceylontmp$ifResult$13;
+                {
+                    .java.lang.Object sel$14 = val;
+                    if (sel$14 == null || sel$14 instanceof .ceylon.language.String) {
+                        final .ceylon.language.String val$16 = (.ceylon.language.String)sel$14;
+                        $ceylontmp$ifResult$13 = val$16;
+                    } else {
+                        final .java.lang.Object val$15 = (.java.lang.Object)sel$14;
+                        $ceylontmp$ifResult$13 = .ceylon.language.String.instance("asd");
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$13;
+        ));
+        final .ceylon.language.Integer arg = null;
+        final double y0 = (
+            let
+            {
+                double $ceylontmp$ifResult$17;
+                {
+                    .ceylon.language.Integer sel$18 = arg;
+                    if (sel$18 == null) {
+                        final .java.lang.Object arg$20 = (.java.lang.Object)sel$18;
+                        $ceylontmp$ifResult$17 = 0.0;
+                    } else if (sel$18 != null) {
+                        final long arg$19 = ((.ceylon.language.Integer)sel$18).longValue();
+                        $ceylontmp$ifResult$17 = 1.0;
+                    } else {
+                        .org.eclipse.ceylon.compiler.java.Util.rethrow(new .org.eclipse.ceylon.compiler.java.language.EnumeratedTypeError("Supposedly exhaustive switch was not exhaustive"));
+                        $ceylontmp$ifResult$17 = 0.0;
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$17;
+        );
+        final .java.lang.String y1 = (
+            let
+            {
+                .java.lang.String $ceylontmp$ifResult$21;
+                {
+                    .ceylon.language.Integer sel$22 = arg;
+                    if (sel$22 == null) {
+                        final .java.lang.Object arg$24 = (.java.lang.Object)sel$22;
+                        $ceylontmp$ifResult$21 = "null";
+                    } else if (sel$22 != null) {
+                        final long arg$23 = ((.ceylon.language.Integer)sel$22).longValue();
+                        $ceylontmp$ifResult$21 = .ceylon.language.Integer.toString(arg$23);
+                    } else {
+                        .org.eclipse.ceylon.compiler.java.Util.rethrow(new .org.eclipse.ceylon.compiler.java.language.EnumeratedTypeError("Supposedly exhaustive switch was not exhaustive"));
+                        $ceylontmp$ifResult$21 = null;
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$21;
+        );
+        final .java.lang.Object y2 = (
+            let
+            {
+                .java.lang.Object $ceylontmp$ifResult$25;
+                {
+                    .ceylon.language.Integer sel$26 = arg;
+                    if (sel$26 == null) {
+                        final .java.lang.Object arg$28 = (.java.lang.Object)sel$26;
+                        $ceylontmp$ifResult$25 = .ceylon.language.Float.instance(0.0);
+                    } else if (sel$26 != null) {
+                        final long arg$27 = ((.ceylon.language.Integer)sel$26).longValue();
+                        $ceylontmp$ifResult$25 = .ceylon.language.String.instance(.ceylon.language.Integer.toString(arg$27));
+                    } else {
+                        .org.eclipse.ceylon.compiler.java.Util.rethrow(new .org.eclipse.ceylon.compiler.java.language.EnumeratedTypeError("Supposedly exhaustive switch was not exhaustive"));
+                        $ceylontmp$ifResult$25 = null;
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$25;
+        );
+        final .ceylon.language.Float y3 = (
+            let
+            {
+                .ceylon.language.Float $ceylontmp$ifResult$29;
+                {
+                    .ceylon.language.Integer sel$30 = arg;
+                    if (sel$30 == null) {
+                        final .java.lang.Object arg$32 = (.java.lang.Object)sel$30;
+                        $ceylontmp$ifResult$29 = .ceylon.language.Float.instance(0.0);
+                    } else if (sel$30 != null) {
+                        final long arg$31 = ((.ceylon.language.Integer)sel$30).longValue();
+                        null;
+                        $ceylontmp$ifResult$29 = null;
+                    } else {
+                        .org.eclipse.ceylon.compiler.java.Util.rethrow(new .org.eclipse.ceylon.compiler.java.language.EnumeratedTypeError("Supposedly exhaustive switch was not exhaustive"));
+                        $ceylontmp$ifResult$29 = null;
+                    }
+                }
+            }
+            returning $ceylontmp$ifResult$29;
+        );
+    }
+    
+    @.java.lang.Override
+    public .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor $getType$() {
+        return .org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionBottom.$TypeDescriptor$;
+    }
+    public static final .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor $TypeDescriptor$ = .org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor.klass(.org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionBottom.class);
+}
+@.org.eclipse.ceylon.compiler.java.metadata.Ceylon(
+        major = 8,
+        minor = 1)
+@.org.eclipse.ceylon.compiler.java.metadata.Method
+final class switchExpressionTest_ {
+    
+    private switchExpressionTest_() {
+    }
+    
+    static void switchExpressionTest() {
+        new .org.eclipse.ceylon.compiler.java.test.statement.swtch.SwitchExpressionBottom(.ceylon.language.String.instance("asd"));
+    }
+}

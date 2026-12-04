@@ -1,0 +1,5 @@
+# The four Task 4 compile/run programs; normal test runs only this list.
+task4/hello
+task4/arithmetic
+task4/class
+task4/range

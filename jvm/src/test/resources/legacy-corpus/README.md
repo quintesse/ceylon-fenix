@@ -1,0 +1,97 @@
+# Legacy compiler corpus
+
+Run the complete measurement independently of the normal suite:
+
+```powershell
+.\gradlew.bat :jvm:corpus --offline
+.\gradlew.bat :jvm:corpus --offline '-Pcorpus.folder=expression'
+.\gradlew.bat :jvm:corpus --offline '-Pcorpus.reportOnly=true'
+```
+
+The task compiles through `TransformerJvmCompiler` and stock JDK 25 javac.
+It never reads the reference checkout. The usual `test` task runs only
+`must-pass.txt` (initially the four Task 4 compile/run programs) and the
+runner's own checks. Other corpus failures are measurements, not build failures.
+
+Options (quote dotted Gradle properties in PowerShell):
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `corpus.workers` | 4, bounded by available processors | Concurrent compiler worker JVMs |
+| `corpus.timeoutSeconds` | 30 | Hard limit for a complete case, including startup and all stages/runs |
+| `corpus.folder` | all | Select one top-level folder, including `task4` |
+| `corpus.limit` | all | First N selected cases, for cost probes |
+| `corpus.profile` | false | Record per-case compiler phase JFR and bootstrap milliseconds |
+| `corpus.reportOnly` | false | Regenerate reports for the last selection from saved results, preserving measured runtime |
+
+Before the full measurement, four Task 4 cases in one worker took 9.120 s;
+case durations summed to 8.820 s, including 5.804 s (66%) in language
+bootstrap. The runner therefore uses parallel JVMs. Each compilation owns a
+fresh checked language graph and ASTs; transformer passes mutate models, so no
+checked graph is shared between cases. A worker is recycled after 64 cases.
+The parent enforces the deadline by killing the worker and its descendants.
+Workers catch `Throwable` (including stack overflows and javac exceptions);
+process death or timeout produces a result and the next case starts a new worker.
+
+`jvm/build/corpus/results.tsv` contains one row per selected case, including
+compiled/ran/passed flags, normalized first cause, elapsed milliseconds and
+artifact location. `summary.md` contains the per-folder table and the top 20
+first causes, each with up to two examples. The total measured runtime includes
+worker startup, compilation, execution and shutdown. Gradle also prints its
+complete task/build elapsed time. Each case directory contains a properties
+result, raw diagnostics, exception details, run logs, and the generated Java
+under `stage-N/generated-java/`. The matching `.src` paths are in `cases.tsv`;
+compare by hand, since the references include fork-only syntax such as LetExpr.
+Partial folder/limit runs replace the two aggregate reports. Case directories
+are refreshed when that case is selected; directories from earlier selections
+may remain and are not included in the aggregate counts.
+
+## Manifest and expectations
+
+`cases.tsv` is a static UTF-8 TSV derived from legacy `CompilerTests` and all
+`*Tests*.java` compilation tests in the included folders. It has eight columns:
+
+| Column | Meaning |
+| --- | --- |
+| `id` | Stable legacy class/method identity, or an `input/` compile probe |
+| `folder` | Summary grouping |
+| `stages` | Ordered compilation batches (`|` separates stages; commas separate files compiled together) |
+| `references` | Legacy `.src` paths for each stage; some ignored legacy cases have no reference file |
+| `error_lines` | Expected error-line multiset for each stage; an empty stage expects compilation success |
+| `runs` | Semicolon-separated `zero-based-stage:qualified-entry` invocations |
+| `notes` | Expected stdout file, expected JVM exception, legacy ignore information or unavailable harness expectations |
+| `origin` | Legacy test class and source line used during extraction |
+
+Compilation stages retain local class directories on the next stage's explicit
+classpath. Java fixtures are compiled with stock javac. Mixed Java/Ceylon cycles
+and missing dependency models are measured as failures; the runner does not
+supply a model-loader implementation. Ordinary packages follow the source path;
+`PackageIssuesTests` retains its overridden source root.
+
+For source comparisons, passing means the emitted Java compiles, without an
+exact textual comparison or an invented entry function. Run cases follow
+`CompilerTests.run`: invoke a top-level function or construct a class in a fresh
+JVM with assertions enabled. Success means all legacy Ceylon assertions return
+normally, or the native helper's expected JVM exception is observed. Task 4
+also checks exact stdout. Error cases pass only when compilation fails and the
+frontend error lines match the expected multiset; a codegen exception cannot
+satisfy that expectation. Counts of compiled cases exclude expected-error passes.
+`Ran` includes completed runtime processes that exit unsuccessfully.
+
+There are 2,050 measured cases, including 101 supplemental `input/` compile
+probes for copied sources without a literal legacy compilation invocation.
+Those probes measure compilation only. Disabled legacy comparisons are included
+and marked. Warning-only legacy checks currently measure compilation. Legacy
+repository launchers, custom reflection assertions, or unresolved harness setup
+are recorded in notes; successful compilation alone never passes such a case.
+Their first compile failure is still reported if compilation fails first.
+No external repositories, SDKs or old compiler test classes are executed.
+
+Imported inputs are byte-identical to legacy revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`: 2,164 Ceylon inputs, 1,600
+reference sources and 116 Java fixtures. Exclusions are the repository,
+packaging, compatibility and debugger/fork folders `cmr`, `cargeneration`,
+`bc`, `compat`, `fordebug`; `model` (classfile model-loader and type-parser tests);
+and `recovery` (fork-specific recovery-stub generation and execution of invalid
+programs). Language/runtime suite classes that delegate to external test trees
+are not inputs. Original license headers remain intact; see `IMPORTS.md`.
