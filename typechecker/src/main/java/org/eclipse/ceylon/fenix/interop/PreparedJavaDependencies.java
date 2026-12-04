@@ -92,13 +92,7 @@ public final class PreparedJavaDependencies {
             } catch (DependencyInputException e) { throw e; }
             catch (IOException | UncheckedIOException e) { throw error(supplied + " -> " + root, "Cannot read dependency: " + e); }
         }
-        var prepared = new PreparedJavaDependencies(roots, entries, jarFingerprints);
-        prepared.validateSourcePackages(sources);
-        return prepared;
-    }
-    public void validateSourcePackages(List<SourceUnit> sources) throws IOException {
-        for (var source : sources) if (packages.contains(source.packageName()))
-            throw error(source.sourceName(), "Source/binary package conflict: " + source.packageName());
+        return new PreparedJavaDependencies(roots, entries, jarFingerprints);
     }
     public void recheck() throws IOException {
         PreparedJavaDependencies now;

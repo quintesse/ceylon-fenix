@@ -27,7 +27,7 @@ public final class CeylonTypechecker {
 
     /** Internal compiler bridge; prepared inputs contain no semantic models. */
     public static TypecheckResult checkPrepared(List<SourceUnit> sources, PreparedJavaDependencies dependencies) throws IOException {
-        Objects.requireNonNull(dependencies).validateSourcePackages(validateSources(sources));
+        validateSources(sources);
         return run(sources, LanguageBootstrap::load, units -> {}, Objects.requireNonNull(dependencies));
     }
 

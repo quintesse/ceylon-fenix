@@ -5776,7 +5776,7 @@ class CompileCommandTest {
         assertArrayEquals(before, Files.readAllBytes(producer));
         var shadowed = command(withUpstreamRuntime(runtime, "--library", "--source-root", root, "--java-dependency", "collision", "--out", "refused.jar", producerSource));
         assertEquals(2, shadowed.exit, shadowed.err);
-        assertTrue(shadowed.err.contains("Source/binary package conflict: producer"), shadowed.err);
+        assertTrue(shadowed.err.contains("collides"), shadowed.err);
         assertFalse(Files.exists(dir.resolve("refused.jar")));
 
         Map<String, String> rejected = Map.of(

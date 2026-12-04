@@ -10,6 +10,13 @@ import org.eclipse.ceylon.compiler.typechecker.tree.*;
 import org.eclipse.ceylon.model.typechecker.model.*;
 
 class JavaCheckingTest {
+    @Test void sourceAndBinarySiblingsShareOnePackage() throws Exception {
+        var inputs = fixture();
+        var checked = CeylonTypechecker.check(List.of(
+                new SourceUnit("demo/answer.ceylon", "demo", "import demo { Numbers } shared Integer answer => Numbers.twice(21);"),
+                new SourceUnit("demo/Other.ceylon", "demo", "shared class Other() {}")), inputs);
+        assertTrue(checked.successful(), checked.diagnostics().toString());
+    }
     @Test void returnedStringIsGenuineUncheckedAndInvocationOwned() throws Exception {
         var root = temp.resolve("returned-text");
         JavaInputsTest.compile(root, "demo.Text", "package demo; public final class Text {public static String read(){throw new AssertionError(\"EXECUTED\");}}");

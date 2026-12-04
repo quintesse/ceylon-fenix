@@ -617,3 +617,10 @@ nativecode/NativeTests/testNativeOtherRef
 nativecode/NativeTests/testNativeRefWrong
 structure/StructureTests/testMdlModule
 structure/StructureTests/testPkgPackageMetadata
+
+# Task 6 round 2: source and binary package siblings
+interop/InteropTests/testMixedCompilationIndependent
+issues/IssuesTests_0500_0999/testBug975
+issues/IssuesTests_1000_1499/testBug1132
+issues/IssuesTests_1500_1999/testBug1918
+issues/IssuesTests_6500_6999/testBug6970
