@@ -4,11 +4,10 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-**Task 6:** grow the corpus pass rate, starting with `structure` (248 failing
-cases), then `expression` (163) and `statement` (81). Task 5 review approved.
-Task 6 in progress: interface headers fixed; next discarded expressions and flow rules.
-Full suite: 765 pass / 73 fail; all seven added tests pass.
-The CLI and `CeylonJvmCompiler` stay on the existing backend until Task 7.
+**Task 6 javac round complete:** full corpus and full suite verified.
+Task 5 review approved. Next rounds: frontend/dependency refusals and D2–D4;
+residual Java variance/bridges remain. The CLI and `CeylonJvmCompiler` stay on the
+existing backend until Task 7. No manifest expectations or classifications changed.
 
 ## Numbers
 
@@ -17,85 +16,106 @@ The CLI and `CeylonJvmCompiler` stay on the existing backend until Task 7.
 | Java tree factories covered | 46 / 46 direct factories, plus Import, Continue and four visitor-only factories |
 | Named Symtab type expressions | 145 |
 | Imported compiler files | 133 Java files: 92 codegen (79 top-level + 13 recovery), 41 supporting helpers |
-| Codegen files vs. original | 46 adapted, 44 byte-identical, 2 deleted fork wrappers; unchanged in Task 5 |
+| Codegen files vs. original | 48 adapted, 42 byte-identical, 2 deleted fork wrappers |
 | Supporting files vs. original | 9 adapted/extracted, 32 byte-identical; 4 Fenix-owned adapters |
-| Deferred entries | D1–D4 in [javac-surface.md](docs/design/javac-surface.md) |
-| Task 4 focused tests | 14 pass / 0 fail |
-| Full suite after Task 4 | 831 tests: 758 pass / 73 fail |
-| Full suite after Task 5 | 838 tests: 765 pass / 73 fail in 8m 11s; baseline failure count unchanged |
+| Deferred entries | D1–D4 in [javac-surface.md](docs/design/javac-surface.md); no D2/D3/D4 implementation changes this round |
+| Full suite baseline (Task 5) | 838 tests: 765 pass / 73 fail in 8m 11s |
+| Full suite after Task 6 | 1,336 tests: 1,263 pass / 73 fail in 36m 51s; failure count unchanged |
+| Focused compiler tests | 58 pass / 0 fail (47 printer, 5 source-flow/metadata, 6 transformer acceptance) |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
-| Legacy corpus (excluding Task 4) | 2,046 cases: 613 compiled, 38 ran, 631 passed expectations |
-| All corpus task cases | 2,050 cases: 617 compiled, 42 ran, 635 passed / 1,415 failed |
+| Legacy corpus (excluding Task 4) | 2,046 cases: 1,111 compiled, 91 ran, 1,119 passed |
+| All corpus task cases | 2,050 cases: 1,115 compiled, 95 ran, 1,123 passed / 927 failed |
+| Corpus change from Task 5 | 635 → 1,123 passes (+488); no original passes lost |
+| Must-pass corpus | 492 / 492 green in the full corpus and normal suite |
 | `ceylon.language` files compiled by Fenix | 0; pinned 1.3.4 runtime JARs remain |
 
 ## Legacy corpus by folder
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
-| annotations | 68 | 11 | 0 | 11 |
-| expression | 281 | 118 | 6 | 118 |
-| interop | 149 | 0 | 0 | 0 |
-| issues | 813 | 214 | 24 | 226 |
-| metamodel | 25 | 2 | 0 | 3 |
-| metamodelDefaultModule | 1 | 0 | 0 | 0 |
-| misc | 11 | 4 | 0 | 4 |
+| annotations | 68 | 17 | 0 | 17 |
+| expression | 281 | 206 | 13 | 206 |
+| interop | 149 | 1 | 0 | 1 |
+| issues | 813 | 433 | 51 | 439 |
+| metamodel | 25 | 11 | 8 | 9 |
+| metamodelDefaultModule | 1 | 1 | 1 | 0 |
+| misc | 11 | 8 | 2 | 8 |
 | nativecode | 72 | 1 | 0 | 5 |
-| quoting | 32 | 0 | 0 | 0 |
+| quoting | 32 | 18 | 1 | 18 |
 | reporting | 6 | 5 | 0 | 5 |
-| statement | 196 | 115 | 3 | 115 |
-| structure | 392 | 143 | 5 | 144 |
+| statement | 196 | 140 | 7 | 140 |
+| structure | 392 | 270 | 8 | 271 |
 | task4 | 4 | 4 | 4 | 4 |
-| **Total** | 2050 | 617 | 42 | 635 |
+| **Total** | 2050 | 1115 | 95 | 1123 |
 
-Passes include 573 compile cases, 40 run cases and 22 expected-error-line cases.
-The denominator includes 101 explicitly marked input-only compile probes and four
-Task 4 programs. `Ran` includes completed failing processes. All 2,050 cases
-produced results; every compiled comparison case retained its generated Java.
+Passes comprise 1,019 compile, 82 run and 22 expected-error-line cases. All 2,050
+cases produced results; no timeouts or worker deaths. Generated Java remains in
+`jvm/build/corpus/`. The denominator and every case expectation are unchanged.
+Full measurement: **11m 45.207s** (705,207 ms), four workers; Gradle **11m 46s**.
+Use `.\gradlew.bat :jvm:corpus --offline`; it remains separate from `test`.
 
-Corpus measurement: **11m 13.164s** (673,164 ms), four workers; complete Gradle
-invocation **11m 22s**. No case timeouts or worker deaths. Initial four-case
-profile: 9.120s elapsed, 5.804s language bootstrap (66% of summed case durations).
-Fresh models per compilation; parallel JVMs avoid sharing mutated language graphs.
+## Javac fixes and recovered cases
 
-Use `.\gradlew.bat :jvm:corpus --offline`; it is separate from `test`.
-The normal suite runs the four `must-pass.txt` compile/run programs and runner
-checks. Per-case TSV, raw diagnostics, generated Java and top-20 examples are in
-`jvm/build/corpus/`; manifest/exclusions/commands are in the corpus README.
+Counts group newly passing cases by their baseline first blocker; some require
+several fixes. Interface-header counts include the related `expected` parse errors.
+
+| Root / fix | Recovered |
+| --- | ---: |
+| Interface superclass slot printed as a source superinterface: follow legacy Pretty | 192 |
+| Discarded LetExpr values printed as invalid statements: preserve evaluation and conditional branches | 143 |
+| Source language models lack binary boxing/value-type metadata: run legacy boxing rules and recognize scalar value types | 76 |
+| Private static blank final fields assigned in success/recovery paths: retain order, relax Java final | 51 |
+| Keyword package names left raw in units/binary keys/entries: reuse legacy quoting | 18 |
+| Ceylon unchecked throws rejected by Java flow: body handlers rethrow the original throwable | 7 |
+| `super` used as a value: print `this` while retaining super dispatch/delegation | 1 |
+| **Total new baseline passes** | **488** |
+
+Validation also found missing helper `@Ignore` metadata. Matching legacy metadata
+suppression restored one earlier must-pass case and recovered five metamodel cases
+(already included above). A plain-Java dependency regression verifies `@noanno` stays
+annotation-free. Rules are in [transformer-backend.md](docs/design/transformer-backend.md).
+
+All targeted javac first causes are now zero except `prob.found.req` (**88 → 31**);
+`cant.deref` also fell **21 → 0**. Remaining conversions involve generic variance,
+sequence narrowing and bridges; other newly exposed Java/model/runtime gaps remain.
 
 ## Top 10 first failure causes
 
 | Cause | Cases |
 | --- | ---: |
-| `javac error: compiler.err.intf.expected.here` | 207 |
-| `javac error: compiler.err.not.stmt` | 173 |
 | `typechecker error: package not found in imported modules: <name> (package must be present in supplied sources or explicitly supplied supported Java dependencies)` | 170 |
-| `typechecker error: Source/binary package conflict: <name> in <source>` | 128 |
-| `javac error: compiler.err.expected` | 95 |
+| `typechecker error: Source/binary package conflict: <name> in <source>` | 132 |
 | `typechecker error: Module and package descriptors are not supported in source batches` | 94 |
-| `javac error: compiler.err.prob.found.req` | 88 |
-| `javac error: compiler.err.var.might.already.be.assigned` | 60 |
+| `javac error: compiler.err.cant.resolve.location` | 70 |
+| `typechecker error: Unsupported compiled Ceylon metadata marker Lorg/eclipse/ceylon/compiler/java/metadata/Ignore; in <source>` | 56 |
 | `typechecker error: User native declarations are not supported` | 53 |
 | `Fenix: D2` | 50 |
+| `Fenix: D4` | 46 |
+| `Fenix: D3` | 37 |
+| `javac error: compiler.err.prob.found.req` | 31 |
 
-Further deferred groups: D4 48, D3 37; D1 0. No codegen failures were fixed.
-The runner catches `Throwable`, kills timed-out workers and descendants, and
-continues after abrupt worker death; fault tests also verify the following
-valid program still compiles and runs. Legacy reflection/repository harness
-expectations remain explicit failures after successful compilation; warning-only
-legacy checks currently measure compilation. See the corpus manifest notes.
+Newly surfaced Java causes: typed `.this`, generic Throwable, escaped anonymous
+LetExpr helper result type, and helper receiver before constructor delegation
+(one case each; the last two are D4 manifestations). New later-stage refusals:
+utility-owner shape (8) and `Transient` metadata (1). Runtime resolution errors (2),
+nonzero assertion exits (4), and one unmet expected-diagnostic case are now visible;
+existing runtime NPE failures grew from 1 to 6. Existing frontend exception kinds
+now include a compile-frame anchor; classification code is unchanged.
+D2/D3/D4 first causes: 50 / 37 / 46; D1: 0. No cases were excluded.
 
-Full suite (`.\gradlew.bat test --offline`): nonzero for 73 failures, matching
-the baseline count: typechecker 174/0 (up-to-date), JVM 470/49, CLI 121/24.
-All four manifest must-pass programs and three runner checks pass.
+Full suite: `.\gradlew.bat test --offline --continue` exits nonzero for the
+baseline 73 failures: typechecker **174/0** (up-to-date), JVM **968/49**, CLI **121/24**.
+All 492 must-pass cases and all 58 focused compiler tests are green. **36m 51s
+exceeds the ten-minute note threshold**; the isolated normal-suite corpus guards
+accounted for 29m 19.895s. No tests were removed or reclassified.
 
 ## What works today
 
-`TransformerJvmCompiler` runs checked models, legacy preparation passes,
-transformers, LetExpr lowering, printing, stock javac and publication. Ordinary
-mains run against the three pinned runtime JARs. Java type headers use the
-Task 4 generic java.base projection; Java members, full dependency models and
-metamodel initialization remain later work. The old backend and public language
-API/sources are unchanged.
+`TransformerJvmCompiler` runs checked models, legacy preparation, Java trees,
+LetExpr/source normalization, stock javac and publication against the three pinned
+runtime JARs. Scalar boxing, source headers, discarded values and unchecked throws
+now cover substantially more real programs. Runtime metamodel/dependency coverage
+remains incomplete. The old backend and public language API/sources are unchanged.
 
 ## Open decisions
 
@@ -103,21 +123,5 @@ None.
 
 ## Recent
 
-- 2026-12-04: Full corpus verified after helper @Ignore/annotation-suppression fix; no original or must-pass regressions; expanded guard list, full suite pending.
-
-- 2026-12-04: Super-as-value printer normalization preserves legacy instance identity and super dispatch; statement corpus and printer tests green; full verification next.
-
-- 2026-12-04: Legacy package keyword quoting applied consistently to Java units/binary names/entry points; quoting corpus and six transformer tests green.
-
-- 2026-12-04: Unchecked exception boundaries preserve throwable identity and constructor delegation; statement rerun and three flow tests green.
-
-- 2026-12-04: Source language boxing metadata prepared with legacy rules; expression rerun and five transformer compile/run tests green.
-
-- 2026-12-04: Initializer recovery fields normalized; structure rerun has no regressions, new passes protected; compile/run flow test green.
-
-- 2026-12-04: Discarded-expression normalization: structure/expression reruns green with recovered cases added to must-pass; printer and flow tests pass.
-
-- 2026-12-04: Task 6 interface printer fix: 156 newly passing corpus cases, no regressions; full corpus 791/2,050; printer tests green.
-
-- 2026-12-04: Task 5 measured 2,050 cases (617 compiled / 42 ran / 635 passed) in 11m 13.164s; isolated opt-in corpus task and four normal must-pass programs; full 765/73 in 8m 11s (baseline failure count); next Task 6.
-- 2026-12-04: Task 4/Phase 1 completed and review approved: focused 14/0, full 758/73 in 7m 31s.
+- 2026-12-04: Task 6 javac round committed: corpus 1,123/2,050 (+488), 492/492 guards and 58 focused tests green; full 1,263/73 in 36m 51s (baseline failure count); no exclusions or API changes.
+- 2026-12-04: Task 5 measured 635/2,050 corpus passes; full suite 765/73 in 8m 11s; review approved.
