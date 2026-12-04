@@ -367,3 +367,8 @@ casts when the checked Ceylon scalar has no narrower underlying type. This keeps
 Java int-returning native methods (such as `hashCode`) at Ceylon Integer arithmetic
 width before multiplication and other operators; small/coerced Java targets keep
 their existing conversion rules.
+
+Named-argument LetExprs can be built after `CallBuilder.build`. Its ordinary call
+nodes now preserve checked result syntax too; normal-call primitive results come
+from the checked invocation node/declaration, since `Invocation.unboxed` is only
+populated for explicit boxing paths. Helper extraction consumes these hints.

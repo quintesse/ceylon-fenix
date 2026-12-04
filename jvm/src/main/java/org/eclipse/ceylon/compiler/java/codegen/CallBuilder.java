@@ -360,8 +360,13 @@ public class CallBuilder {
                 result = gen.make().LetExpr(statements.toList(), result);
             }
         }
-        if (result instanceof JCTree.LetExpr let && resultType != null)
-            let.withResultType(voidMethod ? gen.make().qualified("java.lang.Object") : resultType);
+        // Fenix: named-argument wrapping can introduce a LetExpr after build().
+        // Preserve the checked result on ordinary calls as well as existing lets.
+        if (resultType != null) {
+            JCExpression type = voidMethod ? gen.make().qualified("java.lang.Object") : resultType;
+            if (!voidMethod || result instanceof JCTree.LetExpr) result.checkedType(type);
+            if (result instanceof JCTree.LetExpr let) let.withResultType(type);
+        }
         
         return result;
     }
