@@ -1,0 +1,140 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
+import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Execution regressions exposed by routing the existing programs through the port. */
+class TransformerSwitchRegressionTest {
+    @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
+    private int sequence;
+
+    private void run(String source, String expected, Path... dependencies) throws Exception {
+        Path output = temp.resolve("app" + sequence++);
+        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output, new JavaDependencyInputs(List.of(dependencies))));
+        assertTrue(result.successful(), result.diagnostics()::toString);
+        var inputs = new ArrayList<Path>(); inputs.add(output.resolve("classes")); inputs.addAll(List.of(dependencies));
+        var log = temp.resolve("run" + sequence++ + ".log");
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", String.join(java.io.File.pathSeparator, RuntimeTestInputs.classPath(inputs).stream().map(Path::toString).toList()),
+                result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS), "Application timed out");
+            String actual = Files.readString(log).replace("\r\n", "\n");
+            assertEquals(0, process.exitValue(), actual);
+            assertEquals(expected, actual);
+        } finally { if (process.isAlive()) process.destroyForcibly(); }
+    }
+
+
+
+    @Test void genericMemberClassReadsItsOuterInstance() throws Exception {
+        run("""
+                class Shelf<Item>(shared Item original) {
+                    shared class Place(Item first, Item second) {
+                        shared Item outerItem => outer.original;
+                        shared Item initial => first;
+                        shared Item follow => second;
+                    }
+                }
+                Integer mark(Integer item) { print(item); return item; }
+                shared void run() {
+                    value shelf = Shelf<Integer>(20);
+                    value place = shelf.Place { second=mark(8); first=mark(3); };
+                    print(place.outerItem); print(place.initial); print(place.follow);
+                }
+                """, "8\n3\n20\n3\n8\n");
+    }
+
+    @Test void typeCaseWithoutNarrowingVariableUsesTheSelectorOnce() throws Exception {
+        run("""
+                class Label() {}
+                Integer|Label read(Boolean number) { print("select"); return number then 7 else Label(); }
+                void inspect(Boolean number) {
+                    switch (read(number)) case (Integer) {print("integer");} case (Label) {print("label");}
+                }
+                shared void run(){inspect(true);inspect(false);}
+                """, "select\ninteger\nselect\nlabel\n");
+    }
+
+    @Test void capturedLocalObjectKeepsItsOwnIdentity() throws Exception {
+        run("""
+                interface Counter satisfies Identifiable { shared formal Counter same; shared formal Integer increment(); }
+                Counter counter(Integer start) {
+                    object item satisfies Counter {
+                        variable Integer current=start;
+                        shared actual Counter same=>item;
+                        shared actual Integer increment(){current++;return current;}
+                    }
+                    return item;
+                }
+                shared void run(){value left=counter(2);value right=counter(8);
+                    print(left.same===left);print(left.increment());print(right.increment());print(left.increment());}
+                """, "true\n3\n9\n4\n");
+    }
+
+    @Test void constructorArgumentHelpersAreStaticAndPreserveOrder() throws Exception {
+        run("""
+                Integer mark(String name,Integer number){print(name);return number;}
+                Integer sum(Integer left,Integer right)=>left+right;
+                class Parent(shared Integer first,shared Integer second) {}
+                class Child(Integer start) extends Parent(mark("first",start),sum {
+                    right=mark("right",start+2); left=mark("left",start+1);
+                }) {}
+                shared void run(){value child=Child(3);print(child.first);print(child.second);}
+                """, "first\nright\nleft\n3\n9\n");
+    }
+
+    @Test void whileContinueInsideOptimizedRangeTargetsTheWhile() throws Exception {
+        var java = new JavaInteropCompilerTest(); java.temp=temp;
+        Path dependency=temp.resolve("reads");
+        java.javac(dependency,"demo.Reads","package demo; public final class Reads {private static long n; public static String next(){n++;return \"v\";} public static long calls(){return n;}}");
+        run("""
+                import demo {Reads}
+                shared void run(){
+                    for(i in 1..2){
+                        while(exists text=Reads.next()){
+                            for(j in 3..1){if(j==2){continue;}if(j==1){break;}print(i*j);}
+                            if(i==1 && Reads.calls()==1){continue;}
+                            print(text);break;
+                        }
+                    }
+                    print(Reads.calls());
+                }
+                """, "3\n3\nv\n6\nv\n3\n",dependency);
+    }
+
+
+
+    @Test void widePrimitiveClosureCapturesFitTheClassfileConstructor() throws Exception {
+        String parameters=java.util.stream.IntStream.range(0,127).mapToObj(i->"Integer p"+i).collect(java.util.stream.Collectors.joining(","));
+        String values=String.join(",",Collections.nCopies(127,"1"));
+        String uses=java.util.stream.IntStream.range(0,127).mapToObj(i->"p"+i).collect(java.util.stream.Collectors.joining("+"));
+        run("Integer stage("+parameters+")()=>"+uses+";shared void run(){print(stage("+values+")());}","127\n");
+    }
+
+    @Test void largeStringLiteralSurvivesTheClassfileConstantLimit() throws Exception {
+        String text="x".repeat(70000);
+        run("shared void run(){print(\""+text+"\");}",text+"\n");
+    }
+
+    @Test void invalidIntegerLiteralReturnsLocatedCodegenDiagnostic() throws Exception {
+        Path output=temp.resolve("invalid");
+        var result=TransformerJvmCompiler.compile(List.of(new SourceUnit("invalid.ceylon","",
+                "shared void run(){print(9223372036854775808);}")),RuntimeTestInputs.options(new EntryPoint("","run"),output));
+        assertFalse(result.successful());
+        assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.CODEGEN && d.line()==1 && d.column()>0),result.diagnostics()::toString);
+        assertFalse(Files.exists(output));
+    }
+
+    @Test void anonymousNativeBooleanTypesResolveToTheirRuntimeOwner() throws Exception {
+        run("\\Itrue yes<T>(T item)=>true;shared void run(){\\Itrue(String) saved=yes<String>;print(saved(\"x\"));}","true\n");
+    }
+}

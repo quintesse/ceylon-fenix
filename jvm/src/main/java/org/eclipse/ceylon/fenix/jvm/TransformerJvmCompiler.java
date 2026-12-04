@@ -4,24 +4,28 @@ import java.io.*;
 import java.net.URI;
 import java.nio.file.*;
 import java.util.*;
+import java.util.List;
 import javax.tools.*;
 import org.eclipse.ceylon.compiler.java.codegen.*;
 import org.eclipse.ceylon.compiler.java.loader.*;
 import org.eclipse.ceylon.compiler.java.tools.CeylonLog;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 import org.eclipse.ceylon.fenix.javatree.*;
 import org.eclipse.ceylon.fenix.javatree.JCTree.*;
 import org.eclipse.ceylon.model.typechecker.model.Modules;
 
-/** The ported compiler-java pipeline, independent of the scalar backend. */
+/** Closed source-batch compiler using the ported compiler-java pipeline and stock javac. */
 public final class TransformerJvmCompiler {
     private TransformerJvmCompiler() {}
 
     public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
             throws IOException {
-        Objects.requireNonNull(options.entryPoint());
+        if (options == null || options.entryPoint() == null)
+            throw new IllegalArgumentException("Supply entry package/function and new output directory");
         return compile(sources, options, Observer.NONE);
     }
 
@@ -53,21 +57,39 @@ public final class TransformerJvmCompiler {
 
     private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
             Observer observer, boolean library) throws IOException {
-        sources = CeylonTypechecker.validateSources(sources);
-        Objects.requireNonNull(options);
+        if (options == null || options.outputDirectory() == null)
+            throw new IllegalArgumentException("Supply a new output directory");
         if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
         Path output = options.outputDirectory().toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
+        sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
         var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses());
-        var checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
+        TypecheckResult checked;
+        try (var phase = CompilerPhase.start("frontend.total")) {
+            checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
+        }
         observer.checked(checked);
-        if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
+        if (!checked.successful()) return TransformerJvmCompiler.failure(checked.diagnostics());
+        if (options.entryPoint() != null) {
+            var entry = options.entryPoint();
+            boolean found = checked.units().stream().filter(u -> u.packageName().equals(entry.packageName()))
+                    .flatMap(u -> u.compilationUnit().getDeclarations().stream())
+                    .anyMatch(d -> d instanceof org.eclipse.ceylon.compiler.typechecker.tree.Tree.AnyMethod m
+                            && m.getDeclarationModel().getName().equals(entry.functionName())
+                            && m.getDeclarationModel().isShared() && m.getDeclarationModel().isDeclaredVoid()
+                            && m.getDeclarationModel().getTypeParameters().isEmpty()
+                            && m.getDeclarationModel().getParameterLists().size() == 1
+                            && m.getDeclarationModel().getParameterLists().getFirst().getParameters().isEmpty());
+            if (!found) return failure(java.util.List.of(new Diagnostic(entry.packageName() + "::" + entry.functionName(),
+                    Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN, 0, 0,
+                    "Entry must be a shared void function with no parameters or type parameters", 0)));
+        }
         binaryModels.prepareCodegen();
 
         var context = new Context();
@@ -90,7 +112,7 @@ public final class TransformerJvmCompiler {
         var generated = new LinkedHashMap<String, String>();
         try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses())) {
             var transformer = CeylonTransformer.getInstance(context);
-            prepare(checked, transformer, runtime, binaryModels);
+            try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
             for (var unit : checked.units()) {
                 var input = sources.stream().filter(s -> s.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
                 var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
@@ -101,21 +123,25 @@ public final class TransformerJvmCompiler {
                 char[] text = input.source().toCharArray();
                 transformer.setMap(Position.makeLineMap(text, text.length, false));
                 var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
-                checkCodegenErrors(unit);
+                var codegenDiagnostics = codegenDiagnostics(unit);
+                if (!codegenDiagnostics.isEmpty()) return failure(codegenDiagnostics);
                 String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
                 for (var tree : trees) {
                     if (!(tree instanceof JCClassDecl declaration))
                         throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
-                    generics.lower(declaration);
-                    LetExprLowering.lower(declaration);
-                    JavaSourceLowering.lower(declaration);
+                    try (var phase = CompilerPhase.start("lowering")) {
+                        generics.lower(declaration);
+                        LetExprLowering.lower(declaration);
+                        JavaSourceLowering.lower(declaration);
+                    }
                     var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
                             javaPackage.isEmpty() ? null : TreeMaker.instance(context).qualified(javaPackage),
                             org.eclipse.ceylon.fenix.javatree.List.of(declaration));
                     String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
                     // Explicit source definitions replace earlier classpath binaries,
                     // matching legacy source registration and stock javac precedence.
-                    String java = new JavaPrinter().print(compilation);
+                    String java;
+                    try (var phase = CompilerPhase.start("emission")) { java = new JavaPrinter().print(compilation); }
                     observer.generated(name, java);
                     if (generated.put(name, java) != null)
                         throw new IllegalStateException("Duplicate generated class: " + name);
@@ -164,7 +190,7 @@ public final class TransformerJvmCompiler {
                 new OutputPublication().publish(jar, output);
                 return new JvmCompileResult(true, checked.diagnostics(), null, java.util.List.of(output));
             }
-            new OutputPublication().publish(stage, output);
+            try (var phase = CompilerPhase.start("publication")) { new OutputPublication().publish(stage, output); }
             try (var files = Files.walk(output)) {
                 return new JvmCompileResult(true, checked.diagnostics(), main, files.filter(Files::isRegularFile).sorted().toList());
             }
@@ -226,17 +252,31 @@ public final class TransformerJvmCompiler {
         });
     }
 
-    private static void checkCodegenErrors(CheckedUnit unit) {
+    private static java.util.List<Diagnostic> codegenDiagnostics(CheckedUnit unit) {
+        var diagnostics = new ArrayList<Diagnostic>();
         unit.compilationUnit().visit(strict(new Visitor() {
             @Override public void visitAny(org.eclipse.ceylon.compiler.typechecker.tree.Node node) {
                 for (var error : node.getErrors()) {
-                    if (error instanceof CodeGenError codegen)
+                    if (error instanceof CodeGenError codegen && codegen.getCause() != null)
                         throw new IllegalStateException("Codegen failed in " + unit.sourceName() + ": " + error.getMessage(), codegen.getCause());
-                    if (!error.isWarning())
-                        throw new IllegalStateException("Codegen diagnostic in " + unit.sourceName() + ": " + error.getMessage());
+                    if (!error.isWarning()) {
+                        var token = node.getToken();
+                        diagnostics.add(new Diagnostic(unit.sourceName(), Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN,
+                                token == null ? 0 : token.getLine(), token == null ? 0 : token.getCharPositionInLine() + 1,
+                                error.getMessage(), error.getCode()));
+                    }
                 }
                 super.visitAny(node);
             }
         }));
+        return diagnostics;
     }
+    static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
+        return diagnostics.stream().sorted(Comparator.comparing(Diagnostic::sourceName)
+                .thenComparingInt(Diagnostic::line).thenComparingInt(Diagnostic::column)).toList();
+    }
+    static JvmCompileResult failure(List<Diagnostic> diagnostics) {
+        return new JvmCompileResult(false, sorted(diagnostics), null, List.of());
+    }
+
 }

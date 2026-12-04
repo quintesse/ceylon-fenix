@@ -912,3 +912,17 @@ issues/IssuesTests_0500_0999/testBug708
 issues/IssuesTests_1000_1499/testBug1431
 issues/IssuesTests_2000_2499/testBug2099
 structure/StructureTests/testAtrSmallInteger
+
+# Stock-Java source boundary regressions.
+annotations/AnnotationsTests/testRecursiveConstructors
+expression/ExpressionTests/testAvoidBackwardBranchWithSuper
+expression/ExpressionTests/testAvoidBackwardBranchWithSuperInner
+expression/ExpressionTests2/testInvTypeFamily
+issues/IssuesTests_1500_1999/testBug1530
+issues/IssuesTests_1500_1999/testBug1777
+issues/IssuesTests_2000_2499/testBug2061
+statement/StatementTests/testConMethodIfElseAnonymous
+statement/StatementTests/testSwitchExpression
+structure/ConstructorTests/testCtorReturn
+structure/StructureTests/testKlsWithVariableParameter
+structure/StructureTests2/testNstClassMethodDefaultedParameter

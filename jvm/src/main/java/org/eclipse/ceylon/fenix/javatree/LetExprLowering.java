@@ -190,7 +190,23 @@ public final class LetExprLowering {
             c.cond = expression(c.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, prefix);
             c.truepart = expression(c.truepart, expected, environment, null);
             c.falsepart = expression(c.falsepart, expected, environment, null);
+        } else if (expression instanceof JCMethodInvocation call) {
+            boolean delegation = call.meth instanceof JCIdent id
+                    && (id.name.contentEquals("this") || id.name.contentEquals("super"));
+            boolean previous = staticContext;
+            var previousParameters = methodParameters;
+            if (delegation) {
+                // Constructor arguments cannot invoke an instance helper before super.
+                staticContext = true;
+                methodParameters = owner.typarams.appendList(methodParameters);
+            }
+            call.meth = expression(call.meth, null, environment, prefix);
+            call.args = mapExpressions(call.args, environment);
+            staticContext = previous;
+            methodParameters = previousParameters;
         } else if (expression instanceof JCNewClass n) {
+            var packed = packLargeCapture(n, environment);
+            if (packed != null) return expression(packed, expected, environment, prefix);
             n.encl = expression(n.encl, null, environment, prefix);
             n.args = mapExpressions(n.args, environment);
             if (n.def != null) lower(n.def);
@@ -200,6 +216,73 @@ public final class LetExprLowering {
             children(expression, child -> rewrite(child, environment));
         }
         return expression;
+    }
+
+    // Stock javac does not diagnose an anonymous constructor whose synthetic
+    // capture parameters exceed the classfile limit. Pack primitive captures into
+    // immutable arrays before Java chooses that constructor's descriptor.
+    private LetExpr packLargeCapture(JCNewClass allocation, Map<String, JCExpression> environment) {
+        if (allocation.def == null) return null;
+        var used = new java.util.LinkedHashSet<String>();
+        scan(allocation.def, node -> {
+            if (node instanceof JCIdent id && environment.get(id.name.toString()) instanceof JCPrimitiveTypeTree)
+                used.add(id.name.toString());
+        });
+        int slots = 1 + allocation.args.size() + (staticContext ? 0 : 1);
+        for (String name : used) {
+            var type = (JCPrimitiveTypeTree) environment.get(name);
+            slots += type.typetag == TypeTag.LONG || type.typetag == TypeTag.DOUBLE ? 2 : 1;
+        }
+        if (slots <= 255 || used.isEmpty()) return null;
+        var groups = new LinkedHashMap<TypeTag, java.util.List<String>>();
+        for (String name : used) groups.computeIfAbsent(((JCPrimitiveTypeTree)environment.get(name)).typetag,
+                ignored -> new ArrayList<>()).add(name);
+        var definitions = new ListBuffer<JCStatement>();
+        var replacements = new LinkedHashMap<String, JCExpression>();
+        for (var group : groups.entrySet()) {
+            Name array = freshBinding();
+            var values = new ListBuffer<JCExpression>();
+            int index = 0;
+            for (String name : group.getValue()) {
+                values.append(make.Ident(names.fromString(name)));
+                replacements.put(name, make.Indexed(make.Ident(array), make.Literal(index++)));
+            }
+            var element = make.TypeIdent(group.getKey());
+            definitions.append(make.VarDef(make.Modifiers(Flags.FINAL), array, make.TypeArray(element),
+                    make.NewArray(element, List.nil(), values.toList())));
+        }
+        allocation.def = (JCClassDecl) replaceCaptures(allocation.def, replacements);
+        return new LetExpr(definitions.toList(), allocation).withResultType(TreeCopier.copy(allocation.clazz));
+    }
+
+    private JCTree replaceCaptures(JCTree tree, Map<String, JCExpression> replacements) {
+        if (tree == null) return null;
+        if (tree instanceof JCIdent id && replacements.containsKey(id.name.toString()))
+            return TreeCopier.copy(replacements.get(id.name.toString()));
+        if (tree instanceof JCBlock block) {
+            var scope = new LinkedHashMap<>(replacements);
+            for (var statement : block.stats) replaceCaptures(statement, scope);
+            return block;
+        }
+        if (tree instanceof JCVariableDecl variable) {
+            variable.init = (JCExpression) replaceCaptures(variable.init, replacements);
+            replacements.remove(variable.name.toString());
+            return variable;
+        }
+        if (tree instanceof JCMethodDecl method) {
+            var scope = new LinkedHashMap<>(replacements);
+            for (var parameter : method.params) scope.remove(parameter.name.toString());
+            method.body = (JCBlock) replaceCaptures(method.body, scope);
+            return method;
+        }
+        if (tree instanceof JCClassDecl declaration) {
+            var scope = new LinkedHashMap<>(replacements);
+            for (var member : declaration.defs) if (member instanceof JCVariableDecl field) scope.remove(field.name.toString());
+            for (var member : declaration.defs) replaceCaptures(member, new LinkedHashMap<>(scope));
+            return declaration;
+        }
+        children(tree, child -> replaceCaptures(child, replacements));
+        return tree;
     }
 
     private Name freshBinding() {

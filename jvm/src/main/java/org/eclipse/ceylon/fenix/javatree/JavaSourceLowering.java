@@ -12,12 +12,76 @@ public final class JavaSourceLowering {
     private JavaSourceLowering() {}
 
     public static void lower(JCClassDecl declaration) {
+        normalizeForwardLocals(declaration);
         eraseReferenceCastChecks(declaration);
         relaxRecoveryFields(declaration);
         for (var member : declaration.defs) scan(member, tree -> {
             if (tree instanceof JCClassDecl nested) lower(nested);
         });
         uncheckedBoundaries(declaration);
+    }
+
+    // Fork Attr allowed local class references before their declaration. Java source
+    // needs the capture cell first, the class next, then its allocation. The cell's
+    // erased Object carrier breaks the circular source scope; reads retain casts.
+    private static void normalizeForwardLocals(JCTree tree) {
+        if (tree == null) return;
+        if (tree instanceof JCBlock block) {
+            var stats = new java.util.ArrayList<JCStatement>();
+            for (var statement : block.stats) stats.add(statement);
+            for (int i = 0; i + 2 < stats.size(); i++) {
+                if (!(stats.get(i) instanceof JCVariableDecl cell)
+                        || !(cell.vartype instanceof JCTypeApply application)
+                        || application.arguments.size() != 1
+                        || !(stats.get(i + 1) instanceof JCExpressionStatement initialize)
+                        || !(initialize.expr instanceof JCAssign assignment)
+                        || !(assignment.lhs instanceof JCFieldAccess target)
+                        || !(target.selected instanceof JCIdent id) || !id.name.equals(cell.name)
+                        || !(assignment.rhs instanceof JCNewClass allocation)
+                        || !(stats.get(i + 2) instanceof JCClassDecl local)) continue;
+                if (!new JavaPrinter().print(application.arguments.head).equals(local.name.toString())
+                        || !new JavaPrinter().print(allocation.clazz).equals(local.name.toString())) continue;
+                var originalType = application.arguments.head;
+                application.arguments = List.of(new TreeMaker().qualified("java.lang.Object"));
+                if (cell.init instanceof JCNewClass constructor) constructor.clazz = TreeCopier.copy(application);
+                stats.set(i + 1, local); stats.set(i + 2, initialize);
+                for (int j = i + 1; j < stats.size(); j++)
+                    stats.set(j, (JCStatement) castCellReads(stats.get(j), cell.name, target.name, originalType, false));
+            }
+            block.stats = List.from(stats);
+        }
+        for (Field field : tree.getClass().getFields()) {
+            try {
+                var value = field.get(tree);
+                if (value instanceof JCTree child) normalizeForwardLocals(child);
+                else if (value instanceof List<?> list) for (Object child : list)
+                    if (child instanceof JCTree syntax) normalizeForwardLocals(syntax);
+            } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
+        }
+    }
+
+    private static JCTree castCellReads(JCTree tree, Name cell, Name member, JCExpression type, boolean target) {
+        if (tree == null) return null;
+        if (!target && tree instanceof JCFieldAccess access && access.name.equals(member)
+                && access.selected instanceof JCIdent id && id.name.equals(cell))
+            return new TreeMaker().TypeCast(TreeCopier.copy(type), access);
+        for (Field field : tree.getClass().getFields()) {
+            try {
+                var value = field.get(tree);
+                boolean lhs = (tree instanceof JCAssign || tree instanceof JCAssignOp) && field.getName().equals("lhs");
+                if (value instanceof JCTree child) field.set(tree, castCellReads(child, cell, member, type, lhs));
+                else if (value instanceof List<?> list) {
+                    var rewritten = new ListBuffer<JCTree>();
+                    boolean trees = true;
+                    for (Object child : list) {
+                        if (!(child instanceof JCTree syntax)) { trees = false; break; }
+                        rewritten.append(castCellReads(syntax, cell, member, type, false));
+                    }
+                    if (trees) field.set(tree, rewritten.toList());
+                }
+            } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
+        }
+        return tree;
     }
 
     // The checked Ceylon conversion may relate covariant instantiations that
