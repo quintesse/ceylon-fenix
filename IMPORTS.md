@@ -41,7 +41,7 @@ Task 6 adaptations at the same legacy revision:
 | --- | --- |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/Decl.java` | Recognize pinned scalar value types in checked source models as well as binary LazyClass metadata. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/BoxingDeclarationVisitor.java` | Expose existing declaration boxing, raw-type and erasure rules for source-loaded language declarations before application preparation. |
-| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{ExpressionTransformer,ClassTransformer}.java` | Reuse legacy model-derived outer-this/$this/static-owner selection for stock-Java generic invocation syntax, including default delegates and setters; retain checked expression result syntax for helper signatures and result casts after generic receiver erasure. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{ExpressionTransformer,ClassTransformer}.java` | Reuse legacy model-derived outer-this/$this/static-owner selection for stock-Java generic invocation syntax, including default delegates and setters; retain checked expression result syntax for helper signatures and result casts after generic receiver erasure; reuse signed-literal parsing in Byte optimization. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CallBuilder.java` | Carry checked Invocation result syntax into LetExpr, including statement calls that bypass transformExpression. |
 | `model/src/org/eclipse/ceylon/model/loader/AbstractModelLoader.java` | Expose existing binary erasure/untrusted flag preparation to the checked-language ABI bridge; retain declaration identity and Ceylon types. |
 
