@@ -394,24 +394,7 @@ class ReferenceObjectCompilerTest {
             }
             """, "8\n!a\nget:b\nb\nget:b\nb\nget:b\n?b\nget:b\nb\na\n");
     }
-    void rejectedBatch(Map<String, String> examples) throws Exception {
-        var sources = new ArrayList<SourceUnit>();
-        var messages = new HashMap<String, String>();
-        int index = 0;
-        for (var example : examples.entrySet()) {
-            String pkg = "rejection" + index++;
-            sources.add(new SourceUnit(pkg + "/bad.ceylon", pkg, example.getKey()));
-            messages.put(pkg + "/bad.ceylon", example.getValue());
-        }
-        Path output = temp.resolve("reject-batch" + helper.sequence++);
-        var result = CeylonJvmCompiler.compile(sources,
-                RuntimeTestInputs.options(new EntryPoint(sources.getFirst().packageName(), "run"), output));
-        assertFalse(result.successful()); assertTrue(result.artifacts().isEmpty()); assertFalse(Files.exists(output));
-        for (var source : sources)
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals(source.sourceName()) && d.line() > 0 && d.column() > 0
-                    && d.message().contains(messages.get(source.sourceName()))), source.source() + result.diagnostics());
-    }
+
     JvmCompileResult rejected(String source, Diagnostic.Origin origin) throws Exception {
         var output = temp.resolve("reject" + helper.sequence++);
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon", "", source)),
@@ -421,17 +404,6 @@ class ReferenceObjectCompilerTest {
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == origin && d.line() > 0 && d.column() > 0),
                 source + result.diagnostics());
         return result;
-    }
-    void omittedDefaultRejected(String declarations, String call) throws Exception {
-        String entry = "shared void run(){" + call + "}";
-        for (boolean before : List.of(false, true)) {
-            String source = before ? entry + "\n" + declarations : declarations + "\n" + entry;
-            var result = rejected(source, Diagnostic.Origin.UNSUPPORTED);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.sourceName().equals("bad.ceylon") && d.line() == (before ? 1 : 2)
-                    && d.column() == source.lines().toList().get(d.line()-1).indexOf(call.contains("c.f()") ? "c.f()" : call) + 1
-                    && d.message().contains("Defaulted and sequenced")), result.diagnostics().toString());
-        }
     }
 
     @Test void omittedDefaultFormalInterfaceArgumentAccuratelyDispatches() throws Exception {
@@ -633,5 +605,9 @@ class ReferenceObjectCompilerTest {
                 "class Box(shared String name) {} void unused(){Box(1);}").stream()
                 .map(text -> text + " shared void run(){}").toList(),
                 d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+    }
+    @Test void ordinaryInheritanceUsesPublishedRuntimeClasses() throws Exception {
+        var ordinary=execute("class Base(){shared Integer count=>1;} class Derived() extends Base(){} shared void run(){Base item=Derived();print(item.count);}","1\n");
+        assertFalse(Files.exists(helper.classes(ordinary).resolve("ceylon/language")));
     }
 }

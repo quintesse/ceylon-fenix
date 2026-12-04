@@ -706,7 +706,7 @@ shared void run(){
             var run=objects.helper.runJava("-Dmode=5","-Dfail="+stage,"-cp",cp,result.mainClass());
             assertNotEquals(0,run.exit(),run.output());
             var prefix=new StringBuilder("constructed\n");
-            for(var point:List.of("source","iterator","initialized","next","guard","yield")){prefix.append(point).append("\n");if(point.equals(stage))break;}
+            for(var point:List.of("initialized","source","iterator","next","guard","yield")){prefix.append(point).append("\n");if(point.equals(stage))break;}
             assertTrue(run.output().startsWith(prefix.toString()),run.output());
             assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
             assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
@@ -715,7 +715,7 @@ shared void run(){
             var run=objects.helper.runJava("-Dmode=6","-Dfail="+stage,"-cp",cp,result.mainClass());
             assertNotEquals(0,run.exit(),run.output());
             var prefix=new StringBuilder();
-            for(var point:List.of("source","filtered","iterator","initialized","next","predicate")){prefix.append(point).append("\n");if(point.equals(stage))break;}
+            for(var point:List.of("source","filtered","initialized","iterator","next","predicate")){prefix.append(point).append("\n");if(point.equals(stage))break;}
             assertTrue(run.output().startsWith(prefix.toString()),run.output());
             assertTrue(run.output().contains("java.lang.IllegalStateException: "+stage),run.output());
             assertTrue(run.output().contains("Caused by: java.lang.ArithmeticException: cause"),run.output());assertFalse(run.output().contains("bad"));
@@ -724,7 +724,7 @@ shared void run(){
             var run=objects.helper.runJava("-Dmode="+mode,"-cp",cp,result.mainClass());
             assertEquals(0,run.exit(),run.output());assertEquals(mode==3?"false\n":mode==8?"true\n":"true\nfalse\n",run.output());
         }
-        var mapEffects=List.of("source","mapper factory","mapped","iterator","initialized","next","mapper");
+        var mapEffects=List.of("source","mapper factory","mapped","initialized","iterator","next","mapper");
         assertStageFailures(result,cp,9,mapEffects,List.of("source","mapper factory","iterator","next","mapper"));
         var boundEffects=List.of("source","bound","iterator","next");
         assertStageFailures(result,cp,10,boundEffects,boundEffects);
@@ -733,7 +733,7 @@ shared void run(){
         assertEquals(0,prefix.exit(),prefix.output());assertEquals("true\nfalse\ntrue\n",prefix.output());
         var fast=objects.helper.runJava("-Dmode=13","-Dfail=iterator","-cp",cp,result.mainClass());
         assertEquals(0,fast.exit(),fast.output());assertEquals("source\ntrue\nsource\nfalse\n",fast.output());
-        var presenceEffects=List.of("constructed","source","iterator","initialized","next","presence","next","presence","yield");
+        var presenceEffects=List.of("constructed","initialized","source","iterator","next","presence","next","presence","yield");
         assertStageFailures(result,cp,14,presenceEffects,List.of("presence","yield"));
         var successfulPresence=objects.helper.runJava("-Dmode=14","-cp",cp,result.mainClass());
         assertEquals(0,successfulPresence.exit(),successfulPresence.output());
@@ -765,7 +765,7 @@ shared void run(){
                 case 26,27,34,35 -> "nonempty stream has no elements";
                 default -> "iterator for nonempty iterable must produce at";
             };
-            assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \""+message),assertion.output());
+            assertTrue(assertion.output().startsWith(assertionPrefix+"Exception in thread \"main\" ceylon.language.AssertionError \"Assertion failed: "+message),assertion.output());
             assertFalse(assertion.output().lines().anyMatch(line->line.startsWith("bad")),assertion.output());
         }
         assertStageFailures(result,cp,24,List.of("array source","array iterator","first array pull","second array pull"),
@@ -1071,7 +1071,7 @@ shared void run(){
         var classes = objects.helper.classes(compiled);
         var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
-        assertEquals("built\nleft\nright\nchecked absence\nbuilt\nleft\nchecked absence\n"
+        assertEquals("built\nleft\nright\nchecked absence\nbuilt\nleft\n0\n"
                 + "built\nright\nchecked absence\nbuilt\n0\n", run.output());
     }
 

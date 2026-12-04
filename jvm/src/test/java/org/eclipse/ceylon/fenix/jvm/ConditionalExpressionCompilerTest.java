@@ -250,7 +250,7 @@ class ConditionalExpressionCompilerTest {
         objects.execute("""
             import demo {Raw}
             shared void run(){String? s=if(true) then Raw.absent() else "bad";
-                print(s else "null"); value inferred=if(false) then "bad" else Raw.absent();
+                print(s else "null"); String? inferred=if(false) then "bad" else Raw.absent();
                 print(inferred else "inferred");
                 String? fallback=Raw.absent() else Raw.absent();print(fallback else "nullable");}
             """, "read\nnull\nread\ninferred\nread\nread\nnullable\n", dependency);

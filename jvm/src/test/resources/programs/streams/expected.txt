@@ -112,9 +112,9 @@ source
 1
 2
 packaged
+acquired
 factory
 iterator
-acquired
 next
 guard
 next
@@ -145,7 +145,7 @@ true
 21
 22
 21
-true
+false
 1
 2
 3
@@ -213,8 +213,8 @@ true
 factory
 mapper factory
 mapped
-iterator
 mapped iterator acquired
+iterator
 next
 mapper
 1
@@ -509,15 +509,15 @@ exact read
 1
 2
 presence constructed
-factory
-iterator
-factory
-iterator
 presence acquired
+factory
+iterator
 next
 presence 1
 presence yield 1
 10
+factory
+iterator
 next
 presence 1
 presence yield 1

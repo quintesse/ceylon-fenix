@@ -46,7 +46,7 @@ public final class FloatWitness {
         try {
             var application = FloatWitness.class.getClassLoader();
             var runtime = Float.class.getClassLoader();
-            var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program", false, application);
+            var program = Class.forName(System.getProperty("fenix.replay.main"), false, application);
             var applicationPath = Path.of(System.getProperty("fenix.replay.application")).toRealPath();
             var runtimePath = Path.of(System.getProperty("fenix.replay.runtime")).toRealPath();
             for (var type : List.of(program, FloatWitness.class, Producer.class, Values.class, Consumer.class))

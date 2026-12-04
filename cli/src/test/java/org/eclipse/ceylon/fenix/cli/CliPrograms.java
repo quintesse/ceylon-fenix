@@ -8,8 +8,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 
-/** Opt-in behavior comparison; neither the product CLI nor its backend is switched. */
-public final class CliProgramComparison {
+/** CLI acceptance programs with isolated workers and independently maintained output oracles. */
+public final class CliPrograms {
     static final Path INPUT = Path.of("build/resources/test/programs").toAbsolutePath().normalize();
     static final Path OUTPUT = Path.of("build/cli-programs").toAbsolutePath();
     record Run(List<String> arguments, String expected, String comparison) {}
@@ -20,11 +20,11 @@ public final class CliProgramComparison {
         for (String line : Files.readAllLines(Path.of("src/test/resources/programs/manifest.tsv"))) {
             if (line.isBlank() || line.startsWith("#")) continue;
             String[] f = line.split("\t", -1);
-            if (f.length != 9 || !f[0].matches("[a-z0-9-]+")) throw new IOException("Invalid CLI comparison row: " + line);
+            if (f.length != 9 || !f[0].matches("[a-z0-9-]+")) throw new IOException("Invalid CLI acceptance row: " + line);
             var program = programs.computeIfAbsent(f[0], id -> new Program(id, f[1], f[2], f[3], f[7], new ArrayList<>()));
             if (!program.files.equals(f[1]) || !program.root.equals(f[2]) || !program.entry.equals(f[3]) || !program.prerequisites.equals(f[7]))
-                throw new IOException("Inconsistent CLI comparison inputs: " + f[0]);
-            var arguments = f[4].isEmpty() ? List.<String>of() : Arrays.stream(f[4].split("\\|", -1)).map(CliProgramComparison::unescape).toList();
+                throw new IOException("Inconsistent CLI acceptance inputs: " + f[0]);
+            var arguments = f[4].isEmpty() ? List.<String>of() : Arrays.stream(f[4].split("\\|", -1)).map(CliPrograms::unescape).toList();
             String expected;
             if (f[5].startsWith("@")) {
                 var oracle = new StringBuilder();
@@ -51,7 +51,7 @@ public final class CliProgramComparison {
         return result.toString();
     }
 
-    static List<Path> prerequisites(Program program, Path stage, String backend) throws Exception {
+    static List<Path> prerequisites(Program program, Path stage) throws Exception {
         var artifacts = new ArrayList<Path>();
         if (program.prerequisites.isEmpty()) return artifacts;
         int index = 0;
@@ -67,8 +67,8 @@ public final class CliProgramComparison {
                 for (String file : fields[2].split(",")) args.add(INPUT.resolve(file).toString());
                 for (Path artifact : artifacts) args.addAll(List.of("--java-dependency", artifact.toString()));
                 code = CompileCommand.run(args.toArray(String[]::new), new PrintStream(diagnostics), new PrintStream(diagnostics),
-                        backend.equals("transformer") ? CeylonJvmCompiler::compile : CeylonJvmCompiler::compile,
-                        backend.equals("transformer") ? CeylonJvmCompiler::compileLibrary : CeylonJvmCompiler::compileLibrary);
+                        CeylonJvmCompiler::compile,
+                        CeylonJvmCompiler::compileLibrary);
             } else if (fields[0].equals("java")) {
                 Files.createDirectories(output);
                 var paths = new ArrayList<Path>(runtimeJars()); paths.addAll(artifacts);
@@ -124,7 +124,7 @@ public final class CliProgramComparison {
         return sources;
     }
 
-    static void execute(Program program, String backend, Path directory) throws Exception {
+    static void execute(Program program, Path directory) throws Exception {
         Files.createDirectories(directory);
         var status = new Properties();
         boolean compiled = false, ran = false, passed = false;
@@ -133,7 +133,7 @@ public final class CliProgramComparison {
             Path stage = Files.createTempDirectory(directory, "compilation-");
             Path output = stage.resolve("output");
             boolean libraryCheck = program.entry.startsWith("java:");
-            var artifacts = prerequisites(program, stage, backend);
+            var artifacts = prerequisites(program, stage);
             JvmCompileResult result;
             if (libraryCheck) {
                 result = new JvmCompileResult(true, List.of(), program.entry.substring(5), artifacts);
@@ -147,7 +147,7 @@ public final class CliProgramComparison {
                 for (var dependency : runtimeJars().subList(1, 3)) {
                     arguments.add("--java-dependency"); arguments.add(dependency.toString());
                 }
-                for (var artifact : artifacts) if (Files.isDirectory(artifact)) arguments.addAll(List.of("--java-dependency", artifact.toString()));
+                for (var artifact : artifacts) arguments.addAll(List.of("--java-dependency", artifact.toString()));
                 for (var source : inputs) {
                     Path file = sourceRoot.resolve(source.sourceName());
                     Files.createDirectories(file.getParent()); Files.writeString(file, source.source());
@@ -159,7 +159,7 @@ public final class CliProgramComparison {
                 try (var out = new PrintStream(compilerOut, true, java.nio.charset.StandardCharsets.UTF_8);
                      var err = new PrintStream(compilerErr, true, java.nio.charset.StandardCharsets.UTF_8)) {
                     code = CompileCommand.run(arguments.toArray(String[]::new), out, err, (batch, options) -> {
-                        captured[0] = backend.equals("transformer") ? CeylonJvmCompiler.compile(batch, options) : CeylonJvmCompiler.compile(batch, options);
+                        captured[0] = CeylonJvmCompiler.compile(batch, options);
                         return captured[0];
                     });
                 }
@@ -172,15 +172,23 @@ public final class CliProgramComparison {
             if (compiled) {
                 boolean replay = program.id.equals("float-replay") || program.id.equals("byte-replay");
                 if (replay) for (Path artifact : artifacts) copyClasses(artifact, output.resolve("classes"));
+                Path jar = libraryCheck ? null : stage.resolve("application.jar");
+                if (jar != null) packageApplication(output.resolve("classes"), jar, result.mainClass(),
+                        replay ? List.of() : artifacts);
                 int index = 0;
+                executions: for (Path application : libraryCheck ? List.of(output.resolve("classes")) : List.of(output.resolve("classes"), jar)) {
                 for (var run : program.runs) {
                     var command = javaCommand();
-                    command.add("-Dfenix.replay.application=" + output.resolve("classes"));
+                    command.add("-Dfenix.replay.application=" + application);
+                    command.add("-Dfenix.replay.main=" + result.mainClass());
                     command.add("-Dfenix.replay.runtime=" + runtimeJars().getFirst());
-                    command.add("-cp"); command.add(runtimeClassPath(output.resolve("classes"))
-                            + (replay || artifacts.isEmpty() ? "" : File.pathSeparator
-                            + String.join(File.pathSeparator, artifacts.stream().map(Path::toString).toList())));
-                    command.add(result.mainClass());
+                    if (application.equals(jar)) { command.add("-jar"); command.add(jar.toString()); }
+                    else {
+                        command.add("-cp"); command.add(runtimeClassPath(application)
+                                + (replay || artifacts.isEmpty() ? "" : File.pathSeparator
+                                + String.join(File.pathSeparator, artifacts.stream().map(Path::toString).toList())));
+                        command.add(result.mainClass());
+                    }
                     for (String argument : run.arguments) {
                         if (argument.equals("$runtime")) command.add(runtimeJars().getFirst().toString());
                         else if (argument.equals("$common")) command.add(runtimeJars().get(1).toString());
@@ -203,10 +211,11 @@ public final class CliProgramComparison {
                             default -> run.expected.equals(actual);
                         };
                         if (process.exitValue() != 0 || Files.size(stderr) != 0) {
-                            cause = "runtime: exit " + process.exitValue() + "; " + Files.readString(stderr); break;
+                            cause = "runtime: exit " + process.exitValue() + "; " + Files.readString(stderr); break executions;
                         }
-                        if (!matches) { cause = "stdout mismatch; expected " + run.expected + "; actual " + actual; break; }
+                        if (!matches) { cause = "stdout mismatch; expected " + run.expected + "; actual " + actual; break executions; }
                     } finally { kill(process); }
+                }
                 }
                 passed = cause.isEmpty();
             }
@@ -217,7 +226,7 @@ public final class CliProgramComparison {
         }
         status.setProperty("compiled", "" + compiled); status.setProperty("ran", "" + ran); status.setProperty("passed", "" + passed);
         status.setProperty("cause", cause);
-        try (var stream = Files.newOutputStream(directory.resolve("result.properties"))) { status.store(stream, program.id + " " + backend); }
+        try (var stream = Files.newOutputStream(directory.resolve("result.properties"))) { status.store(stream, program.id); }
     }
 
     private static List<Path> runtimeJars() {
@@ -231,6 +240,21 @@ public final class CliProgramComparison {
         var paths = new ArrayList<String>(); paths.add(application.toString());
         runtimeJars().forEach(p -> paths.add(p.toString())); return String.join(File.pathSeparator, paths);
     }
+    private static void packageApplication(Path classes, Path jar, String main, List<Path> dependencies) throws IOException {
+        var manifest = new java.util.jar.Manifest();
+        var attributes = manifest.getMainAttributes();
+        attributes.putValue("Manifest-Version", "1.0"); attributes.putValue("Main-Class", main);
+        var inputs = new ArrayList<Path>(runtimeJars()); inputs.addAll(dependencies);
+        attributes.putValue("Class-Path", String.join(" ", inputs.stream().map(p -> p.toAbsolutePath().toUri().toASCIIString()).toList()));
+        try (var output = new java.util.jar.JarOutputStream(Files.newOutputStream(jar), manifest);
+             var files = Files.walk(classes)) {
+            for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                output.putNextEntry(new java.util.jar.JarEntry(classes.relativize(file).toString().replace('\\', '/')));
+                Files.copy(file, output); output.closeEntry();
+            }
+        }
+    }
+
     private static ArrayList<String> javaCommand() {
         return new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
     }
@@ -241,25 +265,25 @@ public final class CliProgramComparison {
     public static void main(String[] args) throws Exception {
         var programs = programs();
         if (args.length > 0) {
-            var program = programs.stream().filter(p -> p.id.equals(args[1])).findFirst().orElseThrow();
-            execute(program, args[0], Path.of(args[2])); return;
+            var program = programs.stream().filter(p -> p.id.equals(args[0])).findFirst().orElseThrow();
+            execute(program, Path.of(args[1])); return;
         }
         Files.createDirectories(OUTPUT);
         String selection = System.getProperty("fenix.cliPrograms.selection", "");
         Set<String> selected = selection.isEmpty() ? Set.of() : Set.of(selection.split(","));
         if (!programs.stream().map(Program::id).toList().containsAll(selected)) throw new IOException("Unknown CLI selection: " + selection);
+        programs = programs.stream().filter(p -> selected.isEmpty() || selected.contains(p.id)).toList();
+        long start = System.nanoTime();
         try (var pool = Executors.newFixedThreadPool(4)) {
             var futures = new ArrayList<Future<?>>();
-            for (var program : programs) {
-                if (!selected.isEmpty() && !selected.contains(program.id)) continue;
-                for (String backend : List.of("old", "transformer")) futures.add(pool.submit(() -> {
-                Path directory = OUTPUT.resolve(program.id).resolve(backend);
+            for (var program : programs) futures.add(pool.submit(() -> {
+                Path directory = OUTPUT.resolve(program.id);
                 try {
                     Files.createDirectories(directory);
                     Files.deleteIfExists(directory.resolve("result.properties"));
                     var command = javaCommand();
                     command.add("-cp"); command.add(System.getProperty("fenix.cliPrograms.classpath", System.getProperty("java.class.path")));
-                    command.add(CliProgramComparison.class.getName()); command.add(backend); command.add(program.id); command.add(directory.toString());
+                    command.add(CliPrograms.class.getName()); command.add(program.id); command.add(directory.toString());
                     var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(directory.resolve("worker.log").toFile()).start();
                     try {
                         if (!process.waitFor(120, TimeUnit.SECONDS)) throw new TimeoutException("Compiler worker timed out");
@@ -269,33 +293,30 @@ public final class CliProgramComparison {
                     var status = new Properties();
                     status.setProperty("compiled", "false"); status.setProperty("ran", "false"); status.setProperty("passed", "false");
                     status.setProperty("cause", "worker: " + failure);
-                    try (var stream = Files.newOutputStream(directory.resolve("result.properties"))) { status.store(stream, program.id + " " + backend); }
+                    try (var stream = Files.newOutputStream(directory.resolve("result.properties"))) { status.store(stream, program.id); }
                     catch (IOException writeFailure) { throw new UncheckedIOException(writeFailure); }
                 }
             }));
-            }
             for (var future : futures) future.get();
         }
-        var report = new StringBuilder("# CLI program comparison\n\n" + programs.size() + " explicit programs; the same source batches, arguments, oracles and pinned runtime for both backends. Fresh compiler worker per program/backend. Product CLI unchanged.\n\n");
-        report.append("| Program | Old backend | Transformer |\n| --- | --- | --- |\n");
-        int old = 0, transformer = 0;
-        var details = new StringBuilder("program\tbackend\tcompiled\tran\tpassed\tcause\n");
+        var report = new StringBuilder("# CLI acceptance programs\n\n");
+        report.append("| Program | Result |\n| --- | --- |\n");
+        int passedCount = 0;
+        var details = new StringBuilder("program\tcompiled\tran\tpassed\tcause\n");
         for (var program : programs) {
-            report.append("| ").append(program.id).append(" | ");
-            for (String backend : List.of("old", "transformer")) {
-                var status = new Properties();
-                try (var stream = Files.newInputStream(OUTPUT.resolve(program.id).resolve(backend).resolve("result.properties"))) { status.load(stream); }
-                boolean passed = Boolean.parseBoolean(status.getProperty("passed"));
-                if (passed) { if (backend.equals("old")) old++; else transformer++; }
-                report.append(passed ? "pass" : "fail").append(" | ");
-                details.append(program.id).append('\t').append(backend).append('\t').append(status.getProperty("compiled")).append('\t')
-                        .append(status.getProperty("ran")).append('\t').append(passed).append('\t')
-                        .append(status.getProperty("cause").replaceAll("\\s+", " ")).append('\n');
-            }
-            report.append('\n');
+            var status = new Properties();
+            try (var stream = Files.newInputStream(OUTPUT.resolve(program.id).resolve("result.properties"))) { status.load(stream); }
+            boolean passed = Boolean.parseBoolean(status.getProperty("passed"));
+            if (passed) passedCount++;
+            report.append("| ").append(program.id).append(" | ").append(passed ? "pass" : "fail").append(" |\n");
+            details.append(program.id).append('\t').append(status.getProperty("compiled")).append('\t')
+                    .append(status.getProperty("ran")).append('\t').append(passed).append('\t')
+                    .append(status.getProperty("cause").replaceAll("\\s+", " ")).append('\n');
         }
-        report.append("\nOld backend: **").append(old).append('/').append(programs.size()).append("**. Transformer: **").append(transformer).append('/').append(programs.size()).append("**.\n");
+        report.append("\nPassed: **").append(passedCount).append('/').append(programs.size()).append("**; elapsed ")
+                .append(java.time.Duration.ofNanos(System.nanoTime() - start)).append(".\n");
         Files.writeString(OUTPUT.resolve("summary.md"), report); Files.writeString(OUTPUT.resolve("results.tsv"), details);
         System.out.print(report);
+        if (passedCount != programs.size()) throw new AssertionError("CLI acceptance failures: " + (programs.size() - passedCount));
     }
 }

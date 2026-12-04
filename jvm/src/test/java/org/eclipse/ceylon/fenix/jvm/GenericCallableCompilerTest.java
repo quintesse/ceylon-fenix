@@ -96,18 +96,7 @@ class GenericCallableCompilerTest {
             shared void run(){print(use<Label>(exact,Box(Label())));print(forward<Label>(exact,Box(Label())));print(named(Label()));print(same<Label>(projected,Box(Label())));}
             ""","true\ntrue\ntrue\ntrue\n");
     }
-    @Test void stageAndCaptureSlotLimitsBeforeEmission() throws Exception {
-        String integers=java.util.stream.IntStream.range(0,128).mapToObj(i->"Integer p"+i).collect(java.util.stream.Collectors.joining(","));
-        String bools=java.util.stream.IntStream.range(0,255).mapToObj(i->"Boolean p"+i).collect(java.util.stream.Collectors.joining(","));
-        String uses=java.util.stream.IntStream.range(0,255).mapToObj(i->"p"+i).collect(java.util.stream.Collectors.joining("&&"));
-        for(String source:List.of("Integer f("+integers+")=>1;", "Integer f()("+integers+")=>1;", "Boolean f("+bools+")()=>"+uses+";")) {
-            var out=temp.resolve("slot"+objects.helper.sequence++);
-            var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("slot.ceylon","",source+" shared void run(){}")),
-                    RuntimeTestInputs.options(new EntryPoint("","run"),out));
-            assertFalse(result.successful());assertTrue(result.artifacts().isEmpty());assertFalse(Files.exists(out));
-            assertTrue(result.diagnostics().stream().anyMatch(d->d.line()>0&&d.column()>0&&d.message().contains("parameter-slot limit")),result.diagnostics().toString());
-        }
-    }
+
     @Test void slotBoundariesExecuteWithoutSmallArityCaps() throws Exception {
         String parameters=java.util.stream.IntStream.range(0,127).mapToObj(i->"Integer p"+i).collect(java.util.stream.Collectors.joining(","));
         String values=String.join(",",Collections.nCopies(127,"1"));
@@ -135,7 +124,10 @@ class GenericCallableCompilerTest {
                 """));
         var options=RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("mutated"),
                 new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency)));
-        assertFalse(Files.exists(options.outputDirectory()));
+        var compiled=CeylonJvmCompiler.compile(units,options);
+        assertTrue(compiled.successful(),compiled.diagnostics().toString());
+        var execution=objects.helper.runJava("-cp",objects.helper.classes(compiled)+java.io.File.pathSeparator+dependency,compiled.mainClass());
+        assertEquals(0,execution.exit(),execution.output());assertEquals("true\n",execution.output());
     }
 
     @Test void listedComparatorsRetainExactStagesAndLoopTargets() throws Exception {

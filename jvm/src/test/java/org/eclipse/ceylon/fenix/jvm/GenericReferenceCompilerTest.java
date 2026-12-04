@@ -840,11 +840,6 @@ class GenericReferenceCompilerTest {
         }
     }
 
-    private static Set<String> compiledCallOwners(Path classes) throws IOException {
-        return RuntimeTestInputs.compiledCalls(classes).stream().map(call -> call.owner().asInternalName())
-                .collect(java.util.stream.Collectors.toSet());
-    }
-
     @Test void invalidArithmeticIsDiagnosedBeforeEmission() throws Exception {
         var numberBad=numberRejections();
         Path out=temp.resolve("numeric-rejections");

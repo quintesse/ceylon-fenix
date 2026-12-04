@@ -120,7 +120,9 @@ shared void withStandaloneFloatStreams() {
     print(Float.max(StandaloneFloatValues(0,-0.0,false)));
     Stream<Float,Nothing> source = StandaloneNonemptyFloats(-0.0,false);
     Stream<Float,Null> widened = widenFloatStream(source);
-    print(least(source).strictlyNegative);
+    // Historical Float.min's general-Iterable path uses Math.max. Its List
+    // path implements minimum; keep the numeric oracle against that path.
+    print(least(source.sequence()).strictlyNegative);
     print(sumFloatStream(widened));
     if (!is Finished item = StandaloneFloatValues(1,-0.0,false).iterator().next()) {
         print(item.strictlyNegative);

@@ -13,58 +13,56 @@ Run the test suite offline (after dependencies are provisioned):
 ~~~
 
 See the [development validation guide](docs/usage/development-feedback.md) for
-focused runs. The JVM backend is being replaced by a port of the legacy code
-generator; see [STATUS.md](STATUS.md).
+focused runs and [STATUS.md](STATUS.md) for measured compatibility.
 
 ## Current capabilities
 
-Ceylon Fenix parses Ceylon syntax, typechecks explicit source batches and compiles
-an executable subset to ordinary JVM class directories and JARs. Parsing checks
-syntax. Typechecking resolves names and types across the supplied sources. JVM
-compilation adds its own execution limits.
+Ceylon Fenix parses and typechecks explicit source batches, then compiles them
+through the ported historical JVM code generator, readable Java and stock
+`javac`. One compiler API serves applications, source libraries and the CLI.
 
-- Applications can use scalar arithmetic and text, control flow, source classes
-  and interfaces, bounded generics and callables, and explicit local Java utilities.
-- Selected original `ceylon.language` implementations execute on supported types,
-  including predicates, comparators, numeric defaults and stream operations.
-  Finite streams can be materialized and replayed. Integer ranges, sequence
-  views and listed tuples support bounded reads and traversal.
-- Tuples support one final spread, `withLeading` and direct conversion from an
-  admitted nonempty sequence. [Tuple conversion and its limits](docs/usage/jvm-execution.md#nonempty-sequence-to-tuple-conversion)
+- Arithmetic, text, control flow, source classes/interfaces and inheritance,
+  objects, generics, curried callables and applied method references execute.
+- Tuples, sequences, comprehensions, iteration, assertions, exceptions and
+  resource cleanup link against the authentic historical language runtime.
+- Explicit local Java directories/JARs and separately compiled Ceylon libraries
+  supply classfile models. Libraries retain historical JVM metadata and can be
+  consumed by Ceylon and Java programs.
 
-See the [JVM execution guide](docs/usage/jvm-execution.md#current-behavior) for
-examples and the executable subset. First-version JVM execution uses the
-three pinned historical runtime JARs supplied as explicit local inputs.
-Those JARs supply the JVM language implementations used by generated code.
-[Runtime inputs and independent source libraries](docs/usage/jvm-language-library.md)
+Compatibility is measured against the legacy compiler corpus and a CLI execution
+manifest. Some legacy programs still need backend work. The three pinned runtime
+JARs supply `ceylon.language`; compiling the language implementation from source
+remains future work. See the [JVM execution guide](docs/usage/jvm-execution.md).
 
 ## Quick start
 
-Install a local **JDK 25** and select it with `JAVA_HOME` and `PATH`.
-Provision the three [pinned runtime JARs](docs/usage/jvm-execution.md#run-the-upstream-range-application)
-and set `FENIX_BOOTSTRAP_LIB` to their directory. Run these PowerShell commands
-from the **ceylon-fenix project root**.
+Select a full **JDK 25** with `JAVA_HOME` and `PATH`, provision the three
+[pinned runtime JARs](docs/usage/jvm-execution.md#runtime-inputs), and run these
+PowerShell commands from the project root. `FENIX_BOOTSTRAP_LIB` can override the
+Windows runtime cache directory.
 
 ```powershell
-java -version
-.\gradlew.bat :cli:prepareCompiler --offline --console=plain --max-workers=4
-$language = Join-Path $env:FENIX_BOOTSTRAP_LIB 'ceylon.language-1.3.4-SNAPSHOT.jar'
-$common = Join-Path $env:FENIX_BOOTSTRAP_LIB 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
-$model = Join-Path $env:FENIX_BOOTSTRAP_LIB 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
-$source = 'cli/src/test/resources/programs/upstream-range/demo'
-java -cp 'cli/build/parser/lib/*' cli/compile.java --source-root (Split-Path $source) --entry demo::run --out build/range-app --language-runtime $language --java-dependency $common --java-dependency $model "$source/module.ceylon" "$source/run.ceylon"
-jar --create --file build/range-app.jar -C build/range-app/classes .
-java -cp "build/range-app.jar;$language;$common;$model" org.eclipse.ceylon.fenix.generated.Program
+.\gradlew.bat :cli:prepareCompiler --offline
+$lib = $env:FENIX_BOOTSTRAP_LIB
+if (!$lib) { $lib = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib' }
+$language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
+$common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+$model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+$runtime = "$language;$common;$model"
+java -cp 'cli/build/parser/lib/*' cli/compile.java --out build/squares-app --entry run --language-runtime $language --java-dependency $common --java-dependency $model examples/jvm/squares.ceylon
+java -cp "build/squares-app/classes;$runtime" run_
+jar --create --file build/squares-app.jar --main-class run_ -C build/squares-app/classes .
+java -cp "build/squares-app.jar;$runtime" run_
 ```
 
-The application prints `1`, `2`, `3`, `a`, `b` and `c` on separate lines.
-Choose a fresh `--out` directory for subsequent compilations.
+Both launches print `sum of squares: 55`, `true`, `-2` and `-1`, one per line.
+Choose a fresh `--out` destination for subsequent compilations. The runtime and
+other dependencies stay on the explicit application classpath.
 
-Gradle **9.2.1** is pinned. After build dependencies are provisioned, add
-`--offline` to Gradle commands. Compiler execution uses the five staged local
-JARs and explicit inputs; it needs no Ceylon installation. `:cli:prepareCompiler`
-and `:cli:prepareParser` use the same staging directory. Windows/Temurin 25 is
-the tested platform; on Unix use `./gradlew`, but Unix execution is not verified.
+Gradle **9.2.1** is pinned. Offline builds require provisioned build dependencies.
+Keep the staged CLI JARs together when relocating the source-launch scripts.
+Windows with JDK 25 is verified; Unix invocation uses `./gradlew` and `:` in
+classpaths and has not been verified here.
 
 ## Detailed documentation
 
@@ -74,11 +72,10 @@ the tested platform; on Unix use `./gradlew`, but Unix execution is not verified
 | Check explicit source batches; packages, diagnostics, AST/type reports and API | [Typechecking](docs/usage/typechecking.md) |
 | Compile/run/package applications; source objects, loops, output and API | [JVM execution](docs/usage/jvm-execution.md) |
 | Compile a source library JAR and call it from separately compiled Java | [Source libraries](docs/usage/jvm-execution.md#compile-and-use-a-source-library) |
-| Link the pinned historical runtime and call Ceylon source libraries from Java | [Historical JVM runtime](docs/usage/jvm-language-library.md) |
+| Link the pinned historical runtime and call Ceylon source libraries from Java | [Historical JVM runtime](docs/usage/jvm-execution.md#runtime-inputs) |
 | Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
 | Current status, goal and open decisions | [STATUS.md](STATUS.md) |
 | JVM backend design (port of the legacy transformers) | [Transformer backend](docs/design/transformer-backend.md) |
-| Plan, specs and history of the previous backend | Removed; see commit `d774f553` (`PLAN.md`, `specs/`, `docs/history/`) |
 | Project rules and source preservation | [AGENTS.md](AGENTS.md) |
 | Imported source inventory, provenance and adaptations | [IMPORTS.md](IMPORTS.md) |
 
