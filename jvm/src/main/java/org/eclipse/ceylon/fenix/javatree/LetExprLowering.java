@@ -1,0 +1,291 @@
+package org.eclipse.ceylon.fenix.javatree;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import org.eclipse.ceylon.fenix.javatree.JCTree.*;
+
+/**
+ * Statement-expression lowering. Hoisting is restricted to the first evaluated
+ * expression of a statement; nested, conditional and repeated evaluations stay
+ * at their original site through private methods with explicit local arguments.
+ * No closures or effectively-final capture rules are involved.
+ */
+public final class LetExprLowering {
+    private final TreeMaker make = new TreeMaker();
+    private final Names names = new Names();
+    private final JCClassDecl owner;
+    private final ArrayList<JCTree> helpers = new ArrayList<>();
+    private int sequence;
+    private boolean staticContext;
+    private List<JCTypeParameter> methodParameters = List.nil();
+    private List<JCExpression> methodThrown = List.nil();
+    private JCExpression returnType;
+
+    private LetExprLowering(JCClassDecl owner) { this.owner = owner; }
+    public static void lower(JCClassDecl declaration) { new LetExprLowering(declaration).run(); }
+
+    private void run() {
+        for (var member : owner.defs) {
+            staticContext = false;
+            methodParameters = List.nil();
+            methodThrown = List.nil();
+            returnType = null;
+            if (member instanceof JCMethodDecl method) {
+                staticContext = (method.mods.flags & Flags.STATIC) != 0;
+                methodParameters = method.typarams;
+                methodThrown = method.thrown;
+                returnType = method.restype;
+                var environment = new LinkedHashMap<String, JCExpression>();
+                for (var parameter : method.params) environment.put(parameter.name.toString(), parameter.vartype);
+                if (method.body != null) method.body = block(method.body, environment);
+            } else if (member instanceof JCVariableDecl field) {
+                staticContext = (field.mods.flags & Flags.STATIC) != 0;
+                field.init = expression(field.init, field.vartype, new LinkedHashMap<>(), null);
+            } else if (member instanceof JCBlock initializer) {
+                staticContext = (initializer.flags & Flags.STATIC) != 0;
+                initializer.stats = block(initializer, new LinkedHashMap<>()).stats;
+            } else if (member instanceof JCClassDecl nested) lower(nested);
+        }
+        owner.defs = owner.defs.appendList(List.from(helpers));
+    }
+
+    private JCBlock block(JCBlock block, Map<String, JCExpression> outer) {
+        var environment = new LinkedHashMap<>(outer);
+        var statements = new ListBuffer<JCStatement>();
+        for (var statement : block.stats) {
+            statements.appendList(statement(statement, environment));
+            if (statement instanceof JCVariableDecl variable) environment.put(variable.name.toString(), variable.vartype);
+        }
+        block.stats = statements.toList();
+        return block;
+    }
+
+    private JCStatement controlled(JCStatement statement, Map<String, JCExpression> environment) {
+        if (statement == null) return null;
+        var lowered = statement(statement, new LinkedHashMap<>(environment));
+        return lowered.size() == 1 ? lowered.head : make.Block(0, lowered);
+    }
+
+    private List<JCStatement> statement(JCStatement statement, Map<String, JCExpression> environment) {
+        var prefix = new ListBuffer<JCStatement>();
+        switch (statement) {
+            case JCBlock b -> block(b, environment);
+            case JCVariableDecl v -> v.init = expression(v.init, v.vartype, environment, prefix);
+            case JCReturn r -> r.expr = expression(r.expr, returnType, environment, prefix);
+            case JCThrow t -> t.expr = expression(t.expr, make.qualified("java.lang.Throwable"), environment, prefix);
+            case JCExpressionStatement e -> e.expr = expression(e.expr, null, environment, prefix);
+            case JCIf i -> {
+                i.cond = expression(i.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, prefix);
+                i.thenpart = controlled(i.thenpart, environment);
+                i.elsepart = controlled(i.elsepart, environment);
+            }
+            case JCWhileLoop w -> {
+                w.cond = expression(w.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, null);
+                w.body = controlled(w.body, environment);
+            }
+            case JCDoWhileLoop d -> {
+                d.body = controlled(d.body, environment);
+                d.cond = expression(d.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, null);
+            }
+            case JCForLoop f -> {
+                var loop = new LinkedHashMap<>(environment);
+                for (var init : f.init) {
+                    if (init instanceof JCVariableDecl v) {
+                        v.init = expression(v.init, v.vartype, loop, null);
+                        loop.put(v.name.toString(), v.vartype);
+                    } else children(init, child -> rewrite(child, loop));
+                }
+                f.cond = expression(f.cond, make.TypeIdent(TypeTag.BOOLEAN), loop, null);
+                for (var step : f.step) step.expr = expression(step.expr, null, loop, null);
+                f.body = controlled(f.body, loop);
+            }
+            case JCEnhancedForLoop f -> {
+                f.expr = expression(f.expr, null, environment, prefix);
+                var loop = new LinkedHashMap<>(environment);
+                loop.put(f.var.name.toString(), f.var.vartype);
+                f.body = controlled(f.body, loop);
+            }
+            case JCLabeledStatement l -> l.body = controlled(l.body, environment);
+            case JCSynchronized s -> {
+                s.lock = expression(s.lock, null, environment, prefix);
+                s.body = block(s.body, environment);
+            }
+            case JCSwitch s -> {
+                s.selector = expression(s.selector, null, environment, prefix);
+                for (var c : s.cases) c.stats = block(make.Block(0, c.stats), environment).stats;
+            }
+            case JCTry t -> {
+                var resources = new LinkedHashMap<>(environment);
+                for (var resource : t.resources) {
+                    if (resource instanceof JCVariableDecl v) {
+                        v.init = expression(v.init, v.vartype, resources, null);
+                        resources.put(v.name.toString(), v.vartype);
+                    } else children(resource, child -> rewrite(child, resources));
+                }
+                t.body = block(t.body, resources);
+                for (var catcher : t.catchers) {
+                    var caught = new LinkedHashMap<>(environment);
+                    caught.put(catcher.param.name.toString(), catcher.param.vartype);
+                    catcher.body = block(catcher.body, caught);
+                }
+                if (t.finalizer != null) t.finalizer = block(t.finalizer, environment);
+            }
+            case JCClassDecl c -> lower(c);
+            default -> children(statement, child -> rewrite(child, environment));
+        }
+        prefix.append(statement);
+        return prefix.toList();
+    }
+
+    private JCTree rewrite(JCTree tree, Map<String, JCExpression> environment) {
+        if (tree instanceof JCExpression expression) return expression(expression, null, environment, null);
+        if (tree instanceof JCStatement statement) return controlled(statement, environment);
+        if (tree instanceof JCClassDecl declaration) { lower(declaration); return declaration; }
+        children(tree, child -> rewrite(child, environment));
+        return tree;
+    }
+
+    private JCExpression expression(JCExpression expression, JCExpression expected,
+            Map<String, JCExpression> environment, ListBuffer<JCStatement> prefix) {
+        if (expression == null) return null;
+        make.at(expression.pos);
+        if (expression instanceof LetExpr let) {
+            if (prefix == null) return helper(let, expected, environment);
+            var local = new LinkedHashMap<>(environment);
+            for (var definition : let.defs) {
+                prefix.appendList(statement(definition, local));
+                if (definition instanceof JCVariableDecl v) local.put(v.name.toString(), v.vartype);
+            }
+            return expression((JCExpression) let.expr, expected, local, prefix);
+        }
+        if (expression instanceof JCParens p) {
+            p.expr = expression(p.expr, expected, environment, prefix);
+        } else if (expression instanceof JCTypeCast c) {
+            c.expr = expression(c.expr, (JCExpression) c.clazz, environment, prefix);
+        } else if (expression instanceof JCBinary b) {
+            // No movement across the left operand, including short-circuit operators.
+            b.lhs = expression(b.lhs, inferred(b.rhs, environment), environment, prefix);
+            b.rhs = expression(b.rhs, inferred(b.lhs, environment), environment, null);
+        } else if (expression instanceof JCConditional c) {
+            c.cond = expression(c.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, prefix);
+            c.truepart = expression(c.truepart, expected, environment, null);
+            c.falsepart = expression(c.falsepart, expected, environment, null);
+        } else if (expression instanceof JCNewClass n) {
+            n.encl = expression(n.encl, null, environment, prefix);
+            n.args = mapExpressions(n.args, environment);
+            if (n.def != null) lower(n.def);
+        } else {
+            // Argument lists, assignments (including their lvalues), array indices,
+            // assertions and resource expressions retain their exact evaluation sites.
+            children(expression, child -> rewrite(child, environment));
+        }
+        return expression;
+    }
+
+    private List<JCExpression> mapExpressions(List<JCExpression> expressions, Map<String, JCExpression> environment) {
+        var result = new ListBuffer<JCExpression>();
+        for (var expression : expressions) result.append(expression(expression, null, environment, null));
+        return result.toList();
+    }
+
+    private JCExpression helper(LetExpr let, JCExpression expected, Map<String, JCExpression> environment) {
+        var local = new LinkedHashMap<>(environment);
+        for (var definition : let.defs) if (definition instanceof JCVariableDecl v) local.put(v.name.toString(), v.vartype);
+        JCExpression resultType = inferred((JCExpression) let.expr, local);
+        if (resultType == null) resultType = expected;
+        if (resultType == null) throw unsupported("helper result requires a syntax type or enclosing expected type");
+        var used = new java.util.LinkedHashSet<String>();
+        scan(let, node -> {
+            if (node instanceof JCIdent id && environment.containsKey(id.name.toString())) used.add(id.name.toString());
+        });
+        // Passing a local by value is valid for reads, not for updates to its binding.
+        scan(let, node -> {
+            JCExpression target = switch (node) {
+                case JCAssign a -> a.lhs;
+                case JCAssignOp a -> (JCExpression) a.lhs;
+                case JCUnary u when java.util.Set.of(JCTree.Tag.PREINC, JCTree.Tag.PREDEC,
+                        JCTree.Tag.POSTINC, JCTree.Tag.POSTDEC).contains(u.opcode) -> u.arg;
+                default -> null;
+            };
+            if (target instanceof JCIdent id && used.contains(id.name.toString()))
+                throw unsupported("helper writes enclosing local " + id.name);
+        });
+        var params = new ListBuffer<JCVariableDecl>();
+        var args = new ListBuffer<JCExpression>();
+        for (String name : used) {
+            params.append(make.VarDef(make.Modifiers(Flags.PARAMETER), names.fromString(name), environment.get(name), null));
+            args.append(make.Ident(names.fromString(name)));
+        }
+        Name name;
+        do { name = names.fromString("$fenix$let$" + sequence++); } while (hasMember(name));
+        var body = make.Block(0, let.defs.append(make.Return((JCExpression) let.expr)));
+        var previousReturn = returnType;
+        returnType = resultType;
+        body = block(body, environment);
+        returnType = previousReturn;
+        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | (staticContext ? Flags.STATIC : 0)), name,
+                resultType, methodParameters, params.toList(), methodThrown, body, null);
+        helpers.add(method);
+        JCExpression receiver = staticContext ? make.Ident(owner.name) : make.Ident(names.fromString("this"));
+        return make.Apply(List.nil(), make.Select(receiver, name), args.toList());
+    }
+
+    private boolean hasMember(Name name) {
+        for (var member : owner.defs) {
+            if (member instanceof JCMethodDecl m && m.name.contentEquals(name)) return true;
+            if (member instanceof JCVariableDecl v && v.name.contentEquals(name)) return true;
+        }
+        return false;
+    }
+
+    private JCExpression inferred(JCExpression expression, Map<String, JCExpression> environment) {
+        return switch (expression) {
+            case null -> null;
+            case JCIdent id -> environment.get(id.name.toString());
+            case JCTypeCast cast -> (JCExpression) cast.clazz;
+            case JCParens parens -> inferred(parens.expr, environment);
+            case JCNewClass creation -> creation.clazz;
+            case JCLiteral literal -> literal.typetag == TypeTag.CLASS ? make.qualified("java.lang.String")
+                    : literal.typetag == TypeTag.BOT ? null : make.TypeIdent(literal.typetag);
+            case JCInstanceOf test -> make.TypeIdent(TypeTag.BOOLEAN);
+            case JCUnary unary -> unary.opcode == JCTree.Tag.NOT ? make.TypeIdent(TypeTag.BOOLEAN) : inferred(unary.arg, environment);
+            case JCBinary binary -> switch (binary.opcode) {
+                case AND, OR, EQ, NE, LT, GT, LE, GE -> make.TypeIdent(TypeTag.BOOLEAN);
+                default -> inferred(binary.lhs, environment);
+            };
+            default -> null;
+        };
+    }
+
+    // Syntax-only fields are public by design. Traverse those fields without
+    // sourcefile/line-map metadata, preserving node identity and source positions.
+    private static void children(JCTree tree, UnaryOperator<JCTree> transform) {
+        for (Field field : tree.getClass().getFields()) {
+            try {
+                Object value = field.get(tree);
+                if (value instanceof JCTree child) field.set(tree, transform.apply(child));
+                else if (value instanceof List<?> list) {
+                    var rewritten = new ListBuffer<JCTree>();
+                    boolean trees = true;
+                    for (Object item : list) {
+                        if (!(item instanceof JCTree child)) { trees = false; break; }
+                        rewritten.append(transform.apply(child));
+                    }
+                    if (trees) field.set(tree, rewritten.toList());
+                }
+            } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
+        }
+    }
+
+    private static void scan(JCTree tree, java.util.function.Consumer<JCTree> visitor) {
+        visitor.accept(tree);
+        children(tree, child -> { scan(child, visitor); return child; });
+    }
+
+    private static UnsupportedOperationException unsupported(String detail) {
+        return new UnsupportedOperationException("Fenix: D4 LetExpr " + detail);
+    }
+}

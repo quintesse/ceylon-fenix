@@ -1,0 +1,164 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.io.*;
+import java.net.URI;
+import java.nio.file.*;
+import java.util.*;
+import javax.tools.*;
+import org.eclipse.ceylon.compiler.java.codegen.*;
+import org.eclipse.ceylon.compiler.java.loader.*;
+import org.eclipse.ceylon.compiler.java.tools.CeylonLog;
+import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
+import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
+import org.eclipse.ceylon.fenix.javatree.*;
+import org.eclipse.ceylon.fenix.javatree.JCTree.*;
+import org.eclipse.ceylon.model.typechecker.model.Modules;
+
+/** The ported compiler-java pipeline, independent of the scalar backend. */
+public final class TransformerJvmCompiler {
+    private TransformerJvmCompiler() {}
+
+    public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
+            throws IOException {
+        sources = CeylonTypechecker.validateSources(sources);
+        Objects.requireNonNull(options);
+        Objects.requireNonNull(options.entryPoint());
+        CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
+        Path output = options.outputDirectory().toAbsolutePath().normalize();
+        if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
+        if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
+        var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
+        var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
+        var checked = CeylonTypechecker.checkPrepared(sources, dependencies);
+        if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
+
+        var context = new Context();
+        var pkg = checked.units().getFirst().compilationUnit().getUnit().getPackage();
+        var modules = new Modules();
+        modules.setDefaultModule(pkg.getModule());
+        modules.setLanguageModule(pkg.getModule().getLanguageModule());
+        modules.getListOfModules().add(pkg.getModule());
+        modules.getListOfModules().add(modules.getLanguageModule());
+        context.put(Modules.class, modules);
+        var factory = new TypeFactory(context);
+        factory.setPackage(pkg);
+        context.put(TypeFactory.class, factory);
+
+        var generated = new LinkedHashMap<String, String>();
+        try (var projection = new JdkModelProjection(modules)) {
+            context.put(JdkModelProjection.class, projection);
+            var transformer = CeylonTransformer.getInstance(context);
+            prepare(checked, transformer, runtime);
+            for (var unit : checked.units()) {
+                var input = sources.stream().filter(s -> s.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
+                var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
+                    @Override public CharSequence getCharContent(boolean ignore) { return input.source(); }
+                };
+                transformer.setFileObject(file);
+                CeylonLog.instance(context).useSource(file);
+                char[] text = input.source().toCharArray();
+                transformer.setMap(Position.makeLineMap(text, text.length, false));
+                var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
+                checkCodegenErrors(unit);
+                for (var tree : trees) {
+                    if (!(tree instanceof JCClassDecl declaration))
+                        throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
+                    LetExprLowering.lower(declaration);
+                    var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
+                            unit.packageName().isEmpty() ? null : TreeMaker.instance(context).qualified(unit.packageName()),
+                            org.eclipse.ceylon.fenix.javatree.List.of(declaration));
+                    String name = (unit.packageName().isEmpty() ? "" : unit.packageName() + ".") + declaration.name;
+                    dependencies.rejectBinaryCollision(name);
+                    if (generated.put(name, new JavaPrinter().print(compilation)) != null)
+                        throw new IllegalStateException("Duplicate generated class: " + name);
+                }
+            }
+            if (!CeylonLog.instance(context).errors().isEmpty())
+                throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
+        }
+        String main = (options.entryPoint().packageName().isEmpty() ? "" : options.entryPoint().packageName() + ".")
+                + options.entryPoint().functionName() + "_";
+        if (!generated.containsKey(main)) throw new IllegalArgumentException("Entry point not found: " + options.entryPoint());
+        dependencies.recheck();
+        Files.createDirectories(output.getParent());
+        Path stage = Files.createTempDirectory(output.getParent(), ".fenix-transformer-");
+        boolean retained = false;
+        try {
+            var javaSources = new ArrayList<Path>();
+            for (var entry : generated.entrySet()) {
+                var source = stage.resolve("src/" + entry.getKey().replace('.', '/') + ".java");
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, entry.getValue());
+                javaSources.add(source);
+            }
+            var classes = Files.createDirectory(stage.resolve("classes"));
+            var classPath = new ArrayList<>(dependencies.classPath());
+            var runtimeSnapshot = runtime.stage(stage);
+            classPath.add(runtimeSnapshot);
+            var diagnostics = new DiagnosticCollector<JavaFileObject>();
+            var writer = new StringWriter();
+            if (!IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> manager)) {
+                retained = true;
+                throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
+                        + diagnostics.getDiagnostics() + "\n" + writer);
+            }
+            Files.delete(runtimeSnapshot);
+            new OutputPublication().publish(stage, output);
+            try (var files = Files.walk(output)) {
+                return new JvmCompileResult(true, checked.diagnostics(), main, files.filter(Files::isRegularFile).sorted().toList());
+            }
+        } finally {
+            if (!retained && Files.exists(stage)) try (var files = Files.walk(stage)) {
+                for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
+        }
+    }
+
+    // Fenix: CeylonEnter's preparation passes, preserving batch boundaries and ordering.
+    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime) {
+        var forced = new ForcedCaptureVisitor();
+        for (var unit : checked.units()) {
+            var tree = unit.compilationUnit();
+            tree.visit(strict(forced));
+            for (var declaration : tree.getUnit().getDeclarations()) {
+                if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                        && !(typed instanceof org.eclipse.ceylon.model.typechecker.model.Setter) && !typed.isCaptured())
+                    tree.visit(strict(new MethodOrValueReferenceVisitor(typed)));
+            }
+        }
+        visit(checked, gen.getEeVisitor(), new UnsupportedVisitor(gen.getEeVisitor()), new AnnotationDeclarationVisitor(gen));
+        visit(checked, new CompilerBoxingDeclarationVisitor(gen), new SmallDeclarationVisitor(), new AnnotationModelVisitor(gen));
+        visit(checked, new JvmMissingNativeVisitor(model -> {
+            var pkg = org.eclipse.ceylon.model.typechecker.model.ModelUtil.getPackage(model);
+            return pkg != null && pkg.getModule().isLanguageModule()
+                    && runtime.owns(Naming.toplevelClassName(pkg.getNameAsString(), model));
+        }), new CompilerBoxingVisitor(gen), new SmallVisitor(),
+                new DeferredVisitor(), new DefiniteAssignmentVisitor(), new TypeParameterCaptureVisitor(), new InterfaceVisitor());
+    }
+
+    private static void visit(TypecheckResult checked, Visitor... visitors) {
+        for (var unit : checked.units()) for (var visitor : visitors) unit.compilationUnit().visit(strict(visitor));
+    }
+
+    private static Visitor strict(Visitor visitor) {
+        return visitor.setExceptionHandler((exception, node) -> {
+            throw new IllegalStateException("Transformer visitor failed at " + node.getNodeType() + " " + node.getLocation(), exception);
+        });
+    }
+
+    private static void checkCodegenErrors(CheckedUnit unit) {
+        unit.compilationUnit().visit(strict(new Visitor() {
+            @Override public void visitAny(org.eclipse.ceylon.compiler.typechecker.tree.Node node) {
+                for (var error : node.getErrors()) {
+                    if (error instanceof CodeGenError codegen)
+                        throw new IllegalStateException("Codegen failed in " + unit.sourceName() + ": " + error.getMessage(), codegen.getCause());
+                    if (!error.isWarning())
+                        throw new IllegalStateException("Codegen diagnostic in " + unit.sourceName() + ": " + error.getMessage());
+                }
+                super.visitAny(node);
+            }
+        }));
+    }
+}

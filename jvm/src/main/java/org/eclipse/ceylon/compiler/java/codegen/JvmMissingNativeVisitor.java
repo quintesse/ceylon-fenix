@@ -32,10 +32,17 @@ import org.eclipse.ceylon.model.typechecker.model.Declaration;
  * @author Tako Schotanus <tako@ceylon-lang.org>
  */
 public class JvmMissingNativeVisitor extends MissingNativeVisitor {
+    // Fenix: authenticated runtime classes supply the language module's native bodies.
+    private final java.util.function.Predicate<Declaration> runtimeImplementation;
 //    private final AbstractModelLoader loader;
     
     public JvmMissingNativeVisitor(/*AbstractModelLoader loader*/) {
+        this(model -> false);
+    }
+
+    public JvmMissingNativeVisitor(java.util.function.Predicate<Declaration> runtimeImplementation) {
         super(Backend.Java);
+        this.runtimeImplementation = runtimeImplementation;
 //        this.loader = loader;
     }
     
@@ -44,6 +51,6 @@ public class JvmMissingNativeVisitor extends MissingNativeVisitor {
 //      String qualifiedName = Naming.toplevelClassName(pkgName, model);
 //      ClassMirror classMirror = loader.lookupClassMirror(pkg.getModule(), qualifiedName);
 //      ok = ok && (classMirror != null);
-        return false;
+        return runtimeImplementation.test(model);
     }
 }

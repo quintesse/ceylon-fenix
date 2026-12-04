@@ -1,0 +1,68 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TransformerJvmCompilerTest {
+    @TempDir Path temp;
+
+    @Test void helloWorld() throws Exception {
+        run("shared void run() { print(\"Hello, world!\"); }", "Hello, world!\n");
+    }
+
+    @Test void arithmeticAndTemplate() throws Exception {
+        run("""
+                Integer calculate(Integer a, Integer b) => a * 2 + b;
+                shared void run() {
+                    value result = calculate(6, 3);
+                    print("result = ``result``");
+                }
+                """, "result = 15\n");
+    }
+
+    @Test void classAttributeAndMethod() throws Exception {
+        run("""
+                shared class Greeting(shared String name) {
+                    shared String greeting = "Hello, ``name``!";
+                    shared String message() => greeting;
+                }
+                shared void run() { print(Greeting("Ceylon").message()); }
+                """, "Hello, Ceylon!\n");
+    }
+
+    @Test void rangeLoop() throws Exception {
+        run("shared void run() { for (i in 1..3) { print(i); } }", "1\n2\n3\n");
+    }
+
+    private void run(String source, String expected) throws Exception {
+        var output = temp.resolve("output");
+        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "taskfour", source)),
+                RuntimeTestInputs.options(new EntryPoint("taskfour", "run"), output));
+        assertTrue(result.successful(), () -> result.diagnostics().toString());
+        var log = temp.resolve("run.log");
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", RuntimeTestInputs.classPath(output.resolve("classes").toString()), result.mainClass())
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS), "Program timed out");
+            String text = Files.readString(log).replace("\r\n", "\n");
+            assertEquals(0, process.exitValue(), text);
+            assertEquals(expected, text);
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+        // Retain a reviewable generated source sample under the ignored build directory.
+        var sample = Path.of("build/task4-samples", expected.startsWith("Hello, world") ? "hello" :
+                expected.startsWith("result") ? "arithmetic" : expected.startsWith("Hello") ? "class" : "range");
+        Files.createDirectories(sample);
+        try (var files = Files.walk(output.resolve("src"))) {
+            for (var file : files.filter(Files::isRegularFile).toList())
+                Files.copy(file, sample.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+}

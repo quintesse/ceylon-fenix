@@ -51,8 +51,8 @@ javac becomes unnecessary.
    - `LetExpr` is an expression containing statements (about 60 uses, 28 of
      them in `ExpressionTransformer`). Java has no equivalent. Handle it in one
      pass over the shim tree: hoist the statements before the enclosing
-     statement when evaluation order allows, otherwise emit a lambda or a
-     private helper method. Choose and record the strategy during the port.
+     statement when evaluation order allows, otherwise emit a private helper
+     method with explicit local arguments. Task 4's chosen strategy is below.
    - Other trees the fork's attribution or flow analysis tolerated but stock
      javac rejects (definite assignment, unreachable code, method size limits)
      surface as javac errors on the corpus. Fix them in the lowering pass or
@@ -60,8 +60,9 @@ javac becomes unnecessary.
 5. **Model inputs.** Fenix builds the `ceylon.language` model by typechecking
    the pinned language sources. Satisfy what `AbstractTransformer` needs from
    `CeylonModelLoader` and `TypeFactory` from that setup. A classfile-based
-   model loader (`model` module `AbstractModelLoader` plus a JDK 25 ClassFile
-   API mirror) is needed later, for separately compiled libraries.
+   model loader (`model` module `AbstractModelLoader` plus mirrors over stock
+   javac's public `javax.lang.model` API) is planned for Phase 3. Task 4 supplies
+   only an on-demand projection of JDK type headers, described below.
 6. **Pipeline.** Fenix parser and typechecker → codegen's pre-passes
    (boxing, definite assignment, local types and so on, as `CeylonTransformer`
    runs them) → transformers → shim tree → `LetExpr` lowering → printer →
@@ -96,8 +97,10 @@ end-to-end acceptance tests.
    it passes at least as many CLI program tests as the old one. Then delete
    `ScalarLowering`, `ScalarIr`, `JavaEmitter` and the tests that only exercise
    them.
-3. **Breadth.** Java interop, separate compilation (classfile model loader),
-   the remaining corpus folders.
+3. **Breadth.** Java interop, separate compilation, the remaining corpus folders.
+   - Port `AbstractModelLoader` with mirrors over stock javac's public
+     `javax.lang.model` (`Elements`/`Types`) API for the full model loader.
+     Members and dependency loading belong here; do not extend Task 4 into it.
 4. **Language module.** Compile `ceylon.language` from its original sources
    with the same backend and replace the pinned runtime JAR.
 
@@ -169,8 +172,8 @@ getter wrappers. CT.serialization:1561 returns unless isSerializable;
 the ordinary class does not reach Ceylon serialization. TypeFactory's
 getReferenceType/getDeconstructorType have no codegen callers currently.
 LanguageBootstrap.PACKAGES omits serialization; TrustedPlatformModel projects
-selected APIs, not Iterable/Serializable. Task 4 needs the two-declaration model
-fix proposed in STATUS.md; no Getter/serialization model expansion is needed here.
+selected APIs, not Iterable/Serializable. Task 4 supplies the generic header
+projection described below; no Getter/serialization model expansion is needed here.
 
 D3: the legacy codegen could emit Apply(typeargs, Ident(m), args); it did not
 always select a receiver. Fork Attr.visitIdent:3197 resolved the method symbol
@@ -189,3 +192,66 @@ existing companion/wrapper instance) or static Java owner/wrapper, then emit
 receiver.<T>m(). Pass that receiver into CallBuilder where needed; its invoke API
 currently takes only syntax. Preserve qualifiers and this/super constructor calls;
 never guess ownership in TreeTools/the printer from method text. Not implemented.
+
+## Phase 1 pipeline and LetExpr lowering
+
+Task 4 (2026-12-04) completes Phase 1. `TransformerJvmCompiler` runs alongside
+`CeylonJvmCompiler`; the CLI and scalar backend remain on their existing path.
+It registers checked Modules/TypeFactory, then runs the preparation passes in
+legacy `CeylonEnter` order, with the original batch barriers: forced capture and
+per-declaration reference capture; EE/unsupported/annotation declarations; boxing
+and small declarations/annotation models; native checks/boxing/small/deferred/
+definite assignment/type-parameter capture/interface processing. Visitors fail
+explicitly on internal exceptions. AST diagnostics and CeylonLog errors prevent
+publishing recovery stubs as successful programs. Native language headers are
+accepted only when their generated owner exists in the authenticated runtime.
+The ordinary transformer-generated mains store arguments and invoke the entry.
+Each top-level Java class gets its own source file, is lowered and printed, then
+compiled in-process by stock javac and published with `OutputPublication`.
+
+Chosen **LetExpr strategy: conservative statement hoisting plus private helpers**.
+The syntax pass hoists definitions before the enclosing statement only along its
+first evaluated expression (including parentheses, casts and left operands).
+It leaves conditional branches, later operands, invocation arguments, field
+initializers and repeated loop tests at their evaluation site by replacing the
+LetExpr with a private static/instance helper call. Helpers receive referenced
+locals as ordinary parameters, carry method type parameters and declared throws,
+and retain `this`/field access. No lambdas or capture-finality restrictions.
+Definitions are lowered recursively and source positions on retained nodes survive.
+Compile/run tests check mutable-local updates when hoisted, argument order,
+short-circuit/conditional branches, changing loop locals, instance fields,
+generics and checked exceptions. The four acceptance programs themselves currently
+produce no LetExpr; the pass is verified independently with actual stock javac.
+
+**D4 remains deferred:** a helper cannot write an enclosing local binding passed
+by value, and its result needs a syntax-inferable type or an enclosing expected
+type. These cases throw `UnsupportedOperationException("Fenix: D4 LetExpr ...")`;
+future corpus work must supply more type information or a broader statement
+normalization. Do not silently substitute a lambda or move evaluations.
+
+## D2: on-demand JDK type headers
+
+The accepted Task 4 decision is implemented by `JdkModelProjection`, owned and
+closed by each transformer compilation. An isolated stock javac task exposes
+public `Elements`/`Types`, with empty source, class, module and processor paths.
+Qualified-name lookups project java.base declarations into checked Ceylon models,
+registering the module, package, ExternalUnit and Java class/interface kind.
+The application imports the projected java.base module so Unit/TypeFactory package
+queries use the same headers; CeylonModelLoader delegates Java lookups to it.
+The existing checked language graph is preserved.
+
+There is no type allowlist or per-type adapter. Cached headers and type parameters
+are registered before recursive bounds/supertypes are traversed. Declared generic
+arguments, enclosing types and wildcard site variance are preserved; Java's root
+is bridged to Ceylon Object. Tests cover Iterable/Serializable plus ArrayList,
+recursive Enum bounds, Map.Entry and Class's wildcard supertype. Optional package
+probes for absent synthetic array names return null; explicit unavailable
+projection requests fail. Java methods/fields are deliberately unavailable:
+member lookups/enumeration throw `UnsupportedOperationException("Fenix: D2 ...")`.
+This is not the Phase 3 model loader. Serialization, compiler Getter models,
+Java members and non-java.base/dependency models remain deferred.
+
+All four Task 4 programs compile and run in fresh JVMs with only their classes
+and the three pinned runtime JARs: hello world; arithmetic plus string template;
+class with constructor/initialized attributes and a method; inclusive range loop.
+No program reaches D3, so its receiver design above remains deferred and unchanged.
