@@ -5,8 +5,8 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 ## Current goal
 
 **Task 6:** grow the corpus pass rate, starting with `structure` (248 failing
-cases), then `expression` (163) and `statement` (81). Task 4 review approved.
-Task 5 is complete: the runner measures failures without codegen fixes.
+cases), then `expression` (163) and `statement` (81). Task 5 review approved.
+Task 6 in progress: interface headers fixed; next discarded expressions and flow rules.
 Full suite: 765 pass / 73 fail; all seven added tests pass.
 The CLI and `CeylonJvmCompiler` stay on the existing backend until Task 7.
 
@@ -102,6 +102,8 @@ API/sources are unchanged.
 None.
 
 ## Recent
+
+- 2026-12-04: Task 6 interface printer fix: 156 newly passing corpus cases, no regressions; full corpus 791/2,050; printer tests green.
 
 - 2026-12-04: Task 5 measured 2,050 cases (617 compiled / 42 ran / 635 passed) in 11m 13.164s; isolated opt-in corpus task and four normal must-pass programs; full 765/73 in 8m 11s (baseline failure count); next Task 6.
 - 2026-12-04: Task 4/Phase 1 completed and review approved: focused 14/0, full 758/73 in 7m 31s.

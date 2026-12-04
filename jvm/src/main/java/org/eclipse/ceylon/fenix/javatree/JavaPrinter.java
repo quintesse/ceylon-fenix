@@ -59,7 +59,7 @@ public final class JavaPrinter {
         if ((flags & Flags.ENUM) != 0) throw unsupported(t, "Enum declarations require enum-constant trees");
         String header = modifiers(t.mods, Flags.INTERFACE | Flags.ANNOTATION | (itf || annotation ? Flags.ABSTRACT : 0))
                 + (annotation ? "@interface " : itf ? "interface " : "class ") + t.name
-                + typeParameters(t.typarams) + (t.extending == null ? "" : " extends " + print(t.extending))
+                + typeParameters(t.typarams) + (itf || annotation || t.extending == null ? "" : " extends " + print(t.extending))
                 + (t.implementing.isEmpty() ? "" : itf ? " extends " : " implements ");
         if (t.implementing.nonEmpty()) header += join(t.implementing, ", ", this::print);
         String previous = enclosingClass;

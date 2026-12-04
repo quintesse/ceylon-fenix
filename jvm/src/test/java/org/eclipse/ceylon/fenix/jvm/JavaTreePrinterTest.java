@@ -56,6 +56,18 @@ class JavaTreePrinterTest {
         }
     }
 
+    @Test void interfaceSuperclassSlotIsNotASourceSuperinterface() throws Exception {
+        var base = m.ClassDef(m.Modifiers(INTERFACE), n("Base"), List.nil(), q("java.lang.Object"),
+                List.nil(), List.nil());
+        var child = m.ClassDef(m.Modifiers(INTERFACE), n("Child"), List.nil(), q("java.lang.Object"),
+                List.of(id("Base"), q("java.io.Serializable")), List.nil());
+        var implementation = m.ClassDef(m.Modifiers(STATIC), n("Implementation"), List.nil(), null,
+                List.of(id("Child")), List.nil());
+        assertEquals(true, run(block(m.Return(m.TypeTest(
+                m.NewClass(null, List.nil(), id("Implementation"), List.nil(), null), id("Base")))),
+                base, child, implementation));
+    }
+
     @Test void arithmeticGroupingAndUnaryTokenBoundaries() throws Exception {
         // 10 - (5 - 2), then multiply by a negated negative: losing either grouping changes the result.
         var expr = m.Binary(MUL, m.Binary(MINUS, lit(10), m.Binary(MINUS, lit(5), lit(2))), m.Unary(NEG, lit(-2)));
