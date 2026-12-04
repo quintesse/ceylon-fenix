@@ -338,3 +338,26 @@ quoting rules consistently with the transformer's qualified type/member referenc
 
 A `super` used as a value denotes the same instance as `this` (legacy Gen/Items);
 receiver and constructor positions retain `super` and its nonvirtual dispatch.
+
+## Stock Java generic compatibility
+
+The fork did **not** erase these cases in the transformers. Legacy
+`langtools/.../comp/Check.java:1278` skips `not.within.bounds` and lines 2639–2643
+skip conflicting inherited arguments for Ceylon. Stock javac cannot accept the
+same generic signatures against the unchanged 1.3.4 runtime.
+
+`JavaGenericLowering` projects explicit binary inputs and the authenticated
+runtime snapshot through stock javac's public `Elements`/`Types` API. A nominal
+application whose concrete or projected wildcard argument violates a substituted,
+capture-converted upper bound is emitted raw. A type-parameter bound whose
+nominal ancestry contains incompatible instantiations of the same interface is
+also emitted raw. These are structural checks on types, with no declaration-name
+or program-shape exceptions. Unresolved source types are left to ordinary codegen
+and javac diagnostics.
+
+If a method bound needs erasure, its entire Java signature becomes the erased
+subsignature (JLS 8.4.2), so it still overrides an unchanged generic binary method.
+Body type-variable uses take their erased bounds. Checked Ceylon types, metadata,
+reified descriptors and runtime casts retain the language contract. Ordinary
+nonconflicting parameterized signatures remain parameterized. This normalization
+runs before LetExpr extraction so generated helpers use the same Java types.

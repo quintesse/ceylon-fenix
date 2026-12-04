@@ -445,6 +445,7 @@ public final class LetExprLowering {
     }
 
     private JCExpression inferred(JCExpression expression, Map<String, JCExpression> environment) {
+        if (expression != null && expression.checkedType() != null) return expression.checkedType();
         return switch (expression) {
             case null -> null;
             case JCIdent id -> environment.get(id.name.toString());

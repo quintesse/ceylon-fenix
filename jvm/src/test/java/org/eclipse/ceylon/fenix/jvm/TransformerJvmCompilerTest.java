@@ -43,6 +43,20 @@ class TransformerJvmCompilerTest {
                 List.of(new SourceUnit("unused.ceylon", "api", "shared class Unused() {}")), RuntimeTestInputs.libraryOptions(jar)));
     }
 
+    @Test void stockJavaGenericErasurePreservesSlicesAndIterableDefaults() throws Exception {
+        run("""
+                class Numbers() satisfies {Integer*} {
+                    shared actual Iterator<Integer> iterator() => [1,2].iterator();
+                }
+                shared void run() {
+                    print([1,2,3][1..2]);
+                    print(Numbers().map((Integer n) => n*2).sequence());
+                    value calls = Numbers()*.plus;
+                    print(calls(10).sequence());
+                }
+                """, "[2, 3]\n[2, 4]\n[11, 12]\n");
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {

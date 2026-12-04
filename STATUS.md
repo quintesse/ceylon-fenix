@@ -42,6 +42,11 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
   6 pass, with remaining failures exposing generic encoding or ABI assertions.
   Focused entryless library coverage compiles Java and separate Ceylon consumers,
   checks null entry and rejects replacing an existing JAR. Corpus unchanged.
+- Generic compatibility: public stock-javac mirrors detect invalid captured upper
+  bounds and conflicting inherited arguments. Raw nominal types and erased method
+  subsignatures retain Ceylon metadata/descriptors; checked result casts preserve
+  results after receiver erasure. All 22 originally grouped CLI cases now pass;
+  the 57-case generic corpus probe recovers 30 passes, now guarded (871 total).
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes

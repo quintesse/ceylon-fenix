@@ -88,7 +88,7 @@ public final class TransformerJvmCompiler {
         context.put(TypeFactory.class, factory);
 
         var generated = new LinkedHashMap<String, String>();
-        {
+        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses())) {
             var transformer = CeylonTransformer.getInstance(context);
             prepare(checked, transformer, runtime, binaryModels);
             for (var unit : checked.units()) {
@@ -106,6 +106,7 @@ public final class TransformerJvmCompiler {
                 for (var tree : trees) {
                     if (!(tree instanceof JCClassDecl declaration))
                         throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
+                    generics.lower(declaration);
                     LetExprLowering.lower(declaration);
                     JavaSourceLowering.lower(declaration);
                     var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
