@@ -103,6 +103,8 @@ None.
 
 ## Recent
 
+- 2026-12-04: Legacy package keyword quoting applied consistently to Java units/binary names/entry points; quoting corpus and six transformer tests green.
+
 - 2026-12-04: Unchecked exception boundaries preserve throwable identity and constructor delegation; statement rerun and three flow tests green.
 
 - 2026-12-04: Source language boxing metadata prepared with legacy rules; expression rerun and five transformer compile/run tests green.
