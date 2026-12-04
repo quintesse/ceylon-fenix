@@ -17,7 +17,7 @@ class TransformerSwitchRegressionTest {
 
     private void run(String source, String expected, Path... dependencies) throws Exception {
         Path output = temp.resolve("app" + sequence++);
-        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
+        var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),
                 RuntimeTestInputs.options(new EntryPoint("", "run"), output, new JavaDependencyInputs(List.of(dependencies))));
         assertTrue(result.successful(), result.diagnostics()::toString);
         var inputs = new ArrayList<Path>(); inputs.add(output.resolve("classes")); inputs.addAll(List.of(dependencies));
@@ -32,8 +32,6 @@ class TransformerSwitchRegressionTest {
             assertEquals(expected, actual);
         } finally { if (process.isAlive()) process.destroyForcibly(); }
     }
-
-
 
     @Test void genericMemberClassReadsItsOuterInstance() throws Exception {
         run("""
@@ -111,8 +109,6 @@ class TransformerSwitchRegressionTest {
                 """, "3\n3\nv\n6\nv\n3\n",dependency);
     }
 
-
-
     @Test void widePrimitiveClosureCapturesFitTheClassfileConstructor() throws Exception {
         String parameters=java.util.stream.IntStream.range(0,127).mapToObj(i->"Integer p"+i).collect(java.util.stream.Collectors.joining(","));
         String values=String.join(",",Collections.nCopies(127,"1"));
@@ -127,7 +123,7 @@ class TransformerSwitchRegressionTest {
 
     @Test void invalidIntegerLiteralReturnsLocatedCodegenDiagnostic() throws Exception {
         Path output=temp.resolve("invalid");
-        var result=TransformerJvmCompiler.compile(List.of(new SourceUnit("invalid.ceylon","",
+        var result=CeylonJvmCompiler.compile(List.of(new SourceUnit("invalid.ceylon","",
                 "shared void run(){print(9223372036854775808);}")),RuntimeTestInputs.options(new EntryPoint("","run"),output));
         assertFalse(result.successful());
         assertTrue(result.diagnostics().stream().anyMatch(d->d.origin()==Diagnostic.Origin.CODEGEN && d.line()==1 && d.column()>0),result.diagnostics()::toString);

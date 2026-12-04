@@ -10,10 +10,10 @@ public final class ObserveCompiledClosures {
     @SuppressWarnings("unchecked")
     public static void main(String[] args) {
         var cycle = new Cycle();
-        var text = new String("雪");
+        var text = ceylon.language.String.instance(new String("雪"));
         var closure = cycle.capture(text);
         var nil = cycle.capture(null);
-        require(closure != cycle.capture(text) && closure.$call$((Object) null).toString() == text && nil.$call$(ceylon.language.String.instance(text)) == null);
+        require(closure != cycle.capture(text) && closure.$call$((Object) null) == text && nil.$call$(text) == null);
         require(cycle.stamp("α").$call$(ceylon.language.String.instance("😀")).toString().equals("α😀"));
         require(closure.$getVariadicParameterIndex$() == -1);
         try { closure.$call$(); throw new AssertionError(); }
@@ -25,7 +25,7 @@ public final class ObserveCompiledClosures {
         Callable<Boolean> test = (Callable<Boolean>) Proxy.newProxyInstance(Callable.class.getClassLoader(),
                 new Class<?>[] { Callable.class }, (receiver, method, operands) -> Boolean.instance(operands[0] == null));
         var array = new ceylon.language.Array<>(textType, 1, ceylon.language.String.instance("real"));
-        require(cycle.first(array, cycle.stamp("prefix ")).equals("prefix real"));
+        require(cycle.first(array, cycle.stamp("prefix ")).toString().equals("prefix real"));
         require(cycle.matches(input,test) && cycle.testOnce(test,null) && !cycle.testOnce(test,text));
         System.out.println("separately compiled closures retain exact caller values");
     }

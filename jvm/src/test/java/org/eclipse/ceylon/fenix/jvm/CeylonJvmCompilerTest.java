@@ -8,12 +8,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-class TransformerJvmCompilerTest {
+class CeylonJvmCompilerTest {
     @TempDir Path temp;
 
     @Test void entrylessLibraryPublishesAJarUsableByJavaAndCeylon() throws Exception {
         Path jar = temp.resolve("library.jar");
-        var result = TransformerJvmCompiler.compileLibrary(List.of(new SourceUnit("Answer.ceylon", "api",
+        var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("Answer.ceylon", "api",
                 "shared class Answer(shared Integer number) { shared Integer twice() => number*2; }")),
                 RuntimeTestInputs.libraryOptions(jar));
         assertTrue(result.successful(), result.diagnostics()::toString);
@@ -34,12 +34,12 @@ class TransformerJvmCompilerTest {
             assertEquals(0, process.exitValue(), Files.readString(log));
             assertEquals("42\n", Files.readString(log).replace("\r\n", "\n"));
         } finally { if (process.isAlive()) process.destroyForcibly(); }
-        var client = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "client",
+        var client = CeylonJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "client",
                 "import api { Answer } native shared void run(); native(\"jvm\") shared void run() { print(Answer(21).twice()); }")),
                 RuntimeTestInputs.options(new EntryPoint("client", "run"), temp.resolve("client"),
                         new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(jar))));
         assertTrue(client.successful(), client.diagnostics()::toString);
-        assertThrows(FileAlreadyExistsException.class, () -> TransformerJvmCompiler.compileLibrary(
+        assertThrows(FileAlreadyExistsException.class, () -> CeylonJvmCompiler.compileLibrary(
                 List.of(new SourceUnit("unused.ceylon", "api", "shared class Unused() {}")), RuntimeTestInputs.libraryOptions(jar)));
     }
 
@@ -190,7 +190,7 @@ class TransformerJvmCompilerTest {
 
     private void run(List<SourceUnit> sources, String expected, String packageName) throws Exception {
         var output = temp.resolve("output");
-        var result = TransformerJvmCompiler.compile(sources,
+        var result = CeylonJvmCompiler.compile(sources,
                 RuntimeTestInputs.options(new EntryPoint(packageName, "run"), output));
         assertTrue(result.successful(), () -> result.diagnostics().toString());
         var log = temp.resolve("run.log");

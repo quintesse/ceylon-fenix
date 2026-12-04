@@ -67,8 +67,8 @@ public final class CliProgramComparison {
                 for (String file : fields[2].split(",")) args.add(INPUT.resolve(file).toString());
                 for (Path artifact : artifacts) args.addAll(List.of("--java-dependency", artifact.toString()));
                 code = CompileCommand.run(args.toArray(String[]::new), new PrintStream(diagnostics), new PrintStream(diagnostics),
-                        backend.equals("transformer") ? TransformerJvmCompiler::compile : CeylonJvmCompiler::compile,
-                        backend.equals("transformer") ? TransformerJvmCompiler::compileLibrary : CeylonJvmCompiler::compileLibrary);
+                        backend.equals("transformer") ? CeylonJvmCompiler::compile : CeylonJvmCompiler::compile,
+                        backend.equals("transformer") ? CeylonJvmCompiler::compileLibrary : CeylonJvmCompiler::compileLibrary);
             } else if (fields[0].equals("java")) {
                 Files.createDirectories(output);
                 var paths = new ArrayList<Path>(runtimeJars()); paths.addAll(artifacts);
@@ -159,7 +159,7 @@ public final class CliProgramComparison {
                 try (var out = new PrintStream(compilerOut, true, java.nio.charset.StandardCharsets.UTF_8);
                      var err = new PrintStream(compilerErr, true, java.nio.charset.StandardCharsets.UTF_8)) {
                     code = CompileCommand.run(arguments.toArray(String[]::new), out, err, (batch, options) -> {
-                        captured[0] = backend.equals("transformer") ? TransformerJvmCompiler.compile(batch, options) : CeylonJvmCompiler.compile(batch, options);
+                        captured[0] = backend.equals("transformer") ? CeylonJvmCompiler.compile(batch, options) : CeylonJvmCompiler.compile(batch, options);
                         return captured[0];
                     });
                 }

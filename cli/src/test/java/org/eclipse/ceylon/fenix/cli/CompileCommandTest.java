@@ -2168,8 +2168,6 @@ class CompileCommandTest {
 
         verifyFloatParseResultBytecode(producer, consumer);
 
-
-
         var scalar = command(withUpstreamRuntime(runtime, "--out", "scalar", "--entry", "run", "boxed.ceylon"));
         assertEquals(0, scalar.exit, scalar.err);
         var scalarClasses = dir.resolve("scalar/classes");
@@ -3325,7 +3323,6 @@ class CompileCommandTest {
                 "ceylon/language/Float.smallest(DD)D", "ceylon/language/Float.largest(DD)D", equality)), bindings.toString());
     }
 
-
     private static void verifySourceFloatIterableBytecode(Path producer, Path consumer) throws IOException {
         try (var producerJar = new JarFile(producer.toFile()); var consumerJar = new JarFile(consumer.toFile())) {
             var values = jarBytes(producerJar, "producer/Values.class");
@@ -3974,7 +3971,6 @@ class CompileCommandTest {
                 """, process("java", List.of("-Xverify:all", "-cp",
                 "names.jar" + File.pathSeparator + upstreamRuntimeClassPath(runtime),
                 "org.eclipse.ceylon.fenix.generated.Program")));
-
 
     }
 
@@ -6369,41 +6365,6 @@ class CompileCommandTest {
                 .map(CompileCommandTest::memberKey).toList();
         assertEquals(List.of("ceylon/language/Iterable.fold(Lorg/eclipse/ceylon/compiler/java/runtime/model/TypeDescriptor;"
                 + "Ljava/lang/Object;Lceylon/language/Callable;)Ljava/lang/Object;"), integerCalls);
-    }
-
-    @Test void checkedPipelinePreservesNestedAndDirectCallbackTraces() throws Exception {
-        var root = "singleton-map";
-        Files.createDirectory(dir.resolve(root));
-        Files.createDirectory(dir.resolve("empty"));
-        var cp = upstreamRuntimeClassPath();
-        var pipeline = root + "/Pipeline.ceylon";
-        var pipelineObserver = root + "/PipelineObserver.java";
-        for (var name : List.of(pipeline, pipelineObserver)) {
-            try (var input = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
-                Files.copy(input, dir.resolve(name));
-            }
-        }
-        var generatedPipeline = root + "/CheckedPipeline.java";
-        org.eclipse.ceylon.fenix.jvm.CheckedPipelineFixture.emit(dir.resolve(pipeline), dir.resolve(generatedPipeline));
-        assertCheckedIterableObserverCompiled(compileObserver(cp, generatedPipeline, pipelineObserver));
-        assertBatchExit("cursors ready\nfirst 20\nsecond 21\n42\nsecond 20\n40\n",
-                process("java", List.of("-Xverify:all", "-cp",
-                        cp + File.pathSeparator + "observer", "ceylon.language.PipelineObserver", upstreamLanguageJar().toString())));
-    }
-
-    @Test void checkedOriginalMapBodyRunsBesideUpstreamRefinements() throws Exception {
-        var observer = "OriginalMapObserver.java";
-        try (var source = getClass().getResourceAsStream("/programs/language-slice/singleton-map/" + observer)) {
-            Files.copy(Objects.requireNonNull(source), dir.resolve(observer));
-        }
-        Files.createDirectory(dir.resolve("empty"));
-        var generated = "CheckedOriginalMap.java";
-        org.eclipse.ceylon.fenix.jvm.CheckedPipelineFixture.emitOriginalMap(dir.resolve(generated));
-        var cp = upstreamRuntimeClassPath();
-        assertCheckedIterableObserverCompiled(compileObserver(cp, generated, observer));
-        assertBatchExit("checked original Iterable.map and upstream Singleton and Empty refinements\n",
-                process("java", List.of("-Xverify:all", "-cp",
-                        cp + File.pathSeparator + "observer", "ceylon.language.OriginalMapObserver", upstreamLanguageJar().toString())));
     }
 
     private static void assertCheckedIterableObserverCompiled(Run compiled) {

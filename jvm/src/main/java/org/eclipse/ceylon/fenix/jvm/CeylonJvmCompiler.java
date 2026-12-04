@@ -1,169 +1,275 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.nio.file.*;
 import java.util.*;
-import org.eclipse.ceylon.fenix.profile.CompilerPhase;
+import java.util.List;
 import javax.tools.*;
-import org.eclipse.ceylon.fenix.interop.*;
-import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.compiler.java.codegen.*;
+import org.eclipse.ceylon.compiler.java.loader.*;
+import org.eclipse.ceylon.compiler.java.tools.CeylonLog;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
+import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
+import org.eclipse.ceylon.compiler.typechecker.tree.Visitor;
+import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
+import org.eclipse.ceylon.fenix.javatree.*;
+import org.eclipse.ceylon.fenix.javatree.JCTree.*;
+import org.eclipse.ceylon.model.typechecker.model.Modules;
 
-/**
- * Closed source-batch compiler. Inputs/results are snapshots and each invocation
- * owns its mutable frontend models and staging state. No concurrency guarantee.
- * Invalid API arguments throw IllegalArgumentException; I/O failures throw IOException;
- * unexpected frontend/emitter/javac failures propagate as internal exceptions.
- */
+/** Closed source-batch compiler using the ported compiler-java pipeline and stock javac. */
 public final class CeylonJvmCompiler {
-    public static final String MAIN_CLASS = "org.eclipse.ceylon.fenix.generated.Program";
     private CeylonJvmCompiler() {}
-    public static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options) throws IOException {
-        return compile(sources, options, new JavaEmitter()::emit, stage -> {});
-    }
-    public static JvmCompileResult compileLibrary(List<SourceUnit> sources, JvmLibraryCompileOptions options)
+
+    public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
             throws IOException {
-        return SourceLibraryCompiler.compile(sources, options);
-    }
-    // Invocation-local failure/publication seams; no process-global test switches.
-    static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
-            java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
-            java.util.function.Consumer<Path> beforePublish) throws IOException {
-        return compile(sources, options, emitter, beforePublish, CeylonTypechecker::checkPrepared);
-    }
-    @FunctionalInterface
-    interface Checker {
-        TypecheckResult check(List<SourceUnit> sources, PreparedJavaDependencies dependencies) throws IOException;
-    }
-    // Invocation-local semantic boundary: rejected batches must never reach the checker/bootstrap.
-    static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
-            java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
-            java.util.function.Consumer<Path> beforePublish,
-            Checker checker) throws IOException {
-        return compile(sources, options, emitter, beforePublish, checker, new OutputPublication());
-    }
-    static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
-            java.util.function.Function<ScalarIr.Application, JavaEmitter.Output> emitter,
-            java.util.function.Consumer<Path> beforePublish,
-            Checker checker,
-            OutputPublication publication) throws IOException {
-        sources = sourceBatch(sources);
-        if (options == null || options.entryPoint() == null || options.outputDirectory() == null
-                || options.entryPoint().packageName() == null || options.entryPoint().functionName() == null
-                || options.entryPoint().functionName().isBlank())
+        if (options == null || options.entryPoint() == null)
             throw new IllegalArgumentException("Supply entry package/function and new output directory");
-        CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
+        return compile(sources, options, Observer.NONE);
+    }
+
+    /** Compile an entryless source batch and publish its classes as a standalone JAR. */
+    public static JvmCompileResult compileLibrary(java.util.List<SourceUnit> sources, JvmLibraryCompileOptions options)
+            throws IOException {
+        if (options == null || options.outputJar() == null)
+            throw new IllegalArgumentException("Supply a new source library JAR path");
+        Path output = options.outputJar().toAbsolutePath().normalize();
+        if (output.getParent() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+            throw new IllegalArgumentException("Library output requires a .jar path");
+        return compile(sources, new JvmCompileOptions(null, OutputPublication.resolveOutput(output),
+                options.javaDependencies(), options.languageRuntime()), Observer.NONE, true);
+    }
+
+    // Measurement hooks observe the normal pipeline, including Java rejected by javac.
+    interface Observer {
+        Observer NONE = new Observer() {};
+        default void checked(TypecheckResult result) throws IOException {}
+        default void generated(String name, String source) throws IOException {}
+        default void javac(java.util.List<javax.tools.Diagnostic<? extends JavaFileObject>> diagnostics) throws IOException {}
+    }
+
+    // An entryless measurement compiles exactly the legacy source batch, without adding a launcher declaration.
+    static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options, Observer observer)
+            throws IOException {
+        return compile(sources, options, observer, false);
+    }
+
+    private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
+            Observer observer, boolean library) throws IOException {
+        if (options == null || options.outputDirectory() == null)
+            throw new IllegalArgumentException("Supply a new output directory");
+        if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
         Path output = options.outputDirectory().toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
-        dependencies.rejectBinaryCollision(MAIN_CLASS);
-        var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        var original = originalSyntax(sources);
-        // Later semantic diagnostics are unavailable on syntax/admission rejection.
-        if (original.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(original);
+        if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
+        for (var dependency : dependencies.classPath())
+            if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
+        var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
+        var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses());
         TypecheckResult checked;
-        try (var phase = CompilerPhase.start("frontend.total")) { checked = checker.check(sources, dependencies); }
-        var diagnostics = new ArrayList<>(checked.diagnostics());
-        // The checker reparses fresh trees and supplies syntax warnings once, without duplication.
-        if (!checked.successful()) return failure(diagnostics);
-        ScalarIr.Application application;
-        try (var phase = CompilerPhase.start("lowering")) {
-            application = new ScalarLowering(diagnostics, sources).lower(checked, options.entryPoint(), runtime);
+        try (var phase = CompilerPhase.start("frontend.total")) {
+            checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
         }
-        if (diagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR)) return failure(diagnostics);
-        if (application.fixedTuple() != null) {
-            for (var type : List.of(ScalarIr.FIXED_TUPLE, ScalarIr.FIXED_TUPLE_CURSOR))
-                dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + type.binding());
+        observer.checked(checked);
+        if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
+        if (options.entryPoint() != null) {
+            var entry = options.entryPoint();
+            boolean found = checked.units().stream().filter(u -> u.packageName().equals(entry.packageName()))
+                    .flatMap(u -> u.compilationUnit().getDeclarations().stream())
+                    .anyMatch(d -> d instanceof org.eclipse.ceylon.compiler.typechecker.tree.Tree.AnyMethod m
+                            && m.getDeclarationModel().getName().equals(entry.functionName())
+                            && m.getDeclarationModel().isShared() && m.getDeclarationModel().isDeclaredVoid()
+                            && m.getDeclarationModel().getTypeParameters().isEmpty()
+                            && m.getDeclarationModel().getParameterLists().size() == 1
+                            && m.getDeclarationModel().getParameterLists().getFirst().getParameters().isEmpty());
+            if (!found) return failure(java.util.List.of(new Diagnostic(entry.packageName() + "::" + entry.functionName(),
+                    Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN, 0, 0,
+                    "Entry must be a shared void function with no parameters or type parameters", 0)));
         }
-        for (var object : application.objects()) {
-            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.type().binding());
-            if (object.hasSingletonHolder())
-                dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + object.singletonHolder());
+        binaryModels.prepareCodegen();
+
+        var context = new Context();
+        var pkg = checked.units().getFirst().compilationUnit().getUnit().getPackage();
+        var modules = new Modules();
+        modules.setDefaultModule(pkg.getModule());
+        modules.setLanguageModule(pkg.getModule().getLanguageModule());
+        var pending = new ArrayDeque<org.eclipse.ceylon.model.typechecker.model.Module>();
+        for (var unit : checked.units()) pending.add(unit.compilationUnit().getUnit().getPackage().getModule());
+        while (!pending.isEmpty()) {
+            var module = pending.remove();
+            if (modules.getListOfModules().add(module))
+                for (var dependency : module.getImports()) pending.add(dependency.getModule());
         }
-        for (var signature : application.signatures())
-            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + signature.binding());
-        for (var closure : application.closures())
-            dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + closure.binding());
-        if (application.usesFirstAccess()) dependencies.rejectBinaryCollision(MAIN_CLASS + "$" + ScalarIr.FIRST_ACCESS);
-        JavaEmitter.Output generated;
-        try (var phase = CompilerPhase.start("emission")) { generated = emitter.apply(application); }
-        if (runtime == null && needsLanguageRuntime(generated)) return missingLanguageRuntime(checked, diagnostics);
-        dependencies.recheck();
-        Files.createDirectories(output.getParent());
-        Path stage = Files.createTempDirectory(output.getParent(), ".fenix-staging-");
-        boolean retained = false;
-        try {
-            Path source, classes;
-            try (var phase = CompilerPhase.start("filesystem.stage")) {
-                source = stage.resolve("src/org/eclipse/ceylon/fenix/generated/Program.java");
-                classes = Files.createDirectory(stage.resolve("classes"));
-                Files.createDirectories(source.getParent());
-                Files.writeString(source, generated.source(), StandardCharsets.UTF_8);
-                Files.writeString(stage.resolve("source-map.tsv"), generated.sourceMap(), StandardCharsets.UTF_8);
-            }
-            var listener = new DiagnosticCollector<JavaFileObject>();
-            var writer = new StringWriter();
-            var classPath = new ArrayList<>(dependencies.classPath());
-            var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
-            if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
-            boolean success;
-            try {
-                success = IsolatedJavac.compile(List.of(source), classes, classPath, listener, writer,
-                        manager -> new GeneratedJavaFileManager(manager,
-                                MAIN_CLASS.substring(0, MAIN_CLASS.lastIndexOf('.')), generated.referencedTypes()));
-            } catch (RuntimeException e) {
-                retained = true;
-                throw internal(stage, listener, writer, e);
-            }
-            if (!success) {
-                retained = true;
-                throw internal(stage, listener, writer, null);
-            }
-            if (runtimeSnapshot != null) Files.delete(runtimeSnapshot);
-            beforePublish.accept(stage);
-            try (var phase = CompilerPhase.start("publication")) { publication.publish(stage, output); }
-            try (var files = Files.walk(output)) {
-                return new JvmCompileResult(true, sorted(diagnostics), MAIN_CLASS,
-                        files.filter(Files::isRegularFile).sorted().toList());
-            }
-        } finally {
-            if (!retained && Files.exists(stage)) {
-                try (var files = Files.walk(stage)) {
-                    for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+        context.put(Modules.class, modules);
+        var factory = new TypeFactory(context);
+        factory.setPackage(pkg);
+        context.put(TypeFactory.class, factory);
+
+        var generated = new LinkedHashMap<String, String>();
+        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses())) {
+            var transformer = CeylonTransformer.getInstance(context);
+            try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
+            for (var unit : checked.units()) {
+                var input = sources.stream().filter(s -> s.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
+                var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
+                    @Override public CharSequence getCharContent(boolean ignore) { return input.source(); }
+                };
+                transformer.setFileObject(file);
+                CeylonLog.instance(context).useSource(file);
+                char[] text = input.source().toCharArray();
+                transformer.setMap(Position.makeLineMap(text, text.length, false));
+                var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
+                var codegenDiagnostics = codegenDiagnostics(unit);
+                if (!codegenDiagnostics.isEmpty()) return failure(codegenDiagnostics);
+                String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
+                for (var tree : trees) {
+                    if (!(tree instanceof JCClassDecl declaration))
+                        throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
+                    try (var phase = CompilerPhase.start("lowering")) {
+                        generics.lower(declaration);
+                        LetExprLowering.lower(declaration);
+                        JavaSourceLowering.lower(declaration);
+                    }
+                    var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
+                            javaPackage.isEmpty() ? null : TreeMaker.instance(context).qualified(javaPackage),
+                            org.eclipse.ceylon.fenix.javatree.List.of(declaration));
+                    String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
+                    // Explicit source definitions replace earlier classpath binaries,
+                    // matching legacy source registration and stock javac precedence.
+                    String java;
+                    try (var phase = CompilerPhase.start("emission")) { java = new JavaPrinter().print(compilation); }
+                    observer.generated(name, java);
+                    if (generated.put(name, java) != null)
+                        throw new IllegalStateException("Duplicate generated class: " + name);
                 }
             }
+            if (!CeylonLog.instance(context).errors().isEmpty())
+                throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         }
-    }
-    static List<SourceUnit> sourceBatch(List<SourceUnit> sources) {
-        if (sources == null || sources.isEmpty() || sources.stream().anyMatch(Objects::isNull)
-                || sources.stream().anyMatch(s -> s.source() == null || s.sourceName() == null || s.packageName() == null))
-            throw new IllegalArgumentException("Supply a nonempty source batch with non-null fields");
-        return List.copyOf(sources);
-    }
-    static boolean needsLanguageRuntime(JavaEmitter.Output generated) {
-        return generated.referencedTypes().stream().anyMatch(LanguageRuntime::standaloneReference);
+        String main = options.entryPoint() == null ? null : (options.entryPoint().packageName().isEmpty() ? "" : org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(options.entryPoint().packageName()) + ".")
+                + options.entryPoint().functionName() + "_";
+        if (main != null && !generated.containsKey(main)) throw new IllegalArgumentException("Entry point not found: " + options.entryPoint());
+        dependencies.recheck();
+        Files.createDirectories(output.getParent());
+        Path stage = Files.createTempDirectory(output.getParent(), ".fenix-transformer-");
+        boolean retained = false;
+        try {
+            var javaSources = new ArrayList<Path>();
+            for (var entry : generated.entrySet()) {
+                var source = stage.resolve("src/" + entry.getKey().replace('.', '/') + ".java");
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, entry.getValue());
+                javaSources.add(source);
+            }
+            var classes = Files.createDirectory(stage.resolve("classes"));
+            var classPath = new ArrayList<>(dependencies.classPath());
+            var runtimeSnapshot = runtime.stage(stage);
+            classPath.add(runtimeSnapshot);
+            var diagnostics = new DiagnosticCollector<JavaFileObject>();
+            var writer = new StringWriter();
+            boolean compiled;
+            try {
+                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> manager);
+            } finally {
+                observer.javac(diagnostics.getDiagnostics());
+            }
+            if (!compiled) {
+                retained = true;
+                throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
+                        + diagnostics.getDiagnostics() + "\n" + writer);
+            }
+            Files.delete(runtimeSnapshot);
+            dependencies.recheck();
+            if (library) {
+                Path jar = stage.resolve("library.jar");
+                OutputPublication.packageClasses(classes, jar);
+                new OutputPublication().publish(jar, output);
+                return new JvmCompileResult(true, checked.diagnostics(), null, java.util.List.of(output));
+            }
+            try (var phase = CompilerPhase.start("publication")) { new OutputPublication().publish(stage, output); }
+            try (var files = Files.walk(output)) {
+                return new JvmCompileResult(true, checked.diagnostics(), main, files.filter(Files::isRegularFile).sorted().toList());
+            }
+        } finally {
+            if (!retained && Files.exists(stage)) try (var files = Files.walk(stage)) {
+                for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+            }
+        }
     }
 
-    static JvmCompileResult missingLanguageRuntime(TypecheckResult checked, List<Diagnostic> diagnostics) {
-        var source = checked.units().getFirst();
-        diagnostics.add(ScalarLowering.diagnostic(source.sourceName(), source.compilationUnit(), Diagnostic.Origin.UNSUPPORTED,
-                "JVM code requires the pinned historical language runtime JAR and its explicit common and model dependencies"));
-        return failure(diagnostics);
-    }
-    static List<Diagnostic> originalSyntax(List<SourceUnit> sources) {
-        try (var phase = CompilerPhase.start("admission.syntax")) {
-            return ScalarLowering.originalSyntax(sources);
+    // Fenix: CeylonEnter's preparation passes, preserving batch boundaries and ordering.
+    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime, ClassFileModelInputs binaryModels) {
+        var boxing = new CompilerBoxingDeclarationVisitor(gen);
+        var visited = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
+        var language = checked.units().getFirst().compilationUnit().getUnit().getPackage().getModule().getLanguageModule();
+        for (var languagePackage : language.getPackages()) {
+            if (languagePackage instanceof org.eclipse.ceylon.model.loader.model.LazyPackage) continue;
+            for (var declaration : languagePackage.getMembers()) prepareLanguageBoxing(declaration, boxing, visited);
         }
+        binaryModels.prepareLanguageAbi();
+        var forced = new ForcedCaptureVisitor();
+        for (var unit : checked.units()) {
+            var tree = unit.compilationUnit();
+            tree.visit(strict(forced));
+            for (var declaration : tree.getUnit().getDeclarations()) {
+                if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                        && !(typed instanceof org.eclipse.ceylon.model.typechecker.model.Setter) && !typed.isCaptured())
+                    tree.visit(strict(new MethodOrValueReferenceVisitor(typed)));
+            }
+        }
+        visit(checked, gen.getEeVisitor(), new UnsupportedVisitor(gen.getEeVisitor()), new AnnotationDeclarationVisitor(gen));
+        visit(checked, new CompilerBoxingDeclarationVisitor(gen), new SmallDeclarationVisitor(), new AnnotationModelVisitor(gen));
+        visit(checked, new JvmMissingNativeVisitor(model -> {
+            var pkg = org.eclipse.ceylon.model.typechecker.model.ModelUtil.getPackage(model);
+            return pkg != null && pkg.getModule().isLanguageModule()
+                    && runtime.owns(Naming.toplevelClassName(pkg.getNameAsString(), model));
+        }), new CompilerBoxingVisitor(gen), new SmallVisitor(),
+                new DeferredVisitor(), new DefiniteAssignmentVisitor(), new TypeParameterCaptureVisitor(), new InterfaceVisitor());
     }
-    private static IllegalStateException internal(Path stage, DiagnosticCollector<JavaFileObject> listener,
-            StringWriter writer, Throwable cause) throws IOException {
-        String details = "Internal JVM backend failure; diagnostic staging retained at " + stage
-                + "\n" + listener.getDiagnostics() + "\n" + writer;
-        Files.writeString(stage.resolve("INTERNAL-FAILURE.txt"), details, StandardCharsets.UTF_8);
-        return new IllegalStateException(details, cause);
+
+    // Source-loaded language models need the same boxing preparation as source declarations.
+    private static void prepareLanguageBoxing(org.eclipse.ceylon.model.typechecker.model.Declaration declaration,
+            CompilerBoxingDeclarationVisitor boxing, Set<org.eclipse.ceylon.model.typechecker.model.Declaration> visited) {
+        if (!visited.add(declaration)) return;
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.Scope scope)
+            for (var member : scope.getMembers()) prepareLanguageBoxing(member, boxing, visited);
+        if (declaration instanceof org.eclipse.ceylon.model.typechecker.model.TypedDeclaration typed
+                && !(typed instanceof org.eclipse.ceylon.model.typechecker.model.Setter))
+            boxing.prepareExternalDeclaration(typed);
+    }
+
+    private static void visit(TypecheckResult checked, Visitor... visitors) {
+        for (var unit : checked.units()) for (var visitor : visitors) unit.compilationUnit().visit(strict(visitor));
+    }
+
+    private static Visitor strict(Visitor visitor) {
+        return visitor.setExceptionHandler((exception, node) -> {
+            throw new IllegalStateException("Transformer visitor failed at " + node.getNodeType() + " " + node.getLocation(), exception);
+        });
+    }
+
+    private static java.util.List<Diagnostic> codegenDiagnostics(CheckedUnit unit) {
+        var diagnostics = new ArrayList<Diagnostic>();
+        unit.compilationUnit().visit(strict(new Visitor() {
+            @Override public void visitAny(org.eclipse.ceylon.compiler.typechecker.tree.Node node) {
+                for (var error : node.getErrors()) {
+                    if (error instanceof CodeGenError codegen && codegen.getCause() != null)
+                        throw new IllegalStateException("Codegen failed in " + unit.sourceName() + ": " + error.getMessage(), codegen.getCause());
+                    if (!error.isWarning()) {
+                        var token = node.getToken();
+                        diagnostics.add(new Diagnostic(unit.sourceName(), Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN,
+                                token == null ? 0 : token.getLine(), token == null ? 0 : token.getCharPositionInLine() + 1,
+                                error.getMessage(), error.getCode()));
+                    }
+                }
+                super.visitAny(node);
+            }
+        }));
+        return diagnostics;
     }
     static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
         return diagnostics.stream().sorted(Comparator.comparing(Diagnostic::sourceName)
@@ -172,4 +278,5 @@ public final class CeylonJvmCompiler {
     static JvmCompileResult failure(List<Diagnostic> diagnostics) {
         return new JvmCompileResult(false, sorted(diagnostics), null, List.of());
     }
+
 }

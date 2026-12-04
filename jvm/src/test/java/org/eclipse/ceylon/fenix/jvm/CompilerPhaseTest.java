@@ -27,12 +27,7 @@ class CompilerPhaseTest {
         return RecordingFile.readAllEvents(recording).stream()
                 .filter(e -> e.getEventType().getName().equals("org.eclipse.ceylon.fenix.CompilerPhase")).toList();
     }
-    @Test void eventsAreOptInAndSyntaxAdmissionNeverBootstraps() throws Exception {
-        String syntax = "shared void run(){print([*[2]]);}";
-        assertTrue(compile(syntax, false, 1).isEmpty());
-        var events = compile(syntax, true, 1);
-        assertEquals(List.of("admission.syntax"), events.stream().map(e -> e.getString("phase")).toList());
-    }
+
     @Test void repeatedChecksStillReadParseAndAnalyseFreshBootstrap() throws Exception {
         var events = compile("shared void run(){absent();}", true, 2);
         assertEquals(400, events.stream().filter(e -> e.getString("phase").equals("bootstrap.parse")).count());

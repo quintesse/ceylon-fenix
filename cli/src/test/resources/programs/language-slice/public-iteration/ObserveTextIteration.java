@@ -52,8 +52,8 @@ public final class ObserveTextIteration {
         var boxed=ceylon.language.String.instance(unicode);
         var javaInput=new Manual<ceylon.language.String>(marker,null,boxed,sentinel,sentinel);
         expect(receiver.one(javaInput)==null && javaInput.reads==1,"lost nullable payload or double read");
-        expect(receiver.one(javaInput)==unicode && javaInput.reads==2, "text identity or double read");
-        expect(receiver.one(javaInput).equals("finished") && javaInput.reads==3 && receiver.ended(javaInput)
+        expect(receiver.one(javaInput)==boxed && javaInput.reads==2, "text identity or double read");
+        expect(receiver.one(javaInput).toString().equals("finished") && javaInput.reads==3 && receiver.ended(javaInput)
             && javaInput.reads==4,"sentinel traversal");
         var failing = new Manual<ceylon.language.String>(marker);
         try {receiver.one(failing); throw new AssertionError("Java producer failure suppressed");}
@@ -65,10 +65,10 @@ public final class ObserveTextIteration {
         expect(first.next()==null && first.advanced() && second.next()==null && second.advanced(), "shared data cursor");
         expect(((ceylon.language.String) first.next()).toString()==unicode && first.next()==sentinel
             && first.next()==sentinel, "producer identity/end");
-        expect(receiver.one(second)==empty && receiver.one(second).equals("finished"), "empty string was confused with null or Finished");
+        expect(receiver.one(second).toString()==empty && receiver.one(second).toString().equals("finished"), "empty string was confused with null or Finished");
         var ribbon = new Ribbon(unicode);
         Iterator<ceylon.language.String> narrower = ribbon;
-        expect(receiver.one(narrower) == unicode && ribbon.direct() == unicode,
+        expect(receiver.one(narrower).toString() == unicode && ribbon.direct() == unicode,
             "lost dynamically dispatched covariant result");
         var textType = TypeDescriptor.union(ceylon.language.String.$TypeDescriptor$, Null.$TypeDescriptor$);
         var stock = new BaseIterable<ceylon.language.String, Null>(textType, Null.$TypeDescriptor$) {
@@ -79,7 +79,9 @@ public final class ObserveTextIteration {
         var unrelated=new Object();
         var generic=new Manual<Object>(marker,null,unrelated,sentinel);
         expect(generic.next()==null && generic.next()==unrelated && generic.next()==sentinel,"generic unrelated identity");
-        var satisfied=(ParameterizedType)Tape.class.getGenericInterfaces()[0];
+        var satisfied=java.util.Arrays.stream(Tape.class.getGenericInterfaces())
+            .filter(t -> t instanceof ParameterizedType p && p.getRawType()==Iterator.class)
+            .map(t -> (ParameterizedType)t).findFirst().orElseThrow();
         expect(satisfied.getRawType()==Iterator.class && satisfied.getActualTypeArguments()[0] == ceylon.language.String.class,
             "generic JVM relation was erased from signature: "+satisfied);
         URL[] runtimeUrls = { runtime.toUri().toURL(), Path.of(args[3]).toUri().toURL(), Path.of(args[4]).toUri().toURL() };

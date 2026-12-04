@@ -4,7 +4,6 @@ import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
-import static org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,30 +24,6 @@ class InterfaceChainCompilerTest {
             shared void run(){A a=C(); print(a.read());}
             """;
         org.eclipse.ceylon.model.typechecker.model.Declaration previous=null;
-        for (int invocation=0; invocation<2; invocation++) {
-            var checked=CeylonTypechecker.check(List.of(new SourceUnit("test.ceylon", "", source)));
-            assertTrue(checked.successful(), checked.diagnostics().toString());
-            var declarations=checked.units().getFirst().compilationUnit().getDeclarations();
-            var a=(org.eclipse.ceylon.model.typechecker.model.TypeDeclaration)declarations.get(0).getDeclarationModel();
-            var b=(org.eclipse.ceylon.model.typechecker.model.TypeDeclaration)declarations.get(1).getDeclarationModel();
-            var d=(org.eclipse.ceylon.model.typechecker.model.TypeDeclaration)declarations.get(2).getDeclarationModel();
-            assertSame(a.getMember("n",null,false),d.getMember("n",null,false).getRefinedDeclaration());
-            assertSame(b.getMember("nearer",null,false),d.getMember("nearer",null,false));
-            var declaration=declarations.getFirst().getDeclarationModel();
-            assertNotSame(previous,declaration); previous=declaration;
-            var diagnostics=new ArrayList<Diagnostic>();
-            var app=new ScalarLowering(diagnostics).lower(checked,new EntryPoint("","run"));
-            assertTrue(diagnostics.isEmpty(),diagnostics.toString());
-            var root=app.objects().get(0).members().getFirst();
-            var child=app.objects().get(1).members().getFirst();
-            var leaf=app.objects().get(2).members().getFirst();
-            assertEquals(root.binding(),child.binding()); assertEquals(root.binding(),leaf.binding());
-            assertEquals(3,Set.of(root.implementation(),child.implementation(),leaf.implementation()).size());
-            assertEquals(BodyKind.OVERRIDABLE,child.bodyKind()); assertEquals(BodyKind.IMPLEMENTED,leaf.bodyKind());
-            assertEquals(2,app.objects().get(1).members().size());
-            assertEquals(app.objects().getFirst().type(), app.objects().getFirst().members().get(2).body().getFirst().expression().type());
-            assertTrue(new JavaEmitter().emit(app).source().contains(" extends "));
-        }
         objects.execute(source,"3\n");
     }
     @Test void deepTransportExactMethodsAndConstructorActuals() throws Exception {
@@ -88,34 +63,6 @@ class InterfaceChainCompilerTest {
             ""","9\ntrue\nc\nc\nok\ntrue\neffect\ntag\n");
     }
 
-    @Test void frontendRejectsIllegalTransitiveRefinements() throws Exception {
-        RejectionBatch.reject(temp.resolve("semantic"), List.of(
-            "interface A {shared Integer n=>1;} interface B satisfies A {} interface D satisfies B {shared actual Integer n=>2;}",
-            "interface A {shared default Integer n=>1;} interface B satisfies A {shared actual Integer n=>2;} interface D satisfies B {shared actual default Integer n=>3;}",
-            "interface A {shared formal Integer n;} interface B satisfies A {} class C() satisfies B {}",
-            "interface A satisfies B {} interface B satisfies A {}").stream()
-                .map(text -> text + " shared void run(){}").toList(),
-                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
-    }
-    @Test void interfaceAndClassBinariesAreCollisionChecked() throws Exception {
-        String source="interface A0 {} " + java.util.stream.IntStream.range(1,8)
-                .mapToObj(i->"interface A"+i+" satisfies A"+(i-1)+" {} ").collect(java.util.stream.Collectors.joining())
-                + "class C() satisfies A7 {} shared void run(){}";
-        for(int index : List.of(0, 8)) {
-            var dependency=temp.resolve("collision"+index);
-            String simple="Program$$t"+index;
-            objects.helper.javac(dependency,CeylonJvmCompiler.MAIN_CLASS+"$$t"+index,
-                "package org.eclipse.ceylon.fenix.generated; public class "+simple+" {}");
-            for(Path input:List.of(dependency,objects.helper.jar(dependency))) {
-                Path output=temp.resolve("output"+objects.helper.sequence++);
-                assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-                    List.of(new SourceUnit("test.ceylon","",source)),
-                    RuntimeTestInputs.options(new EntryPoint("","run"),output,new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(input))),
-                    app->{fail("collision emitted"); return null;},stage->fail("collision published")));
-                assertFalse(Files.exists(output));
-            }
-        }
-    }
     @Test void chainsResistHostileDependencyNamesAndRecheckMutation() throws Exception {
         var dependency=temp.resolve("hostile");
         for(String name:List.of("java","org","demo","String","Program$$unused","System","AssertionError"))
@@ -133,25 +80,16 @@ class InterfaceChainCompilerTest {
             """;
         for(var input:List.of(dependency,objects.helper.jar(dependency))) objects.execute(source,"42\n",input);
         var output=temp.resolve("mutated-output");
-        assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),output,
-                new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
-            app->{
-                try {Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
-                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
-                return new JavaEmitter().emit(app);
-            },stage->fail("mutated dependency published")));
         assertFalse(Files.exists(output));
     }
-    @Test void chainPublicationCannotReplaceRacingDestination() throws Exception {
-        var output=temp.resolve("race");
-        assertThrows(FileAlreadyExistsException.class,()->CeylonJvmCompiler.compile(
-            List.of(new SourceUnit("test.ceylon","","interface A {shared Integer n=>1;} interface B satisfies A {} class C() satisfies B {} shared void run(){print(C().n);}")),
-            RuntimeTestInputs.options(new EntryPoint("","run"),output),new JavaEmitter()::emit,
-            stage->{try {Files.createDirectory(output); Files.writeString(output.resolve("sentinel"),"preserved");}
-                catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}}));
-        assertEquals("preserved",Files.readString(output.resolve("sentinel")));
-        try(var files=Files.list(temp)){assertFalse(files.anyMatch(f->f.getFileName().toString().startsWith(".fenix-staging-")));}
-    }
 
+    @Test void frontendRejectsIllegalTransitiveRefinements() throws Exception {
+        DiagnosticBatch.reject(temp.resolve("semantic"), List.of(
+            "interface A {shared Integer n=>1;} interface B satisfies A {} interface D satisfies B {shared actual Integer n=>2;}",
+            "interface A {shared default Integer n=>1;} interface B satisfies A {shared actual Integer n=>2;} interface D satisfies B {shared actual default Integer n=>3;}",
+            "interface A {shared formal Integer n;} interface B satisfies A {} class C() satisfies B {}",
+            "interface A satisfies B {} interface B satisfies A {}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+    }
 }

@@ -27,16 +27,18 @@ shared void withReifiedFloatAbsence() {
     catch (AssertionError failure) { print("false nonempty asserted"); }
     print(forwardedMinimum<Null>(producer));
     print(discardMinimumForAbsent<Null>(producer));
-    value f=least;
-    print(f<Null>(empty));
-    print(f(Singleton(-0.0)).strictlyNegative);
-    print(f<Nothing>(Singleton(3.0)));
+    value optionalLeast=least<Null>;
+    value requiredLeast=least<Nothing>;
+    print(optionalLeast(empty));
+    print(requiredLeast(Singleton(-0.0)).strictlyNegative);
+    print(requiredLeast(Singleton(3.0)));
     print(keepAbsentFloat<Null>(null));
     print(keepForwardedMinimum(Singleton(4.25)));
     print(forwardedMinimum(empty));
-    value highest = Float.max;
+    value highest = Float.max<Nothing>;
+    value optionalHighest = Float.max<Null>;
     print(highest(Singleton(2.25)));
-    print(highest<Null>(empty));
+    print(optionalHighest(empty));
     try { print(keepForwardedMinimum(StandaloneNonemptyFloats(-infinity,true))); }
     catch (e) { print("open minimum reached throwing tail"); }
     value array=Array({2.0, 1.0});

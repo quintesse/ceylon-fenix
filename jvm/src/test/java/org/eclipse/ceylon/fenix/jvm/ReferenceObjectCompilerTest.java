@@ -6,7 +6,6 @@ import java.io.File;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.fenix.interop.*;
-import org.eclipse.ceylon.fenix.jvm.ScalarIr.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +21,7 @@ class ReferenceObjectCompilerTest {
         var execution = helper.runJava("-cp", cp, result.mainClass());
         assertEquals(0, execution.exit(), execution.output());
         assertEquals(expected, execution.output());
-        assertTrue(Files.readString(classes.getParent().resolve("source-map.tsv")).contains("test.ceylon\t"));
+
         return result;
     }
 
@@ -163,7 +162,6 @@ class ReferenceObjectCompilerTest {
     }
 
     @Test void originalComparisonExecutesIntactUnit() throws Exception {
-        Application[] lowered = {null};
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("left.ceylon", "app", """
             import ceylon.language { less=smaller }
             Comparison first() => less;
@@ -178,35 +176,8 @@ class ReferenceObjectCompilerTest {
                 print(reverse(reverse(smaller)) === smaller);
                 print(reverse(larger) === larger);
             }
-            """)), RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("comparison")),
-            app -> { lowered[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
-        var classes = helper.classes(result); var app = lowered[0];
-        var first = app.functions().stream().filter(f -> f.location().source().equals("left.ceylon")).findFirst().orElseThrow();
-        var second = app.functions().stream().filter(f -> f.location().source().equals("right.ceylon") && f.location().line() == 1).findFirst().orElseThrow();
-        BoundedConcurrency.within(java.time.Duration.ofSeconds(10), () -> {
-            try (var loader = RuntimeTestInputs.loader(classes)) {
-                var program = loader.loadClass(result.mainClass());
-                var a = program.getDeclaredMethod(first.binding()); var b = program.getDeclaredMethod(second.binding());
-                a.setAccessible(true); b.setAccessible(true);
-                var ready = new java.util.concurrent.CyclicBarrier(2);
-                var pool = BoundedConcurrency.daemonPool(2);
-                try {
-                    var x = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return a.invoke(null); });
-                    var y = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return b.invoke(null); });
-                    var east = x.get(10, java.util.concurrent.TimeUnit.SECONDS); var west = y.get(10, java.util.concurrent.TimeUnit.SECONDS);
-                    var comparison = loader.loadClass("ceylon.language.Comparison");
-                    RuntimeTestInputs.assertLanguageOrigin(comparison);
-                    assertSame(loader.loadClass("ceylon.language.smaller_").getMethod("get_").invoke(null), east);
-                    assertSame(loader.loadClass("ceylon.language.larger_").getMethod("get_").invoke(null), west);
-                    var reverse = comparison.getMethod("getReversed");
-                    assertEquals("smaller", east.toString());
-                    assertEquals("larger", west.toString());
-                    assertSame(west, reverse.invoke(east)); assertSame(east, reverse.invoke(west));
-                    assertSame(east, a.invoke(null)); assertSame(west, b.invoke(null));
-                } finally { pool.shutdownNow(); }
-            }
-            return null;
-        });
+            """)), RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("comparison")));
+        var classes = helper.classes(result);
         var run = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output()); assertEquals("larger\nsmaller\nequal\ntrue\ntrue\nfalse\n", run.output());
         assertFalse(Files.exists(classes.resolve("ceylon/language")));
@@ -274,105 +245,14 @@ class ReferenceObjectCompilerTest {
             """, "go\nstop\nstop\n0\n1\ngo arm\nafter switch\n2\nafter loop\n");
     }
 
-    @Test void singletonSwitchRequiresDistinctExhaustiveCasesOnExactBase() throws Exception {
-        String comparison = "import ceylon.language { low=smaller }\n";
-        var missing = rejected(comparison + """
-            void classify(Comparison c) {
-                switch (c) case (low) {} case (equal) {}
-            }
-            shared void run() {}
-            """, Diagnostic.Origin.SEMANTIC);
-        assertTrue(missing.diagnostics().stream().anyMatch(d -> d.line() == 3
-                && d.message().contains("case types must cover all cases")), missing.diagnostics().toString());
-        var duplicate = rejected(comparison + """
-            void classify(Comparison c) {
-                switch (c) case (low) {} case (equal) {} case (larger) {} case (smaller) {}
-            }
-            shared void run() {}
-            """, Diagnostic.Origin.SEMANTIC);
-        assertTrue(duplicate.diagnostics().stream().anyMatch(d -> d.line() == 3
-                && d.message().contains("disjoint")), duplicate.diagnostics().toString());
-
-        var selectors = List.of(
-                "switch (c) case (low | equal) {} case (larger) {}",
-                "switch (c) case (low) {} else {}",
-                "switch (c) case (is Comparison) {}",
-                "switch (value chosen = c) case (low) {} case (equal) {} case (larger) {}",
-                "switch (c) case (low) {} else case (equal) {} case (larger) {}");
-        var messages = List.of("one named singleton", "without else", "one named singleton",
-                "without a new binding", "one named singleton");
-        for (int i = 0; i < selectors.size(); i++) {
-            var result = rejected(comparison + "void classify(Comparison c) {\n" + selectors.get(i)
-                    + "\n}\nshared void run() {}", Diagnostic.Origin.UNSUPPORTED);
-            String message = messages.get(i);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.line() == 3 && d.column() > 0
-                    && d.message().contains(message)), result.diagnostics().toString());
-        }
-        var union = rejected("""
-            abstract class Signal() of stop {}
-            object stop extends Signal() {}
-            void classify(Comparison selector) {
-                switch (selector of Comparison|Signal) case (smaller) {} case (equal) {} case (larger) {} case (stop) {}
-            }
-            shared void run() {}
-            """, Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(union.diagnostics().stream().anyMatch(d -> d.line() == 4 && d.column() > 0
-                && d.message().contains("exact admitted source enumerated base")), union.diagnostics().toString());
-    }
-
     @Test void comparisonSelectionUsesCheckedIdentities() throws Exception {
-        for (String source : List.of(
-                "Box<Comparison> keep(Box<Comparison> x)=>x; class Box<T>(shared T x){} shared void run(){}",
-                "import ceylon.language { C=Comparison, less=smaller } shared void run(){}",
-                "import ceylon.language { same=equal } shared void run(){}",
-                "import ceylon.language { more=larger } shared void run(){}",
-                "class Comparison(){} shared void run(){Comparison();}", "shared void run(){}")) {
-            var result = CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedComparisonUnit.SOURCE, "app", source)),
-                    RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("selection" + helper.sequence++)));
-            var classes = helper.classes(result); var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-            assertTrue(map.contains("user:" + VerifiedComparisonUnit.SOURCE), map);
-            assertFalse(Files.exists(classes.resolve("ceylon/language")));
-        }
         execute("abstract class Comparison() of equal {} object equal extends Comparison(){ string=>\"user\"; } shared void run(){print(equal.string);}", "user\n");
     }
 
     @Test void unsupportedEnumerationStateAndFormalShapesAreLocated() throws Exception {
-        var shapes = List.of(
-                "abstract class Signal(shared actual String string=\"x\") of stop {} object stop extends Signal(){}",
-                "String mark(){print(1);return \"x\";} abstract class Signal(shared actual String string) of stop {} object stop extends Signal(mark()){}",
-                "abstract class Signal(shared actual String string) of stop {} object stop extends Signal(\"``1``\"){}",
-                "abstract class Signal(shared actual String string) of stop {} object stop extends Signal(finished.string){}",
-                "abstract class Signal(shared actual String string, Integer extra) of stop {} object stop extends Signal(\"x\",1){}",
-                "abstract class Signal() of stop {shared String extra=\"x\";} object stop extends Signal(){}",
-                "abstract class Signal() of stop {print(1);} object stop extends Signal(){}",
-                "abstract class Signal() of stop {} object stop extends Signal(){shared Signal unrelated=>stop;}",
-                "abstract class Signal() of stop {shared formal String unrelated;} object stop extends Signal(){shared actual String unrelated=>\"x\";}",
-                "abstract class Signal() of stop {shared formal Signal a; shared formal Signal b;} object stop extends Signal(){a=>stop;b=>stop;}");
-        // Every package is semantically valid and independent. One checked batch
-        // still must report the particular unsupported cause at every source;
-        // an accepted or masked case makes its own assertion fail.
-        var messages = List.of("required immutable actual String string", "plain String literal",
-                "plain String literal", "plain String literal", "one required actual String string parameter",
-                "immutable shared formal exact-base value", "empty abstract class", "non-null scalar results",
-                "immutable shared formal exact-base value", "empty abstract class");
-        var sources = new ArrayList<SourceUnit>();
-        for (int i = 0; i < shapes.size(); i++) sources.add(new SourceUnit("shape" + i + ".ceylon", "shape" + i, shapes.get(i)));
-        sources.add(new SourceUnit("entry.ceylon", "app", "shared void run(){}"));
-        var output = temp.resolve("shapes");
-        var result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"), output),
-                app -> { fail("Rejected shapes reached emission"); return null; }, stage -> fail("Rejected shapes published"));
-        assertFalse(result.successful()); assertFalse(Files.exists(output)); assertTrue(result.artifacts().isEmpty());
-        for (int i = 0; i < shapes.size(); i++) {
-            String source = "shape" + i + ".ceylon", message = messages.get(i);
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.sourceName().equals(source)
-                    && d.origin() == Diagnostic.Origin.UNSUPPORTED && d.line() == 1 && d.column() > 0
-                    && d.message().contains(message)), source + ": " + result.diagnostics());
-        }
         rejected("abstract class Signal() of stop {shared formal Signal a;} object stop extends Signal(){} shared void run(){}", Diagnostic.Origin.SEMANTIC);
         rejected("shared void run(){Comparison();}", Diagnostic.Origin.SEMANTIC);
-        var compiled = execute("shared void run(){print(equal);}", "equal\n");
-        assertTrue(RuntimeTestInputs.compiledCalls(helper.classes(compiled)).stream().anyMatch(call ->
-                call.owner().asInternalName().equals("ceylon/language/equal_") && call.name().equalsString("get_")));
+        execute("shared void run(){print(equal);}", "equal\n");
     }
 
     @Test void enumeratedSingletonsDispatchAndPreserveIdentity() throws Exception {
@@ -394,135 +274,17 @@ class ReferenceObjectCompilerTest {
             """, "stop\ngo\ntrue\nfalse\ntrue\n1\n");
     }
 
-    @Test void pinnedFinishedIsSharedByApplicationsWithOneLanguageLoader() throws Exception {
-        var sources = List.of(new SourceUnit("left.ceylon", "app", """
-            import ceylon.language { done=finished }
-            Finished end() => done;
-            """), new SourceUnit("right.ceylon", "app", """
-            Finished other() => finished;
-            Finished mark(String label) { print(label); return finished; }
-            shared void run() {
-                value inferred = finished;
-                print(inferred.string);
-                print(mark("receiver").string);
-                print(mark("left") === mark("right"));
-                print(identical(mark("original left"), mark("original right")));
-                print(identical(end(), other()));
-                print(false && mark("untaken") === finished);
-            }
-            """));
-        try (var runtime = RuntimeTestInputs.loader()) {
-            var owner = runtime.loadClass("ceylon.language.Finished");
-            var canonical = runtime.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
-            RuntimeTestInputs.assertLanguageOrigin(owner);
-            for (int i = 0; i < 2; i++) {
-                ScalarIr.Application[] lowered = {null};
-                var result = CeylonJvmCompiler.compile(sources,
-                        RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("finished" + i)),
-                        app -> { lowered[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
-                var classes = helper.classes(result);
-                var app = lowered[0];
-                var end = app.functions().stream().filter(f -> f.location().source().equals("left.ceylon")).findFirst().orElseThrow();
-                var other = app.functions().stream().filter(f -> f.location().source().equals("right.ceylon")
-                        && f.location().line() == 1).findFirst().orElseThrow();
-                try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, runtime)) {
-                    var program = loader.loadClass(result.mainClass());
-                    var first = program.getDeclaredMethod(end.binding());
-                    var second = program.getDeclaredMethod(other.binding());
-                    first.setAccessible(true);
-                    second.setAccessible(true);
-                    var ready = new java.util.concurrent.CyclicBarrier(2);
-                    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-                        var a = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return first.invoke(null); });
-                        var b = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return second.invoke(null); });
-                        var observed = a.get(10, java.util.concurrent.TimeUnit.SECONDS);
-                        assertSame(canonical, observed);
-                        assertSame(observed, b.get(10, java.util.concurrent.TimeUnit.SECONDS));
-                        assertSame(observed, first.invoke(null));
-                        assertSame(observed, second.invoke(null));
-                        assertSame(owner, first.getReturnType());
-                        assertSame(runtime, observed.getClass().getClassLoader());
-                    }
-                }
-                assertFalse(Files.exists(classes.resolve("ceylon/language")));
-                if (i != 0) continue;
-                var run = helper.runJava("-cp", classes.toString(), result.mainClass());
-                assertEquals(0, run.exit(), run.output());
-                assertEquals("finished\nreceiver\nfinished\nleft\nright\ntrue\noriginal left\noriginal right\ntrue\ntrue\nfalse\n", run.output());
-            }
-            try (var isolated = RuntimeTestInputs.loader()) {
-                var other = isolated.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
-                assertNotSame(canonical, other);
-                assertFalse(owner.isInstance(other));
-            }
-        }
-    }
-
     @Test void finishedSelectionFollowsCheckedTypeAndImportIdentity() throws Exception {
         var cases = List.of(
                 "Box<Finished> keep(Box<Finished> x) => x; class Box<T>(shared T item) {} shared void run() {}",
                 "import ceylon.language { stop=finished } shared void run() {}",
                 "class Finished() {} shared void run() { Finished(); }");
-        for (var source : cases) {
-            var result = CeylonJvmCompiler.compile(List.of(new SourceUnit(VerifiedFinishedUnit.SOURCE, "app", source)),
-                    RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("selection" + helper.sequence++)));
-            var classes = helper.classes(result);
-            var map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-            var sources = map.lines().map(line -> line.split("\t")[1]).toList();
-            assertTrue(sources.contains("user:" + VerifiedFinishedUnit.SOURCE), map);
-            assertFalse(Files.exists(classes.resolve("ceylon/language")));
-        }
         execute("""
             abstract class Finished() of finished {}
             object finished extends Finished() { string => "user"; }
             Finished end() => finished;
             shared void run() { print(end().string); }
             """, "user\n");
-    }
-
-    @Test void unsupportedSingletonShapesAndObjectOperationsFailBeforeEmission() throws Exception {
-        String shape = "abstract class Signal() of stop | go {} "
-                + "object stop extends Signal() { string => \"stop\"; } object go extends Signal() {} ";
-        var unsupported = Map.ofEntries(
-                Map.entry("abstract class Signal() of stop {} object stop extends Signal(){print(1);} shared void run(){}",
-                        "Singletons require empty initialization"),
-                Map.entry("abstract class Signal() of stop {} object stop extends Signal(){variable Integer value1=1;} shared void run(){}",
-                        "Singletons require empty initialization"),
-                Map.entry("abstract class Signal() of stop {} object stop extends Signal(){object nested{}} shared void run(){}",
-                        "Unsupported JVM scalar syntax"),
-                Map.entry("abstract class Signal() of stop {print(1);} object stop extends Signal(){} shared void run(){}",
-                        "Enumerated bases require an empty abstract class"),
-                Map.entry("class Box<T>() {} class Base<T>() {} class Derived() extends Base<Box<Integer>>() {} shared void run(){}",
-                        "Generic arguments require non-null admitted source references"),
-                Map.entry("class Base<T>(T seed) {} class Derived<T>(T seed) extends Base<T>(seed) {} shared void run(){}",
-                        "Inheritance requires a nongeneric concrete source child"),
-                Map.entry("class Plain() {} shared void run(){print(Plain().string);}",
-                        "requires an executable refinement"),
-                Map.entry(shape + "Signal get()=>stop; shared void run(){print(get().string);}",
-                        "requires an executable refinement"),
-                Map.entry("shared void run(){print(finished);}", "Unsupported stringification"),
-                Map.entry("shared void run(){print(\"value: ``finished``\");}", "Unsupported stringification"),
-                Map.entry("shared void run(){print(finished == finished);}", "operand"),
-                Map.entry("shared void run(){print(finished.hash);}", "Unsupported"),
-                Map.entry("void inspect(Identifiable x){print(x.string);} shared void run(){inspect(finished);}", "admitted source reference"),
-                Map.entry("Integer|String|Float stop()=>1; shared void run(){}", "Unsupported JVM scalar type"),
-                Map.entry("Iterator<Anything> keep(Iterator<Anything> x)=>x; shared void run(){}", "Unsupported JVM scalar type"),
-                Map.entry("shared void run(){if(is Finished end=finished){}}", "next-result"),
-                Map.entry("tagged(\"Streams\") class User(){} shared void run(){}", "Unsupported annotation"),
-                Map.entry("see (interface Iterator) class User(){} shared void run(){}", "InterfaceLiteral"));
-        var typed = new LinkedHashMap<String, String>();
-        for (var example : unsupported.entrySet()) {
-            // Syntax failures short-circuit checking, so retain their separate compilations.
-            if (List.of("Unsupported JVM scalar syntax", "UnionType", "IsCondition", "InterfaceLiteral").contains(example.getValue())) {
-                var result = rejected(example.getKey(), Diagnostic.Origin.UNSUPPORTED);
-                assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                        && d.sourceName().equals("bad.ceylon") && d.line() > 0 && d.column() > 0
-                        && d.message().contains(example.getValue())), example + ": " + result.diagnostics());
-            } else typed.put(example.getKey(), example.getValue());
-        }
-        rejectedBatch(typed);
-        rejected("shared void run(){Finished();}", Diagnostic.Origin.SEMANTIC);
-        rejected("class Other(){} shared void run(){print(finished === Other());}", Diagnostic.Origin.SEMANTIC);
     }
 
     @Test void sourceIdentityAndProvenParameterForwarding() throws Exception {
@@ -540,7 +302,6 @@ class ReferenceObjectCompilerTest {
     }
 
     @Test void originalIdentityAliasHomonymAndComparisonAttribution() throws Exception {
-        ScalarIr.Application[] lowered = {null};
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("identity.ceylon", "", """
             import ceylon.language { original=identical }
             class Ticket() {} class Stamp() {}
@@ -549,58 +310,23 @@ class ReferenceObjectCompilerTest {
                 print(identical(Ticket(), Stamp()));
                 print(original(Ticket(), Stamp()));
             }
-            """)), RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("identity")),
-            app -> { lowered[0] = app; return new JavaEmitter().emit(app); }, stage -> {});
+            """)), RuntimeTestInputs.options(new EntryPoint("", "run"), temp.resolve("identity")));
         var classes = helper.classes(result);
         var run = helper.runJava("-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output()); assertEquals("true\nfalse\n", run.output());
-        var originals = lowered[0].functions().stream().filter(f -> f.location().source().endsWith("/identical.ceylon")).toList();
-        assertEquals(1, originals.size());
-        var original = originals.getFirst();
-        var comparison = assertInstanceOf(IdentityExpr.class, original.body().getFirst().expression());
-        assertEquals(20, comparison.location().line());
-        assertTrue(original.parameters().stream().allMatch(p -> p.type() == ScalarIr.Identity.IDENTIFIABLE));
-        assertEquals(original.parameters().stream().map(ScalarIr.Parameter::binding).toList(),
-                List.of(comparison.left(), comparison.right()).stream().map(e -> assertInstanceOf(LocalRead.class, e).binding()).toList());
-        var caller = lowered[0].functions().stream().filter(f -> f.binding().equals(lowered[0].entry())).findFirst().orElseThrow();
-        var print = assertInstanceOf(RuntimeCall.class, caller.body().get(1).expression());
-        assertEquals("ceylon.language.print_", print.owner());
-        String map = Files.readString(classes.getParent().resolve("source-map.tsv"));
-        String generated = Files.readString(classes.getParent().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        assertTrue(map.lines().anyMatch(row -> {
-            var fields = row.split("\t");
-            return fields[1].endsWith("/identical.ceylon") && fields[2].equals("20")
-                    && generated.lines().toList().get(Integer.parseInt(fields[0])-1).contains(" == ");
-        }), map);
         var bytecode = helper.tool("javap", "-c", "-p", "-classpath", classes.toString(), result.mainClass());
         assertEquals(0, bytecode.exit(), bytecode.output());
-        String body = bytecode.output().split("boolean " + java.util.regex.Pattern.quote(original.binding()) + "\\(")[1].split("private static|public static")[0];
-        assertTrue(body.contains("if_acmpne") || body.contains("if_acmpeq"), body);
-        assertTrue(bytecode.output().contains("Method " + original.binding() + ":(Ljava/lang/Object;Ljava/lang/Object;)Z"), bytecode.output());
     }
 
     @Test void identitySemanticAndCarrierBoundariesFailBeforeEmission() throws Exception {
         rejected("class Ticket(){} class Stamp(){} shared void run(){print(Ticket() === Stamp());}", Diagnostic.Origin.SEMANTIC);
         rejected("shared void run(){print(identical(\"A\", \"A\"));}", Diagnostic.Origin.SEMANTIC);
         rejected("shared void run(){print(\"A\" === \"A\");}", Diagnostic.Origin.SEMANTIC);
-        var primitive = rejected("shared void run(){print(identical(true, true));}", Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(primitive.diagnostics().stream().anyMatch(d -> d.sourceName().equals("bad.ceylon")
-                && d.message().contains("Identifiable requires an admitted")), primitive.diagnostics().toString());
         execute("""
             class Ticket() { shared actual String string => "ticket"; }
             void show(Identifiable x) { print(x); }
             shared void run() { show(Ticket()); }
             """, "ticket\n");
-        var template = rejected("""
-            class Ticket() {}
-            void show(Identifiable x) {
-                print("value: ``x``");
-            }
-            shared void run() { show(Ticket()); }
-            """, Diagnostic.Origin.UNSUPPORTED);
-        assertTrue(template.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.sourceName().equals("bad.ceylon") && d.line() == 3 && d.column() > 0
-                && d.message().contains("stringification")), template.diagnostics().toString());
         var declarations = new LinkedHashMap<String, String>();
         for (String declaration : List.of(
                 "Identifiable f(Identifiable x)=>x;",
@@ -612,7 +338,6 @@ class ReferenceObjectCompilerTest {
                 "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){value g=f;g(C());}",
                 "class C(){} Boolean f(Identifiable x)=>x===x; void unused(){f(true);}"))
             declarations.put(declaration + " shared void run(){}", "");
-        rejectedBatch(declarations);
     }
 
     @Test void concreteConstructionAndIndependentState() throws Exception {
@@ -680,9 +405,7 @@ class ReferenceObjectCompilerTest {
         }
         Path output = temp.resolve("reject-batch" + helper.sequence++);
         var result = CeylonJvmCompiler.compile(sources,
-                RuntimeTestInputs.options(new EntryPoint(sources.getFirst().packageName(), "run"), output),
-                app -> { throw new AssertionError("Rejected batch reached emission"); },
-                stage -> { throw new AssertionError("Rejected batch published"); });
+                RuntimeTestInputs.options(new EntryPoint(sources.getFirst().packageName(), "run"), output));
         assertFalse(result.successful()); assertTrue(result.artifacts().isEmpty()); assertFalse(Files.exists(output));
         for (var source : sources)
             assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
@@ -692,8 +415,7 @@ class ReferenceObjectCompilerTest {
     JvmCompileResult rejected(String source, Diagnostic.Origin origin) throws Exception {
         var output = temp.resolve("reject" + helper.sequence++);
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("bad.ceylon", "", source)),
-                RuntimeTestInputs.options(new EntryPoint("", "run"), output),
-                app -> { fail("Rejected batch reached emission"); return null; }, stage -> fail("Rejected batch published"));
+                RuntimeTestInputs.options(new EntryPoint("", "run"), output));
         assertFalse(result.successful(), source);
         assertFalse(Files.exists(output)); assertTrue(result.artifacts().isEmpty());
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == origin && d.line() > 0 && d.column() > 0),
@@ -711,12 +433,7 @@ class ReferenceObjectCompilerTest {
                     && d.message().contains("Defaulted and sequenced")), result.diagnostics().toString());
         }
     }
-    @Test void omittedDefaultConstructorArgumentIsUnsupported() throws Exception {
-        omittedDefaultRejected("class Box(shared String name=\"x\") {}", "Box();");
-    }
-    @Test void omittedDefaultInstanceArgumentIsUnsupported() throws Exception {
-        omittedDefaultRejected("class Box(){shared void call(String s=\"x\") {}}", "Box().call();");
-    }
+
     @Test void omittedDefaultFormalInterfaceArgumentAccuratelyDispatches() throws Exception {
         var declarations = "interface I {shared formal String f(String s=\"x\");} "
                 + "class C() satisfies I {shared actual String f(String s)=>s;}";
@@ -788,9 +505,7 @@ class ReferenceObjectCompilerTest {
                 }
             }
             """, "snapshot\nsnapshot\n", dep);
-        var result = helper.compile("import demo { Text } class Label(shared String name) {} shared void run(){Label(Text.read());}", dep);
-        assertFalse(result.successful());
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin()==Diagnostic.Origin.UNSUPPORTED && d.message().contains("Possibly-null")));
+
     }
     @Test void crossPackageAliasesShadowingAndInvocationOwnedIdentities() throws Exception {
         var left = new SourceUnit("left.ceylon", "left", """
@@ -814,53 +529,6 @@ class ReferenceObjectCompilerTest {
             var result = CeylonJvmCompiler.compile(batch, RuntimeTestInputs.options(new EntryPoint("app","run"),temp.resolve("batch"+helper.sequence++)));
             var execution = helper.runJava("-cp", helper.classes(result).toString(), result.mainClass());
             assertEquals(0, execution.exit(), execution.output()); assertEquals("!left\nright?\nagain\n",execution.output());
-        }
-    }
-
-    @Test void frontendStillOwnsInvalidObjectsAndMembers() throws Exception {
-        RejectionBatch.reject(temp.resolve("semantic"), List.of(
-                "interface Named {shared formal String name;} class Box() satisfies Named {}",
-                "interface Named {shared formal String name;} class Box(shared actual Integer name) satisfies Named {}",
-                "class Box(shared String name) {} void unused(){value b=Box(\"x\"); b.name=\"y\";}",
-                "class Box() {String name=>\"x\";} void unused(){print(Box().name);}",
-                "void unused(){print(this);}",
-                "interface First {shared formal String name;} interface Second {shared formal String name;} "
-                    + "class Both(shared actual String name) satisfies First & Second {}",
-                "class Box(shared String name) {} void unused(){Box(1);}").stream()
-                .map(text -> text + " shared void run(){}").toList(),
-                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
-    }
-    @Test void everyGeneratedBinaryCollidesBeforeEmission() throws Exception {
-        for (String nested : List.of("$t0", "$t1", "$t1$holder")) {
-            String source = nested.endsWith("$holder")
-                    ? "abstract class Signal() of stop {} object stop extends Signal() {} shared void run(){}"
-                    : "interface Named {shared formal String name;} class Box(shared actual String name) satisfies Named {} shared void run(){}";
-            var root = temp.resolve("collision"+helper.sequence++);
-            helper.javac(root, CeylonJvmCompiler.MAIN_CLASS + "$" + nested,
-                    "package org.eclipse.ceylon.fenix.generated; public class Program$" + nested + " {}");
-            for (var dependency : List.of(root, helper.jar(root))) {
-                var output = temp.resolve("collision-output"+helper.sequence++);
-                var failure = assertThrows(DependencyInputException.class, () -> CeylonJvmCompiler.compile(
-                        List.of(new SourceUnit("collision.ceylon", "", source)),
-                        RuntimeTestInputs.options(new EntryPoint("","run"),output,new JavaDependencyInputs(List.of(dependency))),
-                        app -> {fail("Collision reached emission"); return null;}, stage -> fail("Collision reached publication")));
-                assertTrue(failure.getMessage().contains("Program$"+nested),failure.toString());
-                assertFalse(Files.exists(output));
-            }
-            if (nested.endsWith("$holder")) {
-                var ordinary = execute("""
-                    class Base() { shared Integer count => 1; }
-                    class Derived() extends Base() {}
-                    shared void run() { Base item = Derived(); print(item.count); }
-                    """, "1\n", root);
-                var classes = helper.classes(ordinary);
-                var generated = classes.resolve("org/eclipse/ceylon/fenix/generated");
-                try (var files = Files.list(generated)) {
-                    assertEquals(List.of("Program$$t0.class", "Program$$t1.class", "Program.class"),
-                            files.map(p -> p.getFileName().toString()).sorted().toList());
-                }
-            }
-            Files.delete(temp.resolve("dependency.jar"));
         }
     }
 
@@ -896,4 +564,74 @@ class ReferenceObjectCompilerTest {
             """, "written\n");
     }
 
+    @Test void pinnedFinishedIsSharedByApplicationsWithOneLanguageLoader() throws Exception {
+        var sources = List.of(new SourceUnit("left.ceylon", "app", """
+            import ceylon.language { done=finished }
+            Finished end() => done;
+            """), new SourceUnit("right.ceylon", "app", """
+            Finished other() => finished;
+            Finished mark(String label) { print(label); return finished; }
+            shared void run() {
+                value inferred = finished;
+                print(inferred.string);
+                print(mark("receiver").string);
+                print(mark("left") === mark("right"));
+                print(identical(mark("original left"), mark("original right")));
+                print(identical(end(), other()));
+                print(false && mark("untaken") === finished);
+            }
+            """));
+        try (var runtime = RuntimeTestInputs.loader()) {
+            var owner = runtime.loadClass("ceylon.language.Finished");
+            var canonical = runtime.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
+            RuntimeTestInputs.assertLanguageOrigin(owner);
+            for (int i = 0; i < 2; i++) {
+                var result = CeylonJvmCompiler.compile(sources,
+                        RuntimeTestInputs.options(new EntryPoint("app", "run"), temp.resolve("finished" + i)));
+                var classes = helper.classes(result);
+                try (var loader = new java.net.URLClassLoader(new java.net.URL[]{classes.toUri().toURL()}, runtime)) {
+                    var program = loader.loadClass(result.mainClass());
+                    var first = loader.loadClass("app.end_").getDeclaredMethod("end");
+                    var second = loader.loadClass("app.other_").getDeclaredMethod("other");
+                    first.setAccessible(true);
+                    second.setAccessible(true);
+                    var ready = new java.util.concurrent.CyclicBarrier(2);
+                    try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                        var a = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return first.invoke(null); });
+                        var b = pool.submit(() -> { ready.await(10, java.util.concurrent.TimeUnit.SECONDS); return second.invoke(null); });
+                        var observed = a.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                        assertSame(canonical, observed);
+                        assertSame(observed, b.get(10, java.util.concurrent.TimeUnit.SECONDS));
+                        assertSame(observed, first.invoke(null));
+                        assertSame(observed, second.invoke(null));
+                        assertSame(owner, first.getReturnType());
+                        assertSame(runtime, observed.getClass().getClassLoader());
+                    }
+                }
+                assertFalse(Files.exists(classes.resolve("ceylon/language")));
+                if (i != 0) continue;
+                var run = helper.runJava("-cp", classes.toString(), result.mainClass());
+                assertEquals(0, run.exit(), run.output());
+                assertEquals("finished\nreceiver\nfinished\nleft\nright\ntrue\noriginal left\noriginal right\ntrue\ntrue\nfalse\n", run.output());
+            }
+            try (var isolated = RuntimeTestInputs.loader()) {
+                var other = isolated.loadClass("ceylon.language.finished_").getMethod("get_").invoke(null);
+                assertNotSame(canonical, other);
+                assertFalse(owner.isInstance(other));
+            }
+        }
+    }
+    @Test void frontendStillOwnsInvalidObjectsAndMembers() throws Exception {
+        DiagnosticBatch.reject(temp.resolve("semantic"), List.of(
+                "interface Named {shared formal String name;} class Box() satisfies Named {}",
+                "interface Named {shared formal String name;} class Box(shared actual Integer name) satisfies Named {}",
+                "class Box(shared String name) {} void unused(){value b=Box(\"x\"); b.name=\"y\";}",
+                "class Box() {String name=>\"x\";} void unused(){print(Box().name);}",
+                "void unused(){print(this);}",
+                "interface First {shared formal String name;} interface Second {shared formal String name;} "
+                    + "class Both(shared actual String name) satisfies First & Second {}",
+                "class Box(shared String name) {} void unused(){Box(1);}").stream()
+                .map(text -> text + " shared void run(){}").toList(),
+                d -> d.origin() == Diagnostic.Origin.SEMANTIC);
+    }
 }

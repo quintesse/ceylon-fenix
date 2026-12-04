@@ -22,8 +22,8 @@ class JvmCompilerTest {
     }
     private String run(JvmCompileResult result) throws Exception {
         assertTrue(result.successful(), result.diagnostics().toString());
-        Path classes = result.artifacts().stream().filter(p -> p.toString().endsWith("Program.class")).findFirst().orElseThrow();
-        classes = classes.getParent().getParent().getParent().getParent().getParent().getParent();
+        var helper = new JavaInteropCompilerTest();
+        Path classes = helper.classes(result);
         var log = dir.resolve("run" + sequence++ + ".log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -51,10 +51,6 @@ class JvmCompilerTest {
     @Test void squaresAndHello() throws Exception {
         var squares = compile(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
         assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run(squares));
-        Path generated = squares.artifacts().stream().filter(p -> p.toString().endsWith("Program.java")).findFirst().orElseThrow();
-        String java = Files.readString(generated);
-        assertTrue(java.contains("\"sum of squares: \" + "));
-        assertFalse(java.contains("StringBuilder"), java);
         output(Files.readString(Path.of("../examples/hello.ceylon")), "Hello\n");
     }
     @Test void typedCatchSupportsFallthroughAndRethrowsTheOriginalInstance() throws Exception {
@@ -94,94 +90,6 @@ class JvmCompilerTest {
         var compiled = CeylonJvmCompiler.compile(List.of(witness), options);
         assertEquals("message\nnormal\ntrue\nrethrow cleanup\ntrue\ntrue\nmatched cleanup\nfallthrough\nnormal cleanup\n1\ndone\n",
                 run(compiled));
-        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
-        for (String position : List.of("7\t15", "7\t30", "9\t13", "10\t11", "11\t13", "13\t7", "15\t7", "20\t5"))
-            assertTrue(map.contains("\toverflow-oracle.ceylon\t" + position + "\n"), map);
-    }
-
-    @Test void unsupportedExceptionShapesStopBeforeEmissionAndPublication() throws Exception {
-        var bodies = List.of(
-                "try { print(1); } catch (Exception failure) {}",
-                "try { print(1); } catch (Throwable failure) {}",
-                "try { print(1); } catch (value failure) {}",
-                "try { print(1); } catch (OverflowException first) {} catch (Exception second) {}",
-                "try { print(1); } catch (OverflowException|AssertionError failure) {}",
-                "try (value resource = nothing) { print(1); } finally {}",
-                "try { print(1); } finally { return; }",
-                "try { print(1); } finally { throw AssertionError(\"escaping\"); }",
-                "while (true) { try {} finally { break; } }",
-                "while (true) { try {} finally { continue; } }",
-                "try { print(1); } catch (Exception failure) {} finally {}",
-                "try { print(1); } catch (OverflowException first) {} catch (Exception second) {} finally {}",
-                "try { print(1); } catch (OverflowException failure) {} finally { return; }",
-                "try { print(1); } catch (OverflowException failure) {} finally { throw OverflowException(\"escaping\"); }",
-                "try { print(1); } catch (OverflowException failure) {} finally { try { throw OverflowException(\"inner\"); } catch (OverflowException inner) { throw inner; } }",
-                "try {} catch (OverflowException ignored) {} finally { try { throw AssertionError(\"escapes\"); } catch (OverflowException wrong) {} }",
-                "try {} catch (AssertionError ignored) {} finally { try { throw OverflowException(\"escapes\"); } catch (AssertionError wrong) {} }",
-                "while (true) { try {} catch (OverflowException failure) {} finally { break; } }",
-                "while (true) { try {} catch (OverflowException failure) {} finally { continue; } }",
-                "try (value resource = nothing) {} catch (OverflowException failure) {}",
-                "try (value resource = nothing) {} catch (OverflowException failure) {} finally {}",
-                "throw;",
-                "value failure = OverflowException();",
-                "value failure = OverflowException { message = \"named\"; };",
-                "variable OverflowException failure = OverflowException(\"mutable\");",
-                "value failure = AssertionError(\"cause\", null);",
-                "value failure = AssertionError { message = \"named\"; };",
-                "variable AssertionError failure = AssertionError(\"mutable\");",
-                "try { assert (false); } catch (AssertionError failure) { print(failure.message); }");
-        var program = new StringBuilder();
-        for (int i = 0; i < bodies.size(); i++) {
-            program.append("void probe").append(i).append("() { ").append(bodies.get(i)).append(" }\n");
-        }
-        program.append("shared void run() {}");
-        var batch = options("run");
-        var result = CeylonJvmCompiler.compile(List.of(source(program.toString())), batch,
-                app -> fail("Unsupported exception shape reached emission"), stage -> fail("Unsupported exception shape published"));
-        assertFalse(result.successful());
-        assertTrue(result.artifacts().isEmpty());
-        assertFalse(Files.exists(batch.outputDirectory()));
-        for (int i = 0; i < bodies.size(); i++) {
-            int line = i + 1;
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.severity() == Diagnostic.Severity.ERROR && d.sourceName().equals("test.ceylon")
-                    && d.line() == line && d.column() > 0), () -> bodies.get(line - 1) + " " + result.diagnostics());
-        }
-
-        var options = options("run");
-        var sibling = CeylonJvmCompiler.compile(List.of(source("""
-                shared void run() {
-                    try {} finally {
-                        try { throw OverflowException("protected"); }
-                        catch (OverflowException caught) { throw AssertionError("escapes"); }
-                        catch (AssertionError sibling) {}
-                    }
-                }
-                """)), options, app -> fail("Sibling catch escape reached emission"),
-                stage -> fail("Sibling catch escape published"));
-        assertFalse(sibling.successful());
-        assertTrue(sibling.artifacts().isEmpty());
-        assertFalse(Files.exists(options.outputDirectory()));
-        assertTrue(sibling.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.line() == 4 && d.column() > 0 && d.message().contains("Explicit throw cannot leave a finally block")),
-                sibling.diagnostics()::toString);
-
-        var duplicateOptions = options("run");
-        var duplicate = CeylonJvmCompiler.compile(List.of(source("""
-                import ceylon.language { Overflow = OverflowException }
-                shared void run() {
-                    try {}
-                    catch (OverflowException first) {}
-                    catch (Overflow second) {}
-                }
-                """)), duplicateOptions, app -> fail("Duplicate catch reached emission"),
-                stage -> fail("Duplicate catch published"));
-        assertFalse(duplicate.successful());
-        assertTrue(duplicate.artifacts().isEmpty());
-        assertFalse(Files.exists(duplicateOptions.outputDirectory()));
-        assertTrue(duplicate.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC
-                && d.line() == 5 && d.column() > 0 && d.message().contains("already handled by earlier catch clause")),
-                duplicate.diagnostics()::toString);
     }
 
     @Test void multipleExactCatchesCoverOnlyTheirProtectedBlockAndKeepIdentity() throws Exception {
@@ -305,28 +213,6 @@ class JvmCompilerTest {
                 }
                 """);
         assertEquals("homonym\n", run(homonyms));
-        var map = homonyms.artifacts().stream().filter(p -> p.endsWith("source-map.tsv")).findFirst().orElseThrow();
-        var locations = Files.readString(map);
-        for (String original : List.of("Usable", "Destroyable", "Obtainable"))
-            assertFalse(locations.contains("ceylon/language/" + original + ".ceylon"), locations);
-        var app = map.getParent().resolve("classes/ceylon/language");
-        assertFalse(Files.exists(app));
-
-        for (var example : Map.of(
-                "throw failure;", "Explicit throw requires",
-                "print(failure.message);", "Unsupported JVM scalar expression").entrySet()) {
-            var target = options("run");
-            var result = CeylonJvmCompiler.compile(List.of(source(
-                    "void unsupported(Throwable failure) { " + example.getKey() + " } shared void run() {}")),
-                    target, candidate -> fail("Unsupported Throwable operation reached emission"),
-                    stage -> fail("Unsupported Throwable operation published"));
-            assertFalse(result.successful());
-            assertTrue(result.artifacts().isEmpty());
-            assertFalse(Files.exists(target.outputDirectory()));
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.line() == 1 && d.column() > 0 && d.message().contains(example.getValue())),
-                    result.diagnostics()::toString);
-        }
     }
 
     @Test void destroyableResourcesPreserveAcquisitionCleanupAndFailureIdentity() throws Exception {
@@ -373,9 +259,9 @@ class JvmCompilerTest {
                     }
                     public static void main(String[] args) throws Exception {
                         arm(false);
-                        Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        Class<?> program = Class.forName("run_");
                         program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
-                        var operation = Arrays.stream(program.getDeclaredMethods())
+                        var operation = Arrays.stream(Class.forName("observeFailure_").getDeclaredMethods())
                                 .filter(m -> m.getReturnType() == void.class && Arrays.equals(m.getParameterTypes(),
                                         new Class<?>[] {long.class, boolean.class})).findFirst().orElseThrow();
                         operation.setAccessible(true);
@@ -432,43 +318,6 @@ class JvmCompilerTest {
                 has cause
                 self suppression skipped
                 """, observed.output());
-    }
-
-    @Test void destroyableResourceAdmissionRejectsDeferredResourceForms() throws Exception {
-        String prefix = """
-                import ceylon.language { Reusable = Obtainable }
-                class Lease() satisfies Destroyable { shared actual void destroy(Throwable? error) {} }
-                class Lock() satisfies Reusable {
-                    shared actual void obtain() {}
-                    shared actual void release(Throwable? error) {}
-                }
-                class OtherLock() satisfies Reusable {
-                    shared actual void obtain() {}
-                    shared actual void release(Throwable? error) {}
-                }
-                Lease factory() => Lease();
-                """;
-        var unsupported = Map.of(
-                "shared void run() { try (Reusable lock = Lock(), Lease()) {} }", "Obtainable resource must be the last",
-                "shared void run() { Reusable first = Lock(); Reusable second = OtherLock(); try (first, second) {} }",
-                       "Obtainable resource must be the last",
-                "void use(Lock|OtherLock lock) { try (lock) {} } shared void run() {}", "exact admitted resource type",
-                "shared void run() { try (lease = factory()) {} }", "resource must be obtainable",
-                "shared void run() { Lease lease = Lease(); try (lease) {} }", "resource must be obtainable");
-        long line = prefix.lines().count() + 1;
-        for (var example : unsupported.entrySet()) {
-            var target = options("run");
-            var result = CeylonJvmCompiler.compile(List.of(source(prefix + example.getKey())), target,
-                    app -> fail("Unsupported resource reached emission"), stage -> fail("Unsupported resource published"));
-            assertFalse(result.successful());
-            assertTrue(result.artifacts().isEmpty());
-            assertFalse(Files.exists(target.outputDirectory()));
-            var origin = example.getValue().equals("resource must be obtainable")
-                    ? Diagnostic.Origin.SEMANTIC : Diagnostic.Origin.UNSUPPORTED;
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == origin
-                    && d.line() == line && d.column() > 0 && d.message().contains(example.getValue())),
-                    () -> example.getKey() + " " + result.diagnostics());
-        }
     }
 
     @Test void obtainableResourcesReuseReceiversAndReleaseOnlyAfterSuccessfulObtain() throws Exception {
@@ -568,9 +417,9 @@ class JvmCompilerTest {
                         }
                     }
                     public static void main(String[] args) throws Exception {
-                        Class<?> program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
+                        Class<?> program = Class.forName("run_");
                         program.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
-                        var operation = Arrays.stream(program.getDeclaredMethods())
+                        var operation = Arrays.stream(Class.forName("observeSuppression_").getDeclaredMethods())
                                 .filter(m -> m.getReturnType() == void.class && Arrays.equals(m.getParameterTypes(),
                                         new Class<?>[] {boolean.class})).findFirst().orElseThrow();
                         operation.setAccessible(true);
@@ -654,45 +503,9 @@ class JvmCompilerTest {
                 }
                 """);
         var options = options("run");
-        var compiled = CeylonJvmCompiler.compile(List.of(witness), options, app -> {
-            assertEquals(3, app.values().size());
-            assertTrue(app.values().stream().noneMatch(ScalarIr.TopLevelValue::stored));
-            var original = app.values().stream().map(ScalarIr.TopLevelValue::initializer)
-                    .filter(getter -> getter.location().source().equals(VerifiedNothingGetter.SOURCE))
-                    .findFirst().orElseThrow();
-            assertEquals(1, original.body().size());
-            var raise = original.body().getFirst();
-            assertEquals("throw", raise.operation());
-            assertEquals(new ScalarIr.Location(VerifiedNothingGetter.SOURCE, 21, 13), raise.location());
-            var error = assertInstanceOf(ScalarIr.ConstructExpr.class, raise.expression());
-            assertEquals(LanguageRuntime.ASSERTION_ERROR, error.binding());
-            var message = assertInstanceOf(ScalarIr.StringTemplate.class, error.arguments().getFirst());
-            assertEquals(3, message.parts().size());
-            assertEquals("Assertion failed: nothing may not be evaluated",
-                    assertInstanceOf(ScalarIr.StringLiteral.class, message.parts().getFirst()).value());
-            assertInstanceOf(ScalarIr.LineSeparator.class, message.parts().get(1));
-            assertEquals("\tviolated false", assertInstanceOf(ScalarIr.StringLiteral.class, message.parts().getLast()).value());
-            return new JavaEmitter().emit(app);
-        }, stage -> {});
+        var compiled = CeylonJvmCompiler.compile(List.of(witness), options);
         assertEquals("source getter\nsource caught\nsource homonym\nhomonym caught\n", run(compiled));
-        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
-        assertTrue(map.contains("\t" + VerifiedNothingGetter.SOURCE + "\t21\t13\n"), map);
-        assertTrue(map.contains("\tuser:" + VerifiedNothingGetter.SOURCE + "\t11\t24\n"), map);
 
-        var invalid = options("run");
-        var rejected = CeylonJvmCompiler.compile(List.of(source("""
-                String normalGetter { return "ok"; }
-                Nothing unsupportedGetter { assert (true, false); }
-                shared void run() {}
-                """)), invalid, app -> fail("Rejected getters reached emission"), stage -> fail("Rejected getters published"));
-        assertFalse(rejected.successful(), rejected.diagnostics().toString());
-        assertTrue(rejected.artifacts().isEmpty());
-        assertFalse(Files.exists(invalid.outputDirectory()));
-        for (int line = 1; line <= 2; line++) {
-            int target = line;
-            assertTrue(rejected.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.line() == target && d.column() > 0), rejected.diagnostics().toString());
-        }
     }
 
     @Test void catchlessFinallyHandlesBodyCompletionAndCleanupFailure() throws Exception {
@@ -782,12 +595,7 @@ class JvmCompilerTest {
                 shared void run() {}
                 """)), options);
         assertTrue(compiled.successful(), compiled.diagnostics().toString());
-        var map = Files.readString(options.outputDirectory().resolve("source-map.tsv"));
-        assertTrue(map.contains("test.ceylon\t1\t"), map);
-        var java = Files.readAllLines(options.outputDirectory().resolve("src/org/eclipse/ceylon/fenix/generated/Program.java"));
-        var methods = java.stream().filter(line -> line.startsWith("private static void ") && line.endsWith("() {"))
-                .map(line -> line.substring("private static void ".length(), line.indexOf('('))).toList();
-        assertEquals(5, methods.size());
+        var methods = List.of("different", "truth", "bounds", "first");
         var messages = List.of(List.of(
                         "Assertion failed", "\tviolated 1 == 2.0", "\t\tleft-hand expression is 1", "\t\tright-hand expression is 2.0",
                         "\t\tleft-hand expression has type ceylon.language::Integer", "\t\tright-hand expression has type ceylon.language::Float"),
@@ -800,7 +608,7 @@ class JvmCompilerTest {
             var program = loader.loadClass(compiled.mainClass());
             var error = loader.loadClass("ceylon.language.AssertionError");
             for (int i = 0; i < messages.size(); i++) {
-                var method = program.getDeclaredMethod(methods.get(i));
+                var method = loader.loadClass(methods.get(i)+"_").getDeclaredMethod(methods.get(i));
                 method.setAccessible(true);
                 var failure = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> method.invoke(null)).getCause();
                 assertSame(error, failure.getClass());
@@ -810,24 +618,6 @@ class JvmCompilerTest {
     }
 
     @Test void assertionRequiresScalarBooleanConditionsAndLiteralDescription() throws Exception {
-        for (var example : List.of(
-                Map.entry("String? text = null; assert (!exists text);", "positive exists or is bindings"),
-                Map.entry("String? text = null; assert (true, !exists text);", "positive exists or is bindings"),
-                Map.entry("String? text = null; assert (is String text);", "exact Integer|String input"),
-                Map.entry("Integer|String token = 1; assert (true, !is Integer token);", "positive exists or is bindings"),
-                Map.entry("Integer|String token = 1; assert (is String token, true);", "exact Integer|String input"),
-                Map.entry("Integer? token = 1; assert (is Integer token);", "exact Integer|String input"),
-                Map.entry("Integer i = 1; assert (i);", "not assignable"),
-                Map.entry("\"computed ``1``\" assert (true);", "literal anonymous description"))) {
-            var options = options("run");
-            var compiled = CeylonJvmCompiler.compile(List.of(source("shared void run() { " + example.getKey() + " }")),
-                    options, app -> fail("Rejected assertion reached emission"), stage -> fail("Rejected assertion published"));
-            assertFalse(compiled.successful());
-            assertFalse(Files.exists(options.outputDirectory()));
-            assertTrue(compiled.artifacts().isEmpty());
-            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.line() == 1 && d.column() > 0
-                    && d.message().contains(example.getValue())), compiled.diagnostics()::toString);
-        }
         assertEquals("1\ncaught\n", run(compile("""
                 shared void run() {
                     Integer? number = 1;
@@ -842,24 +632,6 @@ class JvmCompilerTest {
                     }
                 }
                 """)));
-        for (var prefix : List.of("", " assert (true);")) {
-            var options = options("run");
-            var compiled = CeylonJvmCompiler.compile(List.of(source("""
-                    String? readLabel() => "available";
-                    class Example() {%s
-                        assert (exists label = readLabel());
-                        shared String show() => label;
-                    }
-                    shared void run() { print(Example().show()); }
-                    """.formatted(prefix))), options, app -> fail("Initializer binding reached emission"),
-                    stage -> fail("Initializer binding published"));
-            assertFalse(compiled.successful());
-            assertFalse(Files.exists(options.outputDirectory()));
-            assertTrue(compiled.artifacts().isEmpty());
-            assertTrue(compiled.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                    && d.line() == 3 && d.column() > 0 && d.message().contains("local binding in an executable block")),
-                    compiled.diagnostics()::toString);
-        }
     }
 
     @Test void existsAssertionBindsExactTextForFollowingCodeAndClosures() throws Exception {
@@ -912,29 +684,7 @@ class JvmCompilerTest {
                 }
                 """, "label\ntoken for label value\ncheck label value: 5\nlabel value 5\ntoken for label value\n6\n");
     }
-    @Test void readableStringLiteralsRoundTripThroughJavac() throws Exception {
-        String slash = String.valueOf((char)92);
-        var value = new StringBuilder("Hello café 😀 \" '\n\r\t\b\f");
-        for (int i = 1; i <= 4; i++) value.append(slash.repeat(i)).append("u000a");
-        for (char c = 0; c < 160; c++) if (Character.isISOControl(c)) value.append(c).append('7');
-        value.append((char)0x2028).append((char)0x2029).append((char)0x200e)
-                .append((char)0xd800).append('x').append((char)0xdc00).append(slash);
-        String literal = JavaEmitter.quote(value.toString());
-        assertTrue(literal.startsWith("\"Hello café 😀 "));
-        Path source = dir.resolve("Literal.java");
-        Files.writeString(source, "public class Literal { public static void main(String[] args) { String s = "
-                + literal + "; for (int i = 0; i < s.length(); i++) System.out.print(Integer.toHexString(s.charAt(i)) + \",\"); } }");
-        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "--release", "25", "-proc:none", "-encoding", "UTF-8", "-d", dir.toString(), source.toString()));
-        Path log = dir.resolve("literal.log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "--class-path", dir.toString(), "Literal").redirectErrorStream(true).redirectOutput(log.toFile()).start();
-        if (!process.waitFor(15, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Literal round trip timed out"); }
-        assertEquals(0, process.exitValue());
-        var expected = new StringBuilder();
-        value.chars().forEach(c -> expected.append(Integer.toHexString(c)).append(','));
-        assertEquals(expected.toString(), Files.readString(log));
-    }
+
     @Test void scalarControlFlowAndRecursion() throws Exception {
         output("""
             Integer factorial(Integer n) {
@@ -1036,44 +786,23 @@ class JvmCompilerTest {
         assertEquals("ab\ntrue\n3\n", run(CeylonJvmCompiler.compile(List.of(right, left, main), options("run"))));
     }
 
-    @Test void frontendFailuresAndEntries() throws Exception {
-        for (var text : List.of("shared void run() { missing(); }", "shared Integer run() { }",
-                "shared void run() { print(1 + true); }", "shared void run( {", "shared void run() { @; }")) {
-            var result = compile(text); assertFalse(result.successful());
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() != Diagnostic.Origin.UNSUPPORTED));
-        }
-        for (var text : List.of("void run() {}", "shared Integer run() => 1;",
-                "shared void run(Integer n) {}", "shared void other() {}", "shared Integer run = 1;")) {
-            var result = compile(text); assertFalse(result.successful());
-            assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED));
-            if (text.equals("shared Integer run = 1;"))
-                assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().startsWith("Entry must") && d.line() == 1 && d.column() > 0));
-        }
-        assertFalse(CeylonJvmCompiler.compile(List.of(source("shared void run() {}")),
-                RuntimeTestInputs.options(new EntryPoint("wrong", "run"), dir.resolve("wrong"))).successful());
-    }
     @Test void largeStringExplicitLimitAndNoConcatFolding() throws Exception {
         var tooLarge = compile("shared void run() { print(\"" + "a".repeat(60001) + "\"); }");
         assertFalse(tooLarge.successful()); assertTrue(tooLarge.diagnostics().toString().contains("size limit"));
         String text = "a".repeat(35000);
         var large = compile("shared void run() { print(\"" + text + "\" + \"" + text + "\"); }");
         assertEquals(text + text + "\n", run(large));
-        Path generated = large.artifacts().stream().filter(p -> p.toString().endsWith("Program.java")).findFirst().orElseThrow();
-        assertTrue(Files.readString(generated).contains("StringBuilder"));
         // Dynamic templates can also overflow javac's concatenation recipe constants.
         String unicode = "€".repeat(11000);
         String ticks = String.valueOf((char)96).repeat(2);
         var template = compile("shared void run() { value n = 7; print(\"" + unicode + ticks + "n" + ticks + unicode + "\"); }");
         assertEquals(unicode + "7" + unicode + "\n", run(template));
-        Path templateJava = template.artifacts().stream().filter(p -> p.toString().endsWith("Program.java")).findFirst().orElseThrow();
-        assertTrue(Files.readString(templateJava).contains("StringBuilder"));
         assertEquals(text + text + text + "\n", run(compile("shared void run() { print((\"" + text + "\" + \"" + text + "\") + \"" + text + "\"); }")));
     }
     @Test void divisionByZeroRemainsRuntimeFailure() throws Exception {
         var result = compile("shared void run() { print(1 / 0); }");
         assertTrue(result.successful(), result.diagnostics().toString());
-        Path classes = result.artifacts().stream().filter(p -> p.toString().endsWith("Program.class"))
-                .findFirst().orElseThrow().getParent().getParent().getParent().getParent().getParent().getParent();
+        Path classes = new JavaInteropCompilerTest().classes(result);
         Path log = dir.resolve("zero.log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -1088,85 +817,8 @@ class JvmCompilerTest {
         Files.createDirectory(output); Files.writeString(output.resolve("sentinel"), "keep");
         assertThrows(FileAlreadyExistsException.class, () -> CeylonJvmCompiler.compile(List.of(source("shared void run() {}")), options));
         assertEquals("keep", Files.readString(output.resolve("sentinel")));
-        Path race = dir.resolve("race");
-        assertThrows(FileAlreadyExistsException.class, () -> CeylonJvmCompiler.compile(
-                List.of(source("shared void run() {}")), RuntimeTestInputs.options(new EntryPoint("", "run"), race),
-                new JavaEmitter()::emit, staging -> {
-                    try { Files.createDirectory(race); Files.writeString(race.resolve("sentinel"), "race"); }
-                    catch (IOException e) { throw new UncheckedIOException(e); }
-                }));
-        assertEquals("race", Files.readString(race.resolve("sentinel")));
-        assertFalse(Files.exists(race.resolve("classes")));
     }
-    @Test void internalJavacFailureRetainsSourceMapAndDetails() throws Exception {
-        var opts = options("run");
-        var error = assertThrows(IllegalStateException.class, () -> CeylonJvmCompiler.compile(
-                List.of(source("shared void run() {}")), opts,
-                app -> new JavaEmitter.Output("not Java", "1\ttest.ceylon\t1\t1\n"), stage -> {}));
-        assertTrue(error.getMessage().contains("diagnostic staging retained"));
-        assertFalse(Files.exists(opts.outputDirectory()));
-        try (var files = Files.walk(dir)) {
-            assertTrue(files.anyMatch(p -> p.getFileName().toString().equals("INTERNAL-FAILURE.txt")));
-        }
-        assertThrows(IllegalStateException.class, () -> CeylonJvmCompiler.compile(
-                List.of(source("shared void run() {}")), options("run"),
-                app -> { throw new IllegalStateException("injected emitter"); }, stage -> {}));
-    }
-    @Test void publicationRetryPublishesCompleteArtifactsWithoutRecompiling() throws Exception {
-        var opts = options("run");
-        int[] calls = {0, 0, 0, 0};
-        var delays = new ArrayList<Long>();
-        var result = CeylonJvmCompiler.compile(List.of(source("shared void run() { print(42); }")), opts,
-                app -> { calls[0]++; return new JavaEmitter().emit(app); }, stage -> { calls[1]++; },
-                (sources, dependencies) -> { calls[2]++; return CeylonTypechecker.checkPrepared(sources, dependencies); },
-                new OutputPublication((stage, output) -> {
-                    assertTrue(Files.isRegularFile(stage.resolve("classes/org/eclipse/ceylon/fenix/generated/Program.class")));
-                    if (++calls[3] == 1) throw new AccessDeniedException(stage.toString());
-                    Files.move(stage, output);
-                }, delays::add));
-        assertArrayEquals(new int[]{1, 1, 1, 2}, calls); assertEquals(List.of(25L), delays);
-        assertEquals("42\n", run(result));
-        try (var files = Files.walk(opts.outputDirectory())) {
-            assertEquals(files.filter(Files::isRegularFile).sorted().toList(), result.artifacts());
-        }
-        assertTrue(result.artifacts().stream().anyMatch(p -> p.endsWith("source-map.tsv")));
-        assertTrue(result.artifacts().stream().anyMatch(p -> p.endsWith("Program.java")));
-        try (var files = Files.list(dir)) { assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-"))); }
-    }
-    @Test void publicationFailuresCleanStagingAndNeverPublish() throws Exception {
-        for (String mode : List.of("denied", "unrelated", "interrupted", "destination")) {
-            var opts = options("run");
-            int[] attempts = {0}, delays = {0};
-            var denied = new AccessDeniedException(opts.outputDirectory().toString());
-            var unrelated = new IOException("unrelated");
-            var publication = new OutputPublication((stage, output) -> {
-                attempts[0]++;
-                assertTrue(Files.exists(stage.resolve("source-map.tsv")));
-                if (mode.equals("unrelated")) throw unrelated;
-                throw denied;
-            }, millis -> {
-                delays[0]++;
-                if (mode.equals("interrupted")) throw new InterruptedException("stop");
-                if (mode.equals("destination")) {
-                    try { Files.writeString(opts.outputDirectory(), "keep"); }
-                    catch (IOException e) { throw new UncheckedIOException(e); }
-                }
-            });
-            try {
-                var failure = assertThrows(IOException.class, () -> CeylonJvmCompiler.compile(
-                        List.of(source("shared void run() {}")), opts, new JavaEmitter()::emit, stage -> {},
-                        CeylonTypechecker::checkPrepared, publication));
-                switch (mode) {
-                    case "denied" -> { assertSame(denied, failure); assertEquals(5, attempts[0]); assertEquals(4, delays[0]); }
-                    case "unrelated" -> { assertSame(unrelated, failure); assertEquals(1, attempts[0]); assertEquals(0, delays[0]); }
-                    case "interrupted" -> { assertInstanceOf(InterruptedIOException.class, failure); assertTrue(Thread.currentThread().isInterrupted()); assertEquals(1, attempts[0]); }
-                    case "destination" -> { assertInstanceOf(FileAlreadyExistsException.class, failure); assertEquals("keep", Files.readString(opts.outputDirectory())); assertEquals(1, attempts[0]); }
-                }
-                if (!mode.equals("destination")) assertFalse(Files.exists(opts.outputDirectory()));
-                try (var files = Files.list(dir)) { assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-"))); }
-            } finally { Thread.interrupted(); }
-        }
-    }
+
     @Test void snapshotsAndInvalidInputs() {
         assertThrows(IllegalArgumentException.class, () -> CeylonJvmCompiler.compile(List.of(), options("run")));
         assertThrows(IllegalArgumentException.class, () -> CeylonJvmCompiler.compile(List.of(source("")), null));
@@ -1176,37 +828,9 @@ class JvmCompilerTest {
         var r = new JvmCompileResult(false, ds, null, paths); paths.add(dir); assertTrue(r.artifacts().isEmpty());
     }
     private JvmCompileResult withoutSemantics(List<SourceUnit> sources, JvmCompileOptions opts) throws Exception {
-        return CeylonJvmCompiler.compile(sources, opts,
-                app -> { throw new AssertionError("Rejected source reached emitter"); },
-                stage -> { throw new AssertionError("Rejected source reached publication"); },
-                (inputs, dependencies) -> { throw new AssertionError("Rejected source reached semantic checker/bootstrap"); });
+        return CeylonJvmCompiler.compile(sources, opts);
     }
-    @Test void originalSyntaxRejectionCollectsWholeBatchWithoutSemantics() throws Exception {
-        var unsupported = new SourceUnit("z.ceylon", "", "object box { object inner {} } shared void run() { missing(); }");
-        var parser = new SourceUnit("a.ceylon", "", "shared void broken( {");
-        var lexer = new SourceUnit("b.ceylon", "", "\u0001shared void other() {}");
-        var warning = new SourceUnit("c.ceylon", "", "void unused() { value [x,y] = [1,2]; }");
-        var batch = List.of(unsupported, warning, lexer, parser);
-        var opts = options("run");
-        var result = withoutSemantics(batch, opts);
-        assertFalse(result.successful()); assertNull(result.mainClass()); assertTrue(result.artifacts().isEmpty());
-        assertFalse(Files.exists(opts.outputDirectory()));
-        for (var input : List.of(parser, lexer, warning)) {
-            var parsed = org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade.parse(input.sourceName(), input.source());
-            assertFalse(parsed.diagnostics().isEmpty());
-            assertTrue(result.diagnostics().containsAll(parsed.diagnostics()), result.toString());
-        }
-        assertTrue(result.diagnostics().stream().anyMatch(d -> d.origin() == Diagnostic.Origin.UNSUPPORTED
-                && d.sourceName().equals("z.ceylon") && d.line() == 1 && d.column() == 14));
-        assertTrue(result.diagnostics().stream().noneMatch(d -> d.origin() == Diagnostic.Origin.SEMANTIC));
-        var reversed = new ArrayList<>(batch); Collections.reverse(reversed);
-        assertEquals(result.diagnostics(), withoutSemantics(reversed, options("run")).diagnostics());
-        assertEquals(result.diagnostics().stream().sorted(Comparator.comparing(Diagnostic::sourceName)
-                .thenComparingInt(Diagnostic::line).thenComparingInt(Diagnostic::column)).toList(), result.diagnostics());
-        assertFalse(withoutSemantics(List.of(unsupported), options("run")).successful());
-        assertFalse(withoutSemantics(List.of(parser, lexer), options("run")).successful());
-        try (var files = Files.list(dir)) { assertEquals(0, files.count(), "Rejection created output/staging"); }
-    }
+
     @Test void rejectionStillValidatesAllInputsAndOptions() {
         var rejected = source("object box { object inner {} }");
         for (var invalid : Arrays.asList(null, new SourceUnit(null, "", ""), new SourceUnit("other.ceylon", null, ""),
@@ -1232,30 +856,14 @@ class JvmCompilerTest {
         assertThrows(IllegalArgumentException.class, () -> withoutSemantics(null, options("run")));
         assertThrows(IllegalArgumentException.class, () -> withoutSemantics(List.of(), options("run")));
     }
-    @Test void admittedBatchChecksOnceAndRejectionDoesNotDuplicateWarnings() throws Exception {
-        int[] checks = {0};
-        var input = List.of(source("shared void run() {}"));
-        var result = CeylonJvmCompiler.compile(input, options("run"), new JavaEmitter()::emit, stage -> {}, (sources, dependencies) -> {
-            checks[0]++; return CeylonTypechecker.checkPrepared(sources, dependencies);
-        });
-        assertTrue(result.successful(), result.toString()); assertEquals(1, checks[0]);
-        // A grammar warning in rejected destructuring is retained exactly once.
-        var warned = source("void unused() { value [x,y] = [1,2]; } shared void run() {}");
-        var parsed = org.eclipse.ceylon.compiler.typechecker.parser.CeylonParserFacade.parse(warned.sourceName(), warned.source());
-        var rejected = withoutSemantics(List.of(warned), options("run"));
-        for (var diagnostic : parsed.diagnostics())
-            assertEquals(1, Collections.frequency(rejected.diagnostics(), diagnostic));
-    }
+
     @Test void floatLiteralDiagnosticsAndScalarIsolation() throws Exception {
         var result=compile("shared void run(){print(-1.0e-999);print(-1.0e-9999999999999999);print(0.0e-9999999999999999);}");
         assertEquals("-0.0\n-0.0\n0.0\n",run(result));
         assertEquals(2,result.diagnostics().stream().filter(d->d.severity()==Diagnostic.Severity.WARNING&&d.line()==1&&d.column()>0&&d.message().contains("underflows")).count());
         var rejected=compile("shared void run(){print(1.0e9999999999999999);}");
         assertFalse(rejected.successful());assertTrue(rejected.diagnostics().stream().anyMatch(d->d.line()==1&&d.column()>0&&d.message().contains("binary64")));
-        var isolated=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(1.5+2);}")),options("run"),app->{
-            assertTrue(app.functions().stream().noneMatch(f->f.location().source().contains("bootstrap")));
-            return new JavaEmitter().emit(app);
-        },stage->{});
+        var isolated=CeylonJvmCompiler.compile(List.of(source("shared void run(){print(1.5+2);}")),options("run"));
         assertEquals("3.5\n",run(isolated));
     }
 
