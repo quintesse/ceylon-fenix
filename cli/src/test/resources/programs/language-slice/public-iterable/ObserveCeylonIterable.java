@@ -32,19 +32,20 @@ public final class ObserveCeylonIterable {
             && origin(Checking.class).equals(category), "compilations lost distinct artifact origins");
 
         var text=new String("雪🦆");
+        var boxed=ceylon.language.String.instance(text);
         var nav=new Navigation();
-        var optional=new OptionalView(text);
+        var optional=new OptionalView(boxed);
         must(nav.observed(optional)==null && !nav.misses(optional),
             "first null changed or wrong absence evidence");
-        must(nav.terminal(optional)==text && nav.terminal(new OptionalView(null))==null,
+        must(nav.terminal(optional)==boxed && nav.terminal(new OptionalView(null))==null,
             "last loses original nullable payload");
         var left=nav.acquire(optional);
         var right=nav.acquire(optional);
         must(left!=right && nav.direct(left)==null && nav.direct(right)==null,"shared Ceylon cursor or consumed on open");
-        must(nav.direct(left)==text && left.next()==finished_.get_() && nav.direct(right)==text
+        must(nav.direct(left)==boxed && left.next()==finished_.get_() && nav.direct(right)==boxed
             && right.next()==finished_.get_(),"separate Ceylon cursors lost identity");
         var overrides=new OverrideView(text);
-        must(nav.observed(overrides)==text && nav.terminal(overrides)==text && nav.misses(overrides), "Ceylon actual first lost virtual dispatch or empty iteration");
+        must(nav.observed(overrides).toString()==text && nav.terminal(overrides).toString()==text && nav.misses(overrides), "Ceylon actual first lost virtual dispatch or empty iteration");
         var nonempty=new RequiredView(text);
         must(nav.required(nonempty)==text,"checked Nothing failed to propagate");
         var forged=new FalseNonempty();

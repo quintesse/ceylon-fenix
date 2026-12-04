@@ -26,7 +26,7 @@ public final class IterationObserver {
         }
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         var consumer = new Consumer();
         var producer = new Producer();
         for (int i = 0; i < 4; i++) System.out.println(consumer.classify(producer));
@@ -56,6 +56,7 @@ public final class IterationObserver {
         require(consumer.same(new Producer(), new JavaProducer(Integer.instance(42))));
         require(!consumer.same(new JavaProducer(null), new JavaProducer(Integer.instance(42))));
         for (var owner : new Class<?>[] {Iterator.class, Integer.class, Finished.class, finished_.class})
-            require(owner.getProtectionDomain().getCodeSource().getLocation().toString().endsWith("/relocated/iterator.jar"));
+            require(args.length == 0 ? owner.getProtectionDomain().getCodeSource().getLocation().toString().endsWith("/relocated/iterator.jar")
+                    : java.nio.file.Path.of(owner.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().normalize().equals(java.nio.file.Path.of(args[0]).toAbsolutePath().normalize()));
     }
 }

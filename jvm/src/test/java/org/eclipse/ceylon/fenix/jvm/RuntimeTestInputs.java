@@ -2,8 +2,6 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.classfile.ClassFile;
-import java.lang.classfile.instruction.InvokeInstruction;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -25,35 +23,6 @@ final class RuntimeTestInputs {
     static void assertLanguageOrigin(Class<?> owner) throws Exception {
         var source = owner.getProtectionDomain().getCodeSource().getLocation();
         assertEquals(language().toRealPath(), Path.of(source.toURI()).toRealPath(), owner::getName);
-    }
-
-    static void assertIterableAbsence(Object stream, boolean admitsEmpty) throws Exception {
-        var loader = stream.getClass().getClassLoader();
-        var reified = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.ReifiedType");
-        var generic = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor$Generic");
-        var descriptorType = generic.getSuperclass();
-        var descriptor = reified.getMethod("$getType$").invoke(reified.cast(stream));
-        var absentType = generic.getMethod("getTypeArgument", int.class).invoke(generic.cast(descriptor), 1);
-        if (admitsEmpty) {
-            assertEquals(true, descriptorType.getMethod("isNull").invoke(absentType));
-        } else {
-            assertEquals(descriptorType.getField("NothingType").get(null), absentType);
-        }
-    }
-
-    static List<InvokeInstruction> compiledCalls(Path classes) throws IOException {
-        var calls = new ArrayList<InvokeInstruction>();
-        try (var files = Files.walk(classes)) {
-            for (var file : files.filter(path -> path.toString().endsWith(".class")).toList()) {
-                for (var method : ClassFile.of().parse(file).methods()) {
-                    if (method.code().isEmpty()) continue;
-                    for (var instruction : method.code().orElseThrow()) {
-                        if (instruction instanceof InvokeInstruction call) calls.add(call);
-                    }
-                }
-            }
-        }
-        return calls;
     }
 
     static JvmCompileOptions options(EntryPoint entry, Path output) {

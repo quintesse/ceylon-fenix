@@ -51,49 +51,5 @@ class JavaDependencyCommandTest {
         var out=new ByteArrayOutputStream();var err=new ByteArrayOutputStream();
         assertEquals(2,ParseCommand.run(new String[]{"--java-dependency",dependency.toString(),source.toString()},new PrintStream(out),new PrintStream(err)));
     }
-    @Test void generatedBinaryCollisionIsInputErrorForDirectAndHiddenDirectoryAndJarInputs() throws Exception {
-        Path dependency = Files.createDirectories(temp.resolve("collision dependency"));
-        Path program = temp.resolve("Program.java"), numbers = temp.resolve("Numbers.java");
-        Files.writeString(program, """
-            package org.eclipse.ceylon.fenix.generated;
-            public final class Program {public static long twice(long n){return n*2;}}
-            """);
-        Files.writeString(numbers, """
-            package demo;
-            public final class Numbers {
-                public static long twice(long n){return org.eclipse.ceylon.fenix.generated.Program.twice(n);}
-            }
-            """);
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "--release", "25", "-proc:none", "-d", dependency.toString(), program.toString(), numbers.toString()));
-        Path jar = temp.resolve("collision.jar");
-        try (var stream = new JarOutputStream(Files.newOutputStream(jar)); var files = Files.walk(dependency)) {
-            for (var file : files.filter(Files::isRegularFile).sorted().toList()) {
-                stream.putNextEntry(new JarEntry(dependency.relativize(file).toString().replace('\\', '/')));
-                Files.copy(file, stream); stream.closeEntry();
-            }
-        }
-        int sequence = 0;
-        for (var root : List.of(dependency, jar)) {
-            for (String source : List.of(
-                    "import org.eclipse.ceylon.fenix.generated { Program } shared void run(){print(Program.twice(21));}",
-                    "import demo { Numbers } shared void run(){print(Numbers.twice(21));}")) {
-                Path ceylon = temp.resolve("test.ceylon"), output = temp.resolve("rejected" + sequence++);
-                Files.writeString(ceylon, source);
-                var result = command(true, "--out", output.toString(), "--entry", "run",
-                        "--java-dependency", root.toString(), ceylon.toString());
-                assertEquals(2, result.exit(), result.err());
-                assertEquals("", result.out());
-                assertTrue(result.err().contains("org.eclipse.ceylon.fenix.generated.Program"), result.err());
-                assertTrue(result.err().contains(root.toRealPath().toString()), result.err());
-                assertTrue(result.err().contains("!org/eclipse/ceylon/fenix/generated/Program.class:?:?: error:"), result.err());
-                assertFalse(result.err().contains("Internal JVM compiler failure"), result.err());
-                assertFalse(Files.exists(output));
-            }
-        }
-        try (var files = Files.list(temp)) {
-            assertFalse(files.anyMatch(p -> p.getFileName().toString().startsWith(".fenix-staging-")));
-        }
-        Files.move(jar, temp.resolve("released-collision.jar"));
-    }
+
 }

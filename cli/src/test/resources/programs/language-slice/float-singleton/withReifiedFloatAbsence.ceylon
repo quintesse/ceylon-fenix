@@ -16,7 +16,10 @@ Float|A forwardedMinimum<A>(Iterable<Float,A> input) given A satisfies Null => m
 Float|A keepAbsentFloat<A>(Float|A input) given A satisfies Null => input;
 Float|A keepForwardedMinimum<A>(Iterable<Float,A> input) given A satisfies Null => keepAbsentFloat<A>(forwardedMinimum(input));
 Float|A discardMinimumForAbsent<A>(Iterable<Float,A> input) given A satisfies Null {
-    least(input);
+    // The historical native method trusts Nothing even for a lying iterable.
+    // Assert that advertised contract explicitly; Null still permits absence.
+    if (null is A) { least<A>(input); }
+    else { assert (is Float result = least<A>(input)); }
     print("after discarded minimum");
     return -0.0;
 }

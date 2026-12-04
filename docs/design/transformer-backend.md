@@ -1,7 +1,7 @@
 # Transformer backend: porting `compiler-java` to Java source output
 
-Status: adopted 2026-12-03. Replaces the allowlist backend (`ScalarLowering`)
-on branch `transformer-backend`.
+Status: adopted 2026-12-03; Phase 2 completed 2026-12-04. The transformer is
+the sole JVM backend on branch `transformer-backend`.
 
 ## Why
 
@@ -85,8 +85,8 @@ run programs. Copy the corpus into the Fenix test tree (excluding the `cmr`,
   cases on an explicit "must pass" list that grows as areas are completed.
 
 The CLI execution manifest, `cli/src/test/resources/programs/manifest.tsv`,
-records independent programs and their existing output oracles. Compare both
-backends with `:cli:cliPrograms --offline` before switching over.
+records independent programs and their existing output oracles. Run this ordinary
+acceptance suite with `:cli:cliPrograms --offline`; failures fail the task.
 
 ## Phases
 
@@ -139,9 +139,8 @@ Legacy paths below are relative to `../ceylon-eclipse`.
 Evidence: legacy `codegen/ClassTransformer.makeMainForFunction/makeMainMethod`
 (also retained in Fenix, lines 5882–5916) and legacy test
 `misc/helloworld/helloworld.src` emit precisely storeArgs + the entry call.
-Fenix `LanguageRuntime.prepareUpstream` authenticates/stages binaries;
-`RuntimeTopLevels.resolve` links static ABI members; neither initializes modules.
-The old `JavaEmitter` Program.main only adds storeArgs when arguments are read.
+Fenix `LanguageRuntime.prepare` authenticates and stages binaries. Generated
+owner calls follow the historical ABI directly; neither step initializes modules.
 Legacy `language/runtime/.../java/Util.java:69,1024` preloads rethrow_ and stores
 args; it does not register modules. TypeDescriptor.klass:1190 constructs descriptors;
 its toType path uses the metamodel. Merely carrying reified descriptors needs no
@@ -202,8 +201,10 @@ private-interface and default-delegate dispatch.
 
 ## Phase 1 pipeline and LetExpr lowering
 
-Task 4 (2026-12-04) completes Phase 1. `TransformerJvmCompiler` runs alongside
-`CeylonJvmCompiler`; the CLI and scalar backend remain on their existing path.
+The pipeline now lives in `CeylonJvmCompiler`, the single public JVM compiler
+API. Applications, entryless source libraries and the CLI all use it. The
+experimental `TransformerJvmCompiler` entry point, scalar backend and its
+admission gates have been removed.
 It registers checked Modules/TypeFactory, then runs the preparation passes in
 legacy `CeylonEnter` order, with the original batch barriers: forced capture and
 per-declaration reference capture; EE/unsupported/annotation declarations; boxing

@@ -292,11 +292,12 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         var classes = objects.helper.classes(compiled);
         var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
-        assertEquals(List.of("keys built", "keys open", "keys open", "keys opened", "keys pull", "11", "a",
-                "keys pull", "11", "a", "keys pull", "22", "b", "keys pull", "22", "b", "keys pull", "keys finished",
-                "items built", "items opened", "text left", "left", "missing", "text right", "right",
-                "text left", "left", "missing", "text right", "right", "1", "2", "empty built", "empty end",
-                "direct indexed", "direct", "missing", "tail", "saved indexed", "saved", "missing", "tail"),
+        assertEquals(List.of("keys built", "keys opened", "keys open", "keys pull", "11", "a", "keys open",
+                "keys pull", "11", "a", "keys pull", "22", "b", "keys pull",
+                "22", "b", "keys pull", "keys finished", "items built", "items opened", "text left",
+                "left", "missing", "text right", "right", "text left", "left", "missing",
+                "text right", "right", "1", "2", "empty built", "empty end", "direct indexed",
+                "direct", "missing", "tail", "saved indexed", "saved", "missing", "tail"),
                 run.output().lines().toList());
     }
 
@@ -306,17 +307,18 @@ class EntryStreamCompilerTest extends StreamCompilerTestSupport {
         var classes = objects.helper.classes(compiled);
         var run = objects.helper.runJava("-cp", classes.toString(), compiled.mainClass());
         assertEquals(0, run.exit(), run.output());
-        assertEquals(List.of("project", "pair constructed", "pair bound", "open", "open", "both open",
-                "pull", "0", "pull", "left", "pull", "1", "pull", "missing",
-                "pull", "2", "pull", "pull", "right", "pull",
-                "items replay", "open", "pull", "left", "pull", "missing", "pull", "right", "pull",
-                "mixed constructed", "empty open", "empty pull", "empty done", "saved", "missing",
-                "0", "1", "literal", "missing",
-                "unzip argument", "unzip built", "unzip keys first", "open", "pull", "0", "pull", "1", "pull", "2", "pull",
-                "unzip keys replay", "open", "pull", "0", "pull", "1", "pull", "2", "pull",
-                "unzip items first", "open", "pull", "left", "pull", "missing", "pull", "right", "pull",
-                "unzip empty built", "empty open", "empty pull", "unzip no keys", "empty open", "empty pull", "unzip no items",
-                "0", "1", "chained", "missing"),
+        assertEquals(List.of("project", "pair constructed", "pair bound", "both open", "open", "pull", "0",
+                "open", "pull", "left", "pull", "1", "pull", "missing",
+                "pull", "2", "pull", "pull", "right", "pull", "items replay",
+                "open", "pull", "left", "pull", "missing", "pull", "right",
+                "pull", "mixed constructed", "empty open", "empty pull", "empty done", "saved", "missing",
+                "0", "1", "literal", "missing", "unzip argument", "unzip built", "unzip keys first",
+                "open", "pull", "0", "pull", "1", "pull", "2",
+                "pull", "unzip keys replay", "open", "pull", "0", "pull", "1",
+                "pull", "2", "pull", "unzip items first", "open", "pull", "left",
+                "pull", "missing", "pull", "right", "pull", "unzip empty built", "empty open",
+                "empty pull", "unzip no keys", "empty open", "empty pull", "unzip no items", "0", "1",
+                "chained", "missing"),
                 run.output().lines().toList());
     }
 

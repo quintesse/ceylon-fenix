@@ -56,13 +56,13 @@ tasks.named('processTestResources') {
     from(rootProject.file('jvm/src/test/resources/programs/streams')) { into 'programs/streams' }
 }
 
-// Invocation-local compiler seam applies the same CLI admission to both backends.
+// Compile and execute the maintained CLI acceptance manifest.
 tasks.register('cliPrograms', JavaExec) {
     group = 'verification'
-    description = 'Compare the CLI execution manifest through the old and transformer backends.'
+    description = 'Run the CLI acceptance manifest.'
     dependsOn testClasses
     classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'org.eclipse.ceylon.fenix.cli.CliProgramComparison'
+    mainClass = 'org.eclipse.ceylon.fenix.cli.CliPrograms'
     maxHeapSize = '256m'
     systemProperty 'fenix.cliPrograms.classpath', sourceSets.test.runtimeClasspath.asPath
     systemProperty 'fenix.cliPrograms.selection', providers.gradleProperty('cliPrograms.selection').orElse('').get()

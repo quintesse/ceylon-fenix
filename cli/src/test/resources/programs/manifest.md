@@ -1,40 +1,38 @@
-# CLI execution manifest
+# CLI acceptance manifest
 
-Run `:cli:cliPrograms --offline` to compare the existing execution checks through
-both backends without changing the product CLI. Results and first causes are
-written to `cli/build/cli-programs/{summary.md,results.tsv}`.
+Run `.\gradlew.bat :cli:cliPrograms --offline` from the repository root.
+The task compiles and executes the maintained programs through the product CLI
+command and its single compiler API. Each program gets a fresh worker JVM.
+Failures make the task fail; reports and first causes are written to
+`cli/build/cli-programs/{summary.md,results.tsv}`.
 
-`manifest.tsv` records independently compiled programs from `CompileCommandTest`.
-Repeated IDs are additional argument/output checks for the same program. A test
-which compiles several independent programs contributes several IDs. The source
-batch, entry, arguments and existing output oracle are identical for both
-backends. Positive execution portions remain included when their original test
-also checks rejection or generated layouts. Compile-only checks, rejection and
-diagnostic checks, private-layout-only probes, and Java-only runtime observers
-which compile no Ceylon input are excluded.
-
-Public library checks with a separate Java consumer are included as `java:`
-entries. The transformer currently has no library-publication API; those entries
-report that missing capability instead of accidentally exercising the old
-`CompileCommand --library` path as the new backend. Application replay fixtures
-retain the existing library prerequisites on both paths.
+The normal CLI tests share these source batches and stdout oracles. Repeated IDs
+supply additional argument/output checks for the same compilation. Application
+programs run from both classes and executable JARs, with explicit runtime and
+Java dependencies. Public source-library checks compile ordered libraries and a
+separate Java observer. Compiler models and outputs are isolated per invocation.
 
 Columns are ID, source files, source root, entry, arguments, expected stdout,
-comparison, prerequisites, and original check location. Paths are relative to the
-staged `programs/` resources, including the shared JVM fixtures. `-` means the
-original invocation omitted `--source-root`. Arguments use `|` separators;
-`\e`, `\n`, `\t` and `\\` encode empty text, newline, tab and backslash. An
-`@file1,file2` oracle concatenates existing output files. Comparisons preserve
-the original check: exact output, sorted lines, or sorted first three lines
-followed by an exact tail (`head3`).
+output comparison, prerequisites and the associated normal test location. Paths
+are relative to staged `programs/` resources, including shared JVM fixtures.
+`-` omits `--source-root`; `java:Observer` selects a Java library observer.
+Arguments use `|` separators; `\e`, `\n`, `\t` and `\\` encode empty text,
+newline, tab and backslash. An `@file1,file2` oracle concatenates output files.
+Output checks are exact, sorted lines, or sorted first three lines followed by
+an exact tail (`head3`).
 
 Prerequisites are ordered `lib@root@files` or `java@files` jobs separated by
-semicolons. Java jobs use the pinned runtime and preceding artifacts. Consumer
-arguments may refer to `$runtime`, `$common`, `$model` or `$artifact0`, etc.
-Replay dependencies are copied into the application classes as in the original
-checks; other Java dependencies stay external at runtime.
+semicolons. Java jobs use the pinned runtime and preceding artifacts. Arguments
+can refer to `$runtime`, `$common`, `$model` or `$artifact0`, etc. Replay fixtures
+copy their own prerequisites into application output for defining-loader checks;
+other dependencies stay external. Executable manifests use explicit local
+Class-Path URIs and package every generated class.
 
-`comparison-cases/` contains the exact inline source literals and source
-assemblies extracted from the original Java checks. Their manifest origin points
-back to the maintained check. No corpus expectations or classifications are
-changed by this separate comparison.
+`acceptance-cases/` holds inline programs extracted from the associated tests.
+The suite checks output, runtime identity and public ABI behavior. Semantic and
+input diagnostics, distribution isolation, annotation-processor isolation and
+negative runtime checks remain in the ordinary test suite.
+
+For a focused run, use for example
+`-PcliPrograms.selection=float-replay,library-base-iterators` (quote the whole
+property argument in PowerShell).

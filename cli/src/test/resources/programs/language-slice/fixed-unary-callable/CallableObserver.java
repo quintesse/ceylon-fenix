@@ -17,7 +17,7 @@ final class CallableObserver {
     public static void main(String[] args) throws Exception {
         var producer = new Producer();
         var consumer = new Consumer();
-        Callable<Integer> offset = producer.offset(1);
+        Callable<? extends Integer> offset = producer.offset(1);
         var fortyOne = Integer.instance(41);
         var fortyTwo = offset.$call$(fortyOne);
         demand(fortyTwo.getClass() == Integer.class && fortyTwo.longValue() == 42);
@@ -26,14 +26,14 @@ final class CallableObserver {
 
         var integer = TypeDescriptor.klass(Integer.class);
         var empty = TypeDescriptor.klass(Empty.class);
-        var tuple = TypeDescriptor.klass(Tuple.class, integer, integer, empty);
+        var tuple = TypeDescriptor.tuple(false, false, -1, integer);
         var descriptor = ((AbstractCallable<?>) offset).$getType$();
-        demand(descriptor.equals(TypeDescriptor.klass(Callable.class, integer, tuple)));
+        demand(descriptor.equals(TypeDescriptor.klass(AbstractCallable.class, integer, tuple)));
         var runtime = Path.of(args[0]).toRealPath();
         try (var loader = new URLClassLoader(new URL[] {runtime.toUri().toURL(), Path.of(args[3]).toUri().toURL(),
                 Path.of(args[4]).toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            var otherOwner = loader.loadClass(Callable.class.getName());
-            demand(otherOwner != Callable.class);
+            var otherOwner = loader.loadClass(AbstractCallable.class.getName());
+            demand(otherOwner != AbstractCallable.class);
             demand(!descriptor.equals(TypeDescriptor.klass(otherOwner, integer, tuple)));
         }
 

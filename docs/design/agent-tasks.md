@@ -170,21 +170,26 @@ amount of work; the next session repeats this task.
 
 ## Task 7: Switch over
 
-Do this when `TransformerJvmCompiler` passes every entry in the CLI execution
-manifest (`cli/src/test/resources/programs/manifest.tsv`) that the old backend
-passes. Any exception requires a one-line justification in `STATUS.md` (for example,
-an entry asserting the old backend's private ABI). Run `:cli:cliPrograms --offline` to compare identical inputs and oracles.
+The approved switch uses `pre-switch` as the rollback point and two committed
+steps. Do not retain an old failure baseline by reverting work.
 
-1. Make `CeylonJvmCompiler` and the CLI use the new backend.
-2. Delete `ScalarLowering`, `ScalarIr`, `JavaEmitter` and all code used only
-   by them. Delete tests that only exercise the old backend's internals or
-   assert that valid programs are rejected. Keep tests that compile and run
-   programs and check their output.
-3. Rewrite `docs/usage/jvm-execution.md` and the README "Current capabilities"
-   to describe what actually works now, in a few pages, with no milestone or
-   spec references.
-4. The full suite must be green (apart from non-must-pass corpus cases).
+### 7a: Switch and delete
+
+Fold the transformer into the single public `CeylonJvmCompiler` API, including
+source libraries and CLI routing. Delete scalar lowering, IR, emitter, admission
+and their exclusive infrastructure. Migrate the approved historical ABI observers
+and monomorphic float references. Run `test`, list every failure in STATUS with
+its first cause and category (backend bug, obsolete internal/rejection assertion,
+or decision), then commit. This branch commit may be red.
+
+### 7b: Reach green
+
+Fix backend bugs generically, keep program execution checks, and delete obsolete
+private-layout/admission tests. Record changes by category. Commit root-cause
+fixes. Keep the CLI manifest as an ordinary acceptance suite, rewrite user usage
+and README with verified commands, and run full `test`, corpus must-pass and CLI
+acceptance. Record final numbers/timings and complete Phase 2 in STATUS.
 
 Then continue with Phase 3 from `transformer-backend.md`: Java interop,
-separate-compilation behavior (the ClassFile model loader was ported in round 2),
-remaining corpus folders. Phase 4 compiles `ceylon.language` from source.
+separate-compilation behavior, remaining corpus folders. Phase 4 compiles
+`ceylon.language` from source.

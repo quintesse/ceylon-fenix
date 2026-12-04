@@ -4,12 +4,10 @@ import java.util.Arrays;
 
 public class JvmLeafObserver {
     public static void main(String[] args) throws Exception {
-        var program = Class.forName("org.eclipse.ceylon.fenix.generated.Program");
-        var members = Arrays.stream(program.getDeclaredMethods()).toList();
-        var makeTag = members.stream().filter(method -> method.getParameterCount() == 0
-                && method.getReturnType().getEnclosingClass() == program).findFirst().orElseThrow();
-        var hashTag = members.stream().filter(method -> method.getReturnType() == long.class
-                && Arrays.equals(method.getParameterTypes(), new Class<?>[] {Object.class})).findFirst().orElseThrow();
+        var program = Class.forName("run_");
+        var makeTag = Class.forName("makeTag_").getDeclaredMethod("makeTag");
+        var hashTag = Arrays.stream(Class.forName("hashOfTag_").getDeclaredMethods())
+                .filter(method -> method.getName().equals("hashOfTag")).findFirst().orElseThrow();
         makeTag.setAccessible(true);
         hashTag.setAccessible(true);
         var sameObject = makeTag.invoke(null);

@@ -3,7 +3,7 @@
 Fenix compiles your application and library source code. The resulting classes
 link to the historical Ceylon language, common and model JARs. Provision those
 three pinned local inputs for the compiler options and JVM classpath.
-[Provision and run](jvm-execution.md#run-the-upstream-range-application)
+[Provision and run](jvm-execution.md#runtime-inputs)
 
 The historical JARs supply boxed numeric values, numeric protocol defaults,
 Array operations and language errors. Fenix's compiler distribution contains

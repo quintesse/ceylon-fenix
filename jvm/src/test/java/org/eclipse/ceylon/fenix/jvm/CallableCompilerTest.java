@@ -412,10 +412,17 @@ class CallableCompilerTest {
         objects.helper.javac(dependency,"demo.Numbers","package demo; public final class Numbers {public static long next(){return 42;}}");
         String source="import demo {Numbers} shared void run(){value f=()=>Numbers.next();print(f());}";
         for(var input:List.of(dependency,objects.helper.jar(dependency))) objects.execute(source,"42\n",input);
-        var rejected=objects.helper.compile("import demo {Numbers} void unused(){value f=(){value javaReference=Numbers.next;return 1;};} shared void run(){}",dependency);
-        assertFalse(rejected.successful());assertTrue(rejected.artifacts().isEmpty());
-        var out=temp.resolve("mutated");
-        assertFalse(Files.exists(out));
+            var output=temp.resolve("mutated");
+        assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,()->CeylonJvmCompiler.compile(
+                List.of(new SourceUnit("test.ceylon","",source)),RuntimeTestInputs.options(new EntryPoint("","run"),output,
+                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(dependency))),
+                new CeylonJvmCompiler.Observer(){
+                    private boolean mutated;
+                    @Override public void generated(String name,String java) throws java.io.IOException {
+                        if(!mutated){mutated=true;Files.write(dependency.resolve("demo/Numbers.class"),new byte[]{1});}
+                    }
+                }));
+        assertFalse(Files.exists(output));
     }
 
     @Test void callableMapsAndInitializerControlScopes() throws Exception {
