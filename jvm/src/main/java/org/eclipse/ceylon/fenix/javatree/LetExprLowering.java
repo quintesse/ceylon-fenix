@@ -194,8 +194,10 @@ public final class LetExprLowering {
     private JCExpression helper(LetExpr let, JCExpression expected, Map<String, JCExpression> environment) {
         var local = new LinkedHashMap<>(environment);
         for (var definition : let.defs) if (definition instanceof JCVariableDecl v) local.put(v.name.toString(), v.vartype);
-        JCExpression resultType = inferred((JCExpression) let.expr, local);
+        JCExpression resultType = let.resultType() == null ? inferred((JCExpression) let.expr, local) : let.resultType();
         if (resultType == null) resultType = expected;
+        if (resultType == null && let.expr instanceof JCLiteral literal && literal.typetag == TypeTag.BOT)
+            resultType = make.qualified("java.lang.Object");
         if (resultType == null) throw unsupported("helper result requires a syntax type or enclosing expected type");
         var used = new java.util.LinkedHashSet<String>();
         scan(let, node -> {
@@ -247,6 +249,17 @@ public final class LetExprLowering {
             case JCIdent id -> environment.get(id.name.toString());
             case JCTypeCast cast -> (JCExpression) cast.clazz;
             case JCParens parens -> inferred(parens.expr, environment);
+            case LetExpr let -> {
+                var local = new LinkedHashMap<>(environment);
+                for (var definition : let.defs) if (definition instanceof JCVariableDecl v) local.put(v.name.toString(), v.vartype);
+                yield let.resultType() == null ? inferred((JCExpression)let.expr, local) : let.resultType();
+            }
+            case JCAssign assignment -> inferred(assignment.lhs, environment);
+            case JCArrayAccess access -> inferred(access.indexed, environment) instanceof JCArrayTypeTree array ? array.elemtype : null;
+            case JCConditional conditional -> {
+                JCExpression type = inferred(conditional.truepart, environment);
+                yield type == null ? inferred(conditional.falsepart, environment) : type;
+            }
             case JCNewClass creation -> creation.clazz;
             case JCLiteral literal -> literal.typetag == TypeTag.CLASS ? make.qualified("java.lang.String")
                     : literal.typetag == TypeTag.BOT ? null : make.TypeIdent(literal.typetag);

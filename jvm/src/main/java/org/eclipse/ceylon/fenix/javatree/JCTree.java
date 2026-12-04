@@ -580,6 +580,10 @@ public abstract class JCTree {
     public static class LetExpr extends JCExpression {
         public List<JCStatement> defs;
         public JCTree expr;
+        // A syntax type supplied by codegen's checked expression, not a javac Type.
+        private JCExpression resultType;
+        public JCExpression resultType() { return resultType; }
+        public LetExpr withResultType(JCExpression type) { resultType = type; return this; }
         public LetExpr(List<JCStatement> defs, JCTree expr) {
             this.defs = defs;
             this.expr = expr;

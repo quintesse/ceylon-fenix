@@ -73,7 +73,7 @@ final class TreeTools {
             case JCAnnotation node -> new JCAnnotation(copy(node.annotationType), copy(node.args));
             case JCModifiers node -> new JCModifiers(node.flags, copy(node.annotations));
             case JCErroneous node -> new JCErroneous(copy(node.errs));
-            case LetExpr node -> new LetExpr(copy(node.defs), copy(node.expr));
+            case LetExpr node -> new LetExpr(copy(node.defs), copy(node.expr)).withResultType(copy(node.resultType()));
             default -> throw new IllegalArgumentException("Cannot copy " + tree.getClass().getName());
         };
         result.pos = tree.pos;

@@ -90,6 +90,9 @@ all TransformerJvmCompiler tests pass). Must-pass now has 769 entries.
 D3's model-derived receivers advance all 39 former first failures and recover
 **26** passes (no lost selected pass); the instance/outer/interface/default-delegate
 compile/run regression passes. Must-pass now has 795 entries.
+D4 syntax result-type hints from checked expressions plus assignment/conditional/
+array inference recover **26** more selected cases (23 previously D4); no selected
+pass lost. Must-pass now has 821 entries. Enclosing-local writes remain next.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
