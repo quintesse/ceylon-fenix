@@ -18,7 +18,7 @@ Options (quote dotted Gradle properties in PowerShell):
 
 | Property | Default | Meaning |
 | --- | --- | --- |
-| `corpus.workers` | 4, bounded by available processors | Concurrent compiler worker JVMs |
+| `corpus.workers` | 8, bounded by available processors | Concurrent compiler worker JVMs |
 | `corpus.timeoutSeconds` | 30 | Hard limit for a complete case, including startup and all stages/runs |
 | `corpus.folder` | all | Select comma-separated top-level folders, including `task4` |
 | `corpus.limit` | all | First N selected cases, for cost probes |
