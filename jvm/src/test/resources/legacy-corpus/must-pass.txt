@@ -848,3 +848,6 @@ statement/StatementTests/testConMethodIfSyntheticElse
 structure/SerializableTests/testKlsSerializableGeneric
 structure/StaticTests/testStaticMethod
 structure/StructureTests/testTwoParamListsDefaulted
+issues/IssuesTests_7000_7499/bug7027
+structure/StructureTests/testAtrSmallCharacter
+structure/StructureTests/testAtrSmallFloat

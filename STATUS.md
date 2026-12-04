@@ -93,6 +93,9 @@ compile/run regression passes. Must-pass now has 795 entries.
 D4 syntax result-type hints from checked expressions plus assignment/conditional/
 array inference recover **26** more selected cases (23 previously D4); no selected
 pass lost. Must-pass now has 821 entries. Enclosing-local writes remain next.
+Shared array cells for helper-written bindings advance the write blockers and
+recover **3** more selected cases (824 guards). Focused execution covers mutable
+locals/parameters, repeated loop tests, generic erasure and writes before throws.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
