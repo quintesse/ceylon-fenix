@@ -40,7 +40,7 @@ Task 6 adaptations at the same legacy revision:
 | Original path | Adaptation |
 | --- | --- |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/Decl.java` | Recognize pinned scalar value types in checked source models as well as binary LazyClass metadata. |
-| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/BoxingDeclarationVisitor.java` | Expose existing declaration boxing rules for source-loaded language declarations before application preparation. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/BoxingDeclarationVisitor.java` | Expose existing declaration boxing, raw-type and erasure rules for source-loaded language declarations before application preparation. |
 
 Fenix-owned `CeylonModelLoader`, `JdkModelProjection`, `CeylonLog` and `TreeTools` supply only the
 members used by the port: checked-model queries and public-javac JDK type-header
