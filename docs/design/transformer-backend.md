@@ -84,8 +84,9 @@ run programs. Copy the corpus into the Fenix test tree (excluding the `cmr`,
 - reports counts per folder without failing the build, and fails only for
   cases on an explicit "must pass" list that grows as areas are completed.
 
-The 29 Fenix CLI programs under `cli/src/test/resources/programs` remain
-end-to-end acceptance tests.
+The CLI execution manifest, `cli/src/test/resources/programs/manifest.tsv`,
+records independent programs and their existing output oracles. Compare both
+backends with `:cli:cliPrograms --offline` before switching over.
 
 ## Phases
 
@@ -297,7 +298,8 @@ widening flags must not override the ABI of an already compiled language method
 All four Task 4 programs compile and run in fresh JVMs with only their classes
 and the three pinned runtime JARs: hello world; arithmetic plus string template;
 class with constructor/initialized attributes and a method; inclusive range loop.
-No program reaches D3, so its receiver design above remains deferred and unchanged.
+Task 6 round 3 implements the D3 receiver selection described above;
+no D3 first failure remains.
 
 ## Explicit source modules
 

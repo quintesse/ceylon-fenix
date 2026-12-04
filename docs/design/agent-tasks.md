@@ -170,8 +170,9 @@ amount of work; the next session repeats this task.
 
 ## Task 7: Switch over
 
-Do this when `TransformerJvmCompiler` passes at least as many of the 29 CLI
-program tests (`cli/src/test/resources/programs`) as the old backend.
+Do this when `TransformerJvmCompiler` passes at least as many entries in the CLI
+execution manifest (`cli/src/test/resources/programs/manifest.tsv`) as the old
+backend. Run `:cli:cliPrograms --offline` to compare identical inputs and oracles.
 
 1. Make `CeylonJvmCompiler` and the CLI use the new backend.
 2. Delete `ScalarLowering`, `ScalarIr`, `JavaEmitter` and all code used only
@@ -184,5 +185,5 @@ program tests (`cli/src/test/resources/programs`) as the old backend.
 4. The full suite must be green (apart from non-must-pass corpus cases).
 
 Then continue with Phase 3 from `transformer-backend.md`: Java interop,
-separate compilation (a classfile model loader on the JDK 25 ClassFile API),
+separate-compilation behavior (the ClassFile model loader was ported in round 2),
 remaining corpus folders. Phase 4 compiles `ceylon.language` from source.

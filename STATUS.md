@@ -4,248 +4,206 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-Task 6 round 3: relabel omitted native-module context, then fix javac groups,
-D3 receivers and D4 LetExpr; triage package inputs and measure CLI parity.
-Housekeeping is committed: Phase 3's ClassFile model-loader infrastructure was
-completed in round 2; D2 has no remaining corpus first failure (its diagnostic
-label and header-only prototype remain). Compiler code, corpus batches,
-expectations remain unchanged. The user authorized a reporting-only runner-context
-classification for the 205 omitted-descriptor cases; user-native checks remain.
-The CLI and `CeylonJvmCompiler` retain the old backend until Task 7.
+Task 6 round 3 stops at the remaining generic encoding and D4 work listed under
+Open decisions. Eight generic compiler fixes and the CLI comparison are committed.
+Task 7 has not started: the CLI and
+`CeylonJvmCompiler` still use the old backend. The pinned language sources/API,
+corpus batches and expectations are unchanged. Only the user-approved reporting
+classification for 205 omitted native module descriptors changed.
 
 ## Numbers
 
-| Measure | Value |
-| --- | --- |
-| Full corpus | 1,339 / 2,050 pass; 1,319 compiled / 152 ran |
-| Round 2 gain | 1,123 → 1,339 (+216); no earlier pass lost |
-| Must-pass | 708 / 708; normal test runs 20 smoke cases across 11 folders plus Task 4's four programs |
-| Normal suite | 876 tests: 803 pass / 73 existing old-backend failures; 8m 21s |
-| Corpus runtime | 7m 51.438s, eight workers; Gradle 7m 52s |
-| Java tree / symbols | 46 / 46 direct factories plus Import, Continue and four visitor factories; 145 named Symtab types |
-| Imported compiler files | 147: 92 codegen (48 adapted, 42 unchanged, 2 deleted fork wrappers), 55 supporting (11 adapted/extracted, 44 unchanged); 7 Fenix-owned adapters |
-| Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
-| `ceylon.language` compiled by Fenix | 0; three pinned 1.3.4 runtime JARs remain |
-| CLI program comparison | Pending for both backends in round 3 |
-
-## Fast feedback and verification
-
-`test` now runs a stable 24-case smoke sample in one worker process; the full
-`:jvm:corpus` task enforces every must-pass case. AGENTS.md requires both before
-merging. Normal suite: **36m 51s → 8m 21s**, within the ten-minute target.
-
-Full corpus before tuning: **11m 45.207s**, four workers. With unchanged compiler
-and eight workers: **7m 18.347s**; all 2,050 pass/fail results and first causes
-were identical. After round 2 fixes: **7m 51.438s**. Eight workers are now the
-default, bounded by available processors. Fresh checked language models and ASTs
-remain mandatory per compilation; only worker processes are reused/recycled.
-
-48 expression cases profiled: four workers took 27.882s wall / 105.147s aggregate,
-including 77.998s bootstrap (74%); eight took 26.886s wall / 204.832s aggregate,
-including 153.407s bootstrap. `prepareLanguageBoxing` mutates language declarations
-and types. No model-sharing isolation proof was established, so no graph is reused.
-
-- `test --offline --continue`: **8m 21s**, exits nonzero only for the identical
-  baseline 73 failure identities. Typechecker 178/0, JVM 553/49, CLI 145/24
-  (tests/failures); no skipped tests or errors. All 24 smoke cases pass.
-- `:jvm:corpus --offline`: **BUILD SUCCESSFUL**, Gradle **7m 52s**;
-  all 708 must-pass cases pass. The other 711 failures remain measurements.
-- Focused source-module visibility/version, JVM native selection, binary metadata,
-  Java members/nested classes, automatic modules and source-over-binary execution
-  checks pass. Dependencies are not initialized while compiling.
-
-## Round 2 root fixes
-
-Recovered counts group cases by their round-1 first blocker; some need several
-fixes. The denominator, corpus source batches and expectations are unchanged.
-Every newly passing case is added to must-pass.txt.
-
-| Root cause / generic fix | Baseline cases | Recovered |
+| Measure | Before round 3 | After round 3 |
 | --- | ---: | ---: |
-| Package-name IllegalArgumentException: validate unescaped API identities using escaped Ceylon lexer spelling | 27 | 24 |
-| User-native vetoes: remove syntactic/model gates, select JVM backends and run original MissingNativeVisitor checks | 53 | 49 |
-| Descriptor veto: port ModuleVisitor/ModuleManager phases, longest source module root, visibility, import versions and JDK aliases | 94 | 41 |
-| Source/binary package veto: combine siblings and port source declaration precedence over older binaries | 132 | 18 |
-| Metadata prefix veto: port AbstractModelLoader, lazy models, parsers and AnnotationLoader over JDK 25 ClassFile mirrors | 72 | 50 |
-| Restricted imported-package projection: use original loader with supplied binary/JDK packages and members | 170 | 3 |
-| Related D2 / utility-owner restrictions removed by full models | — | 27 / 4 |
-| **Total new passes** | | **216** |
+| Corpus pass | 1,339 / 2,050 | **1,471 / 2,050 (+132)** |
+| Compiled / ran | 1,319 / 152 | **1,453 / 172** |
+| Must-pass | 708 | **841 / 841** |
+| Earlier passes lost | — | **0** |
+| Normal tests | 876 tests: 803 pass / 73 fail | **886 tests: 813 pass / same 73 fail** |
+| CLI comparison | no agreed manifest | **118 entries: old 93 pass / transformer 73 pass** |
 
-All 27 former IllegalArgumentException cases advance. The blanket descriptor,
-native, package-conflict and metadata refusals are gone. Genuine missing packages
-still receive the original analyzer diagnostic. Explicit Ceylon and Java JARs,
-source descriptors and running JDK modules supply models; unavailable named imports
-receive `unavailable module: <name>`. There is no repository lookup or user class
-loading. Source language model identities and the public API are preserved.
-Imported files and adaptations are recorded in IMPORTS.md.
+`:jvm:corpus --offline`: **BUILD SUCCESSFUL**, Gradle **12m 27s**, corpus
+**11m 58.861s**, eight workers. This concurrent CLI-comparison run exceeded ten
+minutes; the earlier round-3 run was 9m 45s. Fresh checked language models and ASTs
+remain mandatory per compilation; worker processes alone are reused/recycled.
+`ceylon.language` compiled by Fenix: **0**; the three pinned runtime JARs remain.
 
-Round 3 in progress: runtime companion discovery (legacy
-AbstractModelLoader.setupCompanionClass behavior applied to checked language
-interfaces) recovers **52** prior `cant.resolve.location` cases in the 273-case
-javac/D3/D4 selection. The new Summable compile/run regression passes. These
-52 cases are guarded (760 must-pass entries); full totals await the final run.
-Full source-declaration raw/erasure preparation, previously omitted from the
-external-language seam, recovers **9** more in the same selection (no lost pass;
-all TransformerJvmCompiler tests pass). Must-pass now has 769 entries.
-D3's model-derived receivers advance all 39 former first failures and recover
-**26** passes (no lost selected pass); the instance/outer/interface/default-delegate
-compile/run regression passes. Must-pass now has 795 entries.
-D4 syntax result-type hints from checked expressions plus assignment/conditional/
-array inference recover **26** more selected cases (23 previously D4); no selected
-pass lost. Must-pass now has 821 entries. Enclosing-local writes remain next.
-Shared array cells for helper-written bindings advance the write blockers and
-recover **3** more selected cases (824 guards). Focused execution covers mutable
-locals/parameters, repeated loop tests, generic erasure and writes before throws.
-Fresh independent LetExpr variable/compiler-only-class bindings recover **15**
-more selected duplicate-definition cases. The metamodel
-local-class regression is fixed by retaining metadata-bearing binary class names;
-no selected pass lost. Must-pass has 839 entries.
-Checked invocation hints also cover statement calls that bypass transformExpression,
-recovering **1** further selected case (840 guards); 14 selected D4 signatures remain.
-Full outcome comparison caught one spread-reference regression outside the guards.
-Applying legacy binary erasure/untrusted flags after source preparation restores it;
-the 274-case check and a scalar spread compile/run regression pass. It is now
-guarded too (841 entries). Final whole-corpus verification remains pending.
+## Normal suite
 
-Two obsolete tests asserting valid-program refusals were deleted; another retains
-only its invalid-arithmetic diagnostics. Old backend implementation, corpus
-expectations and pinned language sources are unchanged.
+`test --offline --continue`: **BUILD FAILED**, **11m 56s**, with exactly the same
+73 failure identities as the baseline (zero additions/removals). JVM 563/49,
+CLI 145/24, typechecker 178/0 (tests/failures); zero errors or skipped tests.
+There are ten more passing JVM tests. All 24 corpus smoke cases pass. This run
+overlapped the CLI comparison and exceeded ten minutes. Logs are under
+`build/round3/final-test.log`; the full corpus and CLI comparisons both succeed.
 
-## Legacy corpus by folder
+## Round 3 root fixes
+
+Recovery counts below are incremental passes after each root fix, not the number
+of cases whose first diagnostic advanced. Every new pass is guarded. One earlier
+baseline spread-reference pass is additionally guarded after catching and fixing
+an intermediate regression.
+
+| Root / generic fix | New passes |
+| --- | ---: |
+| Language interface companions: use authenticated runtime `$impl` mirrors, matching legacy `setupCompanionClass` | 52 |
+| External language declarations: run full legacy boxing/raw/erasure preparation | 9 |
+| D3: select model-derived instance, outer-this, `$this`, companion or static owners for generic calls/default delegates/setters | 26 |
+| D4 result types: retain checked Java result syntax through copies; infer assignment, conditional and array results | 26 |
+| D4 writes: share helper-written locals/parameters through array cells, retaining loops, generic erasure and exceptional writes | 3 |
+| LetExpr scopes: copy evaluations and freshen local/compiler-only-class bindings; preserve metadata-bearing binary names | 15 |
+| Statement invocations: carry checked result hints on calls that bypass expression transformation | 1 |
+| Binary ABI flags after source preparation: restore the scalar spread-reference baseline pass | 0 additional |
+| **Total** | **132** |
+
+Applying the legacy binary-loader erasure/untrusted-result flags after source
+preparation restores the scalar spread-reference regression (zero additional
+baseline gain). Focused execution covers companions, generic receiver dispatch,
+mutable captures, loop tests, exceptional writes, lexical shadowing and spread
+scalar results. TreeCopier preserves positions and checked result hints.
+
+| Requested first-cause group | Before | Now | Baseline cases now passing |
+| --- | ---: | ---: | ---: |
+| `cant.resolve.location` | 84 | 20 | 54 |
+| `prob.found.req` | 31 | 18 | 9 |
+| `cant.inherit.diff.arg` | 29 | 47 | 0 |
+| `already.defined` | 17 | 5 | 12 |
+| `not.within.bounds` | 9 | 10 | 0 |
+| D3 | 39 | 0 | 30 |
+| D4 | 49 | 14 | 25 |
+
+Two additional passes had other javac resolution codes. D3's 39 former first
+failures all advance; later fixes bring 30 to pass. All nine enclosing-write
+blockers advance. D4 still needs signatures involving unavailable/method-local
+result types and broader statement normalization. D2's ClassFile model-loader
+infrastructure was completed in round 2; no D2 first failure remains. Its label
+and retained header-only prototype survive. The Phases and Deferred lists agree.
+
+## Corpus by folder
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
-| annotations | 68 | 23 | 0 | 23 |
-| expression | 281 | 222 | 13 | 222 |
+| annotations | 68 | 54 | 3 | 54 |
+| expression | 281 | 246 | 15 | 246 |
 | interop | 149 | 7 | 0 | 11 |
-| issues | 813 | 483 | 58 | 484 |
-| metamodel | 25 | 13 | 9 | 10 |
+| issues | 813 | 535 | 67 | 535 |
+| metamodel | 25 | 15 | 11 | 11 |
 | metamodelDefaultModule | 1 | 1 | 1 | 0 |
 | misc | 11 | 10 | 3 | 10 |
 | nativecode | 72 | 46 | 40 | 64 |
-| quoting | 32 | 26 | 1 | 26 |
+| quoting | 32 | 28 | 1 | 28 |
 | reporting | 6 | 5 | 0 | 5 |
-| statement | 196 | 157 | 9 | 157 |
-| structure | 392 | 322 | 14 | 323 |
+| statement | 196 | 164 | 13 | 164 |
+| structure | 392 | 338 | 14 | 339 |
 | task4 | 4 | 4 | 4 | 4 |
-| **Total** | 2050 | 1319 | 152 | 1339 |
+| **Total** | 2050 | 1453 | 172 | 1471 |
 
-All 2,050 cases produced results. Generated Java, diagnostics and per-case outcomes
-are under `jvm/build/corpus/`; summary.md records the top causes and examples.
+All 2,050 cases produced results. Full causes, generated Java and diagnostics are
+under `jvm/build/corpus/`; `build/round3/before.tsv` is the comparison baseline.
 
-## Unavailable modules
+## Native module context and package inputs
 
-33 names / 43 first failures. Counts reflect the first missing import per
-case, not an exhaustive dependency inventory. These inputs were not fabricated:
+The 205 native-reference failures are omitted existing `native("jvm")` module
+descriptors, not a missing implementation exemption for source language headers.
+Examples reference Java `IntArray` and `Arrays.asList`. Legacy
+`LanguageCompiler.loadModuleFromSource` discovers containing descriptors;
+AbstractModelLoader loads the language ABI from binaries. Restoring those
+batches' descriptors also introduces unavailable explicit inputs and affects
+currently passing cases. No descriptor discovery or native-check weakening was
+introduced. The authorized relabel changed **zero compiled/ran/pass outcomes**.
 
-- `ceylon.collection` (4)
-- `ceylon.file` (1)
-- `ceylon.interop.java` (2)
-- `ceylon.math` (1)
-- `ceylon.numeric` (1)
-- `com.ceylon.java8` (1)
-- `com.ceylon.java9` (1)
-- `com.google.android:android` (1)
-- `com.google.code.findbugs:jsr305` (1)
-- `com.google.guava:guava` (1)
-- `com.google.inject:guice` (1)
-- `com.thoughtworks.xstream:xstream` (1)
-- `com.vaadin:vaadin-cdi` (1)
-- `com.zaxxer:HikariCP` (1)
-- `io.reactivex:rxjava` (1)
-- `io.vertx.ceylon.core` (1)
-- `javax.inject` (1)
-- `javax.javaeeapi` (2)
-- `javax.servlet` (1)
-- `javax.xml.bind:jaxb-api` (1)
-- `javax:javaee-api` (1)
-- `org.eclipse.ceylon.compiler.java.test.interop.bug4389.a` (1)
-- `org.eclipse.ceylon.compiler.java.test.issues.bug17xx.bug1755.mod1` (1)
-- `org.eclipse.ceylon.compiler.java.test.issues.bug67xx.dyn:a` (1)
-- `org.eclipse.ceylon.compiler.java.test.structure.ee.enabledModule` (2)
-- `org.eclipse.ceylon.module-resolver` (1)
-- `org.eclipse.ceylon.typechecker` (3)
-- `org.hibernate.javax.persistence:hibernate-jpa-2.1-api` (3)
-- `org.jboss.modules` (1)
-- `org.jboss.xnio.nio` (1)
-- `org.netbeans.api:org-netbeans-modules-editor-mimelookup` (1)
-- `org.springframework.boot:spring-boot-starter-web` (1)
-- `org.springframework:spring-core` (1)
-
-## Remaining and newly exposed failures
-
-| First cause | Cases |
-| --- | ---: |
-| `runner context: native("jvm") module descriptor omitted (needs: …)` | 205 |
-| `javac error: compiler.err.cant.resolve.location` | 84 |
-| `typechecker error: package not found in imported modules: <name> (define a module and add module import to its module descriptor)` | 56 |
-| `Fenix: D4` | 49 |
-| `Fenix: D3` | 39 |
-| `javac error: compiler.err.prob.found.req` | 31 |
-| `javac error: compiler.err.cant.inherit.diff.arg` | 29 |
-| `javac error: compiler.err.already.defined` | 17 |
-| `runtime failure: java.lang.NullPointerException` | 11 |
-| `javac error: compiler.err.not.within.bounds` | 9 |
-
-New first causes after removing the gates include omitted native-module context (205),
-missing native headers (2), and wrong backend/missing implementation/module native
-argument/module backend/header order (one each). Many legacy batches omit their
-containing native module; batches were preserved rather than silently annotated.
-Other exposed semantic checks include re-exported types (8), nonformal refinement
-(6), ambiguous generic inheritance (3), JVM type functions (3), non-imported model
-parameter types (2), visibility (3), annotation constraints/illegal/duplicate
-annotations (one each), and several ordinary missing declaration, overload, type,
-descriptor-location and syntax diagnostics (one each). Duplicate binary inputs
-remain correctly rejected (3).
-
-New exception causes: checker NullPointerException (3), checker StackOverflowError
-(1), Naming.makeLanguageSerializationValue NullPointerException (4), and codegen
-IllegalStateException / IllegalArgumentException at compile (one each).
-Existing runtime NPE first failures grew from 6 to 11. D2 has no remaining first
-failure; D3/D4 remain 39/49. These are exposed gaps, not changed expectations.
-
-## Open decisions
-
-The 205 native-reference first failures are missing containing-module context,
-not evidence that source-loaded language headers need a blanket exemption.
-All 205 have an existing enclosing `module.ceylon` marked `native("jvm")`;
-none of those descriptors is in the manifest batch. Examples: IndexingAlias
-references Java `IntArray`; SpreadOptimization references `Arrays.asList`.
-The legacy `LanguageCompiler.loadModuleFromSource` discovers descriptors up the
-source path; its AbstractModelLoader loads language declarations from binaries
-and maps native-header metadata to JVM implementations. Fenix's checked language
-module has no native module restriction, and runtime-owner authentication already
-exists. Altering that language-header handling would not fix these Java references.
-
-Restoring descriptor discovery also introduces unavailable explicit inputs:
-the issues descriptor imports `ceylon.math` and `ceylon.io` 1.3.4-SNAPSHOT;
-interop imports javax.inject/validation/ws.rs/persistence/CDI APIs. Blanket
-discovery would affect currently passing cases as well. No imports were dropped,
-descriptors fabricated, or user-native checks weakened. Per-case audit is under
-ignored `build/round3/native-context.tsv`; baseline is `build/round3/before.tsv`.
-
-Reporting-only check: **205 relabeled; zero compiled/ran/pass changes**. The
-context parser test passes; the 205-case selection completes in 54s with its
-original outcomes. Missing imports (versions are in the corpus report):
-
-| Folder | Cases | Missing imports |
+| Folder | Cases | Missing containing-module imports |
 | --- | ---: | --- |
 | expression | 2 | none |
-| interop | 104 | ceylon.interop.java; javax.inject; javax.validation:validation-api; javax.ws.rs:javax.ws.rs-api; javax.persistence:persistence-api; javax.enterprise:cdi-api |
+| interop | 104 | ceylon.interop.java; javax.inject; validation-api; ws.rs-api; persistence-api; cdi-api |
 | issues | 84 | ceylon.io; ceylon.math |
-| metamodel | 3 | javax.inject; org.hibernate.javax.persistence:hibernate-jpa-2.1-api |
+| metamodel | 3 | javax.inject; hibernate-jpa-2.1-api |
 | statement | 10 | ceylon.interop.java |
 | structure | 2 | none |
 
-Resolved direction: keep batches and native checks unchanged, relabel this runner
-context accurately (including missing imports per folder), and continue javac/D3/D4,
-package triage and CLI comparison. Follow-up, **not for this round**: Java/Maven API
-test inputs may be provisioned as explicit Gradle test dependencies (javax.inject,
-validation-api, ws.rs-api, persistence-api, cdi-api, etc.). Ceylon SDK modules
-(`ceylon.math`, `ceylon.io`, `ceylon.collection`, ...) require a later milestone
-compiling SDK source with Fenix. No permission to weaken checks or fabricate inputs.
+Versions and individual module contexts are in the corpus report. The separate
+56 package-not-found cases were triaged without reclassification or input changes:
+
+| Category | Cases | Evidence |
+| --- | ---: | --- |
+| Runner gaps | 15 | 7 imported-package prerequisites; 1 prior corpus-module output; 2 source-root/sibling contexts; 2 omitted Java module fixtures; 3 Java 8/9 external fixture packages |
+| Missing Ceylon SDK | 15 | collection 6, interop.java 6, file 1, math.whole 1, buffer.charset 1 |
+| Missing Java/third-party inputs | 25 | persistence/inject/ws.rs/validation/annotation/bind, Guava and other explicit APIs |
+| Historical API | 1 | `ceylon.language.model` absent from the pinned runtime |
+
+The legacy StructureTests harness compiles `structure/importIt` C1/C2 first;
+Fenix's preserved batches do not. No corpus prerequisites were compiled in this
+round. The per-case audit is `build/round3/package-triage.tsv`.
+
+## CLI comparison
+
+The agreed manifest has **118 entries**: 103 application programs and 15 public
+library execution checks. Repeated argument runs do not inflate the denominator.
+Inline fixtures and multi-program directories are represented explicitly in
+`cli/src/test/resources/programs/manifest.tsv`; its companion manifest.md explains
+the scope and original check locations. No product backend was switched.
+
+| Eligible checks | Old backend | Transformer |
+| --- | ---: | ---: |
+| Applications | 82 / 103 | 73 / 103 |
+| Public libraries with Java consumers | 11 / 15 | 0 / 15 |
+| **Total** | **93 / 118** | **73 / 118** |
+
+`:cli:cliPrograms --offline`: **BUILD SUCCESSFUL**, **8m 44s**. Rechecking the
+additional argument oracles for eight programs takes **48s**, with identical
+counts. Both paths use the same source batches, arguments, oracles and runtime.
+The transformer has no library-publication entry point; those 15 checks report
+that capability gap, rather than silently invoking the old library compiler.
+Replay application prerequisites retain the existing CLI library path on both
+backends. **Task 7 cannot start: 73 < 93**, including applications alone (73 < 82).
+
+All 45 transformer failures, grouped by their first cause:
+
+| First cause | Count | Manifest IDs |
+| --- | ---: | --- |
+| javac: conflicting Ranged inheritance | 8 | `upstream-nonempty-map-fold`, `upstream-private-iterator`, `generic-producers`, `upstream-nullable-fold`, `streams-inline-4107`, `singleton-map`, `map-source-defaults`, `map-private-boundaries` |
+| D4: unavailable LetExpr helper signature | 3 | `streams`, `retained-refinements`, `streams-sequence-and-tuple-overnight-batch-exit` |
+| javac: Ranged Subrange bound | 14 | `array-slices`, `tuple-validation`, `range-floor-stop`, `range-mixed`, `range-general-inline`, `streams-batch-exit`, `streams-view-stage-exit`, `streams-collection-composition-batch-exit`, `boxed-integer`, `boxed-float`, `boxed-byte`, `range-control-0`, `range-control-1`, `byte-replay-scalar` |
+| Codegen: minimum Integer literal visited as positive literal | 1 | `byte-edges` |
+| javac: Sequential cannot convert to Empty | 1 | `empty-mixed` |
+| Runtime: Character arithmetic uses 32-bit multiplication | 1 | `character-dispatch` |
+| Existing Float producer library prerequisite: unsupported source-library types | 1 | `float-replay` |
+| Existing Byte producer library prerequisite: unsupported source-library types | 1 | `byte-replay` |
+| Library publication API unavailable | 15 | `library-additive`, `library-binary`, `library-fixed-callable`, `library-base-iterators`, `library-list-positions`, `library-list-ordering`, `library-public-map`, `library-public-closures`, `library-callable-contracts`, `library-iterable-linkage`, `library-category-predicates`, `library-text-iteration`, `library-independent-iteration`, `library-self-protocols`, `library-source-client` |
+
+The complete per-backend causes and execution output are under
+`cli/build/cli-programs/`. The Character mismatch is 16515334144 expected versus
+-664535040 actual. The minimum-Integer case fails while visiting the positive
+9223372036854775808 operand of a negation. Neither oracle was changed.
+
+## Remaining and newly exposed failures
+
+The largest causes are the 205 omitted native contexts, 56 missing packages,
+47 conflicting generic inheritances, 20 unresolved locations, 18 incompatible
+types, 14 D4 signatures, 13 runtime NPEs, and 10 generic bound failures.
+
+Newly exposed first causes relative to round 2 include conflicting inheritance
+(+18), non-annotation constructors (5), before-super instance helper references
+(4), incompatible types (3), D4 signatures (2), unresolved locations (2), runtime
+NPEs (2), and missing abstract override / generic bounds / definite assignment /
+illegal `this` identifier (one each). These are later blockers exposed by the
+fixes, with no changed expectations or lost baseline pass.
+
+## Open decisions
+
+- **Approved follow-up, not this round:** provision missing Java/Maven APIs as
+  explicit Gradle test inputs. SDK modules (`ceylon.math`, `ceylon.io`,
+  `ceylon.collection`, etc.) require a later milestone compiling SDK source with
+  Fenix. Do not drop imports or fabricate modules.
+- **Round-3 stopping point:** the remaining generic inheritance/bound failures
+  need a general stock-Java encoding. Legacy forked Check skipped these checks
+  for Ceylon, and Types admitted erasure-based conversions; stock javac enforces
+  Java's invariant generic rules against the unchanged runtime API. No API or
+  language-semantics change was made. D4's remaining local/unavailable types and
+  before-super helpers need broader statement normalization. The transformer also
+  needs library publication before it can cover those 15 CLI checks.
 
 ## Recent
 
-- 2026-12-04: Task 6 round 3: D2 infrastructure documented complete; 205 omitted native-module contexts relabeled with identical outcomes; SDK/API provisioning deferred by user; continuing javac/D3/D4 and CLI parity.
-- 2026-12-04: Task 6 round 2: fast suite 8m 21s with the same 73 old-backend failures; corpus 1,339/2,050 (+216), 708 guards, fresh models, explicit module/model loading; no prior passes lost.
+- 2026-12-04: Round 3 corpus 1,339 → 1,471 (+132), 841 guards, no earlier pass lost; D3 implemented, D4 widened, omitted native contexts relabeled without outcome changes; CLI old 93/118 vs transformer 73/118; normal suite retains exactly the same 73 failures.
+- 2026-12-04: Round 2 corpus 1,123 → 1,339 (+216), 708 guards; explicit ClassFile model loading completed; fresh models retained.
