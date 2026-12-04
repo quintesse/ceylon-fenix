@@ -1,0 +1,88 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import java.nio.file.*;
+import java.util.*;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class LegacyCorpusRunnerTest {
+    @TempDir Path temp;
+
+    @Test void manifestCoversAllInputsAndMustPassCases() throws Exception {
+        var cases = LegacyCorpusRunner.cases();
+        var names = new HashSet<String>();
+        for (var c : cases) {
+            for (var stage : c.batches()) for (String name : stage.split(",")) {
+                assertTrue(Files.isRegularFile(LegacyCorpusRunner.INPUT.resolve(name)), c.id() + ": " + name);
+                names.add(name);
+            }
+            for (String run : c.runs().split(";")) if (!run.isEmpty())
+                assertTrue(Integer.parseInt(run.substring(0, run.indexOf(':'))) < c.batches().length, c.id());
+        }
+        try (var files = Files.walk(LegacyCorpusRunner.INPUT)) {
+            for (var file : files.filter(p -> p.toString().endsWith(".ceylon")).toList())
+                assertTrue(names.contains(LegacyCorpusRunner.INPUT.relativize(file).toString().replace('\\', '/')), file.toString());
+        }
+        assertTrue(cases.stream().map(LegacyCorpusRunner.Case::id).toList().containsAll(LegacyCorpusRunner.mustPass()));
+    }
+
+    @Test void groupsFirstCausesWithoutGeneratedNamesOrLineNumbers() {
+        var deferred = new IllegalStateException("visitor", new UnsupportedOperationException("Fenix: D2 java.foo.Bar"));
+        assertEquals("Fenix: D2", LegacyCorpusRunner.exceptionCause(deferred, "codegen"));
+        assertEquals("Fenix: D2", LegacyCorpusRunner.exceptionCause(new UnsupportedOperationException(
+                "Fenix: checked model declaration is unavailable: ceylon.language.serialization.Reference"), "codegen"));
+        assertEquals("Fenix: D3", LegacyCorpusRunner.exceptionCause(
+                new UnsupportedOperationException("Fenix: unqualified generic invocation needs a model-derived receiver"), "codegen"));
+        var stack = new StackOverflowError();
+        stack.setStackTrace(new StackTraceElement[]{new StackTraceElement(
+                "org.eclipse.ceylon.compiler.java.codegen.ExpressionTransformer", "transform", "ExpressionTransformer.java", 712)});
+        assertEquals("codegen exception: java.lang.StackOverflowError @ ExpressionTransformer.transform",
+                LegacyCorpusRunner.exceptionCause(new IllegalStateException(stack), "codegen"));
+        assertEquals(LegacyCorpusRunner.normalize("undefined: 'Foo$123' in a.b.Foo at 12"),
+                LegacyCorpusRunner.normalize("undefined: 'Other$456' in q.r.Other at 42"));
+        assertEquals("typechecker error: Source/binary package conflict: <name> in <source>",
+                LegacyCorpusRunner.exceptionCause(new org.eclipse.ceylon.fenix.interop.DependencyInputException(
+                        "issues/bug65xx/Bug6547.ceylon", "Source/binary package conflict: a.b"), "typechecker"));
+        assertEquals("ceylon.language.AssertionError", LegacyCorpusRunner.runtimeCause("Exception in thread \"main\" ceylon.language.AssertionError: bad\n"));
+        assertTrue(LegacyCorpusRunner.expectedExceptionObserved(1,
+                "Exception in thread \"main\" ceylon.language.Exception \"Native-JVM\"\n", "Native-JVM"));
+        assertFalse(LegacyCorpusRunner.expectedExceptionObserved(1,
+                "Exception in thread \"main\" java.lang.AssertionError: Native-JVM\n", "Native-JVM"));
+    }
+
+    @Test void timeoutAndAbruptWorkerDeathDoNotLoseFollowingCase() throws Exception {
+        var good = LegacyCorpusRunner.cases().stream().filter(c -> c.id().equals("task4/hello")).findFirst().orElseThrow();
+        for (String mode : List.of("hang", "crash")) {
+            Path root = temp.resolve(mode);
+            try (var worker = new LegacyCorpusRunner.Worker(0, false, root, 15) {
+                boolean first = true;
+                @Override ArrayList<String> command() {
+                    if (!first) return super.command();
+                    first = false;
+                    var command = LegacyCorpusRunner.javaCommand();
+                    command.add("-cp"); command.add(LegacyCorpusRunner.classPath());
+                    command.add(Fault.class.getName()); command.add(mode);
+                    return command;
+                }
+            }) {
+                var bad = new LegacyCorpusRunner.Case(mode, "fault", "", "", "", "", "", "fault injection");
+                var failure = worker.run(bad);
+                assertFalse(failure.passed());
+                assertTrue(failure.cause().startsWith(mode.equals("hang") ? "timeout:" : "worker crash:"), failure.toString());
+                assertEquals(failure, LegacyCorpusRunner.Result.read(root.resolve("cases/" + mode + "/result.properties")));
+                var next = worker.run(good);
+                assertTrue(next.passed(), next.cause() + "\n" + next.detail());
+            }
+        }
+    }
+
+    public static class Fault {
+        public static void main(String[] args) throws Exception {
+            // Wait for dispatch so the parent reliably exercises the case rather than a broken stdin pipe.
+            System.in.read();
+            if (args[0].equals("crash")) Runtime.getRuntime().halt(17);
+            Thread.sleep(60_000);
+        }
+    }
+}

@@ -2,7 +2,10 @@ dependencies { api project(':typechecker') }
 
 // Separate worker JVMs isolate the legacy checker's process-global state.
 // JUnit remains sequential inside each worker; no compiler models are shared.
-tasks.named('test') { maxParallelForks = 3 }
+tasks.named('test') {
+    maxParallelForks = 3
+    systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
+}
 
 // The checked source graph test uses the same pinned export as the frontend and CLI.
 tasks.named('processTestResources') {
@@ -14,4 +17,20 @@ tasks.named('processTestResources') {
 // Give the CLI worker a head start when both projects are in a clean check.
 tasks.named('compileTestJava') {
     mustRunAfter(':cli:prepareParser', ':cli:testClasses')
+}
+
+// Measurement is opt-in; only the explicit must-pass manifest belongs to test.
+tasks.register('corpus', JavaExec) {
+    group = 'verification'
+    description = 'Measure the imported legacy corpus in isolated, bounded worker JVMs.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.LegacyCorpusRunner'
+    maxHeapSize = '256m'
+    systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
+    if (providers.gradleProperty('corpus.reportOnly').map { it.toBoolean() }.getOrElse(false)) args '--report'
+    ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile'].each { key ->
+        if (providers.gradleProperty("corpus.${key}").isPresent())
+            systemProperty "fenix.corpus.${key}", providers.gradleProperty("corpus.${key}").get()
+    }
 }

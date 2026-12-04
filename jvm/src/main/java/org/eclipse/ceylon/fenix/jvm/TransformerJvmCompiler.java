@@ -21,10 +21,24 @@ public final class TransformerJvmCompiler {
 
     public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
             throws IOException {
+        Objects.requireNonNull(options.entryPoint());
+        return compile(sources, options, Observer.NONE);
+    }
+
+    // Measurement hooks observe the normal pipeline, including Java rejected by javac.
+    interface Observer {
+        Observer NONE = new Observer() {};
+        default void checked(TypecheckResult result) throws IOException {}
+        default void generated(String name, String source) throws IOException {}
+        default void javac(java.util.List<javax.tools.Diagnostic<? extends JavaFileObject>> diagnostics) throws IOException {}
+    }
+
+    // An entryless measurement compiles exactly the legacy source batch, without adding a launcher declaration.
+    static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options, Observer observer)
+            throws IOException {
         sources = CeylonTypechecker.validateSources(sources);
         Objects.requireNonNull(options);
-        Objects.requireNonNull(options.entryPoint());
-        CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
+        if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
         Path output = options.outputDirectory().toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
@@ -32,6 +46,7 @@ public final class TransformerJvmCompiler {
         if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
         var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         var checked = CeylonTypechecker.checkPrepared(sources, dependencies);
+        observer.checked(checked);
         if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
 
         var context = new Context();
@@ -71,16 +86,18 @@ public final class TransformerJvmCompiler {
                             org.eclipse.ceylon.fenix.javatree.List.of(declaration));
                     String name = (unit.packageName().isEmpty() ? "" : unit.packageName() + ".") + declaration.name;
                     dependencies.rejectBinaryCollision(name);
-                    if (generated.put(name, new JavaPrinter().print(compilation)) != null)
+                    String java = new JavaPrinter().print(compilation);
+                    observer.generated(name, java);
+                    if (generated.put(name, java) != null)
                         throw new IllegalStateException("Duplicate generated class: " + name);
                 }
             }
             if (!CeylonLog.instance(context).errors().isEmpty())
                 throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         }
-        String main = (options.entryPoint().packageName().isEmpty() ? "" : options.entryPoint().packageName() + ".")
+        String main = options.entryPoint() == null ? null : (options.entryPoint().packageName().isEmpty() ? "" : options.entryPoint().packageName() + ".")
                 + options.entryPoint().functionName() + "_";
-        if (!generated.containsKey(main)) throw new IllegalArgumentException("Entry point not found: " + options.entryPoint());
+        if (main != null && !generated.containsKey(main)) throw new IllegalArgumentException("Entry point not found: " + options.entryPoint());
         dependencies.recheck();
         Files.createDirectories(output.getParent());
         Path stage = Files.createTempDirectory(output.getParent(), ".fenix-transformer-");
@@ -99,7 +116,13 @@ public final class TransformerJvmCompiler {
             classPath.add(runtimeSnapshot);
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
-            if (!IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> manager)) {
+            boolean compiled;
+            try {
+                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> manager);
+            } finally {
+                observer.javac(diagnostics.getDiagnostics());
+            }
+            if (!compiled) {
                 retained = true;
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
                         + diagnostics.getDiagnostics() + "\n" + writer);

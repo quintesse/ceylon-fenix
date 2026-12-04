@@ -1,5 +1,11 @@
 # Legacy source provenance
 
+## Legacy compiler corpus (Task 5)
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `compiler-java/test/src/org/eclipse/ceylon/compiler/java/test/**` (2,164 `.ceylon`, 1,600 `.src`, 116 Java fixtures) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Byte-identical inputs under `jvm/src/test/resources/legacy-corpus`; preserve GPLv2/Classpath Exception headers. Exclude `bc`, `cargeneration`, `cmr`, `compat`, `fordebug`, classfile/model-loader tests (`model`), fork recovery tests (`recovery`), and Java harness/suite classes. Derive `cases.tsv` source batches, reference paths, expected diagnostic lines and invocations from the legacy `*Tests*.java` classes and `CompilerTests`; no legacy checkout access during the build. See the corpus README for coverage and harness limits. |
+
 Imported from Eclipse Ceylon revision `060c4faecbcf0f334565832354683b4bb1d31e2c` in the legacy checkout. The checkout was read only during extraction; it is not a build or runtime input. Original copyright/license headers are preserved. Component Apache 2.0 licenses from `model/LICENSE`, `common/LICENSE`, and `typechecker/LICENSE` are in `licenses/`; the applicable ANTLR notice is extracted from `dist/NOTICE`. These are also included in project JARs. New integration code follows the same Apache 2.0 license.
 
 ## Transformer codegen import (Task 2)
