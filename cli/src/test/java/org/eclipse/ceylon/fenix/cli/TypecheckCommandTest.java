@@ -238,7 +238,7 @@ class TypecheckCommandTest {
     }
 
     @Test void reportsLabelSyntaxOnlyOrUnavailableWithoutSemanticCascades() throws Exception {
-        for (var source : List.of("shared void run() { value [a,", "native shared void run();")) {
+        for (var source : List.of("shared void run() { value [a,", "shared void run() { dynamic { missing(); } }")) {
             fixture("preflight.ceylon", source);
             var plain = command("preflight.ceylon");
             var ast = command("--ast", "preflight.ceylon");

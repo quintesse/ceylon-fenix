@@ -33,6 +33,13 @@ class TransformerJvmCompilerTest {
         run("shared void run() { print(\"Hello, world!\"); }", "Hello, world!\n");
     }
 
+    @Test void nativeHeaderRunsOnlyTheJvmImplementation() throws Exception {
+        run("native shared Integer answer(); "
+                + "native(\"jvm\") shared Integer answer() => 42; "
+                + "native(\"js\") shared Integer answer() => 0; "
+                + "shared void run() { print(answer()); }", "42\n");
+    }
+
     @Test void arithmeticAndTemplate() throws Exception {
         run("""
                 Integer calculate(Integer a, Integer b) => a * 2 + b;
