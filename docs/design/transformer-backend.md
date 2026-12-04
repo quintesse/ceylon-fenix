@@ -59,10 +59,10 @@ javac becomes unnecessary.
      the printer, not ad hoc in transformers.
 5. **Model inputs.** Fenix builds the `ceylon.language` model by typechecking
    the pinned language sources. Satisfy what `AbstractTransformer` needs from
-   `CeylonModelLoader` and `TypeFactory` from that setup. A classfile-based
-   model loader (`model` module `AbstractModelLoader` plus mirrors over stock
-   javac's public `javax.lang.model` API) is planned for Phase 3. Task 4 supplies
-   only an on-demand projection of JDK type headers, described below.
+   `CeylonModelLoader` and `TypeFactory` from that setup. Task 6 round 2 ported
+   `AbstractModelLoader` with detached mirrors over the JDK 25 ClassFile API,
+   including Java members, Ceylon metadata and explicit local dependencies.
+   Task 4's header-only JDK projection remains a tested prototype.
 6. **Pipeline.** Fenix parser and typechecker → codegen's pre-passes
    (boxing, definite assignment, local types and so on, as `CeylonTransformer`
    runs them) → transformers → shim tree → `LetExpr` lowering → printer →
@@ -98,9 +98,11 @@ end-to-end acceptance tests.
    `ScalarLowering`, `ScalarIr`, `JavaEmitter` and the tests that only exercise
    them.
 3. **Breadth.** Java interop, separate compilation, the remaining corpus folders.
-   - Port `AbstractModelLoader` with mirrors over stock javac's public
-     `javax.lang.model` (`Elements`/`Types`) API for the full model loader.
-     Members and dependency loading belong here; do not extend Task 4 into it.
+   - Model-loader infrastructure was brought forward into Task 6 round 2:
+     `AbstractModelLoader`, Java members and Ceylon metadata now use detached
+     JDK 25 ClassFile mirrors and explicit dependency inputs. Continue broadening
+     interop and separate-compilation behavior; serialization and runtime
+     metamodel integration remain unfinished.
 4. **Language module.** Compile `ceylon.language` from its original sources
    with the same backend and replace the pinned runtime JAR.
 
@@ -243,6 +245,11 @@ as the legacy loader did; emitted sources replace corresponding earlier binaries
 on the local classpath. Ordinary Java JAR module identities/versions come from
 their module metadata or automatic-module descriptors, without repository lookup.
 The standalone JdkModelProjection below remains as the tested Task 4 prototype.
+
+D2 is closed as an installed-loader infrastructure task: the round 2 corpus has
+no remaining D2 first failure. The D2 diagnostic label still exists for an
+unavailable checked model, and the retained header-only prototype still rejects
+member requests. This does not imply serialization or runtime metamodel support.
 
 The Task 4 prototype, `JdkModelProjection`, owns and closes an isolated stock
 javac task. It exposes
