@@ -253,3 +253,7 @@ in use-site casts, retain checked result casts, leave declaration headers intact
 **5s**. Full stream witness now exposes a separate long-to-int LetExpr binding.
 A forced test-source rebuild restored discovery of all 17 renamed API tests;
 final suite counts will come from a fresh compilation.
+
+7b comparison widths: copy cached Comparable arguments before assigning primitive
+width. New boundary regression passes; the stream witness compiles/runs and now
+reaches historical-runtime output differences (**2 checks / 1 oracle failure**, **27s**).

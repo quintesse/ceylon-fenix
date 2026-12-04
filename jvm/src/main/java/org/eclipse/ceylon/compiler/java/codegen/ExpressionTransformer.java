@@ -2724,7 +2724,9 @@ public class ExpressionTransformer extends AbstractTransformer {
         private Type getComparableType(Tree.Term middleTerm) {
             final Type middleSuper = getSupertype(middleTerm, typeFact().getComparableDeclaration());
             // Simplify Comparable<X> to X
-            return middleSuper.getTypeArgumentList().get(0);
+            // Fenix: cached supertype arguments belong to the shared model. Width
+            // selection for this comparison must not alter later expressions.
+            return middleSuper.getTypeArgumentList().get(0).withoutUnderlyingType();
         }
         
         private JCExpression transformBound(Tree.Bound bound,

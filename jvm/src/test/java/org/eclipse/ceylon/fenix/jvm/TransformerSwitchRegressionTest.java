@@ -136,4 +136,7 @@ class TransformerSwitchRegressionTest {
     @Test void comprehensionBindingsDoNotCaptureIteratorMethods() throws Exception {
         run("shared void run(){value xs={for(next in {1,2}) if(next>0) next};for(item in xs){print(item);}}", "1\n2\n");
     }
+    @Test void chainedComparisonsKeepTheirOwnIntegerWidth() throws Exception {
+        run("shared void run(){print(1<=1<=1);print(-9223372036854775808<=-9223372036854775808<9223372036854775807);}", "true\ntrue\n");
+    }
 }
