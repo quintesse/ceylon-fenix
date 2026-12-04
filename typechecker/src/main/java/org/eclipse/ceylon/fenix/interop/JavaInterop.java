@@ -90,11 +90,21 @@ public final class JavaInterop {
         Module source = units.getFirst().compilationUnit().getUnit().getPackage().getModule();
         var dependency = new Module(); dependency.setName(List.of("fenix", "java", "classpath"));
         dependency.setVersion("unversioned"); dependency.setAvailable(true); dependency.setLanguageModule(source.getLanguageModule());
-        source.addImport(new ModuleImport(null, dependency, false, false));
+        var sourcePackages = new HashMap<String, Package>();
+        var sourceModules = Collections.newSetFromMap(new IdentityHashMap<Module, Boolean>());
+        for (var checked : units) {
+            var pkg = checked.compilationUnit().getUnit().getPackage();
+            sourcePackages.put(pkg.getNameAsString(), pkg); sourceModules.add(pkg.getModule());
+        }
+        for (var module : sourceModules) module.addImport(new ModuleImport(null, dependency, false, false));
         var packages = new TreeMap<String, Package>();
         for (var name : new TreeSet<>(inputs.packages())) {
-            var p = new Package(); p.setName(name.isEmpty() ? List.of() : List.of(name.split("\\.")));
-            p.setModule(dependency); p.setShared(true); dependency.getPackages().add(p); packages.put(name, p);
+            var p = sourcePackages.get(name);
+            if (p == null) {
+                p = new Package(); p.setName(name.isEmpty() ? List.of() : List.of(name.split("\\.")));
+                p.setModule(dependency); p.setShared(true); dependency.getPackages().add(p);
+            }
+            packages.put(name, p);
         }
         var owners = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
         var targets = new IdentityHashMap<Declaration, JavaStaticTarget>();

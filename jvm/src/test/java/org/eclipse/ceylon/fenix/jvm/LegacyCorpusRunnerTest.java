@@ -41,9 +41,9 @@ class LegacyCorpusRunnerTest {
                 LegacyCorpusRunner.exceptionCause(new IllegalStateException(stack), "codegen"));
         assertEquals(LegacyCorpusRunner.normalize("undefined: 'Foo$123' in a.b.Foo at 12"),
                 LegacyCorpusRunner.normalize("undefined: 'Other$456' in q.r.Other at 42"));
-        assertEquals("typechecker error: Source/binary package conflict: <name> in <source>",
+        assertEquals("typechecker error: Duplicate binary name <name> in <source>",
                 LegacyCorpusRunner.exceptionCause(new org.eclipse.ceylon.fenix.interop.DependencyInputException(
-                        "issues/bug65xx/Bug6547.ceylon", "Source/binary package conflict: a.b"), "typechecker"));
+                        "issues/bug65xx/Bug6547.ceylon", "Duplicate binary name a.b"), "typechecker"));
         assertEquals("ceylon.language.AssertionError", LegacyCorpusRunner.runtimeCause("Exception in thread \"main\" ceylon.language.AssertionError: bad\n"));
         assertTrue(LegacyCorpusRunner.expectedExceptionObserved(1,
                 "Exception in thread \"main\" ceylon.language.Exception \"Native-JVM\"\n", "Native-JVM"));

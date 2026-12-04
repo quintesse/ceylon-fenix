@@ -86,6 +86,11 @@ Round 2 frontend fixes (focused checks; full corpus refresh pending):
   pass (including five run cases); must-pass is now 594. Two-module compile/run,
   visibility/version checking, checker and CLI typecheck tests pass. Binary
   module descriptors remain for the compiled-metadata fix. No repository lookup.
+- Source/binary packages: remove the package-wide conflict check and attach
+  imported binary siblings to the existing source package. Focused Java-input,
+  checker and runner tests pass. All 132 former conflict cases advance, with
+  five new passes (two run). General Java/model loading is still needed; two
+  genuine generated binary collisions remain correctly rejected. Must-pass: 599.
 
 Unavailable explicit module imports found so far (42 cases; full refresh pending):
 `ceylon.collection`, `ceylon.file`, `ceylon.interop.java`, `ceylon.math`,
