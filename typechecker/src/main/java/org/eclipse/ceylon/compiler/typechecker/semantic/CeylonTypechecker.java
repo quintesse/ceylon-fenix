@@ -163,14 +163,16 @@ public final class CeylonTypechecker {
             throw new IllegalArgumentException("Reserved bootstrap package: " + name);
         if (name.isEmpty()) return;
         for (var segment : name.split("\\.", -1)) {
-            // ANTLR 3's generated DFA can select identifiers for keywords at bare EOF.
-            // A delimiter gives the same keyword classification as a package path in source.
-            var lexer = new CeylonLexer(new ANTLRStringStream(segment + " "));
+            // API package identities are unescaped names, like filesystem paths.
+            // A keyword segment is spelled with \\i in Ceylon source; validate
+            // that spelling instead of rejecting its unescaped model identity.
+            var lexer = new CeylonLexer(new ANTLRStringStream("\\i" + segment + " "));
             var tokens = new CommonTokenStream(lexer);
             Token first = tokens.LT(1);
             Token end = tokens.LT(2);
             if (segment.isEmpty() || segment.indexOf('\\') >= 0 || segment.indexOf('/') >= 0
-                    || first.getType() != CeylonLexer.LIDENTIFIER || !segment.equals(first.getText())
+                    || !(segment.charAt(0) == '_' || Character.isLowerCase(segment.codePointAt(0)))
+                    || first.getType() != CeylonLexer.LIDENTIFIER || !("\\i" + segment).equals(first.getText())
                     || end.getType() != Token.EOF || !lexer.getErrors().isEmpty())
                 throw new IllegalArgumentException("Invalid Ceylon package segment: " + segment);
         }
