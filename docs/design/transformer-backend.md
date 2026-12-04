@@ -228,11 +228,17 @@ short-circuit/conditional branches, changing loop locals, instance fields,
 generics and checked exceptions. The four acceptance programs themselves currently
 produce no LetExpr; the pass is verified independently with actual stock javac.
 
-**D4 remains deferred:** a helper cannot write an enclosing local binding passed
-by value, and its result needs a syntax-inferable type or an enclosing expected
-type. These cases throw `UnsupportedOperationException("Fenix: D4 LetExpr ...")`;
-future corpus work must supply more type information or a broader statement
-normalization. Do not silently substitute a lambda or move evaluations.
+Task 6 round 3 supplies checked Java result syntax on LetExpr (retained by tree
+copies), plus assignment/conditional/array inference. Helper-written local and
+parameter bindings use shared single-element arrays; read-only captures stay
+ordinary parameters. All reads and writes in the binding's scope share the cell,
+including repeated loop tests and writes before exceptions. Generic array cells
+allocate the erased component and preserve the source type through a cast.
+
+**D4 remains active** where neither checked nor enclosing syntax supplies a helper
+signature, including types local to an enclosing method. These fail explicitly;
+broader statement normalization remains necessary. Helpers never move conditional
+or repeated evaluations and do not use lambda capture.
 
 ## D2: binary and JDK models
 

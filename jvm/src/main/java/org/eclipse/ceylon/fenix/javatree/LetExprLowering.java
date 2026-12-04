@@ -23,12 +23,20 @@ public final class LetExprLowering {
     private List<JCTypeParameter> methodParameters = List.nil();
     private List<JCExpression> methodThrown = List.nil();
     private JCExpression returnType;
+    private final java.util.Set<String> boxedLocals = new java.util.HashSet<>();
+    private final java.util.Set<JCIdent> cellArguments = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+    private final java.util.Set<String> reserved = new java.util.HashSet<>();
 
     private LetExprLowering(JCClassDecl owner) { this.owner = owner; }
     public static void lower(JCClassDecl declaration) { new LetExprLowering(declaration).run(); }
 
     private void run() {
+        scan(owner, node -> {
+            if (node instanceof JCIdent id) reserved.add(id.name.toString());
+            if (node instanceof JCVariableDecl variable) reserved.add(variable.name.toString());
+        });
         for (var member : owner.defs) {
+            boxedLocals.clear();
             staticContext = false;
             methodParameters = List.nil();
             methodThrown = List.nil();
@@ -40,7 +48,13 @@ public final class LetExprLowering {
                 returnType = method.restype;
                 var environment = new LinkedHashMap<String, JCExpression>();
                 for (var parameter : method.params) environment.put(parameter.name.toString(), parameter.vartype);
-                if (method.body != null) method.body = block(method.body, environment);
+                if (method.body != null) {
+                    method.body = block(method.body, environment);
+                    var active = new java.util.HashSet<String>();
+                    var cells = parameterCells(method.params, active);
+                    method.body = (JCBlock) rewriteCells(method.body, active);
+                    method.body.stats = cells.appendList(method.body.stats);
+                }
             } else if (member instanceof JCVariableDecl field) {
                 staticContext = (field.mods.flags & Flags.STATIC) != 0;
                 field.init = expression(field.init, field.vartype, new LinkedHashMap<>(), null);
@@ -203,7 +217,8 @@ public final class LetExprLowering {
         scan(let, node -> {
             if (node instanceof JCIdent id && environment.containsKey(id.name.toString())) used.add(id.name.toString());
         });
-        // Passing a local by value is valid for reads, not for updates to its binding.
+        // A shared array cell preserves binding updates, including writes before an
+        // exception. Read-only captures remain ordinary arguments.
         scan(let, node -> {
             JCExpression target = switch (node) {
                 case JCAssign a -> a.lhs;
@@ -213,13 +228,21 @@ public final class LetExprLowering {
                 default -> null;
             };
             if (target instanceof JCIdent id && used.contains(id.name.toString()))
-                throw unsupported("helper writes enclosing local " + id.name);
+                boxedLocals.add(id.name.toString());
         });
+        var capturedCells = new java.util.HashSet<String>();
         var params = new ListBuffer<JCVariableDecl>();
         var args = new ListBuffer<JCExpression>();
         for (String name : used) {
-            params.append(make.VarDef(make.Modifiers(Flags.PARAMETER), names.fromString(name), environment.get(name), null));
-            args.append(make.Ident(names.fromString(name)));
+            JCExpression type = environment.get(name);
+            JCIdent argument = make.Ident(names.fromString(name));
+            if (boxedLocals.contains(name)) {
+                type = make.TypeArray(type);
+                capturedCells.add(name);
+                cellArguments.add(argument);
+            }
+            params.append(make.VarDef(make.Modifiers(Flags.PARAMETER), names.fromString(name), type, null));
+            args.append(argument);
         }
         Name name;
         do { name = names.fromString("$fenix$let$" + sequence++); } while (hasMember(name));
@@ -227,12 +250,104 @@ public final class LetExprLowering {
         var previousReturn = returnType;
         returnType = resultType;
         body = block(body, environment);
+        body = (JCBlock) rewriteCells(body, capturedCells);
         returnType = previousReturn;
         var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | (staticContext ? Flags.STATIC : 0)), name,
                 resultType, methodParameters, params.toList(), methodThrown, body, null);
         helpers.add(method);
         JCExpression receiver = staticContext ? make.Ident(owner.name) : make.Ident(names.fromString("this"));
         return make.Apply(List.nil(), make.Select(receiver, name), args.toList());
+    }
+
+    private List<JCStatement> parameterCells(List<JCVariableDecl> parameters, java.util.Set<String> active) {
+        var cells = new ListBuffer<JCStatement>();
+        for (var parameter : parameters) {
+            String original = parameter.name.toString();
+            if (!boxedLocals.contains(original)) continue;
+            Name argument;
+            do { argument = names.fromString("$fenix$cellarg$" + sequence++); } while (!reserved.add(argument.toString()));
+            parameter.name = argument;
+            var cell = make.VarDef(make.Modifiers(Flags.FINAL), names.fromString(original), parameter.vartype, make.Ident(argument));
+            boxVariable(cell);
+            active.add(original);
+            cells.append(cell);
+        }
+        return cells.toList();
+    }
+
+    private void boxVariable(JCVariableDecl variable) {
+        JCExpression component = erasedComponent(variable.vartype, new java.util.HashSet<>());
+        JCExpression value = variable.init == null
+                ? make.NewArray(component, List.of(make.Literal(1)), null)
+                : make.NewArray(component, List.nil(), List.of(variable.init));
+        variable.vartype = make.TypeArray(variable.vartype);
+        if (!new JavaPrinter().print(component).equals(new JavaPrinter().print(((JCArrayTypeTree)variable.vartype).elemtype)))
+            value = make.TypeCast(variable.vartype, value);
+        variable.init = value;
+        variable.mods.flags |= Flags.FINAL;
+    }
+
+    private JCExpression erasedComponent(JCExpression type, java.util.Set<String> seen) {
+        if (type instanceof JCTypeApply application) return application.clazz;
+        if (type instanceof JCArrayTypeTree array) return make.TypeArray(erasedComponent(array.elemtype, seen));
+        if (type instanceof JCIdent id && seen.add(id.name.toString())) {
+            for (var parameter : methodParameters.appendList(owner.typarams)) if (parameter.name.contentEquals(id.name))
+                return parameter.bounds.isEmpty() ? make.qualified("java.lang.Object")
+                        : erasedComponent(parameter.bounds.head, seen);
+        }
+        return type;
+    }
+
+    private JCTree rewriteCells(JCTree tree, java.util.Set<String> active) {
+        if (tree == null) return null;
+        if (tree instanceof JCIdent id)
+            return active.contains(id.name.toString()) && !cellArguments.contains(id)
+                    ? make.Indexed(id, make.Literal(0)) : id;
+        if (tree instanceof JCBlock block) {
+            var scope = new java.util.HashSet<>(active);
+            var statements = new ListBuffer<JCStatement>();
+            for (var statement : block.stats) statements.append((JCStatement)rewriteCells(statement, scope));
+            block.stats = statements.toList();
+            return block;
+        }
+        if (tree instanceof JCVariableDecl variable) {
+            variable.init = (JCExpression)rewriteCells(variable.init, active);
+            String name = variable.name.toString();
+            if (boxedLocals.contains(name)) { boxVariable(variable); active.add(name); }
+            else active.remove(name);
+            return variable;
+        }
+        if (tree instanceof JCForLoop loop) {
+            var scope = new java.util.HashSet<>(active);
+            for (var init : loop.init) rewriteCells(init, scope);
+            loop.cond = (JCExpression)rewriteCells(loop.cond, scope);
+            for (var step : loop.step) rewriteCells(step, scope);
+            loop.body = (JCStatement)rewriteCells(loop.body, scope);
+            return loop;
+        }
+        if (tree instanceof JCEnhancedForLoop loop) {
+            loop.expr = (JCExpression)rewriteCells(loop.expr, active);
+            var scope = new java.util.HashSet<>(active);
+            scope.remove(loop.var.name.toString());
+            var cells = parameterCells(List.of(loop.var), scope);
+            loop.body = make.Block(0, cells.append((JCStatement)rewriteCells(loop.body, scope)));
+            return loop;
+        }
+        if (tree instanceof JCClassDecl declaration) {
+            var scope = new java.util.HashSet<>(active);
+            for (var member : declaration.defs) if (member instanceof JCVariableDecl field) scope.remove(field.name.toString());
+            for (var member : declaration.defs) {
+                if (member instanceof JCMethodDecl method) {
+                    var nested = new java.util.HashSet<>(scope);
+                    for (var parameter : method.params) nested.remove(parameter.name.toString());
+                    method.body = (JCBlock)rewriteCells(method.body, nested);
+                } else if (member instanceof JCVariableDecl field) field.init = (JCExpression)rewriteCells(field.init, scope);
+                else rewriteCells(member, new java.util.HashSet<>(scope));
+            }
+            return declaration;
+        }
+        children(tree, child -> rewriteCells(child, new java.util.HashSet<>(active)));
+        return tree;
     }
 
     private boolean hasMember(Name name) {
