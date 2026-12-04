@@ -149,6 +149,35 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             }
         }
     }
+    void prepareLanguageAbi() {
+        // The source graph supplies Ceylon identity/types. Calls link against the
+        // runtime, so use the same erasure/untrusted flags as its binary models.
+        var visited = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        for (var pkg : languageSourcePackages) for (var declaration : pkg.getMembers()) {
+            var mirror = mirrors.find(Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(pkg.getNameAsString()), declaration));
+            if (mirror != null) prepareLanguageAbi(declaration, mirror, visited);
+        }
+    }
+    private void prepareLanguageAbi(Declaration declaration, ClassMirror owner, Set<Declaration> visited) {
+        if (!visited.add(declaration)) return;
+        if (declaration instanceof TypedDeclaration typed && !(typed instanceof Setter) && typed.getName() != null) {
+            String selector = Naming.selector(typed, 0);
+            var candidates = owner.getDirectMethods().stream().filter(m -> m.getName().equals(selector)
+                    && m.isStatic() == (typed.isToplevel() || typed.isStatic())
+                    && m.getAnnotation(CEYLON_IGNORE_ANNOTATION) == null).toList();
+            if (candidates.size() == 1) {
+                var method = candidates.getFirst();
+                markTypeErased(typed, method, method.getReturnType());
+                markUntrustedType(typed, method, method.getReturnType());
+            }
+        }
+        if (declaration instanceof ClassOrInterface container) for (var member : container.getMembers()) {
+            if (member instanceof ClassOrInterface) {
+                var nested = mirrors.find(owner.getFlatName() + "$" + JVMModuleUtil.quoteJavaKeywords(member.getName()));
+                if (nested != null) prepareLanguageAbi(member, nested, visited);
+            } else prepareLanguageAbi(member, owner, visited);
+        }
+    }
     private static String packageName(String name) { int dot = name.lastIndexOf('.'); return dot < 0 ? "" : name.substring(0, dot); }
     private Declaration languageSource(String name, DeclarationType kind) {
         String logical = name.replace('$', '.');

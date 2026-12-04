@@ -102,6 +102,10 @@ local-class regression is fixed by retaining metadata-bearing binary class names
 no selected pass lost. Must-pass has 839 entries.
 Checked invocation hints also cover statement calls that bypass transformExpression,
 recovering **1** further selected case (840 guards); 14 selected D4 signatures remain.
+Full outcome comparison caught one spread-reference regression outside the guards.
+Applying legacy binary erasure/untrusted flags after source preparation restores it;
+the 274-case check and a scalar spread compile/run regression pass. It is now
+guarded too (841 entries). Final whole-corpus verification remains pending.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus

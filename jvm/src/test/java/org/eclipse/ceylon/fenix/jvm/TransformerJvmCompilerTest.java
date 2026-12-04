@@ -51,6 +51,17 @@ class TransformerJvmCompilerTest {
                 """, "top\ninstance:interface:private:outer\n");
     }
 
+    @Test void binaryErasureFlagsKeepSpreadElementResultsScalar() throws Exception {
+        run("""
+                shared void run() {
+                    value plus = [1,2]*.plus;
+                    for (n in plus(5)) { print(n); }
+                    value times = plus(5)*.times;
+                    for (n in times(2)) { print(n); }
+                }
+                """, "6\n7\n12\n14\n");
+    }
+
     @Test void keywordPackageUsesTheLegacyBinaryNamespace() throws Exception {
         run("shared void run() { print(\"keyword-ok\"); }", "keyword-ok\n", "sample.static.goto");
     }
