@@ -111,3 +111,81 @@ end-to-end acceptance tests.
 - `LetExpr` lowering must preserve evaluation order. Lambda lowering
   constrains captured variables to be effectively final; hoisting or helper
   methods avoid that.
+
+## Runtime launch
+
+Task 3 (2026-12-04): use the generated entry wrapper's ordinary Java main:
+```java
+public static void main(String[] args) {
+    org.eclipse.ceylon.compiler.java.Util.storeArgs(args);
+    example.run_.run();
+}
+```
+Launch `example.run_` with application classes plus the pinned 1.3.4 language,
+common and model JARs on the classpath. No repository or module launcher is needed
+for Task 4's four programs. `HistoricalRuntimeLaunchTest` compiles the hand-written
+`jvm/src/test/resources/runtime-launch/run_.java` with stock in-process javac and
+runs fresh JVMs with exactly that classpath, checking all three SHA-256 pins,
+hello-world output and `process.arguments` (empty and one argument).
+
+Legacy paths below are relative to `../ceylon-eclipse`.
+Evidence: legacy `codegen/ClassTransformer.makeMainForFunction/makeMainMethod`
+(also retained in Fenix, lines 5882–5916) and legacy test
+`misc/helloworld/helloworld.src` emit precisely storeArgs + the entry call.
+Fenix `LanguageRuntime.prepareUpstream` authenticates/stages binaries;
+`RuntimeTopLevels.resolve` links static ABI members; neither initializes modules.
+The old `JavaEmitter` Program.main only adds storeArgs when arguments are read.
+Legacy `language/runtime/.../java/Util.java:69,1024` preloads rethrow_ and stores
+args; it does not register modules. TypeDescriptor.klass:1190 constructs descriptors;
+its toType path uses the metamodel. Merely carrying reified descriptors needs no
+launcher registration. Reflection/metamodel operations need separate work:
+legacy `java-main/src/.../runtime/Main.setup:1060–1083` resets the metamodel and
+registers language/common/model and the application through registerInMetamodel;
+that path uses repository APIs beyond these three JARs. Do not copy it for Task 4.
+
+D2 trace (Fenix paths under `jvm/src/main/java/org/eclipse/ceylon/compiler/java/`;
+AT/ET/CT/ST mean codegen Abstract/Expression/Class/StatementTransformer):
+AT's constructor loads no platform declarations: supply checked Modules and a
+TypeFactory bound to the checked package. Core language/annotation declarations,
+including print/Anything/Object/Basic/String/Integer and arithmetic supertypes,
+come from the existing checked language graph, not runtime classfile loading.
+
+| Task 4 program | Reached models / paths | Missing D2 input |
+| --- | --- | --- |
+| hello-world run | ET.transformInvocation; AT.makeJavaType/boxing; language print/String/Anything | none |
+| arithmetic + template | ET.transform(SumOp etc.) uses Unit's Summable/Numeric/etc.; transformStringExpression:1855 names java.lang.StringBuilder directly, without a model lookup | none |
+| ordinary class + initialized attribute + method | CT.transform:367 → TypeFactory.getJavaIoSerializable → Strategy.introduceJavaIoSerializable:454 | java.io.Serializable; missing java.io package, or ser.getType() for a Basic subclass, dereferences null |
+| for (i in 1..3) | ST.transform(ForStatement):1875 → isJavaIterable:2049 → AT.javacJavaTypeDeclaration:1406 → loader.getJDKBaseModule/getDeclaration; checked Range/Integer models | java.lang.Iterable, **before** spanOpIteration selects the Integer range optimization |
+
+AT.isJavaStringExactly:2663, isJavaCharSequence:2271 and isJavaClass:2281 query
+Unit/TypeFactory's Java String/CharSequence/Class declarations but tolerate null;
+named syms types alone never request checked Java declarations. Getter models are
+only requested by AT.getGetterInterfaceType:5896 → javacCeylonTypeToProducedType
+→ loader.getType(languageModule, runtime package); its unboxed String case also
+loads java.lang.String through javacJavaTypeToProducedType. CT:3511 gates this on
+Decl.isIndirect (transient attribute without initializer); an ordinary field
+does not reach it. CeylonTransformer:532/630 also uses it for late-bound/local
+getter wrappers. CT.serialization:1561 returns unless isSerializable;
+the ordinary class does not reach Ceylon serialization. TypeFactory's
+getReferenceType/getDeconstructorType have no codegen callers currently.
+LanguageBootstrap.PACKAGES omits serialization; TrustedPlatformModel projects
+selected APIs, not Iterable/Serializable. Task 4 needs the two-declaration model
+fix proposed in STATUS.md; no Getter/serialization model expansion is needed here.
+
+D3: the legacy codegen could emit Apply(typeargs, Ident(m), args); it did not
+always select a receiver. Fork Attr.visitIdent:3197 resolved the method symbol
+from scope/argument/type-argument types; Lower.access:1134 qualified outer accesses;
+Gen.visitIdent:2295 used STATIC for the owner, otherwise loaded this. Pretty's
+visitApply:862 could print the non-source form `<T>m()`. Fenix must qualify earlier.
+At ET.transformInvocation:4250/4289 (CallBuilder.invoke:4366),
+Invocation retains primaryDeclaration and the MemberOrTypeExpression target
+Reference (qualifying type/type arguments), plus scope, static/toplevel/member
+flags and Naming's wrapper/companion/outer-this rules (see Invocation.makeThis).
+Default delegates CT:4899/5087 retain overloaded.getModel(), parameter owner,
+DaoBody/modifiers and Strategy.defaultParameterMethodOwner; generic setters
+ET.makeAssignment:6792 retain decl, lhs and target qualifying type.
+Fix later: select the model-derived instance receiver (this, Outer.this, $this or
+existing companion/wrapper instance) or static Java owner/wrapper, then emit
+receiver.<T>m(). Pass that receiver into CallBuilder where needed; its invoke API
+currently takes only syntax. Preserve qualifiers and this/super constructor calls;
+never guess ownership in TreeTools/the printer from method text. Not implemented.
