@@ -1,0 +1,58 @@
+package org.eclipse.ceylon.fenix.jvm;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaFileObject;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class HistoricalRuntimeLaunchTest {
+    @TempDir Path temp;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "runtime argument"})
+    void legacyMainRunsOnOnlyTheThreePinnedJars(String argument) throws Exception {
+        var runtime = RuntimeTestInputs.classPath(List.of());
+        var pins = List.of(LanguageRuntime.UPSTREAM_LANGUAGE_SHA, LanguageRuntime.UPSTREAM_COMMON_SHA,
+                LanguageRuntime.UPSTREAM_MODEL_SHA);
+        assertEquals(pins.size(), runtime.size());
+        for (int i = 0; i < runtime.size(); i++) {
+            assertEquals(pins.get(i), LanguageRuntime.digest(Files.readAllBytes(runtime.get(i))),
+                    runtime.get(i).toString());
+        }
+
+        var source = temp.resolve("run_.java");
+        try (var input = getClass().getResourceAsStream("/runtime-launch/run_.java")) {
+            assertNotNull(input);
+            Files.copy(input, source);
+        }
+        var classes = Files.createDirectory(temp.resolve("classes"));
+        var diagnostics = new DiagnosticCollector<JavaFileObject>();
+        var compilerOutput = new StringWriter();
+        assertTrue(IsolatedJavac.compile(List.of(source), classes, runtime, diagnostics, compilerOutput,
+                manager -> manager), () -> diagnostics.getDiagnostics() + "\n" + compilerOutput);
+
+        // A fresh JVM excludes the frontend/test classpath and any prior runtime initialization.
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", RuntimeTestInputs.classPath(classes.toString()), "runtimeprobe.run_"));
+        if (!argument.isEmpty()) command.add(argument);
+        var output = temp.resolve("launch.log");
+        var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS), "Runtime launch timed out");
+            var text = Files.readString(output).replace("\r\n", "\n");
+            assertEquals(0, process.exitValue(), text);
+            assertEquals("Hello, world!\n" + (argument.isEmpty() ? "" : argument + "\n"), text);
+        } finally {
+            if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+}
