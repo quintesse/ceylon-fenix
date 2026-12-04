@@ -135,6 +135,10 @@ public final class CeylonJvmCompiler {
         if (!CeylonLog.instance(context).errors().isEmpty())
             throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         var generated = new LinkedHashMap<String, String>();
+        var owners = new HashSet<String>(dependencies.binaryNames());
+        owners.addAll(runtime.modelClasses().keySet()); owners.addAll(declarations.keySet());
+        var references = new HashSet<String>();
+        var packages = new HashSet<String>();
         try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses(), declarations)) {
             for (var entry : declarations.entrySet()) {
                 var declaration = entry.getValue();
@@ -143,7 +147,9 @@ public final class CeylonJvmCompiler {
                     LetExprLowering.lower(declaration);
                     JavaSourceLowering.lower(declaration);
                 }
+                references.addAll(JavaNameLowering.lower(declaration, owners));
                 int dot = entry.getKey().lastIndexOf('.');
+                packages.add(dot < 0 ? "" : entry.getKey().substring(0, dot));
                 var make = TreeMaker.instance(context);
                 var compilation = make.TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
                         dot < 0 ? null : make.qualified(entry.getKey().substring(0, dot)),
@@ -177,7 +183,7 @@ public final class CeylonJvmCompiler {
             var writer = new StringWriter();
             boolean compiled;
             try {
-                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> manager);
+                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> new JavaDependencyView(manager, references, packages));
             } finally {
                 observer.javac(diagnostics.getDiagnostics());
             }

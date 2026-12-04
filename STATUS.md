@@ -260,3 +260,8 @@ reaches historical-runtime output differences (**2 checks / 1 oracle failure**, 
 
 7b boxed membership: preserve Boolean syntax on the inner LetExpr before outer
 boxing. New regression passes (**1 / 1**; combined name-capture check **2 / 2**, **9s**).
+
+7b Java name captures: static owners use a type-context qualifier when lexical
+bindings obscure packages; javac hides unused prefix classes while all explicit
+inputs stay authenticated/indexed. Package-prefix regression **1 / 1**; CLI
+integer-parser/string-category **2 / 2**, classes and executable JARs, **6s**.
