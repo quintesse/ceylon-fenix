@@ -240,3 +240,5 @@ Follow-up inventory addition: `InterfaceImplementationCompilerTest.defaultBodies
 7a source-test changes (JUnit methods): 167 updated, 73 deleted valid-program admission, 42 deleted scalar IR/layout/seams. Execution checks were retained in mixed tests; source-map, private carrier and scalar-emitter observations were removed.
 
 - 2026-12-04: Fixed default-batch Java JAR ownership without marking source modules native; native-header and binary-model checks pass.
+
+7b Byte interpolation: boxed formatting preserves unsigned Byte.string; **2 focused tests / 0 failures**, **9s**.
