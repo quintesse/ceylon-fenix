@@ -87,6 +87,9 @@ javac/D3/D4 selection. The new Summable compile/run regression passes. These
 Full source-declaration raw/erasure preparation, previously omitted from the
 external-language seam, recovers **9** more in the same selection (no lost pass;
 all TransformerJvmCompiler tests pass). Must-pass now has 769 entries.
+D3's model-derived receivers advance all 39 former first failures and recover
+**26** passes (no lost selected pass); the instance/outer/interface/default-delegate
+compile/run regression passes. Must-pass now has 795 entries.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
