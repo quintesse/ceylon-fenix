@@ -107,6 +107,7 @@ public final class LegacyCorpusRunner {
         final Path directory;
         String phase = "typechecker", cause = "";
         List<Diagnostic> errors = List.of();
+        List<SourceUnit> sources = List.of();
         Observation(Path directory) { this.directory = directory; }
         @Override public void checked(TypecheckResult checked) throws IOException {
             errors = checked.diagnostics().stream().filter(d -> d.severity() == Diagnostic.Severity.ERROR).toList();
@@ -114,6 +115,23 @@ public final class LegacyCorpusRunner {
             if (!errors.isEmpty()) {
                 String message = errors.getFirst().message();
                 cause = message.startsWith("unavailable module: ") ? message : "typechecker error: " + normalize(message);
+                if (errors.getFirst().code() == 20010) {
+                    var available = new HashSet<String>();
+                    var pending = new ArrayDeque<org.eclipse.ceylon.model.typechecker.model.Module>();
+                    var seen = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Module, Boolean>());
+                    for (var unit : checked.units()) pending.add(unit.compilationUnit().getUnit().getPackage().getModule());
+                    while (!pending.isEmpty()) {
+                        var module = pending.remove();
+                        if (!seen.add(module)) continue;
+                        if (module.isAvailable()) available.add(module.getNameAsString() + "/" + module.getVersion());
+                        for (var dependency : module.getImports()) pending.add(dependency.getModule());
+                    }
+                    var omitted = LegacyCorpusContext.omittedNativeModule(INPUT, sources, errors.getFirst().sourceName(), available);
+                    if (omitted != null) {
+                        cause = omitted.cause();
+                        Files.writeString(directory.resolve("runner-context.txt"), omitted.descriptor() + "\n" + cause + "\n");
+                    }
+                }
             }
             phase = "codegen";
         }
@@ -165,6 +183,7 @@ public final class LegacyCorpusRunner {
                 }
                 if (!sources.isEmpty()) {
                     observation.phase = "typechecker";
+                    observation.sources = sources;
                     result = TransformerJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, deps), observation);
                 }
                 String lines = i < expected.length ? expected[i] : "";
@@ -354,6 +373,21 @@ public final class LegacyCorpusRunner {
                 .thenComparing(Map.Entry::getKey)).limit(20).forEach(e -> out.append("| ").append(e.getKey().replace("|", "\\|"))
                         .append(" | ").append(e.getValue().size()).append(" | ")
                         .append(String.join(", ", e.getValue().stream().limit(2).map(r -> "`" + r.id + "`").toList())).append(" |\n"));
+        var context = results.stream().filter(r -> r.cause.startsWith("runner context: native(\"jvm\")")).toList();
+        if (!context.isEmpty()) {
+            out.append("\n## Omitted native module context\n\n| Folder | Cases | Missing imports |\n| --- | ---: | --- |\n");
+            for (var entry : folders.entrySet()) {
+                var rs = context.stream().filter(r -> r.folder.equals(entry.getKey())).toList();
+                if (rs.isEmpty()) continue;
+                var missing = new TreeSet<String>();
+                for (var r : rs) {
+                    String imports = r.cause.substring(r.cause.indexOf("(needs: ") + 8, r.cause.length() - 1);
+                    if (!imports.equals("no additional imports")) missing.addAll(Arrays.asList(imports.split(", ")));
+                }
+                out.append("| ").append(entry.getKey()).append(" | ").append(rs.size()).append(" | ")
+                        .append(missing.isEmpty() ? "none" : String.join(", ", missing)).append(" |\n");
+            }
+        }
         if (profile) out.append("\nProfile totals (sum of case durations): ")
                 .append(results.stream().mapToLong(Result::millis).sum()).append(" ms; checked-language bootstrap: ")
                 .append(results.stream().mapToLong(Result::bootstrapMillis).sum()).append(" ms. "

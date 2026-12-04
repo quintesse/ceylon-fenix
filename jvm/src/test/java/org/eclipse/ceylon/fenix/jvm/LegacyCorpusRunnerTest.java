@@ -51,6 +51,27 @@ class LegacyCorpusRunnerTest {
                 "Exception in thread \"main\" java.lang.AssertionError: Native-JVM\n", "Native-JVM"));
     }
 
+    @Test void omittedNativeContextReportsMissingImportsWithoutChangingTheBatch() throws Exception {
+        Path root = temp.toAbsolutePath();
+        Files.createDirectories(root.resolve("sample/sub"));
+        Files.writeString(root.resolve("sample/module.ceylon"), """
+                native("jvm") module sample "1" {
+                    import java.base "7";
+                    import ceylon.math "1.3.4-SNAPSHOT";
+                    import maven:"javax.validation:validation-api" "1.1.0.Final";
+                }
+                """);
+        var source = new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("sample/sub/run.ceylon", "sample.sub", "void run() {}");
+        var batch = List.of(source);
+        var omitted = LegacyCorpusContext.omittedNativeModule(root, batch, source.sourceName(), Set.of());
+        assertEquals(List.of("ceylon.math/1.3.4-SNAPSHOT", "javax.validation:validation-api/1.1.0.Final"), omitted.missing());
+        assertEquals(List.of(source), batch);
+        var descriptor = new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("sample/module.ceylon", "sample", Files.readString(root.resolve("sample/module.ceylon")));
+        assertNull(LegacyCorpusContext.omittedNativeModule(root, List.of(source, descriptor), source.sourceName(), Set.of()));
+        Files.writeString(root.resolve("sample/module.ceylon"), "module sample \"1\" {}");
+        assertNull(LegacyCorpusContext.omittedNativeModule(root, batch, source.sourceName(), Set.of()));
+    }
+
     @Test void timeoutAndAbruptWorkerDeathDoNotLoseFollowingCase() throws Exception {
         var good = LegacyCorpusRunner.cases().stream().filter(c -> c.id().equals("task4/hello")).findFirst().orElseThrow();
         for (String mode : List.of("hang", "crash")) {
