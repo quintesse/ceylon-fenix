@@ -251,8 +251,10 @@ public abstract class BoxingDeclarationVisitor extends Visitor {
 
     // Fenix: bootstrap language declarations are checked source models, not binary-loaded boxing metadata.
     public void prepareExternalDeclaration(TypedDeclaration declaration) {
-        if (declaration instanceof Function function) boxMethod(function, null);
-        else boxAttribute(declaration, null);
+        // Fenix: run all declaration preparation, including raw/erasure state;
+        // binary-loaded language models already carry these flags.
+        if (declaration instanceof Function function) visitMethod(function, null);
+        else visitAttributeOrParameter(declaration, null);
     }
 
     private void boxMethod(Function method, Node that) {

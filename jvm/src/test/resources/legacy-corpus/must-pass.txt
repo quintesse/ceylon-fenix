@@ -787,3 +787,12 @@ quoting/QuotingTests/testKeywordInAnnotation
 quoting/QuotingTests/testKeywordInAnnotationClass
 statement/TryCatchTests/testTryTrySelfSuppression
 statement/TryCatchTests/testTryTryWithResource
+issues/IssuesTests_0500_0999/testBug986
+issues/IssuesTests_1000_1499/testBug1311
+issues/IssuesTests_1000_1499/testBug1382
+issues/IssuesTests_1500_1999/testBug1508
+issues/IssuesTests_1500_1999/testBug1524
+issues/IssuesTests_1500_1999/testBug1535
+issues/IssuesTests_2000_2499/testBug2306
+issues/IssuesTests_6000_6499/testBug6096
+metamodel/MetamodelTests/testStaticMetamodel

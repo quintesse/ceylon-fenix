@@ -84,6 +84,9 @@ AbstractModelLoader.setupCompanionClass behavior applied to checked language
 interfaces) recovers **52** prior `cant.resolve.location` cases in the 273-case
 javac/D3/D4 selection. The new Summable compile/run regression passes. These
 52 cases are guarded (760 must-pass entries); full totals await the final run.
+Full source-declaration raw/erasure preparation, previously omitted from the
+external-language seam, recovers **9** more in the same selection (no lost pass;
+all TransformerJvmCompiler tests pass). Must-pass now has 769 entries.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus
