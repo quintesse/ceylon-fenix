@@ -182,7 +182,9 @@ public final class JavaPrinter {
             case JCPrimitiveTypeTree t -> primitive(t.typetag);
             case JCParens t -> receiver && superReceiver(t.expr) ? expression(t.expr, 0, true)
                     : "(" + expression(t.expr, 0, receiver) + ")";
-            case JCBinary t -> expression(t.lhs, precedence) + " " + operator(t.opcode) + " " + expression(t.rhs, precedence + 1);
+            case JCBinary t -> stringConcatenation(t)
+                    ? "new java.lang.StringBuilder().append(" + print(t.lhs) + ").append(" + print(t.rhs) + ").toString()"
+                    : expression(t.lhs, precedence) + " " + operator(t.opcode) + " " + expression(t.rhs, precedence + 1);
             case JCAssign t -> expression(t.lhs, 2) + " = " + expression(t.rhs, 1);
             case JCAssignOp t -> operand(t.lhs, 2) + " " + operator(t.opcode) + " " + operand(t.rhs, 1);
             case JCUnary t -> t.opcode == Tag.POSTINC || t.opcode == Tag.POSTDEC
@@ -202,6 +204,28 @@ public final class JavaPrinter {
         };
         return precedence < minimum ? "(" + result + ")" : result;
     }
+    private boolean stringConcatenation(JCBinary expression) {
+        if (expression.opcode != Tag.PLUS) return false;
+        // Checked String expressions must not become javac constant expressions:
+        // even individually legal literals/final locals can fold past 65,535 bytes.
+        if (expression.checkedType() != null && print(expression.checkedType()).equals("java.lang.String")) return true;
+        String constant = constantString(expression);
+        if (constant == null) return false;
+        int bytes = 0;
+        for (char ch : constant.toCharArray()) bytes += ch == 0 ? 2 : ch < 128 ? 1 : ch < 2048 ? 2 : 3;
+        return bytes > 65535;
+    }
+
+    private String constantString(JCTree tree) {
+        if (tree instanceof JCLiteral literal && literal.value instanceof String text) return text;
+        if (tree instanceof JCParens parens) return constantString(parens.expr);
+        if (tree instanceof JCBinary binary && binary.opcode == Tag.PLUS) {
+            String left = constantString(binary.lhs), right = constantString(binary.rhs);
+            return left == null || right == null ? null : left + right;
+        }
+        return null;
+    }
+
     private String operand(JCTree tree, int minimum) {
         if (tree instanceof JCExpression expr) return expression(expr, minimum);
         throw unsupported(tree, "Expected an expression operand");
