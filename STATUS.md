@@ -67,6 +67,11 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
   replay programs now compile all transformer library prerequisites: Float next
   rejects generic function values through the legacy JVM unsupported check; Byte
   compiles/runs but its Java observer requires the old generated Program owner.
+- Full validation found and fixed a named generic-call regression: union return
+  types erased to Object at declaration level must retain that Java result in
+  helper signatures even when Ceylon instantiation narrows to Integer. The original
+  Bug973 corpus case and an execution test pass; Bug973 is additionally guarded.
+  The first full corpus attempt was stopped at 1,250 cases to apply this fix.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes

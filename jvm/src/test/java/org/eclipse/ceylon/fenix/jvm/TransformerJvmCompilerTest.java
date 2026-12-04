@@ -71,6 +71,14 @@ class TransformerJvmCompilerTest {
         run("Empty tail([Integer] input) => input.rest; shared void run() { print(tail([1]).empty); }", "true\n");
     }
 
+    @Test void genericNamedCallRetainsItsErasedJavaResultBeforeUnboxing() throws Exception {
+        run("""
+                Absent|Value first<Value,Absent>(Iterable<Value,Absent> values)
+                        given Absent satisfies Null => values.first;
+                shared void run() { Integer selected=first { for (x in 1..5) x }; print(selected); }
+                """, "1\n");
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {
