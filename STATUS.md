@@ -281,3 +281,9 @@ pinned runtime's general-Iterable Float.min uses Math.max; runtime pins/API stay
 unchanged. Other oracle changes concern historical first-pull timing and RHS-first
 indexed assignment. JVM full intermediate **469 / 13 failures**, **8m 16s**;
 post-migration focused **10 / 1 failure**, **25s**, remaining runtime assertion text.
+
+7b CLI runtime option: a missing required runtime is an input error (exit 2),
+for applications and libraries, rather than an internal exception. Focused check
+**1 / 1**, **10s**. User commands verified: squares from classes/JAR prints the
+four documented lines; separately compiled helper/client prints 42. Remaining
+stream effect/exception test passes (**1 / 1**, **49s**).
