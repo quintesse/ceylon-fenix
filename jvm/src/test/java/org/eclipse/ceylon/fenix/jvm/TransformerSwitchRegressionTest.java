@@ -139,4 +139,7 @@ class TransformerSwitchRegressionTest {
     @Test void chainedComparisonsKeepTheirOwnIntegerWidth() throws Exception {
         run("shared void run(){print(1<=1<=1);print(-9223372036854775808<=-9223372036854775808<9223372036854775807);}", "true\ntrue\n");
     }
+    @Test void boxedMembershipKeepsItsBooleanResultType() throws Exception {
+        run("shared void run(){print('0' in \"09\");}", "true\n");
+    }
 }
