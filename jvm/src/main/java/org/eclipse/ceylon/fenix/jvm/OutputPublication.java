@@ -2,7 +2,8 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.*;
 import java.nio.file.*;
-import java.util.List;
+import java.util.*;
+import java.util.jar.*;
 
 /** Bounded recovery for access denial at the final, non-replacing directory move only. */
 final class OutputPublication {
@@ -39,6 +40,27 @@ final class OutputPublication {
                 }
             }
         }
+    }
+
+    static void packageClasses(Path classes, Path jar) throws IOException {
+        Comparator<Path> order = Comparator.comparing(file -> classes.relativize(file).toString().replace(File.separatorChar, '/'));
+        try (var files = Files.walk(classes);
+             var archive = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (var file : files.filter(Files::isRegularFile).sorted(order).toList()) {
+                var name = classes.relativize(file).toString().replace(File.separatorChar, '/');
+                var entry = new JarEntry(name);
+                entry.setTime(0);
+                archive.putNextEntry(entry);
+                Files.copy(file, archive);
+                archive.closeEntry();
+            }
+        }
+    }
+
+    static Path resolveOutput(Path output) throws IOException {
+        var ancestor = output.getParent();
+        while (!Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) ancestor = ancestor.getParent();
+        return ancestor.toRealPath().resolve(ancestor.relativize(output));
     }
 
     private static void checkDestination(Path output) throws FileAlreadyExistsException {

@@ -4,12 +4,11 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-Task 6 round 3 stops at the remaining generic encoding and D4 work listed under
-Open decisions. Eight generic compiler fixes and the CLI comparison are committed.
-Task 7 has not started: the CLI and
-`CeylonJvmCompiler` still use the old backend. The pinned language sources/API,
-corpus batches and expectations are unchanged. Only the user-approved reporting
-classification for 205 omitted native module descriptors changed.
+Task 6 round 4 is implementing CLI parity before Task 7. Entryless transformer
+library compilation now uses `JvmLibraryCompileOptions`, the shared deterministic
+JAR packager and `OutputPublication`; CLI comparison prerequisites use each
+backend's library entry point. The product CLI remains on the old backend.
+The switch-over criterion is entry-by-entry inclusion, with justified exceptions.
 
 ## Numbers
 
@@ -36,6 +35,14 @@ CLI 145/24, typechecker 178/0 (tests/failures); zero errors or skipped tests.
 There are ten more passing JVM tests. All 24 corpus smoke cases pass. This run
 overlapped the CLI comparison and exceeded ten minutes. Logs are under
 `build/round3/final-test.log`; the full corpus and CLI comparisons both succeed.
+
+## Round 4 work in progress
+
+- Library publication: all 15 checks now reach the actual compiler/consumer;
+  6 pass, with remaining failures exposing generic encoding or ABI assertions.
+  Focused entryless library coverage compiles Java and separate Ceylon consumers,
+  checks null entry and rejects replacing an existing JAR. Corpus unchanged.
+- Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes
 
@@ -204,6 +211,8 @@ fixes, with no changed expectations or lost baseline pass.
   needs library publication before it can cover those 15 CLI checks.
 
 ## Recent
+
+- 2026-12-04: Round 4 added shared entryless transformer JAR publication and backend-specific CLI prerequisites; six library manifest checks pass; generic lowering is next.
 
 - 2026-12-04: Round 3 corpus 1,339 → 1,471 (+132), 841 guards, no earlier pass lost; D3 implemented, D4 widened, omitted native contexts relabeled without outcome changes; CLI old 93/118 vs transformer 73/118; normal suite retains exactly the same 73 failures.
 - 2026-12-04: Round 2 corpus 1,123 → 1,339 (+216), 708 guards; explicit ClassFile model loading completed; fresh models retained.

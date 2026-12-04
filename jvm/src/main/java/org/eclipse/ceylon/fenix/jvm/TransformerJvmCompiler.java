@@ -25,6 +25,18 @@ public final class TransformerJvmCompiler {
         return compile(sources, options, Observer.NONE);
     }
 
+    /** Compile an entryless source batch and publish its classes as a standalone JAR. */
+    public static JvmCompileResult compileLibrary(java.util.List<SourceUnit> sources, JvmLibraryCompileOptions options)
+            throws IOException {
+        if (options == null || options.outputJar() == null)
+            throw new IllegalArgumentException("Supply a new source library JAR path");
+        Path output = options.outputJar().toAbsolutePath().normalize();
+        if (output.getParent() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
+            throw new IllegalArgumentException("Library output requires a .jar path");
+        return compile(sources, new JvmCompileOptions(null, OutputPublication.resolveOutput(output),
+                options.javaDependencies(), options.languageRuntime()), Observer.NONE, true);
+    }
+
     // Measurement hooks observe the normal pipeline, including Java rejected by javac.
     interface Observer {
         Observer NONE = new Observer() {};
@@ -36,6 +48,11 @@ public final class TransformerJvmCompiler {
     // An entryless measurement compiles exactly the legacy source batch, without adding a launcher declaration.
     static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options, Observer observer)
             throws IOException {
+        return compile(sources, options, observer, false);
+    }
+
+    private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
+            Observer observer, boolean library) throws IOException {
         sources = CeylonTypechecker.validateSources(sources);
         Objects.requireNonNull(options);
         if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
@@ -44,6 +61,8 @@ public final class TransformerJvmCompiler {
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
+        for (var dependency : dependencies.classPath())
+            if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
         var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
         var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses());
         var checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
@@ -137,6 +156,13 @@ public final class TransformerJvmCompiler {
                         + diagnostics.getDiagnostics() + "\n" + writer);
             }
             Files.delete(runtimeSnapshot);
+            dependencies.recheck();
+            if (library) {
+                Path jar = stage.resolve("library.jar");
+                OutputPublication.packageClasses(classes, jar);
+                new OutputPublication().publish(jar, output);
+                return new JvmCompileResult(true, checked.diagnostics(), null, java.util.List.of(output));
+            }
             new OutputPublication().publish(stage, output);
             try (var files = Files.walk(output)) {
                 return new JvmCompileResult(true, checked.diagnostics(), main, files.filter(Files::isRegularFile).sorted().toList());

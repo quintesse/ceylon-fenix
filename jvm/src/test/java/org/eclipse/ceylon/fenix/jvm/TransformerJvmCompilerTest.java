@@ -11,6 +11,38 @@ import static org.junit.jupiter.api.Assertions.*;
 class TransformerJvmCompilerTest {
     @TempDir Path temp;
 
+    @Test void entrylessLibraryPublishesAJarUsableByJavaAndCeylon() throws Exception {
+        Path jar = temp.resolve("library.jar");
+        var result = TransformerJvmCompiler.compileLibrary(List.of(new SourceUnit("Answer.ceylon", "api",
+                "shared class Answer(shared Integer number) { shared Integer twice() => number*2; }")),
+                RuntimeTestInputs.libraryOptions(jar));
+        assertTrue(result.successful(), result.diagnostics()::toString);
+        assertNull(result.mainClass());
+        assertEquals(List.of(jar), result.artifacts());
+        Path javaSource = temp.resolve("Consumer.java");
+        Files.writeString(javaSource, "public class Consumer { public static void main(String[] args) { System.out.println(new api.Answer(21L).twice()); } }");
+        Path classes = Files.createDirectory(temp.resolve("consumer"));
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-proc:none", "-classpath", RuntimeTestInputs.classPath(jar.toString()),
+                "-d", classes.toString(), javaSource.toString()));
+        Path log = temp.resolve("java.log");
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", RuntimeTestInputs.classPath(classes+java.io.File.pathSeparator+jar), "Consumer")
+                .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            assertTrue(process.waitFor(20, TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue(), Files.readString(log));
+            assertEquals("42\n", Files.readString(log).replace("\r\n", "\n"));
+        } finally { if (process.isAlive()) process.destroyForcibly(); }
+        var client = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "client",
+                "import api { Answer } native shared void run(); native(\"jvm\") shared void run() { print(Answer(21).twice()); }")),
+                RuntimeTestInputs.options(new EntryPoint("client", "run"), temp.resolve("client"),
+                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(jar))));
+        assertTrue(client.successful(), client.diagnostics()::toString);
+        assertThrows(FileAlreadyExistsException.class, () -> TransformerJvmCompiler.compileLibrary(
+                List.of(new SourceUnit("unused.ceylon", "api", "shared class Unused() {}")), RuntimeTestInputs.libraryOptions(jar)));
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {

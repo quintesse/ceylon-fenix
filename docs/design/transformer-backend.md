@@ -95,7 +95,8 @@ backends with `:cli:cliPrograms --offline` before switching over.
    and runs against the pinned runtime JARs.
 2. **Core language.** The corpus runner, then the `expression`, `statement`
    and `structure` folders. Switch `CeylonJvmCompiler` to the new backend once
-   it passes at least as many CLI program tests as the old one. Then delete
+   it passes every CLI manifest entry that the old backend passes (exceptions need
+   a one-line justification in `STATUS.md`). Then delete
    `ScalarLowering`, `ScalarIr`, `JavaEmitter` and the tests that only exercise
    them.
 3. **Breadth.** Java interop, separate compilation, the remaining corpus folders.
