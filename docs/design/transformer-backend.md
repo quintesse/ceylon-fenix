@@ -247,6 +247,49 @@ signature, including types local to an enclosing method. These fail explicitly;
 broader statement normalization remains necessary. Helpers never move conditional
 or repeated evaluations and do not use lambda capture.
 
+## Ceylon stack trace locations (Task 8)
+
+The legacy fork gave javac Ceylon positions directly. Stock javac sees Java
+positions, so Fenix translates its debug metadata after compilation. The original
+source line map and basename are retained for each generated top-level owner.
+Tree copies retain `pos`; extracted LetExpr methods and replacement calls restore
+the LetExpr position after recursive body lowering changes the maker cursor.
+
+`JavaPrinter.print(tree, lineMap)` returns Java text and an immutable Java-line to
+Ceylon-line map. Recursive printing wraps positioned statements, declarations and
+expressions in temporary position boundaries. A final scan removes the boundaries,
+counts output newlines and resolves nested positions using a stack. Unpositioned
+synthetic syntax inherits its nearest positioned ancestor. When a boundary changes
+the source line within an occupied Java line, the printer inserts a newline between
+tokens: multiline calls and nested expressions cannot collapse onto one javac line.
+Ordinary syntax-only printing retains its existing output. All nested, local and
+anonymous classes share their containing generated Java file's map.
+
+Before class-directory publication or library JAR packaging, `CeylonDebugInfo`
+parses every emitted class with the JDK 25 ClassFile API. Its package plus original
+`SourceFile` selects the map, including owners whose names contain `$`; no binary
+name splitting or dependency rewriting is involved. A class transform replaces
+`SourceFile` with the original `.ceylon` basename. A method-body `CodeTransform`
+replaces each `LineNumber` pseudo-instruction at its existing bytecode location;
+the API writes the resulting `LineNumberTable`. Other code and metadata pass
+through. Unknown locations and source lines beyond the JVM's unsigned-short limit
+use line zero rather than exposing generated Java line numbers. Missing source
+maps fail before publication. The unused `JavaPositionsRetriever` stub and global
+collector were deleted; D1 is closed.
+
+`CeylonStackTraceTest` launches fresh JVMs from both classes and a library JAR,
+checking nested top-level calls, class methods, anonymous callables and extracted
+LetExpr helpers, including multiline argument definitions and identical source
+basenames in different packages. It also compiles the emitted Java without the
+rewrite to show the same exception before and after debug translation:
+
+```text
+Before: at trace.fail_.fail(fail_.java:7)
+        at trace.top_.top(top_.java:9)
+After:  at trace.fail_.fail(Crash.ceylon:2)
+        at trace.top_.top(Crash.ceylon:5)
+```
+
 ## D2: binary and JDK models
 
 Task 6 round 2 supersedes the header-only installation in TransformerJvmCompiler:

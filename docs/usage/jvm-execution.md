@@ -132,6 +132,11 @@ iteration, native language values, assertions, exceptions and resource cleanup.
 These operations execute against the historical runtime. Iterator creation and
 first pull can therefore occur at different times for different runtime views.
 
+Stack traces from compiled Ceylon declarations use the original `.ceylon`
+basename and source line, including class methods, callables and compiler helper
+frames. This applies to applications launched from classes or JARs and to source
+libraries; generated Java remains available under the application output's `src/`.
+
 A Java method's unchecked null result must be explicitly transported through an
 optional Ceylon type when null is intended. A nominally non-null result can cause
 a runtime null assertion. Generic method calls and explicitly applied references

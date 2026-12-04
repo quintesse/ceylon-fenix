@@ -84,7 +84,7 @@ Paths below are relative to `org.eclipse.ceylon.langtools.tools.javac`. Parenthe
 | `tree.JCTree.JCNewClass` (6), `tree.JCTree.JCParens` (1), `tree.JCTree.JCPrimitiveTypeTree` (3), `tree.JCTree.JCReturn` (4), `tree.JCTree.JCSkip` (1), `tree.JCTree.JCStatement` (14), `tree.JCTree.JCSwitch` (3), `tree.JCTree.JCSynchronized` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
 | `tree.JCTree.JCThrow` (6), `tree.JCTree.JCTry` (2), `tree.JCTree.JCTypeApply` (1), `tree.JCTree.JCTypeCast` (1), `tree.JCTree.JCTypeParameter` (6), `tree.JCTree.JCUnary` (3), `tree.JCTree.JCVariableDecl` (13), `tree.JCTree.JCWhileLoop` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
 | `tree.JCTree.JCWildcard` (1) | Nested JCTree classes, public fields, Visitor, tags; every imported node is represented |
-| `tree.Pretty` (1) | Pretty removed; output-offset instrumentation deferred (D1) |
+| `tree.Pretty` (1) | Replaced by JavaPrinter line instrumentation and post-javac Ceylon debug metadata |
 | `tree.TreeCopier` (1) | InitializerBuilder constructor copies use TreeTools; positions retained |
 | `tree.TreeMaker` (3) | All inventoried syntax factories and overloads |
 | `util.Context` (7), `util.List` (21), `util.ListBuffer` (24), `util.Name` (10), `util.Names` (3), `util.Position` (3), `util.Position.LineMap` (2) | Cons List, stable ListBuffer snapshots, interned Names, typed Context, positions and LineMap |
@@ -143,7 +143,6 @@ Task 2 semantic adaptations (no javac Symbol/Type/Scope emulation):
 
 ## Deferred
 
-- **D1 — JavaPositionsRetriever:** mapping printed Java offsets/lines back to Ceylon needs printer instrumentation; retrieval/output APIs throw `UnsupportedOperationException("Fenix: Java output position mapping needs printer instrumentation")`. Source-tree `pos`, line maps and source-node collection remain intact.
 - **D2 — infrastructure complete in Task 6 round 2:** the legacy AbstractModelLoader, members and metadata now use detached JDK 25 ClassFile mirrors for the running JDK and explicit binary inputs. No D2 first failure remains in that corpus. The diagnostic label survives for unavailable checked models and the retained header-only Task 4 prototype; serialization and runtime metamodel integration remain separate unfinished work.
 - **D3 — implemented in Task 6 round 3:** generic invocation primaries reuse legacy outer-this/$this/variance rules; default delegates derive their instance/static receiver from the declaration and modifiers, and static setters use the target Reference. All 39 former D3 cases advance. TreeTools retains its bare-generic guard; the printer performs no ownership inference.
 - **D4 — remaining LetExpr helper signatures:** round 3 retains checked result syntax and shares helper-written local/parameter bindings through array cells (including generic erasure, loop tests and exceptional exits). Missing result syntax and method-local types remain explicit D4 failures requiring broader normalization.
