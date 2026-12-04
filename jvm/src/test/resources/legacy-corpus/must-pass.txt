@@ -866,3 +866,4 @@ issues/IssuesTests_1500_1999/testBug1737
 issues/IssuesTests_1500_1999/testBug1923
 issues/IssuesTests_1500_1999/testBug1998
 structure/StructureTests/testKlsIterableSequence
+issues/IssuesTests_1000_1499/testBug1155

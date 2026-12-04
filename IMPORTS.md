@@ -42,6 +42,7 @@ Task 6 adaptations at the same legacy revision:
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/Decl.java` | Recognize pinned scalar value types in checked source models as well as binary LazyClass metadata. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/BoxingDeclarationVisitor.java` | Expose existing declaration boxing, raw-type and erasure rules for source-loaded language declarations before application preparation. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{ExpressionTransformer,ClassTransformer}.java` | Reuse legacy model-derived outer-this/$this/static-owner selection for stock-Java generic invocation syntax, including default delegates and setters; retain checked LetExpr result syntax for helper signatures. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CallBuilder.java` | Carry checked Invocation result syntax into LetExpr, including statement calls that bypass transformExpression. |
 
 Fenix-owned `CeylonModelLoader`, `JdkModelProjection`, `CeylonLog` and `TreeTools` supply only the
 members used by the port: checked-model queries and public-javac JDK type-header

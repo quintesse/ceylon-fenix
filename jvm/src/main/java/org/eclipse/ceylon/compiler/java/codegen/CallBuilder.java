@@ -69,6 +69,10 @@ public class CallBuilder {
     
     private final ListBuffer<JCStatement> statements = new ListBuffer<JCStatement>();
     private boolean voidMethod;
+    private JCExpression resultType;
+
+    // Fenix: syntax result supplied by the checked Invocation before LetExpr extraction.
+    public CallBuilder resultType(JCExpression type) { resultType = type; return this; }
     
     private boolean haveLocation = false;
     private Node location;
@@ -356,6 +360,8 @@ public class CallBuilder {
                 result = gen.make().LetExpr(statements.toList(), result);
             }
         }
+        if (result instanceof JCTree.LetExpr let && resultType != null)
+            let.withResultType(voidMethod ? gen.make().qualified("java.lang.Object") : resultType);
         
         return result;
     }
