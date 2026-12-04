@@ -81,6 +81,7 @@ public final class TransformerJvmCompiler {
                     if (!(tree instanceof JCClassDecl declaration))
                         throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
                     LetExprLowering.lower(declaration);
+                    JavaSourceLowering.lower(declaration);
                     var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
                             unit.packageName().isEmpty() ? null : TreeMaker.instance(context).qualified(unit.packageName()),
                             org.eclipse.ceylon.fenix.javatree.List.of(declaration));
