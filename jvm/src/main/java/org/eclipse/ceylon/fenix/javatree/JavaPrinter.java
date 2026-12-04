@@ -20,13 +20,13 @@ public final class JavaPrinter {
             case JCVariableDecl t -> variable(t, false) + ";\n";
             case JCBlock t -> ((t.flags & Flags.STATIC) != 0 ? "static " : "") + block(t);
             case JCSkip t -> ";\n";
-            case JCExpressionStatement t -> expression(t.expr, 0) + ";\n";
+            case JCExpressionStatement t -> expressionStatement(t.expr);
             case JCIf t -> "if (" + print(t.cond) + ") " + controlled(t.thenpart)
                     + (t.elsepart == null ? "" : "else " + controlled(t.elsepart));
             case JCWhileLoop t -> "while (" + print(t.cond) + ") " + controlled(t.body);
             case JCDoWhileLoop t -> "do " + controlled(t.body) + "while (" + print(t.cond) + ");\n";
             case JCForLoop t -> "for (" + forInitializers(t.init) + "; " + nullable(t.cond) + "; "
-                    + join(t.step, ", ", e -> print(e.expr)) + ") " + controlled(t.body);
+                    + join(t.step, ", ", e -> statementExpression(e.expr)) + ") " + controlled(t.body);
             case JCEnhancedForLoop t -> "for (" + variable(t.var, false) + " : " + print(t.expr) + ") " + controlled(t.body);
             case JCLabeledStatement t -> t.label + ": " + print(t.body);
             case JCBreak t -> "break" + (t.label == null ? "" : " " + t.label) + ";\n";
@@ -45,6 +45,32 @@ public final class JavaPrinter {
             case TypeBoundKind t -> switch (t.kind) { case EXTENDS -> "extends"; case SUPER -> "super"; case UNBOUND -> ""; };
             default -> throw unsupported(tree, "Unknown Java tree");
         };
+    }
+
+    private JCExpression unparenthesized(JCExpression expression) {
+        while (expression instanceof JCParens parens) expression = parens.expr;
+        return expression;
+    }
+
+    private String expressionStatement(JCExpression expression) {
+        expression = unparenthesized(expression);
+        // A discarded conditional may contain void calls in either branch.
+        if (expression instanceof JCConditional conditional) {
+            return "if (" + print(conditional.cond) + ") {\n" + expressionStatement(conditional.truepart)
+                    + "} else {\n" + expressionStatement(conditional.falsepart) + "}\n";
+        }
+        return statementExpression(expression) + ";\n";
+    }
+
+    private String statementExpression(JCExpression expression) {
+        expression = unparenthesized(expression);
+        if (expression instanceof JCAssign || expression instanceof JCAssignOp
+                || expression instanceof JCMethodInvocation || expression instanceof JCNewClass
+                || expression instanceof JCUnary unary && (unary.opcode == Tag.PREINC
+                    || unary.opcode == Tag.PREDEC || unary.opcode == Tag.POSTINC || unary.opcode == Tag.POSTDEC))
+            return print(expression);
+        // Evaluate once, including exceptions/unboxing, without invoking user code on the discarded value.
+        return "java.util.Objects.isNull(" + print(expression) + ")";
     }
 
     private String compilationUnit(JCCompilationUnit t) {
@@ -109,7 +135,7 @@ public final class JavaPrinter {
         if (init.isEmpty()) return "";
         if (!(init.head instanceof JCVariableDecl first))
             return join(init, ", ", t -> {
-                if (t instanceof JCExpressionStatement e) return print(e.expr);
+                if (t instanceof JCExpressionStatement e) return statementExpression(e.expr);
                 throw unsupported(t, "Invalid for initializer");
             });
         var parts = new ArrayList<String>(); parts.add(variable(first, false));
