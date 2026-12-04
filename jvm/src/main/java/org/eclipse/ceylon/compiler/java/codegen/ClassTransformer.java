@@ -4896,6 +4896,8 @@ public class ClassTransformer extends AbstractTransformer {
                         }
                         initedVars = true;
                         JCExpression defaultValueMethodName = naming.makeDefaultedParamMethod(overloaded.makeDefaultArgumentValueMethodQualifier(), parameterModel);
+                        // Fenix: qualify a fork-only bare generic DPM from its model owner.
+                        defaultValueMethodName = overloaded.qualifyGenericMethod(defaultValueMethodName, makeTypeArguments(overloaded));
                         defaultArgument = TreeTools.apply(make(), makeTypeArguments(overloaded),
                                 defaultValueMethodName, 
                                 new ListBuffer<JCExpression>().appendList(dpmArgs).toList());
@@ -5077,17 +5079,37 @@ public class ClassTransformer extends AbstractTransformer {
         protected abstract Declaration getModel();
 
         protected JCExpression makeInvocation(java.util.List<TypeParameter> tps, ListBuffer<JCExpression> args) {
-            final JCExpression methName = makeMethodName();
+            JCExpression methName = makeMethodName();
             ListBuffer<JCExpression> tas = new ListBuffer<JCExpression>();
             if (tps != null) {
                 for (TypeParameter tp : tps) {
                     tas.add(makeJavaType(tp.getType(), JT_TYPE_ARGUMENT));
                 }
             }
+            methName = qualifyGenericMethod(methName, tas.toList());
             return TreeTools.apply(make(),
                     tas.toList(),
                     methName, 
                     args.toList());
+        }
+
+        // Fenix: default delegates execute in the generated owner's body. Preserve
+        // explicit qualifiers and constructor calls; derive static owners from the
+        // declaration and overload modifiers, never from a generated method name.
+        protected JCExpression qualifyGenericMethod(JCExpression method, List<JCExpression> arguments) {
+            if (arguments.isEmpty() || !(method instanceof JCIdent id)
+                    || id.name.contentEquals("this") || id.name.contentEquals("super")) return method;
+            Declaration model = getModel();
+            JCExpression receiver;
+            if ((getModifiers() & STATIC) == 0) {
+                receiver = naming.makeThis();
+            } else if (model.isToplevel() && model instanceof TypedDeclaration typed) {
+                receiver = naming.makeName(typed, Naming.NA_FQ | Naming.NA_WRAPPER);
+            } else {
+                TypeDeclaration owner = model.getContainer() instanceof TypeDeclaration type ? type : (TypeDeclaration)model;
+                receiver = makeJavaType(owner.getType(), JT_RAW | JT_NO_PRIMITIVES);
+            }
+            return make().Select(receiver, id.name);
         }
 
         /** Returns the qualiifier to use when invoking the default parameter value method */

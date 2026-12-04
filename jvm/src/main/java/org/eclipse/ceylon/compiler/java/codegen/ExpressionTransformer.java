@@ -4363,7 +4363,14 @@ public class ExpressionTransformer extends AbstractTransformer {
             callBuilder.invoke(naming.makeQuotedQualIdent(primTypeExpr, transformedPrimary.selector));
 
         } else {
-            callBuilder.invoke(naming.makeQuotedQualIdent(transformedPrimary.expr, transformedPrimary.selector));
+            // Fenix: static generic calls can be unqualified in the fork's tree.
+            JCExpression receiver = transformedPrimary.expr;
+            Declaration declaration = invocation.getPrimaryDeclaration();
+            if (receiver == null && declaration != null && declaration.isStatic()
+                    && declaration.getContainer() instanceof TypeDeclaration container) {
+                receiver = makeJavaType(container.getType(), JT_RAW | JT_NO_PRIMITIVES);
+            }
+            callBuilder.invoke(naming.makeQuotedQualIdent(receiver, transformedPrimary.selector));
         }
         JCExpression result = callBuilder.build();
         if (needsCast) {
@@ -5994,7 +6001,10 @@ public class ExpressionTransformer extends AbstractTransformer {
                 // check if we need a variance cast
                 VarianceCastResult varianceCastResult = getVarianceCastResult(targetType, declarationContainerType);
                 // if we are within a comprehension body, or if we need a variance cast
-                if(isWithinSyntheticClassBody() || varianceCastResult != null){
+                // Fenix: stock Java needs a receiver before explicit type arguments.
+                // Reuse the legacy outer/$this/variance selection for generic methods.
+                if(isWithinSyntheticClassBody() || varianceCastResult != null
+                        || decl instanceof Function && !((Function)decl).getTypeParameters().isEmpty()){
                     if (decl.isShared() && outer instanceof Interface) {
                         // always prefer qualified
                         qualExpr = makeQualifiedDollarThis(declarationContainerType);
@@ -6789,8 +6799,14 @@ public class ExpressionTransformer extends AbstractTransformer {
                 }
             }
             String selector = Naming.selector(decl, Naming.NA_SETTER);
+            JCExpression receiver = lhs;
+            // Fenix: the target reference owns a static generic setter's receiver.
+            if (receiver == null && typeArguments.size() > 0) {
+                Type owner = ((Tree.StaticMemberOrTypeExpression)leftTerm).getTarget().getQualifyingType();
+                receiver = makeJavaType(owner, JT_RAW | JT_NO_PRIMITIVES);
+            }
             result = TreeTools.apply(make(), typeArguments.toList(),
-                    makeQualIdent(lhs, selector),
+                    makeQualIdent(receiver, selector),
                     reifiedTypeArguments.toList().append(rhs));
         }
         

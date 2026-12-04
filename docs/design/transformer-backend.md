@@ -189,11 +189,14 @@ flags and Naming's wrapper/companion/outer-this rules (see Invocation.makeThis).
 Default delegates CT:4899/5087 retain overloaded.getModel(), parameter owner,
 DaoBody/modifiers and Strategy.defaultParameterMethodOwner; generic setters
 ET.makeAssignment:6792 retain decl, lhs and target qualifying type.
-Fix later: select the model-derived instance receiver (this, Outer.this, $this or
+Task 6 round 3 selects the model-derived instance receiver (this, Outer.this, $this or
 existing companion/wrapper instance) or static Java owner/wrapper, then emit
-receiver.<T>m(). Pass that receiver into CallBuilder where needed; its invoke API
-currently takes only syntax. Preserve qualifiers and this/super constructor calls;
-never guess ownership in TreeTools/the printer from method text. Not implemented.
+receiver.<T>m(). Invocation primaries carry the receiver into CallBuilder's syntax;
+default delegates use their declaration/modifiers and setters their target Reference.
+Existing qualifiers and this/super constructor calls are preserved; TreeTools and
+the printer do not guess ownership from method text. All 39 former D3 cases advance;
+26 pass immediately. Compile/run coverage checks top-level, instance, outer-instance,
+private-interface and default-delegate dispatch.
 
 ## Phase 1 pipeline and LetExpr lowering
 

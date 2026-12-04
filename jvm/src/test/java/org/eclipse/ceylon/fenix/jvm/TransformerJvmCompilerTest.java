@@ -34,6 +34,23 @@ class TransformerJvmCompilerTest {
                 """, "5\n");
     }
 
+    @Test void genericCallsRetainInstanceOuterInterfaceAndDefaultDelegateReceivers() throws Exception {
+        run("""
+                T top<T>(T item, Boolean unused=true) => item;
+                interface Supply {
+                    shared default T supply<T>(T item, Boolean unused=true) => item;
+                    T hidden<T>(T item) => item;
+                    shared String expose() => hidden("private");
+                }
+                class Outer() satisfies Supply {
+                    T identity<T>(T item, Boolean unused=true) => item;
+                    shared class Inner() { shared String text() => identity("outer"); }
+                    shared String text() => identity("instance")+":"+supply("interface")+":"+expose()+":"+Inner().text();
+                }
+                shared void run() { print(top("top")); print(Outer().text()); }
+                """, "top\ninstance:interface:private:outer\n");
+    }
+
     @Test void keywordPackageUsesTheLegacyBinaryNamespace() throws Exception {
         run("shared void run() { print(\"keyword-ok\"); }", "keyword-ok\n", "sample.static.goto");
     }
