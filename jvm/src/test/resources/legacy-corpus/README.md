@@ -9,9 +9,10 @@ Run the complete measurement independently of the normal suite:
 ```
 
 The task compiles through `TransformerJvmCompiler` and stock JDK 25 javac.
-It never reads the reference checkout. The usual `test` task runs only
-`must-pass.txt` (initially the four Task 4 compile/run programs) and the
-runner's own checks. Other corpus failures are measurements, not build failures.
+It never reads the reference checkout. The usual `test` task runs `smoke.txt`
+(20 cases across folders and the four Task 4 programs) and the runner's own
+checks. `:jvm:corpus` runs everything and fails on any `must-pass.txt` regression.
+Other corpus failures are measurements, not build failures.
 
 Options (quote dotted Gradle properties in PowerShell):
 
@@ -19,8 +20,10 @@ Options (quote dotted Gradle properties in PowerShell):
 | --- | --- | --- |
 | `corpus.workers` | 4, bounded by available processors | Concurrent compiler worker JVMs |
 | `corpus.timeoutSeconds` | 30 | Hard limit for a complete case, including startup and all stages/runs |
-| `corpus.folder` | all | Select one top-level folder, including `task4` |
+| `corpus.folder` | all | Select comma-separated top-level folders, including `task4` |
 | `corpus.limit` | all | First N selected cases, for cost probes |
+| `corpus.selection` | all | Path to a newline-separated list of case IDs for focused checks |
+| `corpus.output` | `build/corpus` | Report/artifact directory, relative to `jvm` |
 | `corpus.profile` | false | Record per-case compiler phase JFR and bootstrap milliseconds |
 | `corpus.reportOnly` | false | Regenerate reports for the last selection from saved results, preserving measured runtime |
 
@@ -28,7 +31,10 @@ Before the full measurement, four Task 4 cases in one worker took 9.120 s;
 case durations summed to 8.820 s, including 5.804 s (66%) in language
 bootstrap. The runner therefore uses parallel JVMs. Each compilation owns a
 fresh checked language graph and ASTs; transformer passes mutate models, so no
-checked graph is shared between cases. A worker is recycled after 64 cases.
+checked graph is shared between cases. In a 48-case expression profile, bootstrap
+took 77.998 of 105.147 aggregate seconds (74%). Boxing preparation mutates
+language declarations, so graph reuse would need a separate isolation solution.
+A worker is recycled after 64 cases; smoke tests also reuse a worker process.
 The parent enforces the deadline by killing the worker and its descendants.
 Workers catch `Throwable` (including stack overflows and javac exceptions);
 process death or timeout produces a result and the next case starts a new worker.

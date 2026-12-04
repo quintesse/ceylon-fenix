@@ -19,7 +19,7 @@ tasks.named('compileTestJava') {
     mustRunAfter(':cli:prepareParser', ':cli:testClasses')
 }
 
-// Measurement is opt-in; only the explicit must-pass manifest belongs to test.
+// Full measurement and must-pass enforcement; test runs only the smoke sample.
 tasks.register('corpus', JavaExec) {
     group = 'verification'
     description = 'Measure the imported legacy corpus in isolated, bounded worker JVMs.'
@@ -29,7 +29,7 @@ tasks.register('corpus', JavaExec) {
     maxHeapSize = '256m'
     systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
     if (providers.gradleProperty('corpus.reportOnly').map { it.toBoolean() }.getOrElse(false)) args '--report'
-    ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile'].each { key ->
+    ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile', 'selection', 'output'].each { key ->
         if (providers.gradleProperty("corpus.${key}").isPresent())
             systemProperty "fenix.corpus.${key}", providers.gradleProperty("corpus.${key}").get()
     }

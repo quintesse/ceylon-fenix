@@ -1,4 +1,4 @@
-# Required corpus cases; normal test runs this compile/run expectation list.
+# Required corpus cases; :jvm:corpus enforces this compile/run expectation list.
 task4/hello
 task4/arithmetic
 task4/class

@@ -4,8 +4,8 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-**Task 6 javac round complete:** full corpus and full suite verified.
-Task 5 review approved. Next rounds: frontend/dependency refusals and D2–D4;
+**Task 6 round 2:** fast feedback restored; frontend/dependency refusals next.
+Round 1 approved. Next rounds include frontend/dependency refusals and D2–D4;
 residual Java variance/bridges remain. The CLI and `CeylonJvmCompiler` stay on the
 existing backend until Task 7. No manifest expectations or classifications changed.
 
@@ -21,12 +21,13 @@ existing backend until Task 7. No manifest expectations or classifications chang
 | Deferred entries | D1–D4 in [javac-surface.md](docs/design/javac-surface.md); no D2/D3/D4 implementation changes this round |
 | Full suite baseline (Task 5) | 838 tests: 765 pass / 73 fail in 8m 11s |
 | Full suite after Task 6 | 1,336 tests: 1,263 pass / 73 fail in 36m 51s; failure count unchanged |
+| Round 2 fast suite | 7m 44s; 24/24 smoke cases pass, 73 baseline failures plus a worker-cleanup failure; cleanup correction awaiting verification |
 | Focused compiler tests | 58 pass / 0 fail (47 printer, 5 source-flow/metadata, 6 transformer acceptance) |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
 | Legacy corpus (excluding Task 4) | 2,046 cases: 1,111 compiled, 91 ran, 1,119 passed |
 | All corpus task cases | 2,050 cases: 1,115 compiled, 95 ran, 1,123 passed / 927 failed |
 | Corpus change from Task 5 | 635 → 1,123 passes (+488); no original passes lost |
-| Must-pass corpus | 492 / 492 green in the full corpus and normal suite |
+| Must-pass corpus | 492 / 492 in the full corpus; normal test runs 20 smoke cases plus Task 4 |
 | `ceylon.language` files compiled by Fenix | 0; pinned 1.3.4 runtime JARs remain |
 
 ## Legacy corpus by folder
@@ -53,6 +54,14 @@ cases produced results; no timeouts or worker deaths. Generated Java remains in
 `jvm/build/corpus/`. The denominator and every case expectation are unchanged.
 Full measurement: **11m 45.207s** (705,207 ms), four workers; Gradle **11m 46s**.
 Use `.\gradlew.bat :jvm:corpus --offline`; it remains separate from `test`.
+
+Round 2 profiling: 48 expression cases, 41 passes with both 4 and 8 workers.
+Four workers: 27.882s wall, 105.147s aggregate, 77.998s bootstrap (74%). Eight:
+26.886s wall, 204.832s aggregate, 153.407s bootstrap. Keep fresh models:
+`prepareLanguageBoxing` changes language declarations and their types, and the
+graph is mutable; no isolation proof justifies sharing it. A full eight-worker
+measurement is running before choosing the default. Smoke tests reuse a worker
+process; selected-ID/output options permit focused checks without losing reports.
 
 ## Javac fixes and recovered cases
 
@@ -123,5 +132,6 @@ None.
 
 ## Recent
 
+- 2026-12-04: Fast suite measured 7m 44s; 24/24 smoke cases passed, worker-cleanup correction awaiting verification. Full corpus retains must-pass enforcement; fresh language graphs retained after profiling.
 - 2026-12-04: Task 6 javac round committed: corpus 1,123/2,050 (+488), 492/492 guards and 58 focused tests green; full 1,263/73 in 36m 51s (baseline failure count); no exclusions or API changes.
 - 2026-12-04: Task 5 measured 635/2,050 corpus passes; full suite 765/73 in 8m 11s; review approved.

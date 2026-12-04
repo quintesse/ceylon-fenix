@@ -17,7 +17,7 @@ import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 /** Opt-in corpus measurement. Workers never share ASTs or checked language models. */
 public final class LegacyCorpusRunner {
     static final Path INPUT = Path.of("src/test/resources/legacy-corpus").toAbsolutePath();
-    static final Path OUTPUT = Path.of("build/corpus").toAbsolutePath();
+    static final Path OUTPUT = Path.of(System.getProperty("fenix.corpus.output", "build/corpus")).toAbsolutePath();
     static final String PREFIX = "org.eclipse.ceylon.compiler.java.test.";
     static final int TIMEOUT = Integer.getInteger("fenix.corpus.timeoutSeconds", 30);
 
@@ -368,7 +368,14 @@ public final class LegacyCorpusRunner {
         boolean profile = Boolean.getBoolean("fenix.corpus.profile");
         String folder = System.getProperty("fenix.corpus.folder", "");
         int limit = Integer.getInteger("fenix.corpus.limit", Integer.MAX_VALUE);
-        List<Case> selected = cases().stream().filter(c -> folder.isEmpty() || c.folder.equals(folder)).limit(limit).toList();
+        String selection = System.getProperty("fenix.corpus.selection");
+        Set<String> ids = selection == null ? null : new HashSet<>(Files.readAllLines(Path.of(selection)).stream()
+                .map(String::strip).filter(s -> !s.isEmpty() && !s.startsWith("#")).toList());
+        List<Case> all = cases();
+        if (ids != null && !all.stream().map(Case::id).toList().containsAll(ids))
+            throw new IllegalArgumentException("Unknown corpus selection IDs");
+        List<Case> selected = all.stream().filter(c -> folder.isEmpty() || Arrays.asList(folder.split(",")).contains(c.folder))
+                .filter(c -> ids == null || ids.contains(c.id)).limit(limit).toList();
         if (selected.isEmpty()) throw new IllegalArgumentException("No corpus cases selected");
         int workers = Math.max(1, Integer.getInteger("fenix.corpus.workers", Math.min(4, Runtime.getRuntime().availableProcessors())));
         Files.createDirectories(OUTPUT);
