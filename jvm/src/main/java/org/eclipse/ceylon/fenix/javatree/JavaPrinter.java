@@ -1,6 +1,9 @@
 package org.eclipse.ceylon.fenix.javatree;
 
 import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.StringJoiner;
 import java.util.function.Function;
 import org.eclipse.ceylon.fenix.javatree.JCTree.*;
@@ -8,10 +11,61 @@ import org.eclipse.ceylon.fenix.javatree.JCTree.*;
 /** Prints syntax trees as stock Java source. LetExpr must be lowered before printing. */
 public final class JavaPrinter {
     private String enclosingClass;
+    private boolean trackPositions;
+
+    /** One generated Java file, including the lines used by its nested/anonymous classes. */
+    public record PrintedSource(String source, Map<Integer, Integer> lines) {
+        public PrintedSource { lines = Map.copyOf(lines); }
+    }
+
+    public PrintedSource print(JCTree tree, Position.LineMap ceylonLines) {
+        var printer = new JavaPrinter();
+        printer.trackPositions = true;
+        String marked = printer.print(tree);
+        var source = new StringBuilder();
+        var lines = new TreeMap<Integer, Integer>();
+        var positions = new ArrayDeque<Integer>();
+        positions.push(Position.NOPOS);
+        int javaLine = 1;
+        boolean occupied = false;
+        for (int i = 0; i < marked.length(); i++) {
+            char ch = marked.charAt(i);
+            if (ch == '\0') {
+                int end = marked.indexOf('\0', i + 1);
+                String position = marked.substring(i + 1, end);
+                if (position.isEmpty()) positions.pop();
+                else positions.push(Integer.parseInt(position));
+                int current = positions.peek();
+                // Distinct Ceylon lines must not share a javac line number. Markers
+                // occur only between complete Java tokens, where whitespace is legal.
+                if (occupied && current >= 0 && !Integer.valueOf(ceylonLines.getLineNumber(current)).equals(lines.get(javaLine))) {
+                    source.append('\n');
+                    javaLine++;
+                    occupied = false;
+                }
+                i = end;
+            } else {
+                source.append(ch);
+                if (ch == '\n') { javaLine++; occupied = false; }
+                else if (!Character.isWhitespace(ch)) {
+                    occupied = true;
+                    if (positions.peek() >= 0) lines.putIfAbsent(javaLine, ceylonLines.getLineNumber(positions.peek()));
+                }
+            }
+        }
+        return new PrintedSource(source.toString(), lines);
+    }
+
+    // NUL cannot occur in printed tokens: literal control characters are escaped.
+    // Boundaries are resolved after concatenation, so recursive printing needs no
+    // mutable output cursor and repeated/shared tree nodes keep each printed site.
+    private String positioned(JCTree tree, String text) {
+        return trackPositions && tree.pos >= 0 ? "\0" + tree.pos + "\0" + text + "\0\0" : text;
+    }
 
     public String print(JCTree tree) {
         if (tree == null) throw new IllegalArgumentException("Cannot print a null tree");
-        return switch (tree) {
+        String text = switch (tree) {
             case JCExpression e -> expression(e, 0);
             case JCCompilationUnit t -> compilationUnit(t);
             case JCImport t -> "import " + (t.staticImport ? "static " : "") + print(t.qualid) + ";\n";
@@ -45,6 +99,7 @@ public final class JavaPrinter {
             case TypeBoundKind t -> switch (t.kind) { case EXTENDS -> "extends"; case SUPER -> "super"; case UNBOUND -> ""; };
             default -> throw unsupported(tree, "Unknown Java tree");
         };
+        return tree instanceof JCExpression ? text : positioned(tree, text);
     }
 
     private JCExpression unparenthesized(JCExpression expression) {
@@ -116,7 +171,7 @@ public final class JavaPrinter {
             if (!(t.vartype instanceof JCArrayTypeTree array)) throw unsupported(t, "Varargs parameter must have array type");
             type = print(array.elemtype) + "...";
         } else type = print(t.vartype);
-        return modifiers(t.mods, 0) + type + " " + t.name + initializer(t);
+        return positioned(t, modifiers(t.mods, 0) + type + " " + t.name + initializer(t));
     }
 
     private String initializer(JCVariableDecl t) { return t.init == null ? "" : " = " + print(t.init); }
@@ -128,7 +183,7 @@ public final class JavaPrinter {
     private String typeParameters(List<JCTypeParameter> parameters) {
         return parameters.isEmpty() ? "" : "<" + join(parameters, ", ", this::print) + ">";
     }
-    private String block(JCBlock t) { return "{\n" + join(t.stats, "", this::print) + "}\n"; }
+    private String block(JCBlock t) { return positioned(t, "{\n" + join(t.stats, "", this::print) + "}\n"); }
     // Braces also protect dangling else binding and declarations used as controlled bodies.
     private String controlled(JCStatement t) { return t instanceof JCBlock b ? block(b) : "{\n" + print(t) + "}\n"; }
     private String forInitializers(List<JCStatement> init) {
@@ -140,8 +195,8 @@ public final class JavaPrinter {
             });
         var parts = new ArrayList<String>(); parts.add(variable(first, false));
         for (var tree : init.tail) {
-            if (!(tree instanceof JCVariableDecl v) || !print(v.vartype).equals(print(first.vartype))
-                    || !print(v.mods).equals(print(first.mods))) throw unsupported(tree, "Incompatible for declarations");
+            if (!(tree instanceof JCVariableDecl v) || !new JavaPrinter().print(v.vartype).equals(new JavaPrinter().print(first.vartype))
+                    || !new JavaPrinter().print(v.mods).equals(new JavaPrinter().print(first.mods))) throw unsupported(tree, "Incompatible for declarations");
             parts.add(v.name + initializer(v));
         }
         return String.join(", ", parts);
@@ -202,13 +257,13 @@ public final class JavaPrinter {
             case JCNewArray t -> newArray(t);
             default -> throw unsupported(tree, "Unknown Java expression");
         };
-        return precedence < minimum ? "(" + result + ")" : result;
+        return positioned(tree, precedence < minimum ? "(" + result + ")" : result);
     }
     private boolean stringConcatenation(JCBinary expression) {
         if (expression.opcode != Tag.PLUS) return false;
         // Checked String expressions must not become javac constant expressions:
         // even individually legal literals/final locals can fold past 65,535 bytes.
-        if (expression.checkedType() != null && print(expression.checkedType()).equals("java.lang.String")) return true;
+        if (expression.checkedType() != null && new JavaPrinter().print(expression.checkedType()).equals("java.lang.String")) return true;
         String constant = constantString(expression);
         if (constant == null) return false;
         int bytes = 0;

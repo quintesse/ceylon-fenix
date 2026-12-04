@@ -416,13 +416,15 @@ public final class LetExprLowering {
         }
         Name name;
         do { name = names.fromString("$fenix$let$" + sequence++); } while (hasMember(name));
-        var body = make.Block(0, let.defs.append(make.Return((JCExpression) let.expr)));
+        var body = make.at(let.pos).Block(0, let.defs.append(make.Return((JCExpression) let.expr)));
         var previousReturn = returnType;
         returnType = resultType;
         body = block(body, environment);
         body = (JCBlock) rewriteCells(body, capturedCells);
         returnType = previousReturn;
-        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | (staticContext ? Flags.STATIC : 0)), name,
+        // Recursive body lowering changes the maker cursor. The extracted method
+        // and replacement call belong to the LetExpr, not its last definition.
+        var method = make.at(let.pos).MethodDef(make.Modifiers(Flags.PRIVATE | (staticContext ? Flags.STATIC : 0)), name,
                 resultType, methodParameters, params.toList(), methodThrown, body, null);
         helpers.add(method);
         JCExpression receiver = staticContext ? make.Ident(owner.name) : make.Ident(names.fromString("this"));

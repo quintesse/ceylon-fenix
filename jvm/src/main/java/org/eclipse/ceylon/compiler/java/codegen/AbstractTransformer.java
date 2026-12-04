@@ -210,10 +210,7 @@ public abstract class AbstractTransformer implements Transformation {
     
 
 
-    private static JavaPositionsRetriever javaPositionsRetriever = null;
-    public static void trackNodePositions(JavaPositionsRetriever positionsRetriever) {
-        javaPositionsRetriever = positionsRetriever;
-    }
+    // Fenix: JavaPrinter tracks printed lines directly; no global node-position collector.
     
     public int position(Node node) {
         if (node == null || node.getToken() == null) {
@@ -251,9 +248,6 @@ public abstract class AbstractTransformer implements Transformation {
             if (token != null) {
                 int tokenStartPosition = getMap().getStartPosition(token.getLine()) + token.getCharPositionInLine();
                 _at(tokenStartPosition);
-                if (javaPositionsRetriever != null) {
-                    javaPositionsRetriever.addCeylonNode(tokenStartPosition, node);
-                }
             }
         }
         return make();
@@ -268,9 +262,6 @@ public abstract class AbstractTransformer implements Transformation {
             if (token != null) {
                 int tokenStartPosition = getMap().getStartPosition(token.getLine()) + token.getCharPositionInLine();
                 _at(tokenStartPosition);
-                if (javaPositionsRetriever != null) {
-                    javaPositionsRetriever.addCeylonNode(tokenStartPosition, node);
-                }
             }
         }
         return make();

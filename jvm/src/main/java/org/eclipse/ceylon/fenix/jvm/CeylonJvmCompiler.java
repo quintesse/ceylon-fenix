@@ -118,6 +118,8 @@ public final class CeylonJvmCompiler {
         context.put(TypeFactory.class, factory);
 
         var declarations = new LinkedHashMap<String, JCClassDecl>();
+        var sourceLines = new HashMap<String, Position.LineMap>();
+        var sourceNames = new HashMap<String, String>();
         var transformer = CeylonTransformer.getInstance(context);
         try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
         for (var unit : checked.units()) {
@@ -128,7 +130,8 @@ public final class CeylonJvmCompiler {
             transformer.setFileObject(file);
             CeylonLog.instance(context).useSource(file);
             char[] text = input.source().toCharArray();
-            transformer.setMap(Position.makeLineMap(text, text.length, false));
+            var lineMap = Position.makeLineMap(text, text.length, false);
+            transformer.setMap(lineMap);
             var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
             var codegenDiagnostics = codegenDiagnostics(unit, seenMessages);
             sourceDiagnostics.addAll(codegenDiagnostics);
@@ -140,11 +143,14 @@ public final class CeylonJvmCompiler {
                     throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
                 String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
                 if (declarations.put(name, declaration) != null) throw new IllegalStateException("Duplicate generated class: " + name);
+                sourceLines.put(name, lineMap);
+                sourceNames.put(name, unit.sourceName().replace('\\', '/').replaceAll("^.*/", ""));
             }
         }
         if (!CeylonLog.instance(context).errors().isEmpty())
             throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         var generated = new LinkedHashMap<String, String>();
+        var debugSources = new HashMap<String, CeylonDebugInfo.Source>();
         var owners = new HashSet<String>(dependencies.binaryNames());
         owners.addAll(runtime.modelClasses().keySet()); owners.addAll(declarations.keySet());
         var references = new HashSet<String>();
@@ -164,8 +170,13 @@ public final class CeylonJvmCompiler {
                 var compilation = make.TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
                         dot < 0 ? null : make.qualified(entry.getKey().substring(0, dot)),
                         org.eclipse.ceylon.fenix.javatree.List.of(declaration));
-                String java;
-                try (var phase = CompilerPhase.start("emission")) { java = new JavaPrinter().print(compilation); }
+                JavaPrinter.PrintedSource printed;
+                try (var phase = CompilerPhase.start("emission")) {
+                    printed = new JavaPrinter().print(compilation, sourceLines.get(entry.getKey()));
+                }
+                String java = printed.source();
+                debugSources.put(entry.getKey().replace('.', '/') + ".java",
+                        new CeylonDebugInfo.Source(sourceNames.get(entry.getKey()), printed.lines()));
                 observer.generated(entry.getKey(), java);
                 generated.put(entry.getKey(), java);
             }
@@ -202,6 +213,7 @@ public final class CeylonJvmCompiler {
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
                         + diagnostics.getDiagnostics() + "\n" + writer);
             }
+            CeylonDebugInfo.rewrite(classes, debugSources);
             Files.delete(runtimeSnapshot);
             dependencies.recheck();
             if (library) {

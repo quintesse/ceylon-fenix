@@ -17,7 +17,7 @@ from `compiler-java/LICENSE` (GPLv2 with Classpath Exception).
 
 | Original path / group | Adaptation |
 | --- | --- |
-| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/*.java` (79 files) | Import unchanged first; replace langtools with Fenix syntax, qualified names and Ceylon model queries. Delete CeylonClassWriter and CeylonFileObject fork wrappers, options/Target/repository paths; explicit Deferred entries in javac-surface.md. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/*.java` (79 files) | Import unchanged first; replace langtools with Fenix syntax, qualified names and Ceylon model queries. Delete CeylonClassWriter and CeylonFileObject fork wrappers, options/Target/repository paths; explicit Deferred entries in javac-surface.md. Task 8 deletes the unused JavaPositionsRetriever and its static AbstractTransformer collector; Fenix JavaPrinter tracks emitted lines directly. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/recovery/*.java` (13 files) | Keep recovery logic; only Errors changes Context import. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/{TypeFactory,SourceDeclarationVisitor}.java` | Keep Unit/model helpers and source visitor; replace compiler Context bootstrap with explicit checked-model registration and Fenix Context/List. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/util/Util.java` | Retain quoting, copying and declaration helpers; delete archive/repository paths and fork ClassSymbol helpers. |
