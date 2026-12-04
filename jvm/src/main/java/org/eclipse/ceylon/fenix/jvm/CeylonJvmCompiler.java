@@ -90,6 +90,14 @@ public final class CeylonJvmCompiler {
                     Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN, 0, 0,
                     "Entry must be a shared void function with no parameters or type parameters", 0)));
         }
+        var sourceDiagnostics = new ArrayList<>(checked.diagnostics());
+        var seenMessages = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.compiler.typechecker.tree.Message, Boolean>());
+        for (var unit : checked.units()) unit.compilationUnit().visit(strict(new Visitor() {
+            @Override public void visitAny(org.eclipse.ceylon.compiler.typechecker.tree.Node node) {
+                seenMessages.addAll(node.getErrors());
+                super.visitAny(node);
+            }
+        }));
         binaryModels.prepareCodegen();
 
         var context = new Context();
@@ -122,8 +130,10 @@ public final class CeylonJvmCompiler {
             char[] text = input.source().toCharArray();
             transformer.setMap(Position.makeLineMap(text, text.length, false));
             var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
-            var codegenDiagnostics = codegenDiagnostics(unit);
-            if (!codegenDiagnostics.isEmpty()) return failure(codegenDiagnostics);
+            var codegenDiagnostics = codegenDiagnostics(unit, seenMessages);
+            sourceDiagnostics.addAll(codegenDiagnostics);
+            if (codegenDiagnostics.stream().anyMatch(d -> d.severity() == Diagnostic.Severity.ERROR))
+                return failure(sourceDiagnostics);
             String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
             for (var tree : trees) {
                 if (!(tree instanceof JCClassDecl declaration))
@@ -198,11 +208,11 @@ public final class CeylonJvmCompiler {
                 Path jar = stage.resolve("library.jar");
                 OutputPublication.packageClasses(classes, jar);
                 new OutputPublication().publish(jar, output);
-                return new JvmCompileResult(true, checked.diagnostics(), null, java.util.List.of(output));
+                return new JvmCompileResult(true, sorted(sourceDiagnostics), null, java.util.List.of(output));
             }
             try (var phase = CompilerPhase.start("publication")) { new OutputPublication().publish(stage, output); }
             try (var files = Files.walk(output)) {
-                return new JvmCompileResult(true, checked.diagnostics(), main, files.filter(Files::isRegularFile).sorted().toList());
+                return new JvmCompileResult(true, sorted(sourceDiagnostics), main, files.filter(Files::isRegularFile).sorted().toList());
             }
         } finally {
             if (!retained && Files.exists(stage)) try (var files = Files.walk(stage)) {
@@ -262,16 +272,20 @@ public final class CeylonJvmCompiler {
         });
     }
 
-    private static java.util.List<Diagnostic> codegenDiagnostics(CheckedUnit unit) {
+    private static java.util.List<Diagnostic> codegenDiagnostics(CheckedUnit unit,
+            Set<org.eclipse.ceylon.compiler.typechecker.tree.Message> seenMessages) {
         var diagnostics = new ArrayList<Diagnostic>();
         unit.compilationUnit().visit(strict(new Visitor() {
             @Override public void visitAny(org.eclipse.ceylon.compiler.typechecker.tree.Node node) {
                 for (var error : node.getErrors()) {
                     if (error instanceof CodeGenError codegen && codegen.getCause() != null)
                         throw new IllegalStateException("Codegen failed in " + unit.sourceName() + ": " + error.getMessage(), codegen.getCause());
-                    if (!error.isWarning()) {
-                        var token = node.getToken();
-                        diagnostics.add(new Diagnostic(unit.sourceName(), Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN,
+                    if (seenMessages.add(error)) {
+                        var location = error instanceof org.eclipse.ceylon.compiler.typechecker.tree.AnalysisMessage analysis
+                                ? analysis.getTreeNode() : node;
+                        var token = location.getToken();
+                        diagnostics.add(new Diagnostic(unit.sourceName(),
+                                error.isWarning() ? Diagnostic.Severity.WARNING : Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN,
                                 token == null ? 0 : token.getLine(), token == null ? 0 : token.getCharPositionInLine() + 1,
                                 error.getMessage(), error.getCode()));
                     }
@@ -279,7 +293,7 @@ public final class CeylonJvmCompiler {
                 super.visitAny(node);
             }
         }));
-        return diagnostics;
+        return diagnostics.stream().distinct().toList();
     }
     static List<Diagnostic> sorted(List<Diagnostic> diagnostics) {
         return diagnostics.stream().sorted(Comparator.comparing(Diagnostic::sourceName)

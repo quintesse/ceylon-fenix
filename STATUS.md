@@ -296,3 +296,9 @@ syntax/name/version errors stay checked. **3 / 3** CLI input/module checks, **12
 Full corpus **1,525 / 2,050**, compiled **1,506**, ran **186**, **+5 / 0 losses**,
 **10m 18s** (617,794ms); all 891 existing guards pass. New guards will cover the
 five gains. Final normal suite and full CLI acceptance remain to run.
+
+7b diagnostic publication: merge newly produced codegen warnings with frontend
+messages without duplicating them, retaining located Float underflow checks.
+Focused **1 / 1**, **11s**. Full normal suite before this final diagnostic fix:
+**792 / 792**, zero failures/errors/skips (**472 JVM, 142 CLI, 178 typechecker**),
+**8m 38s**. Final normal/corpus/CLI runs follow the diagnostic fix.
