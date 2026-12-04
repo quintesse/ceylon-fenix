@@ -57,6 +57,11 @@ class TransformerJvmCompilerTest {
                 """, "[2, 3]\n[2, 4]\n[11, 12]\n");
     }
 
+    @Test void byteConversionParsesTheMinimumIntegerWithItsSign() throws Exception {
+        run("shared void run() { print(-9223372036854775808); print(Byte(-9223372036854775808).signed); }",
+                "-9223372036854775808\n0\n");
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {

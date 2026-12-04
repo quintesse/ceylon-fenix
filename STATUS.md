@@ -47,6 +47,9 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
   subsignatures retain Ceylon metadata/descriptors; checked result casts preserve
   results after receiver erasure. All 22 originally grouped CLI cases now pass;
   the 57-case generic corpus probe recovers 30 passes, now guarded (871 total).
+- Minimum Integer: the Byte literal optimization now reuses legacy signed-literal
+  parsing before visiting the positive operand. `byte-edges` and the focused
+  minimum-Integer/Byte execution test pass; no measured corpus gain yet.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes

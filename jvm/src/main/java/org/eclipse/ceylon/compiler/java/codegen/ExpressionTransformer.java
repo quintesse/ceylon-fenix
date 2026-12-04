@@ -7872,9 +7872,13 @@ public class ExpressionTransformer extends AbstractTransformer {
                             if(((Class) decl).isByte()){
                                 at(ce);
                                 try{
-                                    long value = literalValue((Tree.NaturalLiteral) term).longValue();
-                                    if(negative)
-                                        value = -value;
+                                    // Fenix: reuse signed-literal parsing before visiting the positive
+                                    // operand, including the minimum representable Integer.
+                                    Number signed = negative ? literalValue((Tree.NegativeOp)
+                                            ((Tree.ListedArgument)argument).getExpression().getTerm()) : null;
+                                    long value = signed != null ? signed.longValue()
+                                            : literalValue((Tree.NaturalLiteral) term).longValue();
+                                    if (negative && signed == null) value = -value;
                                     // in the case of -128 to 127 we don't need to cast to byte by using an int literal, but only for
                                     // assignment, not for method calls, so it's simpler to always cast
                                     return make().TypeCast(syms().byteType, make().Literal(value));
