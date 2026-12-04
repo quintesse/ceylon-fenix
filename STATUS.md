@@ -287,3 +287,12 @@ for applications and libraries, rather than an internal exception. Focused check
 **1 / 1**, **10s**. User commands verified: squares from classes/JAR prints the
 four documented lines; separately compiled helper/client prints 42. Remaining
 stream effect/exception test passes (**1 / 1**, **49s**).
+
+7b module forwarding: remove the scalar-era CLI parser/admission gate and pass
+module descriptors unchanged to the normal frontend and transformer. Multiple
+named source modules compile and run together. Valid compiler annotations and
+unused module imports are no longer rejected by CLI policy; real descriptor
+syntax/name/version errors stay checked. **3 / 3** CLI input/module checks, **12s**.
+Full corpus **1,525 / 2,050**, compiled **1,506**, ran **186**, **+5 / 0 losses**,
+**10m 18s** (617,794ms); all 891 existing guards pass. New guards will cover the
+five gains. Final normal suite and full CLI acceptance remain to run.
