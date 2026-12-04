@@ -372,3 +372,10 @@ Named-argument LetExprs can be built after `CallBuilder.build`. Its ordinary cal
 nodes now preserve checked result syntax too; normal-call primitive results come
 from the checked invocation node/declaration, since `Invocation.unboxed` is only
 populated for explicit boxing paths. Helper extraction consumes these hints.
+
+Reference casts pass through `java.lang.Object` before the intended target cast.
+The fork's `Types.isConvertible` (lines 298–303) admitted erased nominal
+conversions; Java's disjoint generic-instantiation checks can otherwise reject a
+valid checked conversion (for example Sequential<Integer> to Empty). The
+intermediate Object cast preserves evaluation order, object identity, and the
+original runtime target check. Primitive casts keep their numeric conversion.

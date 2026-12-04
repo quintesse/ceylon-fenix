@@ -59,6 +59,9 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
   `streams-sequence-and-tuple-overnight-batch-exit` pass; `streams` advances to a
   local iterator member name collision. Four former D4 corpus cases now pass and
   are guarded (875 guards). Unknown and method-local signatures remain explicit.
+- Empty conversion: reference casts now pass through Object before checking the
+  intended target, avoiding Java's disjoint invariant generic-instantiation check.
+  The existing `empty-mixed` oracle and focused singleton-tail execution pass.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes
