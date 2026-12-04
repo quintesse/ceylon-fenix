@@ -67,6 +67,10 @@ class TransformerJvmCompilerTest {
                 "16515334144\n16515334144\n");
     }
 
+    @Test void covariantEmptyTailKeepsItsRuntimeConversion() throws Exception {
+        run("Empty tail([Integer] input) => input.rest; shared void run() { print(tail([1]).empty); }", "true\n");
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {

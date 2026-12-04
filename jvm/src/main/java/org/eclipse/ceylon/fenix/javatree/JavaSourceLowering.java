@@ -12,11 +12,24 @@ public final class JavaSourceLowering {
     private JavaSourceLowering() {}
 
     public static void lower(JCClassDecl declaration) {
+        eraseReferenceCastChecks(declaration);
         relaxRecoveryFields(declaration);
         for (var member : declaration.defs) scan(member, tree -> {
             if (tree instanceof JCClassDecl nested) lower(nested);
         });
         uncheckedBoundaries(declaration);
+    }
+
+    // The checked Ceylon conversion may relate covariant instantiations that
+    // Java considers disjoint. Keep the runtime target check through Object.
+    private static void eraseReferenceCastChecks(JCClassDecl declaration) {
+        var make = new TreeMaker();
+        for (var member : declaration.defs) scan(member, tree -> {
+            if (!(tree instanceof JCTypeCast cast) || cast.clazz instanceof JCPrimitiveTypeTree
+                    || new JavaPrinter().print(cast.clazz).equals("java.lang.Object")) return;
+            if (!(cast.expr instanceof JCTypeCast inner) || !new JavaPrinter().print(inner.clazz).equals("java.lang.Object"))
+                cast.expr = make.TypeCast(make.qualified("java.lang.Object"), cast.expr);
+        });
     }
 
     private static void relaxRecoveryFields(JCClassDecl declaration) {
