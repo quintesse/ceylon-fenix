@@ -190,6 +190,77 @@ fixes. Keep the CLI manifest as an ordinary acceptance suite, rewrite user usage
 and README with verified commands, and run full `test`, corpus must-pass and CLI
 acceptance. Record final numbers/timings and complete Phase 2 in STATUS.
 
-Then continue with Phase 3 from `transformer-backend.md`: Java interop,
-separate-compilation behavior, remaining corpus folders. Phase 4 compiles
-`ceylon.language` from source.
+---
+
+# Phase 3: breadth and usability
+
+Same rules as above. Each task ends with `test`, `:jvm:corpus` and the CLI
+acceptance suite green, STATUS.md updated and a commit.
+
+## Task 8: Ceylon line numbers in stack traces (D1)
+
+Goal: exceptions thrown by compiled Ceylon code report `.ceylon` files and lines.
+
+1. Make `JavaPrinter` track the output line of every printed statement and
+   expression that carries a source `pos`, producing a map from Java line to
+   Ceylon line (per generated class).
+2. After javac, rewrite each method's `LineNumberTable` with the JDK 25
+   ClassFile API using that map, and set `SourceFile` to the `.ceylon` file name.
+   (Legacy javac-fork output pointed at Ceylon lines directly; match that.)
+3. Port what is still useful from `JavaPositionsRetriever` or delete it; remove D1
+   from the Deferred list.
+4. Tests: a program that throws from a nested call prints a stack trace with the
+   expected `.ceylon` file and line numbers, for a toplevel function, a class
+   method, a lambda/callable and a LetExpr helper.
+
+## Task 9: Corpus inputs and runner gaps
+
+Goal: corpus failures caused by missing inputs, not by the compiler, disappear.
+
+1. Provision the Java/Maven APIs the corpus imports (javax.inject,
+   validation-api, ws.rs-api, persistence-api, cdi-api, hibernate-jpa, etc.) as
+   explicit Gradle test dependencies with pinned versions, and pass them to the
+   corpus runner as explicit inputs. This is build-time resolution, which
+   AGENTS.md allows; the compiler itself still does no lookup.
+2. Where a corpus case depends on another corpus module, compile that module
+   first and supply its output, as the legacy harness did.
+3. Restore the omitted `native("jvm")` module descriptors where their imports
+   are now available.
+4. Report the corpus before/after and the remaining "unavailable module" list
+   (Ceylon SDK modules will remain; see Task 11).
+
+## Task 10: Grow the pass rate (repeat)
+
+Same as Task 6, on the remaining failure causes in `summary.md`, largest generic
+cause first. Prioritize `interop`, `structure`, `expression` and `statement`.
+
+## Task 11: Compile selected Ceylon SDK modules
+
+Goal: real-world validation beyond the test corpus. The SDK is an ordinary
+consumer of `ceylon.language` (typechecked from the pinned sources, executed
+against the pinned runtime JARs), so this does not require compiling the
+language module itself. The SDK sources are in `../ceylon-sdk`; like
+`../ceylon-eclipse`, the build must not read them. Copy what a test needs into
+the Fenix test tree with provenance in `IMPORTS.md`, or point a manually run
+command at the checkout and record it.
+
+1. Check that the SDK checkout matches version 1.3.4 (module descriptors and the
+   `ceylon.language` import version). If not, stop and record it under Open
+   decisions.
+2. Compile `ceylon.collection` from source with Fenix as a library JAR. Record
+   pass/fail and the first failure causes; fix them generically as in Task 6.
+3. Then a few other mostly pure-Ceylon modules, for example `ceylon.json` and
+   `ceylon.buffer`, each with its SDK dependencies supplied as explicit inputs
+   (outputs of the previous step).
+4. Exercise each compiled module with small Fenix-owned programs in the CLI
+   acceptance style (e.g. build and query a HashMap, sort a list, parse and
+   print JSON), added to the CLI manifest.
+
+Out of scope: the rest of the SDK, the SDK's own test suites (`ceylon.test`
+needs metamodel registration the launcher does not perform), and modules that
+depend on Java libraries, `ceylon.interop.java` or native code. Those are
+separate decisions.
+
+# Phase 4: compile `ceylon.language` from source
+
+Planned after Phase 3; tasks to be written when Phase 3 is done.
