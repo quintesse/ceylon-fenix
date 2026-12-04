@@ -40,6 +40,17 @@ class TransformerJvmCompilerTest {
                 + "shared void run() { print(answer()); }", "42\n");
     }
 
+    @Test void descriptorsAndExplicitSourceModuleImportsRun() throws Exception {
+        run(List.of(
+                new SourceUnit("helper/module.ceylon", "helper", "module helper \"1\" {}"),
+                new SourceUnit("helper/package.ceylon", "helper", "shared package helper;"),
+                new SourceUnit("helper/answer.ceylon", "helper", "shared Integer answer => 42;"),
+                new SourceUnit("app/module.ceylon", "app", "module app \"1\" { import helper \"1\"; }"),
+                new SourceUnit("app/package.ceylon", "app", "shared package app;"),
+                new SourceUnit("app/run.ceylon", "app", "import helper { answer } shared void run() { print(answer); }")),
+                "42\n", "app");
+    }
+
     @Test void arithmeticAndTemplate() throws Exception {
         run("""
                 Integer calculate(Integer a, Integer b) => a * 2 + b;
@@ -69,8 +80,12 @@ class TransformerJvmCompilerTest {
     }
 
     private void run(String source, String expected, String packageName) throws Exception {
+        run(List.of(new SourceUnit("run.ceylon", packageName, source)), expected, packageName);
+    }
+
+    private void run(List<SourceUnit> sources, String expected, String packageName) throws Exception {
         var output = temp.resolve("output");
-        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", packageName, source)),
+        var result = TransformerJvmCompiler.compile(sources,
                 RuntimeTestInputs.options(new EntryPoint(packageName, "run"), output));
         assertTrue(result.successful(), () -> result.diagnostics().toString());
         var log = temp.resolve("run.log");

@@ -23,7 +23,8 @@ final class SemanticPipeline {
         for (var unit : batch) {
             var root = unit.compilationUnit();
             visit(root, new Validator());
-            visit(root, new LiteralVisitor());
+            // Descriptor literals were processed before the module visitor, as in PhasedUnit.
+            if (!SourceModules.isDescriptor(root.getUnit().getFilename())) visit(root, new LiteralVisitor());
             visit(root, new DeclarationVisitor(root.getUnit()) {
                 @Override protected boolean shouldIgnoreOverload(Declaration a, Declaration b) { return false; }
                 @Override protected boolean isAllowedToChangeModel(Declaration d) { return true; }

@@ -10,9 +10,6 @@ import org.antlr.runtime.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.*;
 import org.eclipse.ceylon.compiler.typechecker.tree.*;
 import org.eclipse.ceylon.model.typechecker.context.TypeCache;
-import org.eclipse.ceylon.model.typechecker.model.Module;
-import org.eclipse.ceylon.model.typechecker.model.ModuleImport;
-import org.eclipse.ceylon.model.typechecker.model.Package;
 import org.eclipse.ceylon.model.typechecker.model.Type;
 
 /** Explicit source/binary semantic checking. Every invocation owns a fresh bootstrap, graph, and ASTs. */
@@ -69,19 +66,11 @@ public final class CeylonTypechecker {
             LanguageBootstrap.Model language;
             try (var phase = CompilerPhase.start("bootstrap.total")) { language = bootstrap.get(); }
             try (var phase = CompilerPhase.start("user.analysis")) {
-            var module = new Module();
-            module.setName(List.of("default"));
-            module.setVersion("unversioned");
-            module.setAvailable(true);
-            module.setLanguageModule(language.module());
-            module.addImport(new ModuleImport(null, language.module(), false, false));
-            var packages = new HashMap<String, Package>();
-            for (var unit : units) {
-                LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
-                        name -> LanguageBootstrap.newPackage(module, name)));
-                unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
-            }
+            var graph = new SourceModules(language, units);
             var javaBindings = interop == null ? JavaBindings.empty() : interop.attach(units);
+            graph.validateImports();
+            diagnostics.collect(units);
+            if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
             beforeAnalysis.accept(List.copyOf(units));
             SemanticPipeline.declarations(units);
             SemanticPipeline.imports(units);
@@ -119,8 +108,6 @@ public final class CeylonTypechecker {
     private static void preflight(CheckedUnit unit, SemanticDiagnostics diagnostics) {
         SemanticPipeline.visit(unit.compilationUnit(), new Visitor() {
             @Override public void visitAny(Node node) {
-                if (node instanceof Tree.ModuleDescriptor || node instanceof Tree.PackageDescriptor)
-                    diagnostics.unsupported(unit.sourceName(), node, "Module and package descriptors are not supported in source batches");
                 if (node instanceof Tree.Dynamic || node instanceof Tree.DynamicModifier || node instanceof Tree.DynamicStatement)
                     diagnostics.unsupported(unit.sourceName(), node, "Dynamic constructs are not supported");
                 super.visitAny(node);

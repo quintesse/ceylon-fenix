@@ -54,8 +54,13 @@ public final class TransformerJvmCompiler {
         var modules = new Modules();
         modules.setDefaultModule(pkg.getModule());
         modules.setLanguageModule(pkg.getModule().getLanguageModule());
-        modules.getListOfModules().add(pkg.getModule());
-        modules.getListOfModules().add(modules.getLanguageModule());
+        var pending = new ArrayDeque<org.eclipse.ceylon.model.typechecker.model.Module>();
+        for (var unit : checked.units()) pending.add(unit.compilationUnit().getUnit().getPackage().getModule());
+        while (!pending.isEmpty()) {
+            var module = pending.remove();
+            if (modules.getListOfModules().add(module))
+                for (var dependency : module.getImports()) pending.add(dependency.getModule());
+        }
         context.put(Modules.class, modules);
         var factory = new TypeFactory(context);
         factory.setPackage(pkg);

@@ -115,7 +115,9 @@ class TypecheckCommandTest {
         assertEquals(2, command("--source-root", "src", "outside.ceylon").exit);
         // Operands are working-directory relative, not root-relative.
         assertEquals(2, command("--source-root", "src", "run.ceylon").exit);
-        for (var folder : List.of("if", "a.b", "Upper", "ceylon/language")) {
+        fixture("src/if/x.ceylon", "shared void x() {}");
+        assertEquals(0, command("--source-root", "src", "src/if/x.ceylon").exit);
+        for (var folder : List.of("a.b", "Upper", "ceylon/language")) {
             fixture("src/" + folder + "/x.ceylon", "shared void x() {}");
             assertEquals(2, command("--source-root", "src", "src/" + folder + "/x.ceylon").exit, folder);
         }

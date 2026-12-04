@@ -256,6 +256,18 @@ and the three pinned runtime JARs: hello world; arithmetic plus string template;
 class with constructor/initialized attributes and a method; inclusive range loop.
 No program reaches D3, so its receiver design above remains deferred and unchanged.
 
+## Explicit source modules
+
+The frontend runs the original ModuleVisitor's two descriptor phases around
+package-to-module binding. The longest source module root owns each package;
+package descriptors control visibility. Module imports currently resolve against
+supplied sources and the running JDK; binary descriptor loading is next. Missing inputs produce
+`unavailable module: <name>` at the import; no repository lookup is performed.
+Legacy JDK 7/8 module aliases map to current module names. User units target JVM
+native declarations; the original declaration, refinement and missing-native
+visitors select implementations and report missing bodies. Language headers
+retain the pinned-runtime authentication performed before codegen.
+
 ## Stock Java source normalization
 
 Interface superclass slots are internal tree metadata; only the implementing list
