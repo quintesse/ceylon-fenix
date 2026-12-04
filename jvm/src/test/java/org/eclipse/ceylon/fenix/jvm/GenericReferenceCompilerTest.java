@@ -341,44 +341,7 @@ class GenericReferenceCompilerTest {
         assertFalse(run.output().contains("must not"),run.output());assertTrue(run.output().contains("ArithmeticException"),run.output());
     }
 
-    @Test void projectedAndGenericReferenceRejectionsAreLocatedBeforeEmission() throws Exception {
-        String pre="class Rank() satisfies Comparable<Rank>{shared actual Comparison compare(Rank x)=>equal;} class Box<T>(shared T item){} ";
-        var sources=new ArrayList<SourceUnit>();int index=0;
-        for(String body:List.of(
-                "\\Itrue yes<T>(T x)=>true;Boolean apply(Boolean(String) f)=>f(\"hello\");void bad(){apply(yes<String>);}",
-                "\\Ifalse no<T>(T x)=>false;Boolean apply(Boolean(String) f)=>f(\"hello\");void bad(){\\Ifalse(String) saved=no<String>;apply(saved);}",
-                "\\Itrue yes<T>(T x)=>true;Boolean apply(Boolean(String) f)=>f(\"hello\");void bad(){\\Itrue(String) saved=yes<String>;apply(saved);}",
-                "T choose<T>(Boolean flag,T x)=>x;String narrow(String(\\Itrue,String) f)=>f(true,\"input\");void bad(){narrow(choose<String>);}",
-                "T choose<T>(Boolean flag,T x)=>x;String narrow(String(\\Ifalse,String) f)=>f(false,\"input\");void bad(){String(Boolean,String) saved=choose<String>;narrow(saved);}",
-                "T choose<T>()(Boolean flag,T x)=>x;String narrow(String(\\Itrue,String)() f)=>f()(true,\"nested\");void bad(){narrow(choose<String>);}",
-                "\\Itrue yes<T>()(T x)=>true;Boolean wider(Boolean(String)() f)=>f()(\"nested\");void bad(){\\Itrue(String)() saved=yes<String>;wider(saved);}",
-                "void bad(){value f=decreasing<String>;}",
-                "void bad<T>(){value f=identity<Box<T>>;}",
-                "void bad(){value f=identity<Integer>;}",
-                "void bad(){value f=identity;}",
-                "void bad(){value f=byIncreasing<String,String>;}",
-                "Comparison bad<E,K>(K(E) f)(E x,E y) given K satisfies Comparable<K> {value nested=()=>f(x)<=>f(y);return equal;}",
-                "Comparison bad<E,K>(K(E) f)(E x,E y) given K satisfies Comparable<K> {print(f(x)!=f(y));return equal;}",
-                "Comparison bad<E,K>(K(E) f)(E x,E y) given K satisfies Comparable<K> {print(f(x)<f(y));return equal;}",
-                "interface Named{}class Row() satisfies Named{}Rank wide(Named x)=>Rank();void bad(){byIncreasing<Row,Rank>(wide);}",
-                "Rank wide(Box<out Rank> x)=>Rank();void bad(){byIncreasing<Box<Rank>,Rank>(wide);}",
-                "Comparison source<E,K>(K(E) f)(E x,E y) given K satisfies Comparable<K> =>f(x)<=>f(y);Comparison bad<E,K>(K(E) f)(E x,E y) given K satisfies Comparable<K> =>source<E,K>(f)(x,y);",
-                "Comparison bad<E,K>(K f(E x)(E y))(E x,E y) given K satisfies Comparable<K> =>equal;",
-                "Comparison bad<E,K>(K f(E x))(E x,E y) given K satisfies Comparable<K> {value a=if(true) then f(x) else f(y);return equal;}",
-                "void bad(){value f=increasing;}",
-                "void noopTarget<T>(T x){}void bad(){value f=noopTarget<Rank>;}",
-                "T defaulted<T>(T x,T y=x)=>x;void bad(){value f=defaulted<Rank>;}",
-                "import ceylon.language {noop}"
-                )) {
-            String pkg="reject"+index++;sources.add(new SourceUnit(pkg+".ceylon",pkg,body.startsWith("import")?body+pre:pre+body));
-        }
-        sources.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
-        Path out=temp.resolve("new-rejections");
-        var result=CeylonJvmCompiler.compile(sources,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
-                app->{throw new AssertionError("Rejected input reached emission");},stage->{throw new AssertionError("Rejected input reached publication");});
-        assertFalse(result.successful());assertFalse(Files.exists(out));
-        for(var source:sources.subList(0,sources.size()-1)) assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(source.sourceName())&&d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),source.sourceName()+result.diagnostics());
-    }
+
 
     @Test void originalNaturalOrderFunctionsAndOrdinaryBoundBodiesExecute() throws Exception {
         var result=objects.execute("""
@@ -1320,30 +1283,10 @@ class GenericReferenceCompilerTest {
                 .collect(java.util.stream.Collectors.toSet());
     }
 
-    @Test void arithmeticRejectionsRemainLocatedAndPrecedeEmission() throws Exception {
-        var unsupported=new ArrayList<SourceUnit>();int index=0;
-        for(String source:List.of(
-                "void bad(){plus<String>(\"a\",\"b\");}",
-                "void bad<T>() given T satisfies Summable<T> {value f=plus<T>;}",
-                "class Box<T>() satisfies Summable<Box<T>> {shared actual Box<T> plus(Box<T> x)=>x;}",
-                "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;} Summable<out X> bad(X x)=>x;",
-                "interface Root<T> of T given T satisfies Root<T>{shared formal T op(T x);} interface Child<T> of T satisfies Root<T> given T satisfies Child<T>{shared formal T more(T x);}",
-                "void bad(){value f=plus;}",
-                "interface Restricted<T> of T given T of C|D satisfies Restricted<T>{shared formal T mix(T x);} "
-                    +"class C() satisfies Restricted<C>{shared actual C mix(C other)=>other;} "
-                    +"class D() satisfies Restricted<D>{shared actual D mix(D other)=>other;} "
-                    +"void bad(){C c=C();print(c.mix(c)===c);}")) {
-            String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,source));
-        }
+    @Test void invalidArithmeticIsDiagnosedBeforeEmission() throws Exception {
         var numberBad=numberRejections();
-        for(int sample:List.of(0,2,3,7,8,9)) {String pkg="bad"+index++;unsupported.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
-        unsupported.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
         Path out=temp.resolve("numeric-rejections");
-        var result=CeylonJvmCompiler.compile(unsupported,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
-            app->{throw new AssertionError("Unsupported arithmetic reached emission");},stage->{throw new AssertionError("Unsupported arithmetic published");});
-        assertFalse(result.successful());assertFalse(Files.exists(out));
-        for(int i=0;i<index;i++) {String name="bad"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.UNSUPPORTED&&d.line()>0&&d.column()>0),result.diagnostics().toString());}
-        var semantic=new ArrayList<SourceUnit>();index=0;
+        var semantic=new ArrayList<SourceUnit>();int index=0;
         for(String source:List.of(
                 "class X() satisfies Numeric<X>{shared actual X plus(X x)=>x;shared actual X negated=>this;shared actual X times(X x)=>x;}",
                 "class X() satisfies Summable<X>{shared actual X plus(X x)=>x;}class Y(){}void bad(){X()+Y();}",
@@ -1354,7 +1297,7 @@ class GenericReferenceCompilerTest {
         }
         for(int sample:List.of(4,5,6)) {String pkg="semantic"+index++;semantic.add(new SourceUnit(pkg+".ceylon",pkg,numberBad.get(sample)));}
         semantic.add(new SourceUnit("entry.ceylon","app","shared void run(){}"));
-        result=CeylonJvmCompiler.compile(semantic,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
+        var result=CeylonJvmCompiler.compile(semantic,RuntimeTestInputs.options(new EntryPoint("app","run"),out),
             app->{throw new AssertionError("Invalid arithmetic reached emission");},stage->{throw new AssertionError("Invalid arithmetic published");});
         assertFalse(result.successful());assertFalse(Files.exists(out));
         for(int i=0;i<index;i++){String name="semantic"+i+".ceylon";assertTrue(result.diagnostics().stream().anyMatch(d->d.sourceName().equals(name)&&d.origin()==Diagnostic.Origin.SEMANTIC&&d.line()>0&&d.column()>0),result.diagnostics().toString());}

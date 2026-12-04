@@ -27,22 +27,27 @@ public final class CeylonTypechecker {
 
     /** Internal compiler bridge; prepared inputs contain no semantic models. */
     public static TypecheckResult checkPrepared(List<SourceUnit> sources, PreparedJavaDependencies dependencies) throws IOException {
+        return checkPrepared(sources, dependencies, null);
+    }
+
+    public static TypecheckResult checkPrepared(List<SourceUnit> sources, PreparedJavaDependencies dependencies,
+            ExternalModelInputs models) throws IOException {
         validateSources(sources);
-        return run(sources, LanguageBootstrap::load, units -> {}, Objects.requireNonNull(dependencies));
+        return run(sources, LanguageBootstrap::load, units -> {}, Objects.requireNonNull(dependencies), models);
     }
 
     // Package-private seams permit failures to be tested without global mutable hooks.
     static TypecheckResult check(List<SourceUnit> sources,
                                 java.util.function.Supplier<LanguageBootstrap.Model> bootstrap,
                                 java.util.function.Consumer<List<CheckedUnit>> beforeAnalysis) {
-        try { return run(sources, bootstrap, beforeAnalysis, null); }
+        try { return run(sources, bootstrap, beforeAnalysis, null, null); }
         catch (IOException e) { throw new UncheckedIOException(e); }
     }
 
     private static TypecheckResult run(List<SourceUnit> sources,
                                 java.util.function.Supplier<LanguageBootstrap.Model> bootstrap,
                                 java.util.function.Consumer<List<CheckedUnit>> beforeAnalysis,
-                                PreparedJavaDependencies dependencies) throws IOException {
+                                PreparedJavaDependencies dependencies, ExternalModelInputs models) throws IOException {
         var inputs = validateSources(sources);
         Boolean previous = TypeCache.setEnabled(false);
         try {
@@ -58,7 +63,7 @@ public final class CeylonTypechecker {
             }
             }
             if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
-            var interop = dependencies == null ? null : new JavaInterop(dependencies, units);
+            var interop = dependencies == null || models != null ? null : new JavaInterop(dependencies, units);
             if (interop != null && !interop.diagnostics().isEmpty()) {
                 var all = new ArrayList<>(diagnostics.sorted()); all.addAll(interop.diagnostics());
                 return new TypecheckResult(units, sorted(all), false);
@@ -66,7 +71,7 @@ public final class CeylonTypechecker {
             LanguageBootstrap.Model language;
             try (var phase = CompilerPhase.start("bootstrap.total")) { language = bootstrap.get(); }
             try (var phase = CompilerPhase.start("user.analysis")) {
-            var graph = new SourceModules(language, units);
+            var graph = new SourceModules(language, units, models);
             var javaBindings = interop == null ? JavaBindings.empty() : interop.attach(units);
             graph.validateImports();
             diagnostics.collect(units);

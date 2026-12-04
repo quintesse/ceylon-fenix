@@ -4,7 +4,7 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-**Task 6 round 2:** fast feedback restored; frontend/dependency refusals next.
+**Task 6 round 2:** frontend/dependency refusals fixed; final verification running.
 Round 1 approved. Next rounds include frontend/dependency refusals and D2–D4;
 residual Java variance/bridges remain. The CLI and `CeylonJvmCompiler` stay on the
 existing backend until Task 7. No manifest expectations or classifications changed.
@@ -22,6 +22,7 @@ existing backend until Task 7. No manifest expectations or classifications chang
 | Full suite baseline (Task 5) | 838 tests: 765 pass / 73 fail in 8m 11s |
 | Full suite after Task 6 | 1,336 tests: 1,263 pass / 73 fail in 36m 51s; failure count unchanged |
 | Round 2 fast suite | 7m 44s; 24/24 smoke cases pass. Worker-cleanup failure corrected and focused rerun green; final full run pending |
+| Round 2 latest complete corpus | 1,339 / 2,050 pass (+216), 1,319 compiled / 152 ran; 7m 44.009s, eight workers; no round-1 pass lost |
 | Focused compiler tests | 58 pass / 0 fail (47 printer, 5 source-flow/metadata, 6 transformer acceptance) |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
 | Legacy corpus (excluding Task 4) | 2,046 cases: 1,111 compiled, 91 ran, 1,119 passed |
@@ -91,6 +92,15 @@ Round 2 frontend fixes (focused checks; full corpus refresh pending):
   checker and runner tests pass. All 132 former conflict cases advance, with
   five new passes (two run). General Java/model loading is still needed; two
   genuine generated binary collisions remain correctly rejected. Must-pass: 599.
+- Binary/JDK models: port AbstractModelLoader, LazyPackage/LazyModule,
+  metadata parsers and AnnotationLoader over detached ClassFile mirrors. Resolve
+  explicit Ceylon/Java JAR modules and the running JDK; no repository or user
+  class loading. Preserve checked language identities and source-over-binary
+  precedence from SourceDeclarationVisitor. Latest complete corpus: 1,339 passes
+  (+216 total); 109 further guards added, now 708. Twelve transformer/binary
+  tests pass. Obsolete valid-program refusal checks were removed, preserving
+  invalid arithmetic diagnostics; keyword validation/prototype setup checks fixed.
+  Final full suite/corpus rerun follows these integration corrections.
 
 Unavailable explicit module imports found so far (42 cases; full refresh pending):
 `ceylon.collection`, `ceylon.file`, `ceylon.interop.java`, `ceylon.math`,

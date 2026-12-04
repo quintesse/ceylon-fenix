@@ -231,6 +231,19 @@ normalization. Do not silently substitute a lambda or move evaluations.
 
 ## D2: on-demand JDK type headers
 
+Task 6 round 2 supersedes the header-only installation in TransformerJvmCompiler:
+ClassFileModelInputs installs the original AbstractModelLoader and LazyPackage/
+LazyModule model machinery before checking source declarations. Detached mirrors
+use JDK 25 ClassFile data from explicit dependency inputs, the authenticated runtime
+snapshot, and the running JDK. AnnotationLoader preserves compiled annotation
+constructors. No dependency classes execute. Source and binary siblings share a
+package; existing checked language declarations retain their source identity.
+SourceDeclarationVisitor registers explicit source owners before binary lookup,
+as the legacy loader did; emitted sources replace corresponding earlier binaries
+on the local classpath. Ordinary Java JAR module identities/versions come from
+their module metadata or automatic-module descriptors, without repository lookup.
+The standalone JdkModelProjection below remains as the tested Task 4 prototype.
+
 The accepted Task 4 decision is implemented by `JdkModelProjection`, owned and
 closed by each transformer compilation. An isolated stock javac task exposes
 public `Elements`/`Types`, with empty source, class, module and processor paths.
@@ -261,7 +274,8 @@ No program reaches D3, so its receiver design above remains deferred and unchang
 The frontend runs the original ModuleVisitor's two descriptor phases around
 package-to-module binding. The longest source module root owns each package;
 package descriptors control visibility. Module imports currently resolve against
-supplied sources and the running JDK; binary descriptor loading is next. Missing inputs produce
+supplied sources, compiled Ceylon module descriptors in explicit binary inputs,
+and the running JDK. Missing inputs produce
 `unavailable module: <name>` at the import; no repository lookup is performed.
 Legacy JDK 7/8 module aliases map to current module names. User units target JVM
 native declarations; the original declaration, refinement and missing-native

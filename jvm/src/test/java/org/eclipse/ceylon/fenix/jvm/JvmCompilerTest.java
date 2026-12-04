@@ -1212,7 +1212,7 @@ class JvmCompilerTest {
         for (var invalid : Arrays.asList(null, new SourceUnit(null, "", ""), new SourceUnit("other.ceylon", null, ""),
                 new SourceUnit("other.ceylon", "", null), new SourceUnit(".ceylon", "", ""),
                 new SourceUnit("bad.txt", "", ""), new SourceUnit("bad\u0001.ceylon", "", ""),
-                new SourceUnit("other.ceylon", "if", ""), new SourceUnit("other.ceylon", "ceylon.language", ""),
+                new SourceUnit("other.ceylon", "a..b", ""), new SourceUnit("other.ceylon", "ceylon.language", ""),
                 rejected, new SourceUnit("sub/test.ceylon", "", ""))) {
             assertThrows(IllegalArgumentException.class, () -> withoutSemantics(Arrays.asList(rejected, invalid), options("run")));
         }
@@ -1222,7 +1222,7 @@ class JvmCompilerTest {
                 () -> RuntimeTestInputs.options(new EntryPoint(null, "run"), dir.resolve("app")),
                 () -> RuntimeTestInputs.options(new EntryPoint("", null), dir.resolve("app")),
                 () -> RuntimeTestInputs.options(new EntryPoint("", " "), dir.resolve("app")),
-                () -> RuntimeTestInputs.options(new EntryPoint("if", "run"), dir.resolve("app")))) {
+                () -> RuntimeTestInputs.options(new EntryPoint("a..b", "run"), dir.resolve("app")))) {
             assertThrows(IllegalArgumentException.class, () -> withoutSemantics(List.of(rejected), invalid.get()));
         }
         // Preserve existing option/output precedence over full identity validation.

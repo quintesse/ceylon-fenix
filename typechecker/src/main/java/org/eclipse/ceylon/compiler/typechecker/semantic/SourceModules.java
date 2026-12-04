@@ -13,24 +13,29 @@ import org.eclipse.ceylon.model.typechecker.util.JdkModules;
 /** Invocation-owned source module graph, using the original descriptor visitor. */
 final class SourceModules {
     final Modules modules = new Modules();
-    private final ModuleManager manager = new ModuleManager() {
-        { setModules(SourceModules.this.modules); }
-        @Override public Module getOrCreateModule(List<String> name, String version) {
-            return super.getOrCreateModule(List.of(JdkModules.canonicalName(String.join(".", name), version).split("\\.")), version);
-        }
-    };
+    private final ModuleManager manager;
     private final ModuleSourceMapper links = new ModuleSourceMapper();
 
-    SourceModules(LanguageBootstrap.Model language, List<CheckedUnit> units) {
+    SourceModules(LanguageBootstrap.Model language, List<CheckedUnit> units, ExternalModelInputs models) {
         modules.setLanguageModule(language.module());
         modules.getListOfModules().add(language.module());
+        manager = new ModuleManager() {
+            { setModules(SourceModules.this.modules); }
+            @Override public Module getOrCreateModule(List<String> name, String version) {
+                return super.getOrCreateModule(List.of(JdkModules.canonicalName(String.join(".", name), version).split("\\.")), version);
+            }
+            @Override protected Module createModule(List<String> name, String version) {
+                return models == null ? super.createModule(name, version) : models.createModule(name, version);
+            }
+        };
+        if (models != null) models.initialize(modules, manager);
         Module fallback = manager.getOrCreateModule(List.of("default"), "unversioned");
         fallback.setAvailable(true);
         modules.setDefaultModule(fallback);
         var packages = new TreeMap<String, Package>();
         for (var unit : units) {
             LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
-                    name -> LanguageBootstrap.newPackage(fallback, name)));
+                    name -> models == null ? LanguageBootstrap.newPackage(fallback, name) : models.sourcePackage(fallback, name)));
             unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
         }
         var visitors = new ArrayList<ModuleVisitor>();
@@ -61,6 +66,7 @@ final class SourceModules {
             var visitor = visitors.get(i); visitor.setPhase(ModuleVisitor.Phase.REMAINING);
             SemanticPipeline.visit(descriptors.get(i).compilationUnit(), visitor);
         }
+        if (models != null) models.sourcesBound(units);
     }
 
     static boolean isDescriptor(String filename) { return filename.equals("module.ceylon") || filename.equals("package.ceylon"); }

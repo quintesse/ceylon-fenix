@@ -69,9 +69,10 @@ may remain and are not included in the aggregate counts.
 | `origin` | Legacy test class and source line used during extraction |
 
 Compilation stages retain local class directories on the next stage's explicit
-classpath. Java fixtures are compiled with stock javac. Mixed Java/Ceylon cycles
-and missing dependency models are measured as failures; the runner does not
-supply a model-loader implementation. Ordinary packages follow the source path;
+classpath. Java fixtures are compiled with stock javac; later stages use the
+ported metadata loader over these explicitly supplied classfiles. Missing
+modules and unresolved mixed Java/Ceylon cycles are measured as failures.
+Ordinary packages follow the source path;
 `PackageIssuesTests` retains its overridden source root.
 
 For source comparisons, passing means the emitted Java compiles, without an

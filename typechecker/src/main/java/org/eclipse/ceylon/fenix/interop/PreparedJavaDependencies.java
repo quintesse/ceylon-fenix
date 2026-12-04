@@ -15,7 +15,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 public final class PreparedJavaDependencies {
     record Entry(String binaryName, String origin, String fingerprint, Map<String, Integer> methods,
                  Map<String, Integer> fields, List<String> accessibleNestedTypes,
-                 boolean annotated, Set<String> annotatedMethods) {}
+                 boolean annotated, Set<String> annotatedMethods, Path root) {}
     private final List<Path> roots;
     final Map<String, Entry> entries;
     private final Set<String> packages;
@@ -27,6 +27,28 @@ public final class PreparedJavaDependencies {
         entries.keySet().forEach(n -> names.add(packageName(n))); packages = Set.copyOf(names);
     }
     public List<Path> classPath() { return roots; }
+    public Set<String> binaryNames() { return entries.keySet(); }
+    public Path classPathRoot(String binaryName) {
+        var entry = entries.get(binaryName);
+        if (entry == null) return null;
+        return entry.root();
+    }
+    /** Read indexed bytes only, retaining the physical input fingerprint check. */
+    public byte[] classBytes(String binaryName) throws IOException {
+        var entry = entries.get(binaryName);
+        if (entry == null) return null;
+        {
+            var root = entry.root();
+            String relative = binaryName.replace('.', '/') + ".class";
+            byte[] bytes;
+            if (Files.isDirectory(root)) bytes = Files.readAllBytes(root.resolve(relative));
+            else try (var jar = new JarFile(root.toFile(), false); var stream = jar.getInputStream(jar.getJarEntry(relative))) {
+                bytes = stream.readAllBytes();
+            }
+            if (!hash(bytes).equals(entry.fingerprint())) throw error(entry.origin(), "Dependency inputs changed during model loading");
+            return bytes;
+        }
+    }
     /** Compiler preflight against every indexed entry, including unimported implementation helpers. */
     public void rejectBinaryCollision(String generatedBinaryName) throws DependencyInputException {
         rejectBinaryCollision(generatedBinaryName, "generated application binary");
@@ -142,7 +164,7 @@ public final class PreparedJavaDependencies {
             for (var method : model.methods()) if (annotated(method.attributes()))
                 annotatedMethods.add(method.methodName().stringValue() + method.methodType().stringValue());
             String fingerprint = hash(bytes);
-            var previous = entries.putIfAbsent(name, new Entry(name, origin, fingerprint, Map.copyOf(methods), Map.copyOf(fields), List.copyOf(nestedTypes), annotated, Set.copyOf(annotatedMethods)));
+            var previous = entries.putIfAbsent(name, new Entry(name, origin, fingerprint, Map.copyOf(methods), Map.copyOf(fields), List.copyOf(nestedTypes), annotated, Set.copyOf(annotatedMethods), root));
             if (previous != null) throw error(origin, "Duplicate binary name " + name + " in " + previous.origin() + " and " + origin);
         } catch (IllegalArgumentException | IndexOutOfBoundsException e) { throw error(origin, "Invalid classfile: " + e); }
     }
@@ -208,11 +230,8 @@ public final class PreparedJavaDependencies {
     }
     private static void annotations(List<Annotation> annotations, String origin) throws IOException {
         for (var a : annotations) {
-            String marker = a.className().stringValue();
+            a.classSymbol();
             for (var element : a.elements()) annotationValue(element.value(), origin);
-            if (marker.startsWith("Lorg/eclipse/ceylon/compiler/java/metadata/")
-                    || marker.startsWith("Lcom/redhat/ceylon/compiler/java/metadata/"))
-                throw error(origin, "Unsupported compiled Ceylon metadata marker " + marker);
         }
     }
 }
