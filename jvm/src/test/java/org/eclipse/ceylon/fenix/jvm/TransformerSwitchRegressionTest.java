@@ -145,4 +145,8 @@ class TransformerSwitchRegressionTest {
     @Test void staticGenericReferencesRecoverTheirAppliedReturnType() throws Exception {
         run("shared void run(){value required=Float.max<Nothing>;value optional=Float.max<Null>;print(required(Singleton(2.25)));print(optional(empty));}", "2.25\n<null>\n");
     }
+    @Test void constantStringLocalsDoNotFoldPastTheClassfileLimit() throws Exception {
+        String text="x".repeat(35000);
+        run("shared void run(){value first=\""+text+"\";print(first+first);}", text+text+"\n");
+    }
 }

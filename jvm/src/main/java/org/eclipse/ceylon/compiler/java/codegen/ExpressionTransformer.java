@@ -2804,7 +2804,11 @@ public class ExpressionTransformer extends AbstractTransformer {
     }
     
     public JCExpression transform(Tree.SumOp op) {
-        return transformOverridableBinaryOperator(op, op.getUnit().getSummableDeclaration()).build();
+        JCExpression result = transformOverridableBinaryOperator(op, op.getUnit().getSummableDeclaration()).build();
+        // Fenix: preserve the unboxed operator type before an enclosing boxing
+        // call hides it, so the printer can prevent oversized constant folding.
+        if (result instanceof JCTree.JCBinary && isCeylonString(op.getTypeModel())) result.checkedType(syms().stringType);
+        return result;
     }
 
     public JCExpression transform(Tree.ProductOp op) {

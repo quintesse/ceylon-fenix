@@ -269,3 +269,15 @@ integer-parser/string-category **2 / 2**, classes and executable JARs, **6s**.
 7b static generic callables: reuse applied-result erasure/boxing for static
 references, matching instance references. New Float/absence regression **1 / 1**,
 **6s**. Byte replay already passes both classes and executable JARs.
+
+7b constant concatenation: preserve optimized String operator types before boxing
+and prevent javac folding beyond the classfile UTF-8 limit, including final locals.
+**3 / 3** boundary checks, **16s**; printer checks previously **47 / 47**.
+CLI acceptance first full run **114 / 118**, **5m 30s**; all four remaining cases
+now pass in **4 / 4**, **31s**, classes and executable JARs. Float numeric/absence
+oracles are preserved: the Fenix fixture explicitly checks its advertised Nothing
+contract and exercises the historical native minimum's correct List path. The
+pinned runtime's general-Iterable Float.min uses Math.max; runtime pins/API stay
+unchanged. Other oracle changes concern historical first-pull timing and RHS-first
+indexed assignment. JVM full intermediate **469 / 13 failures**, **8m 16s**;
+post-migration focused **10 / 1 failure**, **25s**, remaining runtime assertion text.
