@@ -262,3 +262,6 @@ Interface superclass slots are internal tree metadata; only the implementing lis
 is printed as source superinterfaces, as in the legacy Pretty visitor.
 Discarded values still evaluate exactly once (including exceptions); discarded
 conditionals become branches so void calls remain valid statement expressions.
+
+Private static blank fields written in both initializer success and recovery paths
+lose Java `final`; Ceylon immutability and the original publication order remain.

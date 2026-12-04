@@ -103,6 +103,8 @@ None.
 
 ## Recent
 
+- 2026-12-04: Initializer recovery fields normalized; structure rerun has no regressions, new passes protected; compile/run flow test green.
+
 - 2026-12-04: Discarded-expression normalization: structure/expression reruns green with recovered cases added to must-pass; printer and flow tests pass.
 
 - 2026-12-04: Task 6 interface printer fix: 156 newly passing corpus cases, no regressions; full corpus 791/2,050; printer tests green.
