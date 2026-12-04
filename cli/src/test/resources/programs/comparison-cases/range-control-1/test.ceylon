@@ -1,0 +1,1 @@
+shared void run() { print(((9..5)[1..3]).rest); }
