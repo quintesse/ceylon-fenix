@@ -62,6 +62,11 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
 - Empty conversion: reference casts now pass through Object before checking the
   intended target, avoiding Java's disjoint invariant generic-instantiation check.
   The existing `empty-mixed` oracle and focused singleton-tail execution pass.
+- Prefix/postfix increment targets retain their lvalue form while arithmetic reads
+  widen. The regression test covers all four increment/decrement operators. Both
+  replay programs now compile all transformer library prerequisites: Float next
+  rejects generic function values through the legacy JVM unsupported check; Byte
+  compiles/runs but its Java observer requires the old generated Program owner.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes
@@ -216,19 +221,24 @@ NPEs (2), and missing abstract override / generic bounds / definite assignment /
 illegal `this` identifier (one each). These are later blockers exposed by the
 fixes, with no changed expectations or lost baseline pass.
 
+## Switch-over exceptions
+
+The five old-pass/new-fail library entries assert the old scalar backend's Java
+carrier ABI. Legacy `structure/type/BasicTypes.src:71,293` uses boxed
+`ceylon.language.String` for optional strings; the pinned calling convention is
+preserved. These are criterion exceptions only; manifest outcomes stay failures.
+
+- `library-base-iterators`: expects a nullable String/Finished union to return the old backend's unboxed Java String carrier by identity.
+- `library-list-ordering`: compares optional String results with Java String by identity, incompatible with the historical boxed nullable signature.
+- `library-public-closures`: passes Java String into optional String parameters, asserting the old backend's nullable carrier ABI.
+- `library-callable-contracts`: passes Java String into optional String parameters, asserting the old backend's nullable carrier ABI.
+- `library-text-iteration`: compares optional String results with Java String by identity, asserting the old backend's nullable carrier ABI.
+
 ## Open decisions
 
-- **Approved follow-up, not this round:** provision missing Java/Maven APIs as
-  explicit Gradle test inputs. SDK modules (`ceylon.math`, `ceylon.io`,
-  `ceylon.collection`, etc.) require a later milestone compiling SDK source with
-  Fenix. Do not drop imports or fabricate modules.
-- **Round-3 stopping point:** the remaining generic inheritance/bound failures
-  need a general stock-Java encoding. Legacy forked Check skipped these checks
-  for Ceylon, and Types admitted erasure-based conversions; stock javac enforces
-  Java's invariant generic rules against the unchanged runtime API. No API or
-  language-semantics change was made. D4's remaining local/unavailable types and
-  before-super helpers need broader statement normalization. The transformer also
-  needs library publication before it can cover those 15 CLI checks.
+None required for round 4. Approved later work remains explicit Java/Maven test
+inputs; SDK modules require a later milestone compiling their source with Fenix.
+Do not drop imports or fabricate modules.
 
 ## Recent
 

@@ -63,8 +63,8 @@ class TransformerJvmCompilerTest {
     }
 
     @Test void nativeSmallResultsUseCeylonArithmeticWidth() throws Exception {
-        run("shared void run() { Character face='\\{#01F600}'; print(face.hash*face.hash); print(face.integer*face.integer); }",
-                "16515334144\n16515334144\n");
+        run("shared void run() { Character face='\\{#01F600}'; print(face.hash*face.hash); print(face.integer*face.integer); variable Integer count=0; print(count++); print(++count); print(--count); print(count--); print(count); }",
+                "16515334144\n16515334144\n0\n2\n1\n1\n0\n");
     }
 
     @Test void covariantEmptyTailKeepsItsRuntimeConversion() throws Exception {
