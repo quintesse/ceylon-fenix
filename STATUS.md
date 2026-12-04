@@ -241,4 +241,8 @@ Follow-up inventory addition: `InterfaceImplementationCompilerTest.defaultBodies
 
 - 2026-12-04: Fixed default-batch Java JAR ownership without marking source modules native; native-header and binary-model checks pass.
 
-7b Byte interpolation: boxed formatting preserves unsigned Byte.string; **2 focused tests / 0 failures**, **9s**.
+7b Byte interpolation: boxed formatting preserves unsigned Byte.string; **1 focused test / 0 failures**, **9s**.
+
+7b comprehension helper names: fresh synthetic aliases preserve source bindings
+and avoid Iterator.next/getClass collisions. New execution regression **1 / 1**,
+**5s**; the full stream witness now reaches the separate generic-bounds issue.

@@ -45,6 +45,7 @@ Task 6 adaptations at the same legacy revision:
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CallBuilder.java` | Carry checked Invocation result syntax into LetExpr, including statement calls that bypass transformExpression and ordinary calls wrapped later by named arguments. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/Naming.java` | Map anonymous native class types to their historical singleton binary owners, matching their value declarations. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/StatementTransformer.java` | Preserve legacy type tests for expression-selector cases without narrowing bindings; restore the ordinary continue target inside a nested while during optimized range lowering. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/ExpressionTransformer.java` | Preserve unsigned Byte.string through boxed template formatting; give comprehension context helpers fresh synthetic names for stock Java method namespaces. |
 | `model/src/org/eclipse/ceylon/model/loader/AbstractModelLoader.java` | Expose existing binary erasure/untrusted flag preparation to the checked-language ABI bridge; retain declaration identity and Ceylon types. |
 
 Fenix-owned `CeylonModelLoader`, `JdkModelProjection`, `CeylonLog` and `TreeTools` supply only the
