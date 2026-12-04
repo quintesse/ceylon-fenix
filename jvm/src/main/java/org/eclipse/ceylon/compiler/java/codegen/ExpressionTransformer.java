@@ -396,14 +396,13 @@ public class ExpressionTransformer extends AbstractTransformer {
         }
         result = applyErasureAndBoxing(result, expr, boxingStrategy, expectedType, flags);
 
-        // Fenix: retain the checked result's Java syntax for helper extraction.
-        // The fork attributed LetExpr later; stock Java requires a method signature.
-        if (result instanceof JCTree.LetExpr let) {
-            Type resultType = expectedType == null ? expr.getTypeModel() : expectedType;
-            boolean primitive = boxingStrategy == BoxingStrategy.UNBOXED
-                    || boxingStrategy == BoxingStrategy.INDIFFERENT && CodegenUtil.isUnBoxed(expr);
-            let.withResultType(makeJavaType(resultType, primitive ? 0 : JT_NO_PRIMITIVES));
-        }
+        // Fenix: preserve checked Java results for erasure casts and LetExpr signatures.
+        Type resultType = expectedType == null ? expr.getTypeModel() : expectedType;
+        boolean primitive = boxingStrategy == BoxingStrategy.UNBOXED
+                || boxingStrategy == BoxingStrategy.INDIFFERENT && CodegenUtil.isUnBoxed(expr);
+        JCExpression syntaxType = makeJavaType(resultType, primitive ? 0 : JT_NO_PRIMITIVES);
+        result.checkedType(syntaxType);
+        if (result instanceof JCTree.LetExpr let) let.withResultType(syntaxType);
 
         return result;
     }

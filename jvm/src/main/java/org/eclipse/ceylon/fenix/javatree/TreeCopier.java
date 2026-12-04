@@ -60,6 +60,8 @@ public final class TreeCopier {
             default -> throw new IllegalArgumentException("Cannot copy " + tree.getClass().getName());
         };
         result.pos = tree.pos;
+        if (result instanceof JCExpression expression && tree instanceof JCExpression original)
+            expression.checkedType(copy(original.checkedType()));
         return (T) result;
     }
     public static <T extends JCTree> List<T> copy(List<T> trees) {

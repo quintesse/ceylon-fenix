@@ -12,7 +12,12 @@ public abstract class JCTree {
     public abstract void accept(Visitor visitor);
     @Override public String toString() { return new JavaPrinter().print(this); }
     public abstract static class JCStatement extends JCTree {}
-    public abstract static class JCExpression extends JCTree {}
+    public abstract static class JCExpression extends JCTree {
+        // Fenix: checked Java result syntax, separate from syntax children.
+        private JCExpression checkedType;
+        public JCExpression checkedType() { return checkedType; }
+        public void checkedType(JCExpression type) { checkedType = type; }
+    }
 
     public static class JCCompilationUnit extends JCTree {
         public List<JCAnnotation> packageAnnotations;
