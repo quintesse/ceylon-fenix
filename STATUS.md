@@ -53,6 +53,12 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
 - Character arithmetic: the legacy primitive-widening path now explicitly widens
   normal Integer/Float operands too, so Java int-returning native hash methods do
   not multiply at 32 bits. `character-dispatch` and focused arithmetic execution pass.
+- D4: preserve checked call results even when named arguments wrap a call after
+  `CallBuilder.build`, deriving ordinary-call boxing from the checked node rather
+  than Invocation's optional explicit-boxing state. `retained-refinements` and
+  `streams-sequence-and-tuple-overnight-batch-exit` pass; `streams` advances to a
+  local iterator member name collision. Four former D4 corpus cases now pass and
+  are guarded (875 guards). Unknown and method-local signatures remain explicit.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes

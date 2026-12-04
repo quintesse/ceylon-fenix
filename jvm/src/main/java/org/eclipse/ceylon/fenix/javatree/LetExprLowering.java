@@ -298,7 +298,8 @@ public final class LetExprLowering {
         if (resultType == null) resultType = expected;
         if (resultType == null && let.expr instanceof JCLiteral literal && literal.typetag == TypeTag.BOT)
             resultType = make.qualified("java.lang.Object");
-        if (resultType == null) throw unsupported("helper result requires a syntax type or enclosing expected type");
+        if (resultType == null) throw unsupported("helper result requires a syntax type or enclosing expected type in "
+                + owner.name + " at " + let.pos + ": " + describe(let.expr));
         var used = new java.util.LinkedHashSet<String>();
         scan(let, node -> {
             if (node instanceof JCIdent id && environment.containsKey(id.name.toString())) used.add(id.name.toString());
@@ -498,6 +499,11 @@ public final class LetExprLowering {
     private static void scan(JCTree tree, java.util.function.Consumer<JCTree> visitor) {
         visitor.accept(tree);
         children(tree, child -> { scan(child, visitor); return child; });
+    }
+
+    private static String describe(JCTree tree) {
+        try { return new JavaPrinter().print(tree); }
+        catch (UnsupportedOperationException unsupported) { return tree.getClass().getSimpleName(); }
     }
 
     private static UnsupportedOperationException unsupported(String detail) {

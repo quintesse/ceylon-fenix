@@ -900,3 +900,9 @@ issues/IssuesTests_0500_0999/testBug518
 issues/IssuesTests_2000_2499/testBug2228
 issues/IssuesTests_2000_2499/testBug2240
 issues/IssuesTests_6000_6499/testBug6450
+
+# Task 6 round 4: checked call results in helper signatures
+expression/ExpressionTests/testInsGenericClassInstantiation
+expression/ExpressionTests2/testInvGenericMethodInvocation
+expression/ExpressionTests2/testInvGenericMethodInvocationMixed
+structure/StructureTests/testKlsFunctionalParameter

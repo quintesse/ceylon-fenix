@@ -4261,8 +4261,14 @@ public class ExpressionTransformer extends AbstractTransformer {
         try {
             final CallBuilder callBuilder = CallBuilder.instance(this);
             // Fenix: statement invocations can bypass transformExpression's result hint.
-            if (invocation.getReturnType() != null)
-                callBuilder.resultType(makeJavaType(invocation.getReturnType(), invocation.unboxed ? 0 : JT_NO_PRIMITIVES));
+            if (invocation.getReturnType() != null) {
+                // Fenix: ordinary source calls use the checked node/declaration ABI;
+                // Invocation.unboxed is populated only for explicit boxing invocations.
+                boolean unboxed = invocation.handleBoxing ? invocation.unboxed
+                        : invocation.getNode() instanceof Tree.Term term ? CodegenUtil.isUnBoxed(term)
+                        : invocation.getPrimaryDeclaration() instanceof TypedDeclaration typed && CodegenUtil.isUnBoxed(typed);
+                callBuilder.resultType(makeJavaType(invocation.getReturnType(), unboxed ? 0 : JT_NO_PRIMITIVES));
+            }
             if (invocation.getPrimary() instanceof Tree.StaticMemberOrTypeExpression){
                 transformTypeArguments(callBuilder, 
                         (Tree.StaticMemberOrTypeExpression)invocation.getPrimary());
