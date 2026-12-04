@@ -11,8 +11,8 @@ import org.eclipse.ceylon.fenix.jvm.*;
 
 /** Source-launch command; all semantic/backend work belongs to the libraries. */
 public final class CompileCommand {
-    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... [--language-runtime <runtime.jar>] <file.ceylon>..."
-            + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... [--language-runtime <runtime.jar>] <file.ceylon>..."
+    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
+            + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
             + "\ncompile.java --help";
     private CompileCommand() {}
     public static int run(String[] args, PrintStream out, PrintStream err) {
@@ -79,6 +79,7 @@ public final class CompileCommand {
             }
             Path runtime = flags.containsKey("--language-runtime")
                     ? JavaDependencyOptions.path(flags.get("--language-runtime"), "--language-runtime", "language runtime JAR") : null;
+            if (runtime == null) throw new IllegalArgumentException("Supply --language-runtime with the pinned language JAR");
             var javaInputs = new JavaDependencyInputs(dependencies);
             if (library) {
                 if (!canonical.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
