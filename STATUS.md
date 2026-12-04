@@ -257,3 +257,6 @@ final suite counts will come from a fresh compilation.
 7b comparison widths: copy cached Comparable arguments before assigning primitive
 width. New boundary regression passes; the stream witness compiles/runs and now
 reaches historical-runtime output differences (**2 checks / 1 oracle failure**, **27s**).
+
+7b boxed membership: preserve Boolean syntax on the inner LetExpr before outer
+boxing. New regression passes (**1 / 1**; combined name-capture check **2 / 2**, **9s**).

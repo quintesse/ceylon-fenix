@@ -2362,6 +2362,13 @@ public class ExpressionTransformer extends AbstractTransformer {
     }
     
     public JCTree transform(Tree.InOp op) {
+        JCTree result = transformMembership(op);
+        // Fenix: enclosing boxing may hide the result type from LetExpr lowering.
+        if (result instanceof JCTree.LetExpr let) let.withResultType(syms().booleanType);
+        return result;
+    }
+
+    private JCTree transformMembership(Tree.InOp op) {
         if (isCeylonInteger(op.getLeftTerm().getTypeModel())) {
             if (op.getRightTerm() instanceof Tree.RangeOp
                 && isCeylonInteger(((Tree.RangeOp)op.getRightTerm()).getLeftTerm().getTypeModel())
