@@ -379,3 +379,8 @@ conversions; Java's disjoint generic-instantiation checks can otherwise reject a
 valid checked conversion (for example Sequential<Integer> to Empty). The
 intermediate Object cast preserves evaluation order, object identity, and the
 original runtime target check. Primitive casts keep their numeric conversion.
+
+Declaration-level union erasure remains part of the call result syntax: a Ceylon
+instantiation may narrow `Absent|Value` to Integer while the Java method still
+returns Object. Helper extraction retains Object until the caller's existing
+Ceylon erasure cast/unboxing. The original Bug973 guards this boundary.

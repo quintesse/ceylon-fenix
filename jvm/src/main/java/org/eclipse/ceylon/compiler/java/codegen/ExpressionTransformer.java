@@ -4269,7 +4269,12 @@ public class ExpressionTransformer extends AbstractTransformer {
                 boolean unboxed = invocation.handleBoxing ? invocation.unboxed
                         : invocation.getNode() instanceof Tree.Term term ? CodegenUtil.isUnBoxed(term)
                         : invocation.getPrimaryDeclaration() instanceof TypedDeclaration typed && CodegenUtil.isUnBoxed(typed);
-                callBuilder.resultType(makeJavaType(invocation.getReturnType(), unboxed ? 0 : JT_NO_PRIMITIVES));
+                Type javaResult = invocation.getReturnType();
+                // Fenix: Java cannot instantiate a union erased by the declaration's
+                // signature back to its narrower checked Ceylon invocation type.
+                if (invocation.getPrimaryDeclaration() instanceof TypedDeclaration typed
+                        && willEraseToObject(typed.getType())) javaResult = typed.getType();
+                callBuilder.resultType(makeJavaType(javaResult, unboxed ? 0 : JT_NO_PRIMITIVES));
             }
             if (invocation.getPrimary() instanceof Tree.StaticMemberOrTypeExpression){
                 transformTypeArguments(callBuilder, 
