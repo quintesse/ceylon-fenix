@@ -3288,7 +3288,8 @@ public class ExpressionTransformer extends AbstractTransformer {
         
         // only fully optimise if we don't have to access the getter/setter
         if(canOptimise && isDirectAccessVariable(expr.getTerm())){
-            JCExpression term = transformExpression(expr.getTerm(), BoxingStrategy.UNBOXED, expr.getTypeModel(), EXPR_WIDEN_PRIM);
+            // Fenix: an increment operand is a storage location, not a promoted value.
+            JCExpression term = transformExpression(expr.getTerm(), BoxingStrategy.UNBOXED, expr.getTypeModel());
             return at(expr).Unary(operator.javacOperator, term);
         }
         
@@ -3425,7 +3426,8 @@ public class ExpressionTransformer extends AbstractTransformer {
         Tree.Term term = expr.getTerm();
         // only fully optimise if we don't have to access the getter/setter
         if(canOptimise && isDirectAccessVariable(term)){
-            JCExpression jcTerm = transformExpression(term, BoxingStrategy.UNBOXED, expr.getTypeModel(), EXPR_WIDEN_PRIM);
+            // Fenix: preserve the lvalue; promotion belongs to arithmetic reads.
+            JCExpression jcTerm = transformExpression(term, BoxingStrategy.UNBOXED, expr.getTypeModel());
             return at(expr).Unary(operator.javacOperator, jcTerm);
         }
 
