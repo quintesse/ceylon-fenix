@@ -1,13 +1,10 @@
 package org.eclipse.ceylon.fenix.jvm;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
-import java.util.jar.JarEntry;
-import java.util.jar.JarOutputStream;
 import javax.tools.DiagnosticCollector;
 import javax.tools.JavaFileObject;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -28,7 +25,7 @@ final class SourceLibraryCompiler {
         if (output.getParent() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
             throw new IllegalArgumentException("Library output requires a .jar path");
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
-        output = resolveOutput(output);
+        output = OutputPublication.resolveOutput(output);
         sources = CeylonTypechecker.validateSources(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
         var runtime = options.languageRuntime() == null ? null : LanguageRuntime.prepare(options.languageRuntime(), dependencies);
@@ -108,7 +105,7 @@ final class SourceLibraryCompiler {
             write(metadata.resolve("library-sources.tsv"), provenance(sources, linkage, inventory));
             write(metadata.resolve("declarations.tsv"), declarationMap(linkage));
             var jar = stage.resolve("library.jar");
-            packageClasses(classes, jar);
+            OutputPublication.packageClasses(classes, jar);
             dependencies.recheck();
             new OutputPublication().publish(jar, output);
             return new JvmCompileResult(true, CeylonJvmCompiler.sorted(diagnostics), null, List.of(output));
@@ -119,26 +116,6 @@ final class SourceLibraryCompiler {
         }
     }
 
-    private static void packageClasses(Path classes, Path jar) throws IOException {
-        Comparator<Path> order = Comparator.comparing(file -> classes.relativize(file).toString().replace(File.separatorChar, '/'));
-        try (var files = Files.walk(classes);
-             var archive = new JarOutputStream(Files.newOutputStream(jar))) {
-            for (var file : files.filter(Files::isRegularFile).sorted(order).toList()) {
-                var name = classes.relativize(file).toString().replace(File.separatorChar, '/');
-                var entry = new JarEntry(name);
-                entry.setTime(0);
-                archive.putNextEntry(entry);
-                Files.copy(file, archive);
-                archive.closeEntry();
-            }
-        }
-    }
-
-    private static Path resolveOutput(Path output) throws IOException {
-        var ancestor = output.getParent();
-        while (!Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) ancestor = ancestor.getParent();
-        return ancestor.toRealPath().resolve(ancestor.relativize(output));
-    }
     private static String packageName(String owner) { return owner.substring(0, owner.lastIndexOf('.')); }
     private static String sourcePath(String owner) { return owner.replace('.', '/') + ".java"; }
     private static boolean hasErrors(List<Diagnostic> diagnostics) {

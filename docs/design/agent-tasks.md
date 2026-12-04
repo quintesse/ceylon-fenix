@@ -170,9 +170,10 @@ amount of work; the next session repeats this task.
 
 ## Task 7: Switch over
 
-Do this when `TransformerJvmCompiler` passes at least as many entries in the CLI
-execution manifest (`cli/src/test/resources/programs/manifest.tsv`) as the old
-backend. Run `:cli:cliPrograms --offline` to compare identical inputs and oracles.
+Do this when `TransformerJvmCompiler` passes every entry in the CLI execution
+manifest (`cli/src/test/resources/programs/manifest.tsv`) that the old backend
+passes. Any exception requires a one-line justification in `STATUS.md` (for example,
+an entry asserting the old backend's private ABI). Run `:cli:cliPrograms --offline` to compare identical inputs and oracles.
 
 1. Make `CeylonJvmCompiler` and the CLI use the new backend.
 2. Delete `ScalarLowering`, `ScalarIr`, `JavaEmitter` and all code used only

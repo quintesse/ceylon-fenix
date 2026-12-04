@@ -51,7 +51,7 @@ public final class CliProgramComparison {
         return result.toString();
     }
 
-    static List<Path> prerequisites(Program program, Path stage) throws Exception {
+    static List<Path> prerequisites(Program program, Path stage, String backend) throws Exception {
         var artifacts = new ArrayList<Path>();
         if (program.prerequisites.isEmpty()) return artifacts;
         int index = 0;
@@ -65,8 +65,10 @@ public final class CliProgramComparison {
                         "--language-runtime", runtimeJars().getFirst().toString()));
                 for (Path jar : runtimeJars().subList(1, 3)) args.addAll(List.of("--java-dependency", jar.toString()));
                 for (String file : fields[2].split(",")) args.add(INPUT.resolve(file).toString());
-                // Library publication is the existing CLI path for both application backends.
-                code = CompileCommand.run(args.toArray(String[]::new), new PrintStream(diagnostics), new PrintStream(diagnostics));
+                for (Path artifact : artifacts) args.addAll(List.of("--java-dependency", artifact.toString()));
+                code = CompileCommand.run(args.toArray(String[]::new), new PrintStream(diagnostics), new PrintStream(diagnostics),
+                        backend.equals("transformer") ? TransformerJvmCompiler::compile : CeylonJvmCompiler::compile,
+                        backend.equals("transformer") ? TransformerJvmCompiler::compileLibrary : CeylonJvmCompiler::compileLibrary);
             } else if (fields[0].equals("java")) {
                 Files.createDirectories(output);
                 var paths = new ArrayList<Path>(runtimeJars()); paths.addAll(artifacts);
@@ -131,9 +133,7 @@ public final class CliProgramComparison {
             Path stage = Files.createTempDirectory(directory, "compilation-");
             Path output = stage.resolve("output");
             boolean libraryCheck = program.entry.startsWith("java:");
-            if (libraryCheck && backend.equals("transformer"))
-                throw new UnsupportedOperationException("TransformerJvmCompiler has no library-publication entry point for this CLI --library check");
-            var artifacts = prerequisites(program, stage);
+            var artifacts = prerequisites(program, stage, backend);
             JvmCompileResult result;
             if (libraryCheck) {
                 result = new JvmCompileResult(true, List.of(), program.entry.substring(5), artifacts);

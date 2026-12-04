@@ -23,6 +23,12 @@ public final class CompileCommand {
     }
     // Invocation-local seam verifies exception classification without mutable global hooks.
     static int run(String[] args, PrintStream out, PrintStream err, Compiler compiler) {
+        return run(args, out, err, compiler, CeylonJvmCompiler::compileLibrary);
+    }
+    @FunctionalInterface interface LibraryCompiler {
+        JvmCompileResult compile(List<SourceUnit> sources, JvmLibraryCompileOptions options) throws IOException;
+    }
+    static int run(String[] args, PrintStream out, PrintStream err, Compiler compiler, LibraryCompiler libraryCompiler) {
         if (args.length == 1 && args[0].equals("--help")) { out.println(USAGE); return 0; }
         List<SourceUnit> sources;
         JvmCompileOptions options = null;
@@ -85,7 +91,7 @@ public final class CompileCommand {
         try {
             if (libraryOptions == null) sources = applicationModule(sources, options.entryPoint());
             var result = libraryOptions == null ? compiler.compile(sources, options)
-                    : CeylonJvmCompiler.compileLibrary(sources, libraryOptions);
+                    : libraryCompiler.compile(sources, libraryOptions);
             for (var d : result.diagnostics()) err.printf("%s:%s:%s: %s: %s%n",
                     ParseCommand.escape(d.sourceName()), ParseCommand.position(d.line()), ParseCommand.position(d.column()),
                     d.severity().name().toLowerCase(Locale.ROOT), ParseCommand.escape(d.message()));
