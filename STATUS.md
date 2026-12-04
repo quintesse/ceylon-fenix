@@ -4,12 +4,13 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-Task 6 round 3 stopped at the native-reference runner-context question below.
+Task 6 round 3: relabel omitted native-module context, then fix javac groups,
+D3 receivers and D4 LetExpr; triage package inputs and measure CLI parity.
 Housekeeping is committed: Phase 3's ClassFile model-loader infrastructure was
 completed in round 2; D2 has no remaining corpus first failure (its diagnostic
 label and header-only prototype remain). Compiler code, corpus batches,
-expectations and classification are unchanged. Resume with Java conversion/bridge
-failures, D3 receivers and D4 LetExpr after resolving the input scope.
+expectations remain unchanged. The user authorized a reporting-only runner-context
+classification for the 205 omitted-descriptor cases; user-native checks remain.
 The CLI and `CeylonJvmCompiler` retain the old backend until Task 7.
 
 ## Numbers
@@ -25,7 +26,7 @@ The CLI and `CeylonJvmCompiler` retain the old backend until Task 7.
 | Imported compiler files | 147: 92 codegen (48 adapted, 42 unchanged, 2 deleted fork wrappers), 55 supporting (11 adapted/extracted, 44 unchanged); 7 Fenix-owned adapters |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
 | `ceylon.language` compiled by Fenix | 0; three pinned 1.3.4 runtime JARs remain |
-| CLI program comparison | Not measured for either backend; stopped at the first round-3 blocker |
+| CLI program comparison | Pending for both backends in round 3 |
 
 ## Fast feedback and verification
 
@@ -147,7 +148,7 @@ case, not an exhaustive dependency inventory. These inputs were not fabricated:
 
 | First cause | Cases |
 | --- | ---: |
-| `typechecker error: illegal reference to native declaration <name>: declaration <name> is not native (mark it or the module native)` | 205 |
+| `runner context: native("jvm") module descriptor omitted (needs: …)` | 205 |
 | `javac error: compiler.err.cant.resolve.location` | 84 |
 | `typechecker error: package not found in imported modules: <name> (define a module and add module import to its module descriptor)` | 56 |
 | `Fenix: D4` | 49 |
@@ -158,7 +159,7 @@ case, not an exhaustive dependency inventory. These inputs were not fabricated:
 | `runtime failure: java.lang.NullPointerException` | 11 |
 | `javac error: compiler.err.not.within.bounds` | 9 |
 
-New first causes after removing the gates include native-reference scope (205),
+New first causes after removing the gates include omitted native-module context (205),
 missing native headers (2), and wrong backend/missing implementation/module native
 argument/module backend/header order (one each). Many legacy batches omit their
 containing native module; batches were preserved rather than silently annotated.
@@ -195,13 +196,28 @@ discovery would affect currently passing cases as well. No imports were dropped,
 descriptors fabricated, or user-native checks weakened. Per-case audit is under
 ignored `build/round3/native-context.tsv`; baseline is `build/round3/before.tsv`.
 
-Choose how to resume: (1) keep the current batches and native checks and proceed
-to the requested javac/D3/D4 work; or (2) restore legacy source context together
-with suitable explicit local dependency inputs. No compiler fix or recovered
-case is claimed for round 3. Javac groups, D3/D4, package-input work and the CLI
-comparison remain unattempted because the session stopped at this blocker.
+Reporting-only check: **205 relabeled; zero compiled/ran/pass changes**. The
+context parser test passes; the 205-case selection completes in 54s with its
+original outcomes. Missing imports (versions are in the corpus report):
+
+| Folder | Cases | Missing imports |
+| --- | ---: | --- |
+| expression | 2 | none |
+| interop | 104 | ceylon.interop.java; javax.inject; javax.validation:validation-api; javax.ws.rs:javax.ws.rs-api; javax.persistence:persistence-api; javax.enterprise:cdi-api |
+| issues | 84 | ceylon.io; ceylon.math |
+| metamodel | 3 | javax.inject; org.hibernate.javax.persistence:hibernate-jpa-2.1-api |
+| statement | 10 | ceylon.interop.java |
+| structure | 2 | none |
+
+Resolved direction: keep batches and native checks unchanged, relabel this runner
+context accurately (including missing imports per folder), and continue javac/D3/D4,
+package triage and CLI comparison. Follow-up, **not for this round**: Java/Maven API
+test inputs may be provisioned as explicit Gradle test dependencies (javax.inject,
+validation-api, ws.rs-api, persistence-api, cdi-api, etc.). Ceylon SDK modules
+(`ceylon.math`, `ceylon.io`, `ceylon.collection`, ...) require a later milestone
+compiling SDK source with Fenix. No permission to weaken checks or fabricate inputs.
 
 ## Recent
 
-- 2026-12-04: Task 6 round 3 housekeeping: D2 infrastructure marked complete; all 205 native-reference cases omit existing JVM-native module descriptors; stopped for runner/input scope, with corpus batches and compiler unchanged.
+- 2026-12-04: Task 6 round 3: D2 infrastructure documented complete; 205 omitted native-module contexts relabeled with identical outcomes; SDK/API provisioning deferred by user; continuing javac/D3/D4 and CLI parity.
 - 2026-12-04: Task 6 round 2: fast suite 8m 21s with the same 73 old-backend failures; corpus 1,339/2,050 (+216), 708 guards, fresh models, explicit module/model loading; no prior passes lost.
