@@ -4,9 +4,12 @@ Updated: 2026-12-04 · Branch: `transformer-backend` (from `d774f553`)
 
 ## Current goal
 
-Task 6 round 2 complete: restore fast feedback and remove frontend/dependency
-refusals. Remaining work includes Java conversion/bridge failures, D3 generic
-receivers, D4 LetExpr limits, serialization and runtime metamodel integration.
+Task 6 round 3 stopped at the native-reference runner-context question below.
+Housekeeping is committed: Phase 3's ClassFile model-loader infrastructure was
+completed in round 2; D2 has no remaining corpus first failure (its diagnostic
+label and header-only prototype remain). Compiler code, corpus batches,
+expectations and classification are unchanged. Resume with Java conversion/bridge
+failures, D3 receivers and D4 LetExpr after resolving the input scope.
 The CLI and `CeylonJvmCompiler` retain the old backend until Task 7.
 
 ## Numbers
@@ -22,6 +25,7 @@ The CLI and `CeylonJvmCompiler` retain the old backend until Task 7.
 | Imported compiler files | 147: 92 codegen (48 adapted, 42 unchanged, 2 deleted fork wrappers), 55 supporting (11 adapted/extracted, 44 unchanged); 7 Fenix-owned adapters |
 | Copied legacy corpus | 2,164 Ceylon inputs, 1,600 Java references, 116 Java fixtures |
 | `ceylon.language` compiled by Fenix | 0; three pinned 1.3.4 runtime JARs remain |
+| CLI program comparison | Not measured for either backend; stopped at the first round-3 blocker |
 
 ## Fast feedback and verification
 
@@ -173,8 +177,31 @@ failure; D3/D4 remain 39/49. These are exposed gaps, not changed expectations.
 
 ## Open decisions
 
-None. No fixed decision or `ceylon.language` API/source change was needed.
+The 205 native-reference first failures are missing containing-module context,
+not evidence that source-loaded language headers need a blanket exemption.
+All 205 have an existing enclosing `module.ceylon` marked `native("jvm")`;
+none of those descriptors is in the manifest batch. Examples: IndexingAlias
+references Java `IntArray`; SpreadOptimization references `Arrays.asList`.
+The legacy `LanguageCompiler.loadModuleFromSource` discovers descriptors up the
+source path; its AbstractModelLoader loads language declarations from binaries
+and maps native-header metadata to JVM implementations. Fenix's checked language
+module has no native module restriction, and runtime-owner authentication already
+exists. Altering that language-header handling would not fix these Java references.
+
+Restoring descriptor discovery also introduces unavailable explicit inputs:
+the issues descriptor imports `ceylon.math` and `ceylon.io` 1.3.4-SNAPSHOT;
+interop imports javax.inject/validation/ws.rs/persistence/CDI APIs. Blanket
+discovery would affect currently passing cases as well. No imports were dropped,
+descriptors fabricated, or user-native checks weakened. Per-case audit is under
+ignored `build/round3/native-context.tsv`; baseline is `build/round3/before.tsv`.
+
+Choose how to resume: (1) keep the current batches and native checks and proceed
+to the requested javac/D3/D4 work; or (2) restore legacy source context together
+with suitable explicit local dependency inputs. No compiler fix or recovered
+case is claimed for round 3. Javac groups, D3/D4, package-input work and the CLI
+comparison remain unattempted because the session stopped at this blocker.
 
 ## Recent
 
+- 2026-12-04: Task 6 round 3 housekeeping: D2 infrastructure marked complete; all 205 native-reference cases omit existing JVM-native module descriptors; stopped for runner/input scope, with corpus batches and compiler unchanged.
 - 2026-12-04: Task 6 round 2: fast suite 8m 21s with the same 73 old-backend failures; corpus 1,339/2,050 (+216), 708 guards, fresh models, explicit module/model loading; no prior passes lost.
