@@ -96,6 +96,10 @@ pass lost. Must-pass now has 821 entries. Enclosing-local writes remain next.
 Shared array cells for helper-written bindings advance the write blockers and
 recover **3** more selected cases (824 guards). Focused execution covers mutable
 locals/parameters, repeated loop tests, generic erasure and writes before throws.
+Fresh independent LetExpr variable/compiler-only-class bindings recover **15**
+more selected duplicate-definition cases. The metamodel
+local-class regression is fixed by retaining metadata-bearing binary class names;
+no selected pass lost. Must-pass has 839 entries.
 
 Two obsolete tests asserting valid-program refusals were deleted; another retains
 only its invalid-arithmetic diagnostics. Old backend implementation, corpus

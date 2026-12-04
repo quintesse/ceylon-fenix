@@ -234,6 +234,10 @@ parameter bindings use shared single-element arrays; read-only captures stay
 ordinary parameters. All reads and writes in the binding's scope share the cell,
 including repeated loop tests and writes before exceptions. Generic array cells
 allocate the erased component and preserve the source type through a cast.
+Each LetExpr evaluation gets an independent syntax copy and fresh variable and
+compiler-only local-class bindings, so hoisting preserves shadowing and repeated
+named-argument definitions. Metadata-bearing local classes retain their observable
+binary names. TreeCopier retains positions and checked result hints.
 
 **D4 remains active** where neither checked nor enclosing syntax supplies a helper
 signature, including types local to an enclosing method. These fail explicitly;
