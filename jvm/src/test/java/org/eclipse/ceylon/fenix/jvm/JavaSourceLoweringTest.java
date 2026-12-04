@@ -45,6 +45,35 @@ class JavaSourceLoweringTest {
         assertNotEquals(0, immutable.mods.flags & FINAL);
     }
 
+    @Test void checkedThrowsAndCallsPreserveThrowableIdentityAndFinally() throws Exception {
+        var expected = m.VarDef(m.Modifiers(STATIC | FINAL), n("expected"), m.qualified("java.lang.Exception"),
+                m.NewClass(null, List.nil(), m.qualified("java.io.IOException"), List.of(m.Literal("same")), null));
+        var trace = m.VarDef(m.Modifiers(STATIC), n("trace"), integer(), m.Literal(0));
+        var fail = method(STATIC, "fail", m.TypeIdent(TypeTag.VOID),
+                block(m.Try(block(m.Throw(id("expected"))), List.nil(), block(assign("trace", m.Literal(1))))));
+        var load = method(STATIC, "load", m.TypeApply(m.qualified("java.lang.Class"), List.of(m.Wildcard(m.TypeBoundKind(BoundKind.UNBOUND), null))),
+                block(m.Return(m.Apply(List.nil(), m.qualified("java.lang.Class.forName"), List.of(m.Literal("java.lang.String"))))));
+        var caught = m.VarDef(m.Modifiers(0), n("caught"), m.qualified("java.lang.Throwable"), null);
+        var same = m.Binary(JCTree.Tag.AND, m.Binary(JCTree.Tag.EQ, id("caught"), id("expected")),
+                m.Binary(JCTree.Tag.EQ, id("trace"), m.Literal(1)));
+        assertEquals(true, run(block(m.Exec(m.Apply(List.nil(), id("load"), List.nil())),
+                m.Try(block(m.Exec(m.Apply(List.nil(), id("fail"), List.nil())), m.Return(m.Literal(false))),
+                        List.of(m.Catch(caught, block(m.Return(same)))), null)), expected, trace, fail, load));
+    }
+
+    @Test void constructorPrologueAndDelegationStayOutsideTheHandler() throws Exception {
+        var value = m.VarDef(m.Modifiers(FINAL), n("value"), integer(), null);
+        var parameter = m.VarDef(m.Modifiers(PARAMETER), n("argument"), integer(), null);
+        var target = m.MethodDef(m.Modifiers(0), n("<init>"), null, List.nil(), List.of(parameter), List.nil(),
+                block(m.Exec(m.Assign(m.Select(id("this"), n("value")), id("argument")))), null);
+        var prologue = m.VarDef(m.Modifiers(0), n("argument"), integer(), m.Literal(4));
+        var delegate = m.Exec(m.Apply(List.nil(), id("this"), List.of(id("argument"))));
+        var load = m.Exec(m.Apply(List.nil(), m.qualified("java.lang.Class.forName"), List.of(m.Literal("java.lang.String"))));
+        var constructor = method(0, "<init>", null, block(prologue, delegate, load));
+        assertEquals(4, run(block(m.Return(m.Select(m.NewClass(null, List.nil(), id("Program"), List.nil(), null), n("value")))),
+                value, target, constructor));
+    }
+
     Object run(JCBlock body, JCTree... extra) throws Exception {
         var members = new ListBuffer<JCTree>().append(method(PUBLIC | STATIC, "run", m.qualified("java.lang.Object"), body))
                 .appendList(List.from(extra));
