@@ -7597,7 +7597,9 @@ public class ExpressionTransformer extends AbstractTransformer {
             List<VarDefBuilder> vdbs = List.nil();
             ListBuffer<JCStatement> elseBody = new ListBuffer<JCStatement>();
             Tree.ForIterator forIterator = fcl.getForIterator();
-            Naming.SyntheticName itemVar = naming.synthetic(forIterator);
+            // Fenix: context methods share Java's Iterator namespace. Keep their
+            // names distinct from source variables such as next or getClass.
+            Naming.SyntheticName itemVar = naming.synthetic(forIterator).alias();
             if (forIterator instanceof Tree.ValueIterator) {
                 Tree.Variable variable = ((Tree.ValueIterator) forIterator).getVariable();
                 VarDefBuilder vdb = statementGen().transformVariable(variable, tmpItem.makeIdent());

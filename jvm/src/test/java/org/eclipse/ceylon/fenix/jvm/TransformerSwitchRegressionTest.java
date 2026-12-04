@@ -133,4 +133,7 @@ class TransformerSwitchRegressionTest {
     @Test void anonymousNativeBooleanTypesResolveToTheirRuntimeOwner() throws Exception {
         run("\\Itrue yes<T>(T item)=>true;shared void run(){\\Itrue(String) saved=yes<String>;print(saved(\"x\"));}","true\n");
     }
+    @Test void comprehensionBindingsDoNotCaptureIteratorMethods() throws Exception {
+        run("shared void run(){value xs={for(next in {1,2}) if(next>0) next};for(item in xs){print(item);}}", "1\n2\n");
+    }
 }
