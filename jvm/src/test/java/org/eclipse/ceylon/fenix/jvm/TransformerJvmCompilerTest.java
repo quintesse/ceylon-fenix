@@ -11,6 +11,20 @@ import static org.junit.jupiter.api.Assertions.*;
 class TransformerJvmCompilerTest {
     @TempDir Path temp;
 
+    @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
+        run("""
+                shared void run() {
+                    String text = "hello";
+                    String upper = text.uppercased;
+                    print(upper);
+                    Integer power = 2^0;
+                    print(power);
+                    Integer ordinal = 'a'.integer;
+                    print(ordinal);
+                }
+                """, "HELLO\n1\n97\n");
+    }
+
     @Test void helloWorld() throws Exception {
         run("shared void run() { print(\"Hello, world!\"); }", "Hello, world!\n");
     }
