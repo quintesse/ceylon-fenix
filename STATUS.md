@@ -68,6 +68,14 @@ process; selected-ID/output options permit focused checks without losing reports
 
 ## Javac fixes and recovered cases
 
+Round 2 frontend fixes (focused checks; full corpus refresh pending):
+
+- Keyword package validation: model/API identities are unescaped; validate their
+  escaped Ceylon spelling. All 27 `IllegalArgumentException` cases advance;
+  20 pass and join must-pass (now 512). Remaining: five metadata refusals and
+  two `javac compiler.err.already.defined` LetExpr cases. Typechecker tests and
+  corpus smoke/runner checks pass; the 27-case corpus check took 18s.
+
 Counts group newly passing cases by their baseline first blocker; some require
 several fixes. Interface-header counts include the related `expected` parse errors.
 

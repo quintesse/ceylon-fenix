@@ -152,13 +152,20 @@ class TypecheckerTest {
         assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(null));
         assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(List.of()));
         assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(Arrays.asList((SourceUnit)null)));
-        for (String pkg : List.of("ceylon.language", "ceylon.language.inject", "a..b", "a/b", "a\\b", "if", "\\ifoo", "Upper", "a.", ".a", "a b"))
+        for (String pkg : List.of("ceylon.language", "ceylon.language.inject", "a..b", "a/b", "a\\b", "\\ifoo", "Upper", "a.", ".a", "a b"))
             assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(List.of(new SourceUnit("x.ceylon", pkg, ""))), pkg);
         for (String name : List.of("", "x.txt", ".ceylon", "dir/", "x\n.ceylon"))
             assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(List.of(new SourceUnit(name, "", ""))), name);
         assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(List.of(source(""), source(""))));
         assertThrows(IllegalArgumentException.class, () -> CeylonTypechecker.check(List.of(new SourceUnit("a/x.ceylon", "", ""),new SourceUnit("b/x.ceylon", "", ""))));
         assertDoesNotThrow(() -> CeylonTypechecker.validatePackageName("café.élève"));
+    }
+
+    @Test void escapedKeywordImportsUseUnescapedPackageIdentities() {
+        var result = CeylonTypechecker.check(List.of(
+                new SourceUnit("let/answer.ceylon", "let", "shared Integer answer => 42;"),
+                source("import \\ilet { answer } shared Integer result => answer;")));
+        assertTrue(result.successful(), result.diagnostics().toString());
     }
 
     @Test void invocationIsolationAndCacheRestorationIncludingFailures() {
