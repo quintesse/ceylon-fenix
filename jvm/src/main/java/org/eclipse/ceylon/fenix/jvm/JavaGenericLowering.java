@@ -20,15 +20,21 @@ final class JavaGenericLowering implements AutoCloseable {
     private final Types types;
     private final Map<String, TypeElement> declarations = new HashMap<>();
     private final Map<String, Boolean> conflicts = new HashMap<>();
+    private final Map<String, TypeMirror> localTypes = new LinkedHashMap<>();
+    private final java.util.List<? extends TypeParameterElement> placeholders;
 
-    JavaGenericLowering(java.util.List<Path> classPath, Map<String, byte[]> snapshot) throws IOException {
+    JavaGenericLowering(java.util.List<Path> classPath, Map<String, byte[]> snapshot,
+            Map<String, JCClassDecl> sources) throws IOException {
+        var names = new HashSet<String>();
+        for (var declaration : sources.values()) collectNames(declaration, names);
         var compiler = ToolProvider.getSystemJavaCompiler();
         files = compiler.getStandardFileManager(null, Locale.ROOT, java.nio.charset.StandardCharsets.UTF_8);
         files.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
         for (var location : java.util.List.of(StandardLocation.SOURCE_PATH, StandardLocation.MODULE_PATH,
                 StandardLocation.ANNOTATION_PROCESSOR_PATH)) files.setLocationFromPaths(location, java.util.List.of());
         var anchor = new SimpleJavaFileObject(URI.create("string:///FenixGenericAnchor.java"), JavaFileObject.Kind.SOURCE) {
-            @Override public CharSequence getCharContent(boolean ignore) { return "final class FenixGenericAnchor {}"; }
+            @Override public CharSequence getCharContent(boolean ignore) { return "final class FenixGenericAnchor<" + java.util.stream.IntStream.range(0, Math.max(1, names.size()))
+                    .mapToObj(i -> "Local" + i).collect(java.util.stream.Collectors.joining(",")) + "> {}"; }
         };
         var binaries = new HashMap<String, SnapshotFile>();
         snapshot.forEach((name, bytes) -> binaries.put(name, new SnapshotFile(name, bytes)));
@@ -60,6 +66,7 @@ final class JavaGenericLowering implements AutoCloseable {
         task.analyze();
         elements = task.getElements();
         types = task.getTypes();
+        placeholders = elements.getTypeElement("FenixGenericAnchor").getTypeParameters();
     }
 
     void lower(JCClassDecl declaration) { rewrite(declaration, false); }
@@ -67,6 +74,13 @@ final class JavaGenericLowering implements AutoCloseable {
     private JCTree rewrite(JCTree tree, boolean bound) {
         if (tree == null) return null;
         JCExpression resultCast = tree instanceof JCMethodInvocation invocation ? erasedReceiverResult(invocation) : null;
+        // A use-site cast may mention source classes or method-local variables that
+        // the binary-only javac model cannot resolve. Test its binary bounds with
+        // opaque type variables; never project declaration headers from this view.
+        if (tree instanceof JCTypeCast cast && cast.clazz instanceof JCTypeApply application) {
+            var mirror = mirror(application, true);
+            if (mirror instanceof DeclaredType declared && invalidBounds(declared)) cast.clazz = application.clazz;
+        }
         if (tree instanceof JCMethodDecl method) {
             boolean unsafe = false;
             for (var parameter : method.typarams)
@@ -106,7 +120,7 @@ final class JavaGenericLowering implements AutoCloseable {
         JCExpression receiver = access.selected;
         while (receiver instanceof JCParens parens) receiver = parens.expr;
         if (!(receiver instanceof JCTypeCast cast)) return null;
-        var type = mirror(cast.clazz);
+        var type = mirror(cast.clazz, true);
         if (!(type instanceof DeclaredType declared)) return null;
         boolean raw = !(cast.clazz instanceof JCTypeApply) && !((TypeElement)declared.asElement()).getTypeParameters().isEmpty();
         if (!raw && !invalidBounds(declared)) return null;
@@ -201,13 +215,15 @@ final class JavaGenericLowering implements AutoCloseable {
         return declarations.get(name);
     }
 
-    private TypeMirror mirror(JCTree syntax) {
+    private TypeMirror mirror(JCTree syntax) { return mirror(syntax, false); }
+
+    private TypeMirror mirror(JCTree syntax, boolean locals) {
         if (syntax instanceof JCTypeApply application) {
             var owner = declaration(application.clazz);
             if (owner == null) return null; // Source types remain governed by their checked Ceylon model.
             var arguments = new ArrayList<TypeMirror>();
             for (var argument : application.arguments) {
-                var type = mirror(argument);
+                var type = mirror(argument, locals);
                 if (type == null) return null;
                 arguments.add(type);
             }
@@ -215,18 +231,22 @@ final class JavaGenericLowering implements AutoCloseable {
             return types.getDeclaredType(owner, arguments.toArray(TypeMirror[]::new));
         }
         if (syntax instanceof JCWildcard wildcard) {
-            var type = wildcard.inner == null ? null : mirror(wildcard.inner);
+            var type = wildcard.inner == null ? null : mirror(wildcard.inner, locals);
             if (wildcard.inner != null && type == null) return null;
             return types.getWildcardType(wildcard.kind.kind == BoundKind.EXTENDS ? type : null,
                     wildcard.kind.kind == BoundKind.SUPER ? type : null);
         }
         if (syntax instanceof JCArrayTypeTree array) {
-            var element = mirror(array.elemtype);
+            var element = mirror(array.elemtype, locals);
             return element == null ? null : types.getArrayType(element);
         }
         if (syntax instanceof JCIdent || syntax instanceof JCFieldAccess) {
             var owner = declaration(syntax);
-            return owner == null ? null : types.erasure(owner.asType());
+            if (owner != null) return types.erasure(owner.asType());
+            String name = new JavaPrinter().print(syntax);
+            if (locals)
+                return localTypes.computeIfAbsent(name, ignored -> placeholders.get(localTypes.size()).asType());
+            return null;
         }
         return null;
     }
@@ -291,6 +311,27 @@ final class JavaGenericLowering implements AutoCloseable {
             case ArrayType array -> types.getArrayType(substitute(array.getComponentType(), substitutions));
             default -> type;
         };
+    }
+
+    private static String nominalName(JCTree tree) {
+        if (tree instanceof JCIdent id) return id.name.toString();
+        if (tree instanceof JCFieldAccess access) {
+            String owner = nominalName(access.selected);
+            return owner == null ? null : owner + "." + access.name;
+        }
+        return null;
+    }
+
+    private static void collectNames(JCTree tree, Set<String> names) {
+        if (tree == null) return;
+        String name = nominalName(tree);
+        if (name != null) names.add(name);
+        for (Field field : tree.getClass().getFields()) try {
+            Object value = field.get(tree);
+            if (value instanceof JCTree child) collectNames(child, names);
+            else if (value instanceof org.eclipse.ceylon.fenix.javatree.List<?> list)
+                for (Object item : list) if (item instanceof JCTree child) collectNames(child, names);
+        } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
     }
 
     private static final class SnapshotFile extends SimpleJavaFileObject {

@@ -246,3 +246,10 @@ Follow-up inventory addition: `InterfaceImplementationCompilerTest.defaultBodies
 7b comprehension helper names: fresh synthetic aliases preserve source bindings
 and avoid Iterator.next/getClass collisions. New execution regression **1 / 1**,
 **5s**; the full stream witness now reaches the separate generic-bounds issue.
+
+7b generic casts: model source/method-local names as opaque type variables only
+in use-site casts, retain checked result casts, leave declaration headers intact.
+**18 / 18** API/tuple checks (test task ~28s); prior-regression corpus **2 / 2**,
+**5s**. Full stream witness now exposes a separate long-to-int LetExpr binding.
+A forced test-source rebuild restored discovery of all 17 renamed API tests;
+final suite counts will come from a fresh compilation.
