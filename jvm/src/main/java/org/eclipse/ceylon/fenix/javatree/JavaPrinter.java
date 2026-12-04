@@ -159,16 +159,28 @@ public final class JavaPrinter {
     }
 
     private String expression(JCExpression tree, int minimum) {
+        return expression(tree, minimum, false);
+    }
+
+    private boolean superReceiver(JCExpression expression) {
+        expression = unparenthesized(expression);
+        return expression instanceof JCIdent id && id.name.contentEquals("super")
+                || expression instanceof JCFieldAccess access && access.name.contentEquals("super");
+    }
+
+    private String expression(JCExpression tree, int minimum, boolean receiver) {
         int precedence = precedence(tree);
         String result = switch (tree) {
             case LetExpr t -> throw unsupported(t, "LetExpr must be lowered before JavaPrinter");
             case JCErroneous t -> throw unsupported(t, "Erroneous tree cannot be printed as Java");
-            case JCIdent t -> t.name.toString();
+            case JCIdent t -> !receiver && t.name.contentEquals("super") ? "this" : t.name.toString();
             case JCFieldAccess t -> t.selected instanceof JCIdent root && root.name.length() == 0
-                    ? t.name.toString() : expression(t.selected, 16) + "." + t.name;
+                    ? t.name.toString() : expression(t.selected, 16, true) + "."
+                            + (!receiver && t.name.contentEquals("super") ? "this" : t.name);
             case JCLiteral t -> literal(t);
             case JCPrimitiveTypeTree t -> primitive(t.typetag);
-            case JCParens t -> "(" + print(t.expr) + ")";
+            case JCParens t -> receiver && superReceiver(t.expr) ? expression(t.expr, 0, true)
+                    : "(" + expression(t.expr, 0, receiver) + ")";
             case JCBinary t -> expression(t.lhs, precedence) + " " + operator(t.opcode) + " " + expression(t.rhs, precedence + 1);
             case JCAssign t -> expression(t.lhs, 2) + " = " + expression(t.rhs, 1);
             case JCAssignOp t -> operand(t.lhs, 2) + " " + operator(t.opcode) + " " + operand(t.rhs, 1);
@@ -196,8 +208,8 @@ public final class JavaPrinter {
     private String invocation(JCMethodInvocation t) {
         String types = t.typeargs.isEmpty() ? "" : "<" + join(t.typeargs, ", ", this::print) + ">";
         String target;
-        if (types.isEmpty()) target = expression(t.meth, 16);
-        else if (t.meth instanceof JCFieldAccess select) target = expression(select.selected, 16) + "." + types + select.name;
+        if (types.isEmpty()) target = expression(t.meth, 16, true);
+        else if (t.meth instanceof JCFieldAccess select) target = expression(select.selected, 16, true) + "." + types + select.name;
         else if (t.meth instanceof JCIdent ident && (ident.name.contentEquals("this") || ident.name.contentEquals("super"))) target = types + ident.name;
         else if (t.meth instanceof JCIdent) throw unsupported(t, "Explicit method type arguments require a qualified method name");
         else throw unsupported(t, "Explicit method type arguments require a named method");

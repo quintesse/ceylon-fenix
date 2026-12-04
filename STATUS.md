@@ -103,6 +103,8 @@ None.
 
 ## Recent
 
+- 2026-12-04: Super-as-value printer normalization preserves legacy instance identity and super dispatch; statement corpus and printer tests green; full verification next.
+
 - 2026-12-04: Legacy package keyword quoting applied consistently to Java units/binary names/entry points; quoting corpus and six transformer tests green.
 
 - 2026-12-04: Unchecked exception boundaries preserve throwable identity and constructor delegation; statement rerun and three flow tests green.

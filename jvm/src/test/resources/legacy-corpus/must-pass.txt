@@ -351,3 +351,6 @@ quoting/QuotingTests/testMangledMembers
 quoting/QuotingTests/testMangledToplevelAttribute
 quoting/QuotingTests/testMangledToplevelMethod
 quoting/QuotingTests/testTwoKeywordsInPackage
+
+# Task 6: super-statement
+statement/TryCatchTests/testTryExceptionAttributes
