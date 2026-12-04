@@ -68,6 +68,23 @@ class JavaTreePrinterTest {
                 base, child, implementation));
     }
 
+    @Test void discardedExpressionsRetainEffectsExceptionsAndConditionalBranches() throws Exception {
+        var tick = method(STATIC, "tick", integer(), List.nil(),
+                block(m.Return(m.Unary(PREINC, id("trace")))));
+        var trace = m.VarDef(m.Modifiers(STATIC), n("trace"), integer(), lit(0));
+        var nothing = method(STATIC, "nothing", m.TypeIdent(TypeTag.VOID), List.nil(),
+                block(m.Exec(m.Unary(PREINC, id("trace")))));
+        var badCast = m.TypeCast(q("java.lang.String"), m.TypeCast(q("java.lang.Object"), lit(1)));
+        var caught = var("caught", q("java.lang.ClassCastException"), null);
+        assertEquals(4, run(block(m.Exec(lit(null)), m.Exec(m.Parens(call(id("nothing")))),
+                m.Exec(m.Binary(PLUS, call(id("tick")), lit(1))),
+                m.Exec(m.Conditional(lit(false), call(id("nothing")), lit(null))),
+                m.Exec(m.Conditional(lit(true), call(id("nothing")), lit(null))),
+                m.Try(block(m.Exec(badCast)), List.of(m.Catch(caught,
+                        block(m.Exec(m.Unary(PREINC, id("trace")))))), null), m.Return(id("trace"))),
+                trace, tick, nothing));
+    }
+
     @Test void arithmeticGroupingAndUnaryTokenBoundaries() throws Exception {
         // 10 - (5 - 2), then multiply by a negated negative: losing either grouping changes the result.
         var expr = m.Binary(MUL, m.Binary(MINUS, lit(10), m.Binary(MINUS, lit(5), lit(2))), m.Unary(NEG, lit(-2)));

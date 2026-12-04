@@ -255,3 +255,10 @@ All four Task 4 programs compile and run in fresh JVMs with only their classes
 and the three pinned runtime JARs: hello world; arithmetic plus string template;
 class with constructor/initialized attributes and a method; inclusive range loop.
 No program reaches D3, so its receiver design above remains deferred and unchanged.
+
+## Stock Java source normalization
+
+Interface superclass slots are internal tree metadata; only the implementing list
+is printed as source superinterfaces, as in the legacy Pretty visitor.
+Discarded values still evaluate exactly once (including exceptions); discarded
+conditionals become branches so void calls remain valid statement expressions.

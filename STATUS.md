@@ -103,6 +103,8 @@ None.
 
 ## Recent
 
+- 2026-12-04: Discarded-expression normalization: structure/expression reruns green with recovered cases added to must-pass; printer and flow tests pass.
+
 - 2026-12-04: Task 6 interface printer fix: 156 newly passing corpus cases, no regressions; full corpus 791/2,050; printer tests green.
 
 - 2026-12-04: Task 5 measured 2,050 cases (617 compiled / 42 ran / 635 passed) in 11m 13.164s; isolated opt-in corpus task and four normal must-pass programs; full 765/73 in 8m 11s (baseline failure count); next Task 6.
