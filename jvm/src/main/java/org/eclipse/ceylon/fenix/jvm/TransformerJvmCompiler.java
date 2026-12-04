@@ -77,15 +77,16 @@ public final class TransformerJvmCompiler {
                 transformer.setMap(Position.makeLineMap(text, text.length, false));
                 var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
                 checkCodegenErrors(unit);
+                String javaPackage = org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(unit.packageName());
                 for (var tree : trees) {
                     if (!(tree instanceof JCClassDecl declaration))
                         throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
                     LetExprLowering.lower(declaration);
                     JavaSourceLowering.lower(declaration);
                     var compilation = TreeMaker.instance(context).TopLevel(org.eclipse.ceylon.fenix.javatree.List.nil(),
-                            unit.packageName().isEmpty() ? null : TreeMaker.instance(context).qualified(unit.packageName()),
+                            javaPackage.isEmpty() ? null : TreeMaker.instance(context).qualified(javaPackage),
                             org.eclipse.ceylon.fenix.javatree.List.of(declaration));
-                    String name = (unit.packageName().isEmpty() ? "" : unit.packageName() + ".") + declaration.name;
+                    String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
                     dependencies.rejectBinaryCollision(name);
                     String java = new JavaPrinter().print(compilation);
                     observer.generated(name, java);
@@ -96,7 +97,7 @@ public final class TransformerJvmCompiler {
             if (!CeylonLog.instance(context).errors().isEmpty())
                 throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         }
-        String main = options.entryPoint() == null ? null : (options.entryPoint().packageName().isEmpty() ? "" : options.entryPoint().packageName() + ".")
+        String main = options.entryPoint() == null ? null : (options.entryPoint().packageName().isEmpty() ? "" : org.eclipse.ceylon.compiler.java.util.Util.quoteJavaKeywords(options.entryPoint().packageName()) + ".")
                 + options.entryPoint().functionName() + "_";
         if (main != null && !generated.containsKey(main)) throw new IllegalArgumentException("Entry point not found: " + options.entryPoint());
         dependencies.recheck();

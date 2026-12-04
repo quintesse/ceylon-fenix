@@ -25,6 +25,10 @@ class TransformerJvmCompilerTest {
                 """, "HELLO\n1\n97\n");
     }
 
+    @Test void keywordPackageUsesTheLegacyBinaryNamespace() throws Exception {
+        run("shared void run() { print(\"keyword-ok\"); }", "keyword-ok\n", "sample.static.goto");
+    }
+
     @Test void helloWorld() throws Exception {
         run("shared void run() { print(\"Hello, world!\"); }", "Hello, world!\n");
     }
@@ -54,9 +58,13 @@ class TransformerJvmCompilerTest {
     }
 
     private void run(String source, String expected) throws Exception {
+        run(source, expected, "taskfour");
+    }
+
+    private void run(String source, String expected, String packageName) throws Exception {
         var output = temp.resolve("output");
-        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "taskfour", source)),
-                RuntimeTestInputs.options(new EntryPoint("taskfour", "run"), output));
+        var result = TransformerJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", packageName, source)),
+                RuntimeTestInputs.options(new EntryPoint(packageName, "run"), output));
         assertTrue(result.successful(), () -> result.diagnostics().toString());
         var log = temp.resolve("run.log");
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -70,6 +78,7 @@ class TransformerJvmCompilerTest {
         } finally {
             if (process.isAlive()) process.destroyForcibly();
         }
+        if (!packageName.equals("taskfour")) return;
         // Retain a reviewable generated source sample under the ignored build directory.
         var sample = Path.of("build/task4-samples", expected.startsWith("Hello, world") ? "hello" :
                 expected.startsWith("result") ? "arithmetic" : expected.startsWith("Hello") ? "class" : "range");
