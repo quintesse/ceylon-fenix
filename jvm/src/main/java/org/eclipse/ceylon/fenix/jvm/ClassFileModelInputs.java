@@ -111,7 +111,11 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         for (String name : names) {
             String pkg = packageName(name).replace("$", "");
             if (packageOwners.containsKey(pkg)) continue;
-            Module owner = javaModules.getOrDefault(dependencies.classPathRoot(name), classpath);
+            // Fenix: an entryless/default batch consumes explicit Java inputs as a
+            // classpath, just like class directories. JPMS identities apply to
+            // named source modules; they must not make default declarations native.
+            Module owner = sourceModules.stream().allMatch(Module::isDefaultModule)
+                    ? classpath : javaModules.getOrDefault(dependencies.classPathRoot(name), classpath);
             if (pkg.equals(CEYLON_LANGUAGE) || pkg.startsWith(CEYLON_LANGUAGE + ".")
                     || pkg.startsWith("org.eclipse.ceylon.compiler.java.language")
                     || pkg.startsWith("org.eclipse.ceylon.compiler.java.runtime")

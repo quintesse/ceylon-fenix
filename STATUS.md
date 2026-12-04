@@ -4,7 +4,7 @@ Updated: 2026-12-04 · Branch: `transformer-backend`
 
 ## Current goal
 
-**Task 7a: switch and delete; then Task 7b: reach green. Phase 2 is in progress.**
+**Task 7a committed (`d9cbcd92`); Task 7b: reach green. Phase 2 is in progress.**
 `pre-switch` tags `1d2eb5c1180e381f892e260c152cd8ea3103c2b8` and is the rollback point.
 The transformer now implements the single public `CeylonJvmCompiler` API,
 including source libraries and the CLI. Scalar lowering/IR/emission, its syntax
@@ -50,8 +50,9 @@ The last old CLI comparison was **93 / 118** versus transformer **107 / 118**,
 
 ## Next
 
-Finish failure classification and commit 7a. Fix Java JAR imports without
-changing native-header semantics, generic local bounds, comprehension helper
+Java default batches now treat explicit JARs as classpath inputs, preserving
+native-header/module semantics: **7 focused tests / 0 failures**, **18s**.
+Next fix generic local bounds, comprehension helper
 collisions, Java type/package prefix captures and historical runtime oracles.
 Then migrate CLI acceptance, verify user commands and rewrite usage/README.
 Run full `test`, corpus must-pass and CLI manifest. Complete Phase 2, then
@@ -237,3 +238,5 @@ remain listed for completeness.
 Follow-up inventory addition: `InterfaceImplementationCompilerTest.defaultBodiesResistHostileNamesAndEveryBinaryIsInventoried()` — **a**, Java JAR native module import.
 
 7a source-test changes (JUnit methods): 167 updated, 73 deleted valid-program admission, 42 deleted scalar IR/layout/seams. Execution checks were retained in mixed tests; source-map, private carrier and scalar-emitter observations were removed.
+
+- 2026-12-04: Fixed default-batch Java JAR ownership without marking source modules native; native-header and binary-model checks pass.
