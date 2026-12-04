@@ -103,6 +103,8 @@ None.
 
 ## Recent
 
+- 2026-12-04: Full corpus verified after helper @Ignore/annotation-suppression fix; no original or must-pass regressions; expanded guard list, full suite pending.
+
 - 2026-12-04: Super-as-value printer normalization preserves legacy instance identity and super dispatch; statement corpus and printer tests green; full verification next.
 
 - 2026-12-04: Legacy package keyword quoting applied consistently to Java units/binary names/entry points; quoting corpus and six transformer tests green.

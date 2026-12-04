@@ -271,6 +271,8 @@ application passes; scalar value types retain their pinned runtime `@ValueType` 
 
 Ceylon exceptions are unchecked: generated body handlers rethrow the original
 throwable via a generic helper, preserving signatures and catch/finally order.
+Compiler-only helpers on metadata-bearing owners carry runtime `@Ignore`;
+annotation-free owners retain the legacy annotation-suppression policy.
 
 Package declarations, generated binary keys and entry names use the legacy keyword
 quoting rules consistently with the transformer's qualified type/member references.
