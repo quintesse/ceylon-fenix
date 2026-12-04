@@ -1,0 +1,1 @@
+interface I {shared formal Integer size; shared default Boolean empty=>size==0;} class C(shared actual Integer size) satisfies I {} shared void run(){I item=C(0); print(item.empty);}

@@ -1,0 +1,1 @@
+shared void run() { print(className(null)); }
