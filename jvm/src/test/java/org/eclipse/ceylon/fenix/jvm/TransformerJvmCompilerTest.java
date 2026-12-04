@@ -62,6 +62,11 @@ class TransformerJvmCompilerTest {
                 "-9223372036854775808\n0\n");
     }
 
+    @Test void nativeSmallResultsUseCeylonArithmeticWidth() throws Exception {
+        run("shared void run() { Character face='\\{#01F600}'; print(face.hash*face.hash); print(face.integer*face.integer); }",
+                "16515334144\n16515334144\n");
+    }
+
     @Test void languageSourceModelsUseTheHistoricalBoxingConvention() throws Exception {
         run("""
                 shared void run() {

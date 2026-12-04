@@ -361,3 +361,9 @@ Body type-variable uses take their erased bounds. Checked Ceylon types, metadata
 reified descriptors and runtime casts retain the language contract. Ordinary
 nonconflicting parameterized signatures remain parameterized. This normalization
 runs before LetExpr extraction so generated helpers use the same Java types.
+
+The legacy `EXPR_WIDEN_PRIM` operand conversion also emits explicit `long`/`double`
+casts when the checked Ceylon scalar has no narrower underlying type. This keeps
+Java int-returning native methods (such as `hashCode`) at Ceylon Integer arithmetic
+width before multiplication and other operators; small/coerced Java targets keep
+their existing conversion rules.

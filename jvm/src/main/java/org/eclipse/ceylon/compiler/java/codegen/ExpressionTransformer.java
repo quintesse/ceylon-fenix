@@ -1178,15 +1178,16 @@ public class ExpressionTransformer extends AbstractTransformer {
                 } else if(convertTo.equals("char")) {
                     ret = make().TypeCast(syms().charType, ret);
                 }
-            } else if (convertFrom != null
-                    && (flags & EXPR_WIDEN_PRIM) != 0) {
+            } else if ((flags & EXPR_WIDEN_PRIM) != 0) {
+                // Fenix: printed Java must promote operands explicitly. A native
+                // hashCode() returns int even when its checked Ceylon type is Integer.
                 if (isCeylonInteger(exprType)
-                        && (convertFrom.equals("int")
+                        && (convertFrom == null || convertFrom.equals("int")
                             || convertFrom.equals("short")
                             || convertFrom.equals("byte"))) {
                     ret = make().TypeCast(syms().longType, ret);
-                } else if (isCeylonFloat(exprType)&& 
-                        convertFrom.equals("float")) {
+                } else if (isCeylonFloat(exprType) &&
+                        (convertFrom == null || convertFrom.equals("float"))) {
                     ret = make().TypeCast(syms().doubleType, ret);
                 }
             }

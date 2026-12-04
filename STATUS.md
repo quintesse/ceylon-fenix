@@ -50,6 +50,9 @@ overlapped the CLI comparison and exceeded ten minutes. Logs are under
 - Minimum Integer: the Byte literal optimization now reuses legacy signed-literal
   parsing before visiting the positive operand. `byte-edges` and the focused
   minimum-Integer/Byte execution test pass; no measured corpus gain yet.
+- Character arithmetic: the legacy primitive-widening path now explicitly widens
+  normal Integer/Float operands too, so Java int-returning native hash methods do
+  not multiply at 32 bits. `character-dispatch` and focused arithmetic execution pass.
 - Full round-4 validation is pending. No manifest, oracle or classification changed.
 
 ## Round 3 root fixes
