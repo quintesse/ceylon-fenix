@@ -9,7 +9,8 @@ report. Task 11 is complete: seven selected SDK modules compile from copied
 sources, their explicit JARs feed the corpus, and all 125 CLI programs pass.
 Task 11 review is approved. Task 10 is in progress: forward local capture boxes
 now use Object carriers with checked reads. Stock javac SAM descriptors restore
-ten more passes; all 15 recovered cases are locked.
+ten more passes. Binary language-package lookup recovers four serialization
+cases; all 19 recovered cases are locked.
 
 ## Decisions
 
@@ -168,6 +169,8 @@ unchanged. The historical runtime's general-Iterable Float.min uses Math.max;
 the maintained acceptance fixture retains its numeric oracle via the List path.
 
 ## Recent
+
+- 2026-12-05: Task 10 root fix: use binary type/value caches outside checked language packages; four serialization cases pass, ordinary mutable/late state execution green. Full checks pending.
 
 - 2026-12-05: Task 10 root fix: restore Java functional descriptors and existing coercion paths; +10 passes in the 235-case tail (15 cumulative), 100.792s; inherited/generic/getter/varargs/mutable-capture execution and 13 interop tests green. Full checks pending.
 

@@ -219,6 +219,15 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         }
         return null;
     }
+    @Override public Declaration getDeclaration(Module module, String pkgName, String name, Scope scope) {
+        // Fenix: only the checked language packages are bootstrap sources. Other
+        // language packages use the legacy binary declaration cache, including
+        // the separate type/value entries of a recursively completed object.
+        if (name.startsWith(CEYLON_LANGUAGE + ".")
+                && languageSourcePackages.stream().noneMatch(pkg -> pkg.getNameAsString().equals(pkgName)))
+            return convertToDeclaration(getLanguageModule(), name, DeclarationType.TYPE);
+        return super.getDeclaration(module, pkgName, name, scope);
+    }
     @Override public Declaration convertToDeclaration(Module module, String name, DeclarationType kind) {
         Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
         return source == null ? super.convertToDeclaration(module, name, kind) : source;

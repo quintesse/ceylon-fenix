@@ -1867,3 +1867,7 @@ issues/IssuesTests_7000_7499/bug7053
 issues/IssuesTests_7000_7499/bug7073
 issues/IssuesTests_7000_7499/bug7105
 issues/IssuesTests_7000_7499/bug7112
+structure/SerializableTests/testKlsSerializableClass
+structure/SerializableTests/testKlsSerializableLate
+structure/StructureTests/testKlsSerializableClass
+structure/StructureTests/testKlsSerializableCycle
