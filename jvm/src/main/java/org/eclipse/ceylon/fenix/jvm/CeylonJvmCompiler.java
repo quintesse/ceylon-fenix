@@ -244,7 +244,9 @@ public final class CeylonJvmCompiler {
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
                         + diagnostics.getDiagnostics() + "\n" + writer);
             }
-            if (library) libraryClasses.replaceAll((name, bytes) -> CeylonDebugInfo.rewrite(bytes, debugSources));
+            var nativeUnits = bootstrap == null ? Set.<String>of() : bootstrap.nativeOwners().stream()
+                    .map(name -> name.replace('.', '/') + ".java").collect(java.util.stream.Collectors.toSet());
+            if (library) libraryClasses.replaceAll((name, bytes) -> CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits));
             else CeylonDebugInfo.rewrite(classes, debugSources);
             if (runtimeSnapshot != null) Files.delete(runtimeSnapshot);
             dependencies.recheck();
