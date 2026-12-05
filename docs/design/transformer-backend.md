@@ -1,7 +1,7 @@
 # Transformer backend: porting `compiler-java` to Java source output
 
-Status: adopted 2026-12-03; Phase 2 completed 2026-12-04. The transformer is
-the sole JVM backend on branch `transformer-backend`.
+Status: adopted 2026-12-03; Phase 2 completed 2026-12-04; Phase 4 bootstrap
+investigated 2026-12-05. The transformer is the sole JVM backend on `main`.
 
 ## Why
 
@@ -107,6 +107,25 @@ acceptance suite with `:cli:cliPrograms --offline`; failures fail the task.
      metamodel integration remain unfinished.
 4. **Language module.** Compile `ceylon.language` from its original sources
    with the same backend and replace the pinned runtime JAR.
+
+## Language bootstrap
+
+Task 12 (2026-12-05): the legacy language build selects **205 Ceylon files**
+(230 minus 25 native swaps) and all **163 runtime Java files**. The 200 currently
+typechecked language sources and eight other bundled Ceylon resources match the
+runtime-source revision `060c4faecbcf0f334565832354683b4bb1d31e2c` byte-for-byte.
+
+[Bootstrap inventory and ABI reference](language-bootstrap.md) records the full
+swap list, compiler options, every bootstrap flag branch and its Fenix equivalent,
+and the JDK 25 survey. Task 13 needs full source/native models, bootstrap annotation
+models and source ABI preparation, then one fresh stock-javac invocation over
+generated and native Java. Eight Generated imports need adaptation; reflective
+access is conditional. No language build or runtime adaptation was made in Task 12.
+
+The JDK 25 ClassFile-based `:jvm:compareAbi` tool compares class/member descriptors,
+signatures, flags and Ceylon metadata without loading classes. The pinned language
+JAR versus itself has **936 classes, 37,107 properties per side, zero differences**.
+The reference documents its command, reports, comparison scope and sanity timings.
 
 ## Risks
 

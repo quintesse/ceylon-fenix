@@ -1,5 +1,20 @@
 dependencies { api project(':typechecker') }
 
+tasks.register('compareAbi', JavaExec) {
+    group = 'verification'
+    description = 'Compare explicit JAR ABI inventories with the JDK 25 ClassFile API.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbi'
+    doFirst {
+        if (!providers.gradleProperty('abi.before').isPresent() || !providers.gradleProperty('abi.after').isPresent())
+            throw new GradleException('Supply -Pabi.before=<jar> and -Pabi.after=<jar>.')
+        args = [rootProject.file(providers.gradleProperty('abi.before').get()).absolutePath,
+                rootProject.file(providers.gradleProperty('abi.after').get()).absolutePath,
+                rootProject.file(providers.gradleProperty('abi.output').getOrElse('build/abi')).absolutePath]
+    }
+}
+
 // Only :corpus consumes these fixtures. Versions are the corpus module imports,
 // not modern replacements. Do not extend testRuntimeClasspath with these APIs.
 configurations { corpusInputs { canBeConsumed = false; transitive = false } }
