@@ -19,6 +19,41 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceLibraryCompilerTest {
+    @Test void preservesUsefulGenericParentWhenCovariantAncestryRepeats(@TempDir Path directory) throws Exception {
+        var output = directory.resolve("generic.jar");
+        var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("generic.ceylon", "generic", """
+                shared interface Parent<out Item> { shared formal Item item; }
+                shared interface Composite<out Item> satisfies Parent<Item> { shared formal Integer size; }
+                shared class Both() satisfies Composite<String> & Parent<Object> {
+                    shared actual String item = "kept";
+                    shared actual Integer size = 1;
+                }
+                shared interface Range<out Item, out Self> given Self satisfies Range<Item,Self> {}
+                shared interface Items<out Item> satisfies Range<Item,Items<Item>> {}
+                shared class Strings() satisfies Items<String> {}
+                """)), RuntimeTestInputs.libraryOptions(output));
+        assertTrue(result.successful(), result.diagnostics().toString());
+        var observer = directory.resolve("Observer.java");
+        Files.writeString(observer, """
+                public class Observer {
+                    public static String observe() {
+                        generic.Composite<ceylon.language.String> composite = new generic.Both();
+                        generic.Parent<ceylon.language.String> parent = composite;
+                        generic.Items<ceylon.language.String> items = new generic.Strings();
+                        generic.Range<ceylon.language.String, ? extends generic.Items<? extends ceylon.language.String>> range = items;
+                        return parent.getItem().toString() + composite.getSize() + (range != null);
+                    }
+                }
+                """);
+        var errors = new java.io.ByteArrayOutputStream();
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, errors,
+                "--release", "25", "-proc:none", "-Xlint:unchecked", "-Werror", "-classpath",
+                RuntimeTestInputs.classPath(output.toString()), "-d", directory.toString(), observer.toString()), errors.toString());
+        try (var loader = RuntimeTestInputs.loader(directory, output)) {
+            assertEquals("kept1true", loader.loadClass("Observer").getMethod("observe").invoke(null));
+        }
+    }
+
     @Test void compilesDifferentSourceLibraryWithPrivateStateAndSharedFirstAccess(@TempDir Path directory)
             throws Exception {
         var output = directory.resolve("alternate.jar");
