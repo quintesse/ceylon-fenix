@@ -48,6 +48,23 @@ tasks.register('compareModel', JavaExec) {
     }
 }
 
+tasks.register('modelMemberMetadata', JavaExec) {
+    group = 'verification'
+    description = 'Export a native member TypeInfo payload from an explicit pinned Ceylon model.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
+    maxHeapSize = '2g'
+    doFirst {
+        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        args = ['--member-metadata', rootProject.file(providers.gradleProperty('model.jar').get()).absolutePath,
+                new File(support, 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar').absolutePath,
+                new File(support, 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar').absolutePath,
+                providers.gradleProperty('model.owner').get(), providers.gradleProperty('model.member').get(),
+                rootProject.file(providers.gradleProperty('model.output').get()).absolutePath]
+    }
+}
+
 // Only :corpus consumes these fixtures. Versions are the corpus module imports,
 // not modern replacements. Do not extend testRuntimeClasspath with these APIs.
 configurations { corpusInputs { canBeConsumed = false; transitive = false } }

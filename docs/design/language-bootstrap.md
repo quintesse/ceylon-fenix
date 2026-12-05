@@ -15,8 +15,30 @@ Java enter one fresh in-process stock-javac invocation; the prospective output i
 `jvm/build/language/ceylon.language-1.3.4-SNAPSHOT.jar`. Consumer defaults are unchanged.
 Diagnostics, generated Java and compiler timing are under `jvm/build/language`;
 `javac-counts.tsv` counts errors by diagnostic code and generated/native origin.
-Failed javac staging is retained. The current build is blocked on mixed-source
-generic compatibility; see STATUS.md for measured counts and next steps.
+Failed javac staging is retained. The first JAR builds in 24.193 seconds;
+see STATUS.md for the two ABI inventories and remaining differences.
+
+**Native erasure proof.** Only `ClassInitializerConstructor.getType()` requires
+a native generic adaptation after the generated ancestry is normalized. Its
+`ClassModel<?,?>` return cannot implement `Type<? extends Type>`. The pinned
+getter has no TypeInfo, so the existing Java-signature fallback supplies
+`ceylon.language.meta.model::ClassModel<ceylon.language::Object,ceylon.language::Sequential<ceylon.language::Object>>`.
+This exact payload is exported through the binary loader, then added before the
+return becomes raw `ClassModel`. No ancestry or type-parameter bound changes;
+`hasNonErasedBounds` remains equal. All existing metadata and bodies are unchanged.
+
+```powershell
+.\gradlew.bat :jvm:modelMemberMetadata "-Pmodel.jar=C:/path/pinned.jar" '-Pmodel.owner=org.eclipse.ceylon.compiler.java.runtime.metamodel.meta.ClassInitializerConstructor' '-Pmodel.member=type' '-Pmodel.output=build/task13/class-initializer-type-info.java.txt' --offline
+```
+
+`AbstractModelLoader.obtainType:5713` checks the member TypeInfo before Java
+conversion, independently of the owner's Ceylon annotation. Runtime reflection
+mirrors expose the same member annotation to that inherited loader; the runtime
+metamodel uses its resulting getter type. The first candidate has **zero model
+differences for every edited native class**, including this class and the eight
+Generated-import adaptations. Both inventories have 5,549 declarations and
+59,324 properties. The ten remaining differences are generated exception ancestry,
+not native erasure effects. Reports: `build/task13/model-first`.
 
 **Model-first erasure acceptance (2026-12-05).** The follow-up decision permits
 minimal native erasure after adding missing metadata from the pinned model. The
