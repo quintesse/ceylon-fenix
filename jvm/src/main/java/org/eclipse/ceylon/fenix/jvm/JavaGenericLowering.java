@@ -93,6 +93,15 @@ final class JavaGenericLowering implements AutoCloseable {
                     projectionSources(sources, nativeSources, anchor));
             task.parse(); task.analyze(); elements = task.getElements(); types = task.getTypes();
         }
+        // A Ceylon bottom-type refinement can erase to Object inside a generic
+        // return (or to Empty outside it). Keep the original metadata and erase
+        // only a return that stock Java cannot use as the inherited return.
+        for (int pass = 0; pass < sourceNames.size() && projectInheritedReturns(); pass++) {
+            task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
+                    java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null,
+                    projectionSources(sources, nativeSources, anchor));
+            task.parse(); task.analyze(); elements = task.getElements(); types = task.getTypes();
+        }
         placeholders = elements.getTypeElement("FenixGenericAnchor").getTypeParameters();
         for (String name : sourceNames.values()) {
             TypeElement owner = elements.getTypeElement(name);
@@ -189,6 +198,60 @@ final class JavaGenericLowering implements AutoCloseable {
         boolean changed = false;
         for (var source : sourceNames.keySet()) for (var parameter : source.typarams)
             for (var bound : parameter.bounds) changed |= projectBoundVariance(bound);
+        return changed;
+    }
+
+    private boolean projectInheritedReturns() {
+        boolean changed = false;
+        for (var entry : sourceNames.entrySet()) {
+            var owner = elements.getTypeElement(entry.getValue());
+            if (owner == null) continue;
+            var ordinals = new HashMap<String, Integer>();
+            for (var element : owner.getEnclosedElements()) {
+                if (!(element instanceof ExecutableElement method) || element.getKind() != ElementKind.METHOD
+                        || method.getModifiers().contains(Modifier.STATIC)) continue;
+                String key = entry.getValue() + "." + method.getSimpleName();
+                var methods = sourceMethods.get(key);
+                int ordinal = ordinals.merge(key, 1, Integer::sum) - 1;
+                if (methods == null || ordinal >= methods.size()) continue;
+                var syntax = methods.get(ordinal);
+                var own = (ExecutableType) method.asType();
+                var inherited = new ArrayList<ExecutableType>();
+                var parents = new ArrayDeque<TypeMirror>(types.directSupertypes(owner.asType()));
+                var visited = new HashSet<String>();
+                while (!parents.isEmpty()) {
+                    var parent = parents.remove();
+                    if (!(parent instanceof DeclaredType declared) || !visited.add(parent.toString())) continue;
+                    parents.addAll(types.directSupertypes(parent));
+                    for (var member : declared.asElement().getEnclosedElements()) {
+                        if (!(member instanceof ExecutableElement requirement) || member.getKind() != ElementKind.METHOD
+                                || requirement.getModifiers().contains(Modifier.STATIC)
+                                || !requirement.getSimpleName().equals(method.getSimpleName())) continue;
+                        var signature = (ExecutableType) types.asMemberOf(declared, requirement);
+                        if (types.isSubsignature(own, signature)) inherited.add(signature);
+                    }
+                }
+                TypeMirror result = own.getReturnType();
+                for (var requirement : inherited) {
+                    var replacements = new HashMap<Element, TypeMirror>();
+                    for (int i = 0; i < Math.min(own.getTypeVariables().size(), requirement.getTypeVariables().size()); i++)
+                        replacements.put(requirement.getTypeVariables().get(i).asElement(), own.getTypeVariables().get(i));
+                    var expected = substitute(requirement.getReturnType(), replacements);
+                    if (result.getKind().isPrimitive() || expected.getKind().isPrimitive()
+                            || result.getKind() == TypeKind.VOID || expected.getKind() == TypeKind.VOID
+                            || types.isAssignable(result, expected)) continue;
+                    var erased = types.erasure(result);
+                    // Keep the nominal refining type whenever its raw form is
+                    // sufficient; otherwise use the inherited nominal return.
+                    if (!types.isAssignable(erased, expected)) erased = types.erasure(expected);
+                    if (!(erased instanceof DeclaredType)) continue;
+                    var replacement = syntax(erased);
+                    if (!new JavaPrinter().print(syntax.restype).equals(new JavaPrinter().print(replacement))) {
+                        syntax.restype = replacement; changed = true;
+                    }
+                }
+            }
+        }
         return changed;
     }
     private boolean projectBoundVariance(JCExpression bound) {

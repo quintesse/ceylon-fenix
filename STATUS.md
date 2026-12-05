@@ -7,7 +7,7 @@ Updated: 2026-12-05 · Branch: `main`
 **Task 13 — build the language JAR** is active under the approved model-first
 native erasure decision. The binary-only Ceylon model comparator is implemented:
 pinned versus pinned gives **0 differences, 5,549 declarations / 59,324 properties**.
-The latest language build has **26 javac errors** (24 generated / 2 native) and no candidate JAR; no native
+The latest language build has **2 native javac errors**, with generated Java compiling and no candidate JAR; no native
 erasure has been applied yet. Next: preserve the useful generic ancestry, derive
 any missing native metadata from the pinned model and prove edited-class equality.
 Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
@@ -126,6 +126,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Bottom-type Java refinement returns | Candidate JarAbi / model counts **unavailable** | **26 → 2 javac errors**, both native; attempt **23.264s**. Only incompatible generated override returns are erased; existing Ceylon metadata retained. Source-library and model tests green (**25s**). |
 | Inherited generic delegate parameter capture | Candidate JarAbi / model counts **unavailable** | **57 → 26 javac errors** (24 generated / 2 native); attempt **21.524s**. Scoped aliases preserve enclosing and inherited method parameter identities; compile/run regression green. |
 | Minimal generated ancestry / variant F-bounds | Candidate JarAbi / model counts **unavailable** | **753 → 57 javac errors** (55 generated / 2 native); mixed javac attempt **20.656s**. Generic Java observer compiles with unchecked warnings fatal and runs; source-library + model comparator focused tests green. |
 | Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
@@ -138,10 +139,10 @@ Latest compiler failures (**not ABI differences**):
 
 | javac category | Generated | Native |
 | --- | ---: | ---: |
-| Missing abstract implementation | 3 | 1 |
-| Method does not override | 9 | 0 |
-| Incompatible return | 12 | 1 |
-| **Total** | **24** | **2** |
+| Missing abstract implementation | 0 | 1 |
+| Method does not override | 0 | 0 |
+| Incompatible return | 0 | 1 |
+| **Total** | **0** | **2** |
 
 Remaining roots: method type-parameter capture in inherited generic delegates;
 `Nothing` refinement return shapes; native ClassInitializerConstructor.getType.
@@ -236,6 +237,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 bottom-type Java override returns normalized without changing Ceylon metadata; 26 → 2 javac errors, both at native ClassInitializerConstructor.getType. Focused source-library/model tests green.
 
 - 2026-12-05: Task 13 inherited-delegate type-parameter capture fixed with scoped Java aliases; mixed-javac errors 57 → 26, focused compile/run regression green; JAR and candidate ABI/model counts still unavailable.
 
