@@ -23,8 +23,8 @@ Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Open decisions
 
-No Task 12 blockers or new decisions. The following earlier corpus extension
-remains deferred and does not block the language bootstrap investigation.
+No new language/API decisions at this checkpoint. The following earlier corpus extension
+remains deferred and does not block Task 13.
 
 First-class generic function/type-constructor values: three corpus cases
 (`testBug2198`, `testTypefnTypeConstructorsInDeclarations`, `testTypefnTypeFn1`)
@@ -101,6 +101,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Task 12 oracle self-check | 0 in all categories; 936 classes / 37,107 properties | Pinned versus pinned only, **not** a bootstrap result. |
 | Task 13 start | **Unavailable**: no Fenix-built JAR | No candidate inventory. |
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
+| Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 
 No differences have been excluded or justified. Class-version differences are
 outside JarAbi's inventory; no javac-version artifact waiver has been claimed.

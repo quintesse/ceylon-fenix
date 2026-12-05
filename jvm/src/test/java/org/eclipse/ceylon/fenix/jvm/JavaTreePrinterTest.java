@@ -44,7 +44,7 @@ class JavaTreePrinterTest {
         return compileAndRun(m.TopLevel(List.nil(), null, List.of(m.ClassDef(m.Modifiers(PUBLIC), n("Program"), List.nil(), null, List.nil(), defs.toList()))), "Program");
     }
     Object compileAndRun(JCCompilationUnit unit, String className) throws Exception {
-        String source = new JavaPrinter().print(unit);
+        String source = new JavaPrinter().print(unit, Position.makeLineMap(new char[]{'\n'}, 1, false)).source();
         Path input = temp.resolve("Program.java"); Files.writeString(input, source);
         Path classes = Files.createDirectories(temp.resolve("classes"));
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
@@ -66,6 +66,24 @@ class JavaTreePrinterTest {
         assertEquals(true, run(block(m.Return(m.TypeTest(
                 m.NewClass(null, List.nil(), id("Implementation"), List.nil(), null), id("Base")))),
                 base, child, implementation));
+    }
+
+    @Test void nestedEnclosingThisOmitsAllEnclosingTypeArguments() throws Exception {
+        m.at(0);
+        var outerType = m.TypeApply(select(select(id(""), "Program"), "Outer"), List.of(id("T")));
+        var innerType = m.TypeApply(select(outerType, "Inner"), List.of(id("U")));
+        var receiver = select(innerType, "this");
+        var reader = clazz("Reader", 0, method(PUBLIC, "get", integer(), List.nil(),
+                block(m.Return(select(receiver, "value")))));
+        var read = method(PUBLIC, "read", integer(), List.nil(), block(reader,
+                m.Return(call(select(m.NewClass(null, List.nil(), id("Reader"), List.nil(), null), "get")))));
+        var inner = m.ClassDef(m.Modifiers(0), n("Inner"), List.of(m.TypeParameter(n("U"), List.nil())),
+                null, List.nil(), List.of(var("value", integer(), lit(7)), read));
+        var outer = m.ClassDef(m.Modifiers(STATIC), n("Outer"), List.of(m.TypeParameter(n("T"), List.nil())),
+                null, List.nil(), List.of(inner));
+        var instance = m.NewClass(null, List.nil(), m.TypeApply(id("Outer"), List.of(q("java.lang.String"))), List.nil(), null);
+        var nested = m.NewClass(instance, List.nil(), m.TypeApply(id("Inner"), List.of(q("java.lang.Integer"))), List.nil(), null);
+        assertEquals(7, run(block(m.Return(call(select(nested, "read")))), outer));
     }
 
     @Test void discardedExpressionsRetainEffectsExceptionsAndConditionalBranches() throws Exception {

@@ -250,8 +250,8 @@ public final class JavaPrinter {
             case JCErroneous t -> throw unsupported(t, "Erroneous tree cannot be printed as Java");
             case JCIdent t -> !receiver && t.name.contentEquals("super") ? "this" : t.name.toString();
             case JCFieldAccess t -> t.selected instanceof JCIdent root && root.name.length() == 0
-                    ? t.name.toString() : expression((t.name.contentEquals("this") || t.name.contentEquals("super")) && t.selected instanceof JCTypeApply application
-                            ? application.clazz : t.selected, 16, true) + "."
+                    ? t.name.toString() : ((t.name.contentEquals("this") || t.name.contentEquals("super"))
+                            ? enclosingReceiver(t.selected) : expression(t.selected, 16, true)) + "."
                             + (!receiver && t.name.contentEquals("super") ? "this" : t.name);
             case JCLiteral t -> literal(t);
             case JCPrimitiveTypeTree t -> primitive(t.typetag);
@@ -278,6 +278,17 @@ public final class JavaPrinter {
             default -> throw unsupported(tree, "Unknown Java expression");
         };
         return positioned(tree, precedence < minimum ? "(" + result + ")" : result);
+    }
+    // A qualified this/super uses a Java type name, with no type arguments
+    // anywhere in the enclosing chain (Outer<T>.Inner<U>.this included).
+    private String enclosingReceiver(JCExpression type) {
+        if (type instanceof JCTypeApply applied) return enclosingReceiver(applied.clazz);
+        if (type instanceof JCFieldAccess selected) {
+            if (selected.selected instanceof JCIdent root && root.name.length() == 0) return selected.name.toString();
+            String prefix = enclosingReceiver(selected.selected);
+            return prefix.isEmpty() ? selected.name.toString() : prefix + "." + selected.name;
+        }
+        return expression(type, 16, true);
     }
     private boolean stringConcatenation(JCBinary expression) {
         if (expression.opcode != Tag.PLUS) return false;
