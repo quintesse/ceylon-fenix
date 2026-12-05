@@ -157,7 +157,7 @@ public final class LegacyCorpusRunner {
             recording = new Recording(); recording.enable("org.eclipse.ceylon.fenix.CompilerPhase").withThreshold(Duration.ZERO); recording.start();
         }
         try {
-            var inputs = LegacyCorpusInputs.configured();
+            var inputs = LegacyCorpusInputs.configured().forCase(c);
             var previousClasses = new ArrayList<Path>();
             var previousModules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
             var available = new HashSet<JavaDependencyInputs.ModuleIdentity>();
@@ -284,11 +284,6 @@ public final class LegacyCorpusRunner {
     }
     static String packageName(Case c, String name) {
         if (c.folder.equals("task4")) return "taskfour";
-        // PackageIssuesTests overrides the source root to make the package unqualified by the harness package.
-        if (c.origin.startsWith("issues/PackageIssuesTests")) {
-            String p = name.substring(name.indexOf('/', name.indexOf('/') + 1) + 1);
-            return p.contains("/") ? p.substring(0, p.lastIndexOf('/')).replace('/', '.') : "";
-        }
         return PREFIX + name.substring(0, name.lastIndexOf('/')).replace('/', '.');
     }
     static String noteValue(String notes, String key) {
@@ -350,6 +345,8 @@ public final class LegacyCorpusRunner {
             command.add("-Dfenix.corpus.timeoutSeconds=" + timeoutSeconds);
             if (System.getProperty("fenix.corpus.inputs") != null)
                 command.add("-Dfenix.corpus.inputs=" + System.getProperty("fenix.corpus.inputs"));
+            if (System.getProperty("fenix.corpus.sdkInputs") != null)
+                command.add("-Dfenix.corpus.sdkInputs=" + System.getProperty("fenix.corpus.sdkInputs"));
             command.add(LegacyCorpusRunner.class.getName()); command.add("--worker");
             command.add("" + profile); command.add(root.toString());
             return command;

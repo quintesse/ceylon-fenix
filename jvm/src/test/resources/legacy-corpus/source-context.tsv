@@ -1,4 +1,7 @@
-# context descriptor/directory	companion source batch	overridden source root	legacy origin
+# context descriptor/directory	companion source batch	overridden source root	legacy origin	optional case prefix
 interop/packageannotations/package.ceylon	interop/packageannotations/AnnotateJavaPackage.ceylon		interop/InteropTests.java:937
 issues/bug20xx/bug2024c/		issues/bug20xx	issues/IssuesTests_2000_2499.java:115-121
 structure/importIt/src/	structure/importIt/src/pkg/File.ceylon,structure/importIt/src/pkg/sub/ConcreteDirectory.ceylon	structure/importIt/src	structure/StructureTests2.java:198-205
+issues/bug01xx/		issues/bug01xx	issues/PackageIssuesTests.java:53-65 (getSourcePath/getPackagePath overrides)	issues/PackageIssuesTests/
+issues/bug02xx/		issues/bug02xx	issues/PackageIssuesTests.java:68-71 (getSourcePath/getPackagePath overrides)	issues/PackageIssuesTests/
+issues/bug05xx/		issues/bug05xx	issues/PackageIssuesTests.java:74-77 (getSourcePath/getPackagePath overrides)	issues/PackageIssuesTests/

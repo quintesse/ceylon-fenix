@@ -57,6 +57,10 @@ public final class CliPrograms {
         int index = 0;
         for (String specification : program.prerequisites.split(";")) {
             String[] fields = specification.split("@", -1);
+            if (fields[0].equals("sdk")) {
+                addSdkInputs(fields[1], artifacts);
+                continue;
+            }
             Path output = stage.resolve("prerequisite-" + index++ + (fields[0].equals("lib") ? ".jar" : ""));
             var diagnostics = new ByteArrayOutputStream();
             int code;
@@ -81,6 +85,28 @@ public final class CliPrograms {
             artifacts.add(output);
         }
         return artifacts;
+    }
+
+    static void addSdkInputs(String module, List<Path> artifacts) throws IOException {
+        String configured = System.getProperty("fenix.sdk.manifest");
+        if (configured == null) throw new IOException("Supply the compiled SDK input manifest");
+        var inputs = new LinkedHashMap<String, String[]>();
+        for (String line : Files.readAllLines(Path.of(configured))) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length != 4 || !Files.isRegularFile(Path.of(fields[2]))) throw new IOException("Invalid SDK input: " + line);
+            if (inputs.put(fields[0], fields) != null) throw new IOException("Duplicate SDK input: " + line);
+        }
+        var pending = new ArrayDeque<String>(); pending.add(module);
+        var seen = new HashSet<String>();
+        while (!pending.isEmpty()) {
+            String name = pending.remove();
+            if (!seen.add(name)) continue;
+            String[] input = inputs.get(name);
+            if (input == null) throw new IOException("Uncompiled SDK module: " + name);
+            Path jar = Path.of(input[2]);
+            if (!artifacts.contains(jar)) artifacts.add(jar);
+            if (!input[3].isEmpty()) pending.addAll(List.of(input[3].split(",")));
+        }
     }
 
     static void copyClasses(Path input, Path output) throws IOException {
@@ -282,6 +308,8 @@ public final class CliPrograms {
                     Files.createDirectories(directory);
                     Files.deleteIfExists(directory.resolve("result.properties"));
                     var command = javaCommand();
+                    if (System.getProperty("fenix.sdk.manifest") != null)
+                        command.add("-Dfenix.sdk.manifest=" + System.getProperty("fenix.sdk.manifest"));
                     command.add("-cp"); command.add(System.getProperty("fenix.cliPrograms.classpath", System.getProperty("java.class.path")));
                     command.add(CliPrograms.class.getName()); command.add(program.id); command.add(directory.toString());
                     var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(directory.resolve("worker.log").toFile()).start();

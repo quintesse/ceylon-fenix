@@ -74,7 +74,12 @@ public class AnnotationLoader {
     }
 
     public void setAnnotationConstructor(LazyFunction method, MethodMirror meth) {
-        AnnotationInvocation ai = loadAnnotationInvocation(method, method.classMirror, meth);
+        setAnnotationConstructor(method, method.classMirror, meth);
+    }
+
+    // Fenix: retain checked language declarations while reading their pinned constructor metadata.
+    public void setAnnotationConstructor(Function method, ClassMirror owner, MethodMirror meth) {
+        AnnotationInvocation ai = loadAnnotationInvocation(method, owner, meth);
         if (ai != null) {
             loadAnnotationConstructorDefaultedParameters(method, meth, ai);
             ai.setConstructorDeclaration(method);
@@ -83,7 +88,7 @@ public class AnnotationLoader {
     }
     
     private AnnotationInvocation loadAnnotationInvocation(
-            LazyFunction method, 
+            Function method,
             AnnotatedMirror annoInstMirror, MethodMirror meth) {
         AnnotationInvocation ai = null;
         AnnotationMirror annotationInvocationAnnotation = null;
@@ -106,7 +111,7 @@ public class AnnotationLoader {
     
     private void loadAnnotationInvocationArguments(
             List<AnnotationFieldName> path,
-            LazyFunction method,
+            Function method,
             AnnotationInvocation ai, AnnotationMirror annotationInvocationAnnotation,
             List<AnnotationMirror> annotationTree, 
             AnnotatedMirror dpm) {
@@ -156,7 +161,7 @@ public class AnnotationLoader {
     
     private AnnotationTerm loadAnnotationArgumentTerm(
             List<AnnotationFieldName> path,
-            LazyFunction method,
+            Function method,
             AnnotationInvocation ai, Parameter parameter,
             List<AnnotationMirror> annotationTree,
             AnnotatedMirror dpm,
@@ -187,7 +192,7 @@ public class AnnotationLoader {
     }
     
     private void loadAnnotationConstructorDefaultedParameters(
-            LazyFunction method, MethodMirror meth, AnnotationInvocation ai) {
+            Function method, MethodMirror meth, AnnotationInvocation ai) {
         for (Parameter ctorParam : method.getFirstParameterList().getParameters()) {
             AnnotationConstructorParameter acp = new AnnotationConstructorParameter();
             acp.setParameter(ctorParam);
@@ -199,11 +204,11 @@ public class AnnotationLoader {
         }
     }
     private AnnotationTerm loadAnnotationConstructorDefaultedParameter(
-            LazyFunction method, 
+            Function method,
             MethodMirror meth,
             Parameter ctorParam, AnnotationConstructorParameter acp) {
         // Find the method mirror for the DPM
-        for (MethodMirror mm : method.classMirror.getDirectMethods()) {
+        for (MethodMirror mm : meth.getEnclosingClass().getDirectMethods()) {
             if (mm.getName().equals(Naming.getDefaultedParamMethodName(method, ctorParam))) {
                 // Create the appropriate AnnotationTerm
                 if (mm.getAnnotation(AbstractModelLoader.CEYLON_ANNOTATION_INSTANTIATION_ANNOTATION) != null) {
@@ -227,7 +232,7 @@ public class AnnotationLoader {
      * @param ctorParam 
      *  
      */
-    private LiteralAnnotationTerm loadLiteralAnnotationTerm(LazyFunction method, Parameter parameter, AnnotatedMirror mm) {
+    private LiteralAnnotationTerm loadLiteralAnnotationTerm(Function method, Parameter parameter, AnnotatedMirror mm) {
         // FIXME: store iterable info somewhere else
         boolean singleValue = !typeFactory.isIterableType(parameter.getType())
             || parameter.getType().isString();

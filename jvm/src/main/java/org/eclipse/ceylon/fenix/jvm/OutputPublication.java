@@ -57,6 +57,15 @@ final class OutputPublication {
         }
     }
 
+    static void packageClasses(Map<String, byte[]> classes, Path jar) throws IOException {
+        try (var archive = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (String name : new TreeSet<>(classes.keySet())) {
+                var entry = new JarEntry(name); entry.setTime(0);
+                archive.putNextEntry(entry); archive.write(classes.get(name)); archive.closeEntry();
+            }
+        }
+    }
+
     static Path resolveOutput(Path output) throws IOException {
         var ancestor = output.getParent();
         while (!Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) ancestor = ancestor.getParent();

@@ -1,0 +1,8 @@
+# Module (1.3.4-SNAPSHOT)	Explicit SDK dependencies, in dependency order
+ceylon.collection	
+ceylon.buffer	ceylon.collection
+ceylon.file	
+ceylon.io	ceylon.collection,ceylon.buffer,ceylon.file
+ceylon.math	
+ceylon.numeric	
+ceylon.interop.java	ceylon.collection

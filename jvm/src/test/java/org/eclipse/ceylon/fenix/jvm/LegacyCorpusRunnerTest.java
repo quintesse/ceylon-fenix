@@ -115,6 +115,12 @@ class LegacyCorpusRunnerTest {
                 "sample/sub/", List.of("sample/sub/Peer.ceylon"), "sample/sub", "overridden source root")));
         assertEquals(List.of("sample/sub/run.ceylon", "sample/sub/Peer.ceylon"), rooted.files(root, "sample/sub/run.ceylon", Set.of()));
         assertEquals("", rooted.packageName(new LegacyCorpusRunner.Case("scope", "sample", "", "", "", "", "", "fixture"), "sample/sub/run.ceylon"));
+        var scoped = new LegacyCorpusInputs(inputs.libraries, List.of(), List.of(new LegacyCorpusInputs.SourceContext(
+                "sample/sub/", List.of(), "sample/sub", "case-specific source root", "scope")));
+        assertEquals(List.of("sample/sub/run.ceylon"), scoped.forCase(new LegacyCorpusRunner.Case(
+                "scope", "sample", "", "", "", "", "", "fixture")).files(root, "sample/sub/run.ceylon", Set.of()));
+        assertTrue(scoped.forCase(new LegacyCorpusRunner.Case(
+                "ordinary", "sample", "", "", "", "", "", "fixture")).files(root, "sample/sub/run.ceylon", Set.of()).contains("sample/module.ceylon"));
     }
 
     @Test void incrementalOutputsReplaceOlderBinariesAndRetainEarlierDeclarations() throws Exception {

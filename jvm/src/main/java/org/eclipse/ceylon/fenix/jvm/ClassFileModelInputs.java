@@ -115,6 +115,9 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         packagesByName.clear();
         for (var unit : units) {
             var pkg = unit.compilationUnit().getUnit().getPackage(); sourceModules.add(pkg.getModule());
+            // An explicit Java helper root may share the module's identity. The
+            // source descriptor still defines a Ceylon module and its package visibility.
+            ((LazyModule)pkg.getModule()).setJava(false);
             packageOwners.put(pkg.getNameAsString(), pkg.getModule()); findOrCreatePackage(pkg.getModule(), pkg.getNameAsString());
         }
         for (String module : jdkProvider.getJDKModuleNames()) registry.getOrCreateModule(List.of(module.split("\\.")), jdkProvider.getJDKVersion());
@@ -183,6 +186,8 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
                 var method = candidates.getFirst();
                 markTypeErased(typed, method, method.getReturnType());
                 markUntrustedType(typed, method, method.getReturnType());
+                if (typed instanceof Function function && function.isAnnotation() && function.getAnnotationConstructor() == null)
+                    annotations.setAnnotationConstructor(function, owner, method);
             }
         }
         if (declaration instanceof ClassOrInterface container) for (var member : container.getMembers()) {
@@ -214,6 +219,11 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     @Override public Declaration convertToDeclaration(Module module, String name, DeclarationType kind) {
         Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
         return source == null ? super.convertToDeclaration(module, name, kind) : source;
+    }
+    @Override public Declaration convertToDeclaration(Module module, ClassMirror mirror, DeclarationType kind) {
+        String name = mirror.getFlatName();
+        Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
+        return source == null ? super.convertToDeclaration(module, mirror, kind) : source;
     }
     @Override protected ClassMirror lookupNewClassMirror(Module module, String name) {
         String binary = JVMModuleUtil.quoteJavaKeywords(name);
@@ -260,7 +270,10 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         }
         return true;
     }
-    @Override protected boolean isOverridingMethod(MethodMirror method) { return inheritedMethods(method).stream().anyMatch(m -> sameParameters(method, m)); }
+    @Override protected boolean isOverridingMethod(MethodMirror method) {
+        return method.getAnnotation("ceylon.language.ActualAnnotation$annotation$") != null
+                || inheritedMethods(method).stream().anyMatch(m -> sameParameters(method, m));
+    }
     @Override protected boolean isOverloadingMethod(MethodMirror method) { return inheritedMethods(method).stream().anyMatch(m -> !sameParameters(method, m)); }
     private List<MethodMirror> inheritedMethods(MethodMirror method) {
         var result = new ArrayList<MethodMirror>(); var pending = new ArrayDeque<ClassMirror>(); var seen = new HashSet<String>();

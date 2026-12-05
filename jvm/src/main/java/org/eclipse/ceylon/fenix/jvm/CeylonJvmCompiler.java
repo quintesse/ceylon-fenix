@@ -163,7 +163,11 @@ public final class CeylonJvmCompiler {
                     LetExprLowering.lower(declaration);
                     JavaSourceLowering.lower(declaration);
                 }
-                references.addAll(JavaNameLowering.lower(declaration, owners));
+                var resolved = JavaNameLowering.lower(declaration, name -> owners.contains(name) || generics.isTypeOwner(name));
+                references.addAll(resolved);
+                // Retain genuine enclosing classes, without treating package
+                // prefixes that happen to name unrelated classes as type owners.
+                for (String owner : resolved) references.addAll(generics.enclosingTypeOwners(owner));
                 int dot = entry.getKey().lastIndexOf('.');
                 packages.add(dot < 0 ? "" : entry.getKey().substring(0, dot));
                 var make = TreeMaker.instance(context);
@@ -191,7 +195,10 @@ public final class CeylonJvmCompiler {
         try {
             var javaSources = new ArrayList<Path>();
             for (var entry : generated.entrySet()) {
-                var source = stage.resolve("src/" + entry.getKey().replace('.', '/') + ".java");
+                // Library owners may differ only by case (e.g. parseUri/parseURI).
+                // Keep source units separate even on a case-insensitive filesystem.
+                var source = stage.resolve("src/" + (library ? javaSources.size() + "/" : "")
+                        + entry.getKey().replace('.', '/') + ".java");
                 Files.createDirectories(source.getParent());
                 Files.writeString(source, entry.getValue());
                 javaSources.add(source);
@@ -203,8 +210,10 @@ public final class CeylonJvmCompiler {
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             boolean compiled;
+            var libraryClasses = library ? new TreeMap<String, byte[]>() : null;
             try {
-                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer, manager -> new JavaDependencyView(manager, references, packages));
+                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer,
+                        manager -> new JavaDependencyView(manager, references, packages), libraryClasses);
             } finally {
                 observer.javac(diagnostics.getDiagnostics());
             }
@@ -213,12 +222,13 @@ public final class CeylonJvmCompiler {
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
                         + diagnostics.getDiagnostics() + "\n" + writer);
             }
-            CeylonDebugInfo.rewrite(classes, debugSources);
+            if (library) libraryClasses.replaceAll((name, bytes) -> CeylonDebugInfo.rewrite(bytes, debugSources));
+            else CeylonDebugInfo.rewrite(classes, debugSources);
             Files.delete(runtimeSnapshot);
             dependencies.recheck();
             if (library) {
                 Path jar = stage.resolve("library.jar");
-                OutputPublication.packageClasses(classes, jar);
+                OutputPublication.packageClasses(libraryClasses, jar);
                 new OutputPublication().publish(jar, output);
                 return new JvmCompileResult(true, sorted(sourceDiagnostics), null, java.util.List.of(output));
             }

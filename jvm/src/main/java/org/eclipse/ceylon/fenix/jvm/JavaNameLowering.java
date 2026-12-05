@@ -2,12 +2,13 @@ package org.eclipse.ceylon.fenix.jvm;
 
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.function.Predicate;
 import org.eclipse.ceylon.fenix.javatree.*;
 import org.eclipse.ceylon.fenix.javatree.JCTree.*;
 
 /** Preserve resolved type owners across Java's expression and package namespaces. */
 final class JavaNameLowering {
-    static Set<String> lower(JCClassDecl declaration, Set<String> owners) {
+    static Set<String> lower(JCClassDecl declaration, Predicate<String> owners) {
         var bindings = new HashSet<String>();
         walk(declaration, node -> { if (node instanceof JCVariableDecl variable) bindings.add(variable.name.toString()); });
         var references = new HashSet<String>();
@@ -25,11 +26,11 @@ final class JavaNameLowering {
     }
 
     private static void rewrite(JCTree tree, boolean type, boolean qualifier, Set<String> bindings,
-            Set<String> owners, Set<String> references) {
+            Predicate<String> owners, Set<String> references) {
         if (tree == null) return;
         if (!qualifier) {
             String owner = name(tree);
-            while (owner != null && !owners.contains(owner)) {
+            while (owner != null && !owners.test(owner)) {
                 int dot = owner.lastIndexOf('.'); owner = dot < 0 ? null : owner.substring(0, dot);
             }
             if (owner != null) references.add(owner);
@@ -37,7 +38,7 @@ final class JavaNameLowering {
         if (!type && tree instanceof JCFieldAccess access
                 && !Set.of("class", "this", "super").contains(access.name.toString())) {
             String owner = name(access.selected);
-            if (owner != null && owners.contains(owner) && bindings.contains(owner.contains(".") ? owner.substring(0, owner.indexOf('.')) : owner)) {
+            if (owner != null && owners.test(owner) && bindings.contains(owner.contains(".") ? owner.substring(0, owner.indexOf('.')) : owner)) {
                 var make = new TreeMaker();
                 // Type positions ignore expression bindings. Static selection through
                 // this side-effect-free null cast keeps initialization and call order.
