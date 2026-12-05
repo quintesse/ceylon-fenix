@@ -63,6 +63,13 @@ final class RuntimeTestInputs {
         return String.join(File.pathSeparator, entries);
     }
 
+    static List<String> comparisonJavaOptions() {
+        var result = new ArrayList<String>();
+        for (String key : List.of("fenix.language.runtime", "fenix.language.comparison.sha256"))
+            if (System.getProperty(key) != null) result.add("-D" + key + "=" + System.getProperty(key));
+        return result;
+    }
+
     static URLClassLoader loader(Path... application) throws Exception {
         var paths = classPath(List.of(application));
         var urls = new URL[paths.size()];
@@ -81,6 +88,9 @@ final class RuntimeTestInputs {
             throw new IllegalStateException("Provision the pinned upstream JARs and set FENIX_BOOTSTRAP_LIB. "
                     + "See docs/usage/jvm-execution.md.");
         }
-        return names.stream().map(name -> directory.resolve(name).toAbsolutePath().normalize()).toList();
+        var result = new ArrayList<>(names.stream().map(name -> directory.resolve(name).toAbsolutePath().normalize()).toList());
+        if (System.getProperty("fenix.language.runtime") != null)
+            result.set(0, Path.of(System.getProperty("fenix.language.runtime")).toAbsolutePath().normalize());
+        return List.copyOf(result);
     }
 }

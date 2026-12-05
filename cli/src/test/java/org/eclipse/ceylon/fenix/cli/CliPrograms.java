@@ -11,7 +11,7 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 /** CLI acceptance programs with isolated workers and independently maintained output oracles. */
 public final class CliPrograms {
     static final Path INPUT = Path.of("build/resources/test/programs").toAbsolutePath().normalize();
-    static final Path OUTPUT = Path.of("build/cli-programs").toAbsolutePath();
+    static final Path OUTPUT = Path.of(System.getProperty("fenix.cliPrograms.output", "build/cli-programs")).toAbsolutePath();
     record Run(List<String> arguments, String expected, String comparison) {}
     record Program(String id, String files, String root, String entry, String prerequisites, List<Run> runs) {}
 
@@ -259,7 +259,8 @@ public final class CliPrograms {
         String configured = System.getenv("FENIX_BOOTSTRAP_LIB");
         Path directory = configured == null || configured.isBlank()
                 ? Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib") : Path.of(configured);
-        return List.of(directory.resolve("ceylon.language-1.3.4-SNAPSHOT.jar"),
+        return List.of(System.getProperty("fenix.language.runtime") == null ? directory.resolve("ceylon.language-1.3.4-SNAPSHOT.jar")
+                        : Path.of(System.getProperty("fenix.language.runtime")),
                 directory.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"), directory.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));
     }
     private static String runtimeClassPath(Path application) {
@@ -282,7 +283,10 @@ public final class CliPrograms {
     }
 
     private static ArrayList<String> javaCommand() {
-        return new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
+        for (String key : List.of("fenix.language.runtime", "fenix.language.comparison.sha256", "fenix.cliPrograms.output"))
+            if (System.getProperty(key) != null) command.add("-D"+key+"="+System.getProperty(key));
+        return command;
     }
     private static void kill(Process process) {
         if (process != null && process.isAlive()) { process.descendants().forEach(ProcessHandle::destroyForcibly); process.destroyForcibly(); }

@@ -47,6 +47,13 @@ final class LanguageRuntime {
                 if (digest(bytes).equals(UPSTREAM_LANGUAGE_SHA))
                     return prepareUpstream(bytes, dependencies, supplied);
             }
+            // Explicit measurement opt-in: the harness records the reviewed JAR's
+            // digest. Ordinary compilation still accepts only the pinned archive.
+            String comparison = System.getProperty("fenix.language.comparison.sha256");
+            if (comparison != null && comparison.matches("[0-9a-f]{64}")) {
+                byte[] bytes = Files.readAllBytes(path);
+                if (digest(bytes).equals(comparison)) return prepareUpstream(bytes, dependencies, supplied);
+            }
             throw invalid(supplied, "archive fingerprint mismatch for the pinned upstream language JAR");
         } catch (DependencyInputException e) {
             throw e;

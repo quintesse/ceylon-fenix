@@ -12,7 +12,7 @@ import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.ModuleIdentity;
 public final class SdkModules {
     static final String VERSION = "1.3.4-SNAPSHOT";
     static final Path SOURCES = Path.of("src/test/resources/sdk-source").toAbsolutePath();
-    static final Path OUTPUT = Path.of("build/sdk").toAbsolutePath();
+    static final Path OUTPUT = Path.of(System.getProperty("fenix.sdk.output", "build/sdk")).toAbsolutePath();
 
     static void compile(String module, List<String> imports) throws Exception {
         Path directory = OUTPUT.resolve(module);
@@ -90,6 +90,8 @@ public final class SdkModules {
             var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(),
                     "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8", "-cp", System.getProperty("java.class.path"),
                     SdkModules.class.getName(), module, imports));
+            command.addAll(1, RuntimeTestInputs.comparisonJavaOptions());
+            if (System.getProperty("fenix.sdk.output") != null) command.add(1,"-Dfenix.sdk.output="+System.getProperty("fenix.sdk.output"));
             long start = System.nanoTime();
             var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(directory.resolve("compile.log").toFile()).start();
             int code = process.waitFor();
