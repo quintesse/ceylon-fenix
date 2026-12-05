@@ -144,6 +144,19 @@ class TransformerSwitchRegressionTest {
                 """, "inherited!\nready\n5\n5\n7\n", dependency);
     }
 
+    @Test void serializableClassesKeepOrdinaryStateAndLateValues() throws Exception {
+        run("""
+                serializable class Parcel(shared variable Integer quantity) {
+                    shared late String note;
+                }
+                shared void run() {
+                    value parcel=Parcel(3); print(parcel.quantity);
+                    parcel.quantity=5; parcel.note="delivered";
+                    print(parcel.quantity); print(parcel.note);
+                }
+                """, "3\n5\ndelivered\n");
+    }
+
     @Test void whileContinueInsideOptimizedRangeTargetsTheWhile() throws Exception {
         var java = new JavaInteropCompilerTest(); java.temp=temp;
         Path dependency=temp.resolve("reads");
