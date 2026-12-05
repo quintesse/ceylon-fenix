@@ -4,19 +4,18 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 13 — build the language JAR** is active under the approved model-first
-native erasure decision. The binary-only Ceylon model comparator is implemented:
-pinned versus pinned gives **0 differences, 5,549 declarations / 59,324 properties**.
-The language JAR **builds in 25.350s**. First candidate: **892 JarAbi property
-differences**, **10 Ceylon model differences**, across the same 5,549 declarations
-and 59,324 model properties. Every edited native class has **zero model
-differences**; the ten differences are generated exception-subclass extended types.
-Next: repair exception metadata, classify the Java-visible erasures, and reduce
-remaining ABI differences. One native getter return is minimally erased with its
-missing TypeInfo exported from the pinned model.
-Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
-Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
+**Task 13 — build the language JAR** is active, at a model-equivalent JAR checkpoint.
+The JAR builds in **24.427s**. Pinned vs pinned and pinned vs candidate both have
+**zero Ceylon-model differences** across **5,549 declarations / 59,324 properties**;
+28 explicit existing unknown properties remain on each side. Every edited native
+class is model-identical. No loader fallback or Ceylon source changes.
 
+First building candidate → current: raw **JarAbi 892 → 861** property differences;
+model **10 → 0**. Current ABI: **37 justified generic-adaptation properties**,
+**671 proven javac artifacts**, **153 unexplained properties**. Next: reduce the
+unexplained categories listed under Language bootstrap. Ordinary consumers retain
+the three pinned JARs; Task 15 is untouched. Corpus baseline **1,837 / 2,050**, all
+1,837 locked; 213 failures remain.
 ## Decisions
 
 - The five approved optional-String Java observers use historical boxed
@@ -61,7 +60,7 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ## Validation
 
-Current step: **5 ModelAbi tests passed**, including a valid raw-superinterface/
+Current step: model/Java-generic/debug focused checks pass; sequential full checks are running. Earlier comparator: **5 ModelAbi tests passed**, including a valid raw-superinterface/
 return erasure whose added metadata preserves the loaded model, a missing-metadata
 change, variance/bounds/default changes, and Java non-erased-bound changes.
 The sequential full-suite checks below are from the preceding implementation session.
@@ -130,6 +129,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Evidence-based ABI classification / Java inventory | Raw **861**, model **0**; **37** justified adaptation, **671** proven javac artifacts, **153** unexplained | Regenerable 16-site erasure inventory plus one variance projection; 932 matched class-version changes separate. Audit pinned self-check **0**. |
 | Retain legal projected recursive bounds | **861**: class-changed **158**, class-removed **65**, method-added **520**, method-changed **95**, method-removed **23**. Model **0** | Avoid a second captured-bound erasure after graph attribution; useful F-bounds stay generic. Java observer chains through a captured self-bound under -Werror; JAR **24.427s**. |
 | Bootstrap exception ancestry metadata | **882**: class-changed **164**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10 → 0** | Preserve the swapped native header as the actual superclass in @Class. JAR builds **25.350s**; both complete inventories remain 5,549 declarations / 59,324 properties and 28 existing unknowns. |
 | Native getter metadata before erasure; first JAR | **892**: class-changed **174**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10** (extended type), edited native classes **0** | JAR builds **24.193s**. Native getType raw return plus pinned-model TypeInfo, no body change. 28 existing unknown model properties on both sides. |
@@ -139,16 +139,47 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Minimal generated ancestry / variant F-bounds | Candidate JarAbi / model counts **unavailable** | **753 → 57 javac errors** (55 generated / 2 native); mixed javac attempt **20.656s**. Generic Java observer compiles with unchecked warnings fatal and runs; source-library + model comparator focused tests green. |
 | Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
 
-First candidate reports: `build/task13/{abi-first,model-first}`. These are
-property-difference counts, not counts of classes or methods. No class-file or
-javac-version artifact exclusions are claimed yet. Native getType erasure removes
-one generic Signature property and adds TypeInfo on the method and javac bridge
-(two metadata properties); its entire loaded class remains model-identical.
-Other differences remain unresolved until classified with evidence.
-Applied adaptations: eight `javax.annotation.Generated` imports changed to
-`javax.annotation.processing.Generated`, each marked `// Fenix:` and recorded
-in `IMPORTS.md`. No reflective-access failure or adaptation so far. The other
-155 Java files are byte-identical; no Ceylon API/source change.
+Reports: first `build/task13/{abi-first,model-first}`, current
+`build/task13/{abi-bounds-minimal,model-bounds-minimal,abi-audit}`. Counts are
+property differences, not counts of classes or methods. Current raw categories:
+class-changed **158**, class-removed **65**, method-added **520**,
+method-changed **95**, method-removed **23** (total **861**).
+
+**Java-inexpressible generic inheritance, erased: 37 justified properties**:
+18 Signature, 3 interface-list, 6 method flag and 10 metadata properties (including
+relocated properties when return descriptors change and the two native TypeInfo
+properties on the method/bridge). **16 erased sites + 1 self-bound variance
+projection** are generated in `docs/design/java-visible-erasures.md` by
+`:jvm:auditLanguageAbi --offline`. Existing generated metadata stays unchanged.
+
+**671 javac-version artifact properties**, separately evidenced in `evidence.tsv`:
+510 forwarding covariance-bridge properties in interfaces (old version 51 cannot
+contain their code bodies; each target existed before), 73 implicit anonymous
+final flags, 73 anonymous InnerClasses static flags with identical field/constructor
+capture shapes, and 15 properties of three empty synthetic constructor-access
+tokens replaced by private constructors/NestHost. No other artifact waiver.
+**932 matched class-file version changes (51.0 → 69.0)** are listed separately in
+`class-versions.tsv`; outside the original ABI inventory, they do not reduce 861.
+
+**Remaining 153 unexplained properties / next fixes**:
+
+| Category | Count | Next step |
+| --- | ---: | --- |
+| Method Signature changes | 91 | Narrow inherited type-parameter aliases to actual capture collisions; compare recursive delegate signatures. |
+| Missing local-declaration metadata | 45 | Restore model annotations on Java-source lowered local callable classes. |
+| interleave local-class Signature swaps | 4 | Reconcile source traversal/local numbering with the legacy generator. |
+| Module dependency metadata | 1 | Preserve explicit common/model descriptor imports, omit synthetic checker imports in bootstrap metadata. |
+| Removed Array$7 properties | 5 | Investigate its accessor use; no artifact exclusion without a matching proof. |
+| Added method flags / metadata | 2 | Inspect remaining unmatched generated method. |
+| Removed method flags / parameter metadata / Signature | 5 | Inspect Array.set bridge and recursive companion erasure. |
+| **Total** | **153** | Keep all counted until fixed or proven artifacts. |
+
+Applied native adaptations: eight `javax.annotation.Generated` imports changed to
+`javax.annotation.processing.Generated`; one raw `ClassInitializerConstructor.getType`
+return with its exact missing TypeInfo exported from the pinned loaded model.
+Every edit is marked `// Fenix:` and recorded in `IMPORTS.md`; the other **154**
+Java files and all **230 Ceylon files** remain byte-identical. No body edits,
+reflective-access changes, signature repair, or consumer-runtime switch.
 Focused checks: **24 bootstrap/transformer tests**, **42s**; printer suite **48
 tests**, **5s** (including a compile/run regression for nested enclosing `this`).
 Logs and timing files: `build/task13/`, `jvm/build/language/`.
@@ -232,6 +263,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 ABI audit preserves raw 861; evidence justifies 37 adaptation properties and 671 javac artifacts, leaving 153 unexplained. Generated 16-site Java erasure inventory plus one projection; pinned audit self-check zero. Full sequential validation is running.
 
 - 2026-12-05: Task 13 legal F-bounds retained after variance projection; Java captured-self-bound observer passes, JAR builds 24.458s, model remains zero differences. JarAbi counts recorded below.
 

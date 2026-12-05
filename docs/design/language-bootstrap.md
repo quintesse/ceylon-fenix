@@ -40,6 +40,48 @@ Generated-import adaptations. Both inventories have 5,549 declarations and
 59,324 properties. The ten remaining differences are generated exception ancestry,
 not native erasure effects. Reports: `build/task13/model-first`.
 
+**Java-visible inventory and compiler artifacts.** `:jvm:auditLanguageAbi --offline`
+reads both physical JARs and the explicit `java-erasure-sites.tsv` selectors.
+It preserves JarAbi's raw differences and writes `classified.tsv`, `counts.tsv`,
+`evidence.tsv`, `class-versions.tsv` and a regenerable
+[`java-visible-erasures.md`](java-visible-erasures.md). All complete Ceylon models
+must compare equal before accepting an erasure category; the audit does not replace
+that gate. The current model comparison is zero over 59,324 properties.
+
+The **37** justified property differences in **Java-inexpressible generic
+inheritance, erased** comprise 18 Signature properties, 3 interface-list properties,
+6 method flag properties and 10 metadata properties. The latter include relocated
+properties when a return descriptor changes, plus the two required native TypeInfo
+properties (method and javac bridge). The inventory lists 16 erased sites and one
+necessary self-bound variance projection. Existing annotations preserve the source
+model at generated sites; only the one native getter needed an annotation addition.
+
+The following **671** properties are excluded only with the recorded bytecode evidence:
+
+- **510 interface covariance-bridge properties**: new `ACC_BRIDGE | ACC_SYNTHETIC`
+  methods in interfaces with code, each forwarding to exactly one narrower
+  declaration already present in the pinned ABI. The old interface class version
+  is 51; the new version is 69. Java 7 interfaces could not contain those forwarding
+  bodies. The evidence records every bridge and its existing target.
+- **73 anonymous-class final flags**: both binaries have anonymous InnerClasses
+  entries (no inner name); the class access flags differ only by `ACC_FINAL`.
+  Anonymous Java source has no syntax for an explicit final modifier, so this is
+  the old compiler's implicit class-flag convention.
+- **73 anonymous InnerClasses static flags**: both entries have no inner name,
+  and their captured-field/constructor descriptor shapes match exactly; only
+  `ACC_STATIC` differs. This is likewise an implicit anonymous-class convention,
+  rather than a declaration or capture change.
+- **15 nestmate-access-token properties**: three removed empty synthetic token
+  classes. Each appeared only as the extra argument of a synthetic constructor
+  accessor; the candidate has the original private constructor plus NestHost.
+  The evidence names each accessor and replacement. `Array$7` is deliberately
+  **not** waived by this proof and remains in the unexplained count.
+
+Separately, **932 matched class-file version differences** (51.0 → 69.0) are
+listed in `class-versions.tsv`; versions are outside JarAbi's original inventory
+and do not reduce its raw 861 count. No other properties are excluded. Remaining
+unexplained differences and the next root fixes are recorded in STATUS.md.
+
 **Model-first erasure acceptance (2026-12-05).** The follow-up decision permits
 minimal native erasure after adding missing metadata from the pinned model. The
 fallback analysis below remains relevant; it is no longer a blanket blocker.
