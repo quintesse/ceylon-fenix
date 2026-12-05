@@ -10,7 +10,8 @@ sources, their explicit JARs feed the corpus, and all 125 CLI programs pass.
 Task 11 review is approved. Task 10 is in progress: forward local capture boxes
 now use Object carriers with checked reads. Stock javac SAM descriptors restore
 ten more passes. Binary language-package lookup recovers four serialization
-cases; all 19 recovered cases are locked.
+cases. Shadow-safe discarded expressions recover three interop cases; all 22
+recovered cases are locked. Full sequential validation is pending.
 
 ## Decisions
 
@@ -25,7 +26,10 @@ cases; all 19 recovered cases are locked.
 
 ## Open decisions
 
-None.
+First-class generic function/type-constructor values: three corpus cases
+(`testBug2198`, `testTypefnTypeConstructorsInDeclarations`, `testTypefnTypeFn1`)
+require the JVM language extension already deferred above. Keep the original
+JVM restriction, or explicitly authorize that extension; skipped this round.
 
 ## Known limitation
 
@@ -169,6 +173,8 @@ unchanged. The historical runtime's general-Iterable Float.min uses Math.max;
 the maintained acceptance fixture retains its numeric oracle via the List path.
 
 ## Recent
+
+- 2026-12-05: Task 10 root fix: type-qualified discarded-value evaluation avoids local package-name shadowing; 3/3 interop cases and effect/exception test pass. All 22 new passes locked; final sequential checks next.
 
 - 2026-12-05: Task 10 root fix: use binary type/value caches outside checked language packages; four serialization cases pass, ordinary mutable/late state execution green. Full checks pending.
 

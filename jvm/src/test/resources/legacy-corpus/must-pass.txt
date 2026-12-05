@@ -1871,3 +1871,6 @@ structure/SerializableTests/testKlsSerializableClass
 structure/SerializableTests/testKlsSerializableLate
 structure/StructureTests/testKlsSerializableClass
 structure/StructureTests/testKlsSerializableCycle
+interop/InteropTests/testIopArrays
+interop/InteropTests/testIopArraysNoOpt
+interop/InteropTests/testIopFields
