@@ -87,8 +87,16 @@ does not resolve or use this configuration.
 legacy order, optional Java module identities, and the original harness location.
 Each prerequisite gets a separate output directory. Original manifest stage
 numbers still select diagnostics and runtime invocations; prerequisites do not
-change case expectations. Automatic restoration of omitted descriptors is pending
-the module-import carrier decision in the root `STATUS.md`.
+change case expectations. Omitted JVM-native module descriptors and package
+descriptors are restored only when their imports are available from the explicit
+libraries, earlier compilation outputs or running JDK. An unavailable nested
+module prevents falling back to an ancestor module descriptor.
+When incremental stages replace a classfile, dependency/runtime input views use
+the newest definition and retain earlier, unreplaced declarations. Original stage
+outputs stay separate and unchanged; supplied API JARs are not filtered.
+`source-context.tsv` records package-annotation companion sources and overridden
+source roots from the legacy harness; their original test locations are recorded
+alongside the inputs.
 
 For source comparisons, passing means the emitted Java compiles, without an
 exact textual comparison or an invented entry function. Run cases follow
