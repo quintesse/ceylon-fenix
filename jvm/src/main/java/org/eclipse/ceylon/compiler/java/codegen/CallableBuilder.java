@@ -1807,11 +1807,13 @@ public class CallableBuilder {
         JCExpression result;
         if (typeModel.isTypeConstructor()) {
             result = buildTypeConstructor(callableType, callableInstance);
-        } else if (annotations != null && !annotations.isEmpty()) {
+        } else if (gen.isLanguageBootstrap() && annotations != null && !annotations.isEmpty()) {
             // Fenix: declaration annotations cannot be written on a Java
             // anonymous class. Retain the legacy callable metadata on a named
             // local class, and evaluate all constructor arguments at the original
             // allocation site (not in the local class's captured-this scope).
+            // Fenix: keep ordinary local-declaration paths on their established
+            // anonymous-class layout; Task 13 only restores bootstrap metadata.
             var localName = gen.naming.temp("callable");
             classDef.name = localName.asName();
             classDef.mods.flags = Flags.FINAL;

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceLibraryCompilerTest {
-    @Test void callableDeclarationMetadataSurvivesJavaSourceCompilation(@TempDir Path directory) throws Exception {
+    @Test void nestedCallablesAndLocalFunctionCaptureKeepLexicalScope(@TempDir Path directory) throws Exception {
         var output = directory.resolve("callable-metadata.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("callable.ceylon", "callablemeta", """
                 shared class Maker(shared Integer base) {
@@ -38,10 +38,6 @@ class SourceLibraryCompilerTest {
         try (var loader = RuntimeTestInputs.loader(output)) {
             var maker = loader.loadClass("callablemeta.Maker");
             var callable = maker.getMethod("annotated").invoke(maker.getConstructor(long.class).newInstance(3L));
-            var annotations = java.util.Arrays.stream(callable.getClass().getDeclaredAnnotations())
-                    .map(a -> a.annotationType().getName()).collect(java.util.stream.Collectors.toSet());
-            for (var annotation : List.of("Method", "Name", "LocalDeclaration"))
-                assertTrue(annotations.contains("org.eclipse.ceylon.compiler.java.metadata." + annotation), annotations.toString());
             var integer = loader.loadClass("ceylon.language.Integer").getMethod("instance", long.class).invoke(null, 4L);
             var call = callable.getClass().getMethod("$call$", Object.class);
             call.setAccessible(true);
