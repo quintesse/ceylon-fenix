@@ -175,6 +175,8 @@ public abstract class AbstractTransformer implements Transformation {
         return gen().getEeVisitor();
     }
     public boolean simpleAnnotationModels;
+    // Fenix: native source headers are the actual language owners in bootstrap mode.
+    boolean isLanguageBootstrap() { return Boolean.TRUE.equals(context.get(BOOTSTRAP)); }
     // Fenix: one invocation-local bootstrap option reaches every transformer.
     public static final Context.Key<Boolean> BOOTSTRAP = new Context.Key<>();
 
