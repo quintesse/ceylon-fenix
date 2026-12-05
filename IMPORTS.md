@@ -8,6 +8,8 @@
 | `language/runtime/**/*.java` (163 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copies under `jvm/src/language/runtime`, compiled together with generated Java. Only the eight primitive-array wrappers replace `javax.annotation.Generated` with `javax.annotation.processing.Generated`, each marked `// Fenix:`. No reflective-access adaptations. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/AbstractTransformer.java` (`simpleAnnotationModels`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Restore the legacy bootstrap option through an invocation-local Context key shared by every transformer; compact annotation metadata is enabled only for the language bootstrap. |
 
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{Naming,AbstractTransformer,ClassTransformer}.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Scoped Java aliases for inherited method type parameters that collide with enclosing type parameters; preserve model identities and metadata names while printing stock Java source. |
+
 ## Selected SDK consumers (Task 11)
 
 | Original path / group | SDK revision | Adaptation |

@@ -19,6 +19,20 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceLibraryCompilerTest {
+    @Test void inheritedGenericMethodDoesNotCaptureEnclosingTypeParameter(@TempDir Path directory) throws Exception {
+        var output = directory.resolve("capture.jar");
+        var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("capture.ceylon", "capture", """
+                shared class Container<Result>(shared Result item) satisfies Iterable<Result> {
+                    shared actual Iterator<Result> iterator() => [item].iterator();
+                }
+                shared String observe() => Container(1).tabulate((Integer elem) => elem.string)[1] else "missing";
+                """)), RuntimeTestInputs.libraryOptions(output));
+        assertTrue(result.successful(), result.diagnostics().toString());
+        try (var loader = RuntimeTestInputs.loader(output)) {
+            assertEquals("1", loader.loadClass("capture.observe_").getMethod("observe").invoke(null));
+        }
+    }
+
     @Test void preservesUsefulGenericParentWhenCovariantAncestryRepeats(@TempDir Path directory) throws Exception {
         var output = directory.resolve("generic.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("generic.ceylon", "generic", """
