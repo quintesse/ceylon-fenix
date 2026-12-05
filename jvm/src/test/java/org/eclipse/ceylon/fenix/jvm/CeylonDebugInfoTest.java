@@ -28,6 +28,23 @@ import static org.eclipse.ceylon.fenix.javatree.List.of;
 class CeylonDebugInfoTest {
     @TempDir Path temp;
 
+    @Test void nativeClassesRetainTheirJavaDebugLocations() throws Exception {
+        var source = temp.resolve("Native.java");
+        Files.writeString(source, """
+                package mixed;
+                public class Native {
+                    public static Runnable action() { return new Runnable() { public void run() {} }; }
+                }
+                """);
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "-g", "-d", temp.toString(), source.toString()));
+        for (String name : List.of("Native", "Native$1")) {
+            byte[] bytes = Files.readAllBytes(temp.resolve("mixed/" + name + ".class"));
+            assertArrayEquals(bytes, CeylonDebugInfo.rewrite(bytes, Map.of(), Set.of("mixed/Native.java")));
+            assertThrows(IllegalStateException.class, () -> CeylonDebugInfo.rewrite(bytes, Map.of()));
+        }
+    }
+
     @ParameterizedTest(name = "debug metadata from library JAR: {0}")
     @ValueSource(booleans = {false, true})
     void ceylonLocalsAndOnlyPlumbingAreVisibleAsExpected(boolean library) throws Exception {

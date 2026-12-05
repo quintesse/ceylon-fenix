@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.lang.reflect.AccessFlag;
 import java.util.Map;
+import java.util.Set;
 
 /** Replaces javac's Java locations before either class-directory or JAR publication. */
 final class CeylonDebugInfo {
@@ -24,6 +25,10 @@ final class CeylonDebugInfo {
     }
 
     static byte[] rewrite(byte[] bytes, Map<String, Source> sources) {
+        return rewrite(bytes, sources, Set.of());
+    }
+
+    static byte[] rewrite(byte[] bytes, Map<String, Source> sources, Set<String> nativeUnits) {
         var classFile = ClassFile.of();
         var model = classFile.parse(bytes);
         String javaFile = model.findAttribute(Attributes.sourceFile()).orElseThrow().sourceFile().stringValue();
@@ -33,6 +38,9 @@ final class CeylonDebugInfo {
         // compilation unit for members, local classes and anonymous callables.
         String key = owner.substring(0, slash + 1) + javaFile;
         Source source = sources.get(key);
+        // Native Java owns its existing source/line tables, including nested
+        // and anonymous classes. Missing generated Ceylon maps still fail.
+        if (source == null && nativeUnits.contains(key)) return bytes;
         if (source == null) throw new IllegalStateException("No Ceylon source map for " + key);
         CodeTransform lines = (builder, element) -> {
             if (element instanceof LineNumber line) {
