@@ -130,6 +130,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Retain legal projected recursive bounds | **861**: class-changed **158**, class-removed **65**, method-added **520**, method-changed **95**, method-removed **23**. Model **0** | Avoid a second captured-bound erasure after graph attribution; useful F-bounds stay generic. Java observer chains through a captured self-bound under -Werror; JAR **24.427s**. |
 | Bootstrap exception ancestry metadata | **882**: class-changed **164**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10 → 0** | Preserve the swapped native header as the actual superclass in @Class. JAR builds **25.350s**; both complete inventories remain 5,549 declarations / 59,324 properties and 28 existing unknowns. |
 | Native getter metadata before erasure; first JAR | **892**: class-changed **174**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10** (extended type), edited native classes **0** | JAR builds **24.193s**. Native getType raw return plus pinned-model TypeInfo, no body change. 28 existing unknown model properties on both sides. |
 | Mixed-output native debug publication | Candidate JarAbi / model counts **unavailable** | With the pending native getter adaptation, mixed javac has **0 errors** (**23.906s**); publication exposed a missing source-map assumption for native Array.java. Preserve explicitly registered native Java debug tables; focused native/anonymous debug test green (**6s**). |
@@ -231,6 +232,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 legal F-bounds retained after variance projection; Java captured-self-bound observer passes, JAR builds 24.458s, model remains zero differences. JarAbi counts recorded below.
 
 - 2026-12-05: Task 13 swapped-native exception ancestry metadata fixed; complete Ceylon model 10 → 0 differences, JarAbi 892 → 882, JAR builds in 25.350s.
 
