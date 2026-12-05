@@ -175,6 +175,8 @@ public abstract class AbstractTransformer implements Transformation {
         return gen().getEeVisitor();
     }
     public boolean simpleAnnotationModels;
+    // Fenix: one invocation-local bootstrap option reaches every transformer.
+    public static final Context.Key<Boolean> BOOTSTRAP = new Context.Key<>();
 
     // Fenix: stock javac uses the fixed JDK 25 target.
 
@@ -187,7 +189,7 @@ public abstract class AbstractTransformer implements Transformation {
         typeFact = TypeFactory.instance(context);
         log = CeylonLog.instance(context);
         naming = Naming.instance(context);
-        simpleAnnotationModels = false; // Fenix: the pinned runtime supplies metadata.
+        simpleAnnotationModels = Boolean.TRUE.equals(context.get(BOOTSTRAP)); // Fenix: legacy -Xbootstrapceylon.
         eeVisitor = new EeVisitor();
                 
     }

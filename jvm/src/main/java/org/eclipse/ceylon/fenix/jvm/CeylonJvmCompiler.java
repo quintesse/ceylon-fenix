@@ -118,6 +118,7 @@ public final class CeylonJvmCompiler {
         binaryModels.prepareCodegen();
 
         var context = new Context();
+        context.put(AbstractTransformer.BOOTSTRAP, bootstrap != null);
         var pkg = checked.units().getFirst().compilationUnit().getUnit().getPackage();
         var modules = new Modules();
         modules.setDefaultModule(pkg.getModule());
@@ -138,7 +139,6 @@ public final class CeylonJvmCompiler {
         var sourceLines = new HashMap<String, Position.LineMap>();
         var sourceNames = new HashMap<String, String>();
         var transformer = CeylonTransformer.getInstance(context);
-        transformer.simpleAnnotationModels = bootstrap != null;
         try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels, bootstrap); }
         for (var unit : checked.units()) {
             if (bootstrap != null && bootstrap.swappedSources().contains(unit.sourceName())) continue;
@@ -235,7 +235,7 @@ public final class CeylonJvmCompiler {
             var libraryClasses = library ? new TreeMap<String, byte[]>() : null;
             try {
                 compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer,
-                        manager -> new JavaDependencyView(manager, references, packages), libraryClasses);
+                        manager -> new JavaDependencyView(manager, references, packages), libraryClasses, bootstrap == null ? 100 : 10000);
             } finally {
                 observer.javac(diagnostics.getDiagnostics());
             }

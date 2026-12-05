@@ -55,6 +55,12 @@ final class IsolatedJavac {
     static boolean compile(List<Path> sources, Path classes, List<Path> classPath,
             DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
             Function<StandardJavaFileManager, JavaFileManager> decorate, Map<String, byte[]> output) throws IOException {
+        return compile(sources, classes, classPath, diagnostics, writer, decorate, output, 100);
+    }
+
+    static boolean compile(List<Path> sources, Path classes, List<Path> classPath,
+            DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
+            Function<StandardJavaFileManager, JavaFileManager> decorate, Map<String, byte[]> output, int maxErrors) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         try (var phase = CompilerPhase.start("javac");
@@ -82,8 +88,10 @@ final class IsolatedJavac {
                     };
                 }
             };
+            var options = new ArrayList<>(OPTIONS);
+            options.addAll(List.of("-Xmaxerrs", Integer.toString(maxErrors)));
             return compiler.getTask(writer, view, diagnostics,
-                    OPTIONS, null, manager.getJavaFileObjectsFromPaths(sources)).call();
+                    options, null, manager.getJavaFileObjectsFromPaths(sources)).call();
         }
     }
 }

@@ -117,10 +117,12 @@ runtime-source revision `060c4faecbcf0f334565832354683b4bb1d31e2c` byte-for-byte
 
 [Bootstrap inventory and ABI reference](language-bootstrap.md) records the full
 swap list, compiler options, every bootstrap flag branch and its Fenix equivalent,
-and the JDK 25 survey. Task 13 needs full source/native models, bootstrap annotation
-models and source ABI preparation, then one fresh stock-javac invocation over
-generated and native Java. Eight Generated imports need adaptation; reflective
-access is conditional. No language build or runtime adaptation was made in Task 12.
+and the JDK 25 survey. Task 13 now checks all 230 original language files using
+source/native models and emits the selected 205-file batch with bootstrap
+annotation models. A fresh stock-javac invocation receives generated and native
+Java together, but is blocked on mixed-source generic compatibility. Eight
+Generated imports have been adapted; no reflective-access change has been needed.
+The dedicated build task does not switch ordinary consumers from the pinned JAR.
 
 The JDK 25 ClassFile-based `:jvm:compareAbi` tool compares class/member descriptors,
 signatures, flags and Ceylon metadata without loading classes. The pinned language

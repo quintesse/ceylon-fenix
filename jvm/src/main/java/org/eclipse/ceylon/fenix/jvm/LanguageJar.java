@@ -51,6 +51,15 @@ public final class LanguageJar {
                 }
                 @Override public void javac(List<javax.tools.Diagnostic<? extends javax.tools.JavaFileObject>> diagnostics) throws IOException {
                     Files.writeString(output.resolve("javac.txt"), String.join("\n", diagnostics.stream().map(Object::toString).toList()));
+                    var counts = new TreeMap<String, Long>();
+                    for (var diagnostic : diagnostics) if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.ERROR) {
+                        String origin = diagnostic.getSource() != null && nativeSources.stream()
+                                .anyMatch(p -> p.toUri().equals(diagnostic.getSource().toUri())) ? "native" : "generated";
+                        counts.merge(origin + "\t" + diagnostic.getCode(), 1L, Long::sum);
+                    }
+                    var rows = new ArrayList<String>(); rows.add("origin\tjavac-code\tcount");
+                    counts.forEach((key, value) -> rows.add(key + "\t" + value));
+                    Files.write(output.resolve("javac-counts.tsv"), rows);
                 }
             });
             if (!result.successful()) throw new IOException("Language bootstrap failed; see " + output.resolve("diagnostics.txt"));
