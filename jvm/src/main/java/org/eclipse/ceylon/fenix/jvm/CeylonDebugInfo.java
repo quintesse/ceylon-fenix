@@ -16,47 +16,51 @@ final class CeylonDebugInfo {
     }
 
     static void rewrite(Path classes, Map<String, Source> sources) throws IOException {
-        var classFile = ClassFile.of();
         try (var files = Files.walk(classes)) {
             for (var file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
-                var model = classFile.parse(Files.readAllBytes(file));
-                String javaFile = model.findAttribute(Attributes.sourceFile()).orElseThrow().sourceFile().stringValue();
-                String owner = model.thisClass().asInternalName();
-                int slash = owner.lastIndexOf('/');
-                // SourceFile, rather than splitting on '$', identifies the actual
-                // compilation unit for members, local classes and anonymous callables.
-                String key = owner.substring(0, slash + 1) + javaFile;
-                Source source = sources.get(key);
-                if (source == null) throw new IllegalStateException("No Ceylon source map for " + key);
-                CodeTransform lines = (builder, element) -> {
-                    if (element instanceof LineNumber line) {
-                        Integer mapped = source.lines().get(line.line());
-                        // JVM line numbers are unsigned shorts. Zero is the unknown
-                        // location; never leak a generated Java line as a Ceylon line.
-                        builder.lineNumber(mapped != null && mapped <= 65535 ? mapped : 0);
-                    } else builder.with(element);
-                };
-                ClassTransform location = (builder, element) -> {
-                    if (element instanceof SourceFileAttribute) builder.with(SourceFileAttribute.of(source.fileName()));
-                    else if (element instanceof MethodModel method) {
-                        // Only explicitly tagged private lowering helpers qualify.
-                        // Match javac locations before translating their line table;
-                        // nested owners may legitimately reuse the same method name.
-                        boolean synthetic = method.flags().has(AccessFlag.PRIVATE) && method.code()
-                                .flatMap(code -> code.findAttribute(Attributes.lineNumberTable()))
-                                .stream().flatMap(table -> table.lineNumbers().stream())
-                                .anyMatch(line -> method.methodName().stringValue().equals(source.syntheticMethods().get(line.lineNumber())));
-                        MethodTransform flags = (mb, me) -> {
-                            if (synthetic && me instanceof AccessFlags access)
-                                mb.withFlags(access.flagsMask() | ClassFile.ACC_SYNTHETIC);
-                            else mb.with(me);
-                        };
-                        builder.transformMethod(method, flags.andThen(MethodTransform.transformingCode(lines)));
-                    }
-                    else builder.with(element);
-                };
-                Files.write(file, classFile.transformClass(model, location));
+                Files.write(file, rewrite(Files.readAllBytes(file), sources));
             }
         }
+    }
+
+    static byte[] rewrite(byte[] bytes, Map<String, Source> sources) {
+        var classFile = ClassFile.of();
+        var model = classFile.parse(bytes);
+        String javaFile = model.findAttribute(Attributes.sourceFile()).orElseThrow().sourceFile().stringValue();
+        String owner = model.thisClass().asInternalName();
+        int slash = owner.lastIndexOf('/');
+        // SourceFile, rather than splitting on '$', identifies the actual
+        // compilation unit for members, local classes and anonymous callables.
+        String key = owner.substring(0, slash + 1) + javaFile;
+        Source source = sources.get(key);
+        if (source == null) throw new IllegalStateException("No Ceylon source map for " + key);
+        CodeTransform lines = (builder, element) -> {
+            if (element instanceof LineNumber line) {
+                Integer mapped = source.lines().get(line.line());
+                // JVM line numbers are unsigned shorts. Zero is the unknown
+                // location; never leak a generated Java line as a Ceylon line.
+                builder.lineNumber(mapped != null && mapped <= 65535 ? mapped : 0);
+            } else builder.with(element);
+        };
+        ClassTransform location = (builder, element) -> {
+            if (element instanceof SourceFileAttribute) builder.with(SourceFileAttribute.of(source.fileName()));
+            else if (element instanceof MethodModel method) {
+                // Only explicitly tagged private lowering helpers qualify.
+                // Match javac locations before translating their line table;
+                // nested owners may legitimately reuse the same method name.
+                boolean synthetic = method.flags().has(AccessFlag.PRIVATE) && method.code()
+                        .flatMap(code -> code.findAttribute(Attributes.lineNumberTable()))
+                        .stream().flatMap(table -> table.lineNumbers().stream())
+                        .anyMatch(line -> method.methodName().stringValue().equals(source.syntheticMethods().get(line.lineNumber())));
+                MethodTransform flags = (mb, me) -> {
+                    if (synthetic && me instanceof AccessFlags access)
+                        mb.withFlags(access.flagsMask() | ClassFile.ACC_SYNTHETIC);
+                    else mb.with(me);
+                };
+                builder.transformMethod(method, flags.andThen(MethodTransform.transformingCode(lines)));
+            }
+            else builder.with(element);
+        };
+        return classFile.transformClass(model, location);
     }
 }

@@ -22,6 +22,16 @@ final class JavaGenericLowering implements AutoCloseable {
     private final Map<String, Boolean> conflicts = new HashMap<>();
     private final Map<String, TypeMirror> localTypes = new LinkedHashMap<>();
     private final java.util.List<? extends TypeParameterElement> placeholders;
+    private final Map<JCClassDecl, String> sourceNames = new LinkedHashMap<>();
+    private final Map<String, java.util.List<JCMethodDecl>> sourceMethods = new LinkedHashMap<>();
+    private final Set<String> rawSources = new HashSet<>();
+    private final Set<JCClassDecl> adapted = Collections.newSetFromMap(new IdentityHashMap<>());
+    private int rawDepth;
+    private JCExpression returnType;
+    private final Names syntaxNames = new Names();
+    private Map<String, JCExpression> variables = new LinkedHashMap<>();
+    private TypeElement currentOwner;
+    private Map<String, TypeMirror> typeParameters = new LinkedHashMap<>();
 
     JavaGenericLowering(java.util.List<Path> classPath, Map<String, byte[]> snapshot,
             Map<String, JCClassDecl> sources) throws IOException {
@@ -60,23 +70,148 @@ final class JavaGenericLowering implements AutoCloseable {
                 return super.getJavaFileForInput(location, name, kind);
             }
         };
+        var headers = new ArrayList<JavaFileObject>(); headers.add(anchor);
+        for (var entry : sources.entrySet()) {
+            String name = entry.getKey(); int dot = name.lastIndexOf('.');
+            String text = (dot < 0 ? "" : "package " + name.substring(0, dot) + ";\n")
+                    + new JavaPrinter().print(header(entry.getValue(), name));
+            headers.add(new SimpleJavaFileObject(URI.create("string:///" + name.replace('.', '/') + ".java"), JavaFileObject.Kind.SOURCE) {
+                @Override public CharSequence getCharContent(boolean ignore) { return text; }
+            });
+        }
         var task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
-                java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null, java.util.List.of(anchor));
+                java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null, headers);
         task.parse();
         task.analyze();
         elements = task.getElements();
         types = task.getTypes();
         placeholders = elements.getTypeElement("FenixGenericAnchor").getTypeParameters();
+        for (String name : sourceNames.values()) {
+            TypeElement owner = elements.getTypeElement(name);
+            if (owner != null && (conflicting(owner) || types.directSupertypes(owner.asType()).stream()
+                    .anyMatch(t -> t instanceof DeclaredType declared && invalidBounds(declared)))) rawSources.add(name);
+        }
+        boolean changed;
+        do {
+            changed = false;
+            // A nongeneric source superclass cannot be made raw at its use site;
+            // normalize its own parameterized ancestry as part of the same graph.
+            for (String name : java.util.List.copyOf(rawSources)) {
+                var owner = elements.getTypeElement(name);
+                if (owner == null) continue;
+                for (var parent : types.directSupertypes(owner.asType()))
+                    if (parent instanceof DeclaredType declared && declared.asElement() instanceof TypeElement type
+                            && type.getTypeParameters().isEmpty() && sourceNames.containsValue(type.getQualifiedName().toString()))
+                        changed |= rawSources.add(type.getQualifiedName().toString());
+            }
+            for (String name : sourceNames.values()) {
+                var owner = elements.getTypeElement(name);
+                if (owner != null && !rawSources.contains(name) && types.directSupertypes(owner.asType()).stream()
+                        .anyMatch(t -> t instanceof DeclaredType declared && declared.asElement() instanceof TypeElement parent
+                                && rawSources.contains(parent.getQualifiedName().toString()))) changed |= rawSources.add(name);
+            }
+        } while (changed);
+        // Adapt the whole batch before any unit is printed: a descendant may need
+        // the erased subsignature of an inherited final source method.
+        for (var entry : sourceNames.entrySet()) if (rawSources.contains(entry.getValue())) {
+            currentOwner = elements.getTypeElement(entry.getValue());
+            typeParameters = new LinkedHashMap<>();
+            for (Element scope = currentOwner; scope instanceof TypeElement type; scope = type.getEnclosingElement())
+                for (var parameter : type.getTypeParameters()) typeParameters.putIfAbsent(parameter.getSimpleName().toString(), parameter.asType());
+            adaptSource(entry.getKey(), currentOwner); adapted.add(entry.getKey());
+        }
+        currentOwner = null; typeParameters = new LinkedHashMap<>();
+    }
+
+    // Public javac projects nominal source headers alongside explicit binary inputs.
+    // It never sees bodies containing LetExpr, nor contributes diagnostics to Ceylon checking.
+    private JCClassDecl header(JCClassDecl source, String name) {
+        sourceNames.put(source, name);
+        JCClassDecl copy = TreeCopier.copy(source);
+        copy.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
+        copy.mods.flags = (copy.mods.flags & (Flags.PUBLIC | Flags.PRIVATE | Flags.PROTECTED | Flags.STATIC | Flags.INTERFACE)) | Flags.ABSTRACT;
+        var members = new ListBuffer<JCTree>();
+        for (var member : source.defs) {
+            if (member instanceof JCClassDecl nested && !nested.name.toString().isEmpty()) members.append(header(nested, name + "." + nested.name));
+            else if (member instanceof JCMethodDecl method && !method.name.contentEquals("<init>")
+                    && (method.mods.flags & Flags.PRIVATE) == 0) {
+                sourceMethods.computeIfAbsent(name + "." + method.name, ignored -> new ArrayList<>()).add(method);
+                JCMethodDecl signature = TreeCopier.copy(method);
+                signature.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
+                signature.mods.flags = signature.mods.flags & (Flags.PUBLIC | Flags.PROTECTED | Flags.STATIC | Flags.FINAL);
+                if (method.body == null) {
+                    signature.mods.flags |= Flags.ABSTRACT; signature.body = null;
+                } else {
+                    var make = new TreeMaker();
+                    signature.body = make.Block(0, org.eclipse.ceylon.fenix.javatree.List.of(make.Throw(
+                            make.NewClass(null, org.eclipse.ceylon.fenix.javatree.List.nil(), make.qualified("java.lang.RuntimeException"),
+                                    org.eclipse.ceylon.fenix.javatree.List.nil(), null))));
+                }
+                for (var parameter : signature.params) parameter.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
+                members.append(signature);
+            }
+        }
+        copy.defs = members.toList(); return copy;
     }
 
     void lower(JCClassDecl declaration) { rewrite(declaration, false); }
+    boolean isTypeOwner(String name) { return declaration(new TreeMaker().qualified(name)) != null; }
+    Set<String> enclosingTypeOwners(String name) {
+        var result = new LinkedHashSet<String>();
+        var owner = declaration(new TreeMaker().qualified(name));
+        for (Element scope = owner == null ? null : owner.getEnclosingElement(); scope instanceof TypeElement type;
+                scope = type.getEnclosingElement()) result.add(type.getQualifiedName().toString());
+        return result;
+    }
 
     private JCTree rewrite(JCTree tree, boolean bound) {
         if (tree == null) return null;
-        JCExpression resultCast = tree instanceof JCMethodInvocation invocation ? erasedReceiverResult(invocation) : null;
+        int previousDepth = rawDepth;
+        JCExpression previousReturn = returnType;
+        var previousVariables = variables;
+        var previousOwner = currentOwner;
+        var previousTypeParameters = typeParameters;
+        if (tree instanceof JCClassDecl source) {
+            currentOwner = sourceNames.containsKey(source) ? elements.getTypeElement(sourceNames.get(source)) : null;
+            variables = new LinkedHashMap<>(variables);
+            typeParameters = new LinkedHashMap<>(typeParameters);
+            if (currentOwner != null) for (var parameter : currentOwner.getTypeParameters())
+                typeParameters.put(parameter.getSimpleName().toString(), parameter.asType());
+            for (var member : source.defs) if (member instanceof JCVariableDecl field) variables.put(field.name.toString(), field.vartype);
+        }
+        if (tree instanceof JCClassDecl source && rawSources.contains(sourceNames.get(source))) {
+            if (adapted.add(source)) adaptSource(source, elements.getTypeElement(sourceNames.get(source)));
+            rawDepth++;
+        }
+        if (tree instanceof JCMethodDecl method) {
+            returnType = method.restype; variables = new LinkedHashMap<>(variables);
+            typeParameters = new LinkedHashMap<>(typeParameters);
+            if (currentOwner != null) for (var member : currentOwner.getEnclosedElements()) {
+                if (member instanceof ExecutableElement signature && signature.getSimpleName().contentEquals(method.name)
+                        && signature.getParameters().size() == method.params.size()
+                        && signature.getTypeParameters().size() == method.typarams.size()) {
+                    for (var parameter : signature.getTypeParameters()) typeParameters.put(parameter.getSimpleName().toString(), parameter.asType());
+                    break;
+                }
+            }
+            for (var parameter : method.params) variables.put(parameter.name.toString(), parameter.vartype);
+        }
+        if (tree instanceof JCBlock) variables = new LinkedHashMap<>(variables);
+        if (tree instanceof JCVariableDecl variable) variables.put(variable.name.toString(), variable.vartype);
+        if (tree instanceof JCExpression expression && expression.checkedType() != null)
+            expression.checkedType((JCExpression)rewrite(expression.checkedType(), false));
+        if (tree instanceof LetExpr let && let.resultType() != null)
+            let.withResultType((JCExpression)rewrite(let.resultType(), false));
+        boolean voidCall = tree instanceof JCMethodInvocation invocation && returnsVoid(invocation);
+        JCExpression resultCast = !voidCall && tree instanceof JCMethodInvocation invocation ? erasedReceiverResult(invocation) : null;
+        if (resultCast == null && rawDepth > 0 && tree instanceof JCMethodInvocation invocation
+                && !voidCall
+                && invocation.checkedType() != null && !(invocation.checkedType() instanceof JCPrimitiveTypeTree)
+                && !new JavaPrinter().print(invocation.checkedType()).equals("java.lang.Object"))
+            resultCast = TreeCopier.copy(invocation.checkedType());
         // A use-site cast may mention source classes or method-local variables that
-        // the binary-only javac model cannot resolve. Test its binary bounds with
-        // opaque type variables; never project declaration headers from this view.
+        // the nominal javac view cannot resolve. Opaque placeholders are used only
+        // when neither source nor binary headers supply the scoped type variable.
         if (tree instanceof JCTypeCast cast && cast.clazz instanceof JCTypeApply application) {
             var mirror = mirror(application, true);
             if (mirror instanceof DeclaredType declared && invalidBounds(declared)) cast.clazz = application.clazz;
@@ -89,6 +224,7 @@ final class JavaGenericLowering implements AutoCloseable {
                     unsafe |= owner != null && conflicting(owner);
                 }
             if (unsafe) eraseMethod(method);
+            returnType = method.restype;
         }
         if (tree instanceof JCTypeApply application) {
             TypeMirror mirror = mirror(application);
@@ -111,7 +247,45 @@ final class JavaGenericLowering implements AutoCloseable {
                 }
             } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
         }
+        if (rawDepth > 0 && tree instanceof JCReturn returned && returned.expr != null
+                && returnType != null && !(returnType instanceof JCPrimitiveTypeTree))
+            returned.expr = new TreeMaker().TypeCast(TreeCopier.copy(returnType), returned.expr);
+        rawDepth = previousDepth; returnType = previousReturn;
+        if (tree instanceof JCClassDecl || tree instanceof JCMethodDecl || tree instanceof JCBlock) variables = previousVariables;
+        currentOwner = previousOwner;
+        typeParameters = previousTypeParameters;
         return resultCast == null ? tree : new TreeMaker().TypeCast(resultCast, (JCExpression)tree);
+    }
+
+    private boolean returnsVoid(JCMethodInvocation invocation) {
+        TypeMirror receiver = null;
+        String selector;
+        if (invocation.meth instanceof JCFieldAccess access) {
+            selector = access.name.toString(); receiver = expressionType(access.selected);
+        } else if (invocation.meth instanceof JCIdent id) {
+            selector = id.name.toString(); receiver = currentOwner == null ? null : currentOwner.asType();
+        } else return false;
+        if (!(receiver instanceof DeclaredType declared)) return false;
+        boolean found = false;
+        for (var member : elements.getAllMembers((TypeElement)declared.asElement())) {
+            if (!(member instanceof ExecutableElement method) || !method.getSimpleName().contentEquals(selector)
+                    || method.getParameters().size() != invocation.args.size()) continue;
+            if (method.getReturnType().getKind() != TypeKind.VOID) return false;
+            found = true;
+        }
+        return found;
+    }
+
+    private TypeMirror expressionType(JCExpression expression) {
+        if (expression instanceof JCIdent id) {
+            if (id.name.contentEquals("this")) return currentOwner == null ? null : currentOwner.asType();
+            return mirror(variables.get(id.name.toString()), true);
+        }
+        if (expression instanceof JCParens parens) return expressionType(parens.expr);
+        if (expression instanceof JCTypeCast cast) return mirror(cast.clazz, true);
+        if (expression instanceof JCNewClass creation) return mirror(creation.clazz, true);
+        if (expression != null && expression.checkedType() != null) return mirror(expression.checkedType(), true);
+        return null;
     }
 
     // Keep the instantiated result when Java sees only the erased receiver.
@@ -119,10 +293,9 @@ final class JavaGenericLowering implements AutoCloseable {
         if (!(invocation.meth instanceof JCFieldAccess access)) return null;
         JCExpression receiver = access.selected;
         while (receiver instanceof JCParens parens) receiver = parens.expr;
-        if (!(receiver instanceof JCTypeCast cast)) return null;
-        var type = mirror(cast.clazz, true);
+        var type = receiver instanceof JCTypeCast cast ? mirror(cast.clazz, true) : expressionType(receiver);
         if (!(type instanceof DeclaredType declared)) return null;
-        boolean raw = !(cast.clazz instanceof JCTypeApply) && !((TypeElement)declared.asElement()).getTypeParameters().isEmpty();
+        boolean raw = declared.getTypeArguments().isEmpty() && !((TypeElement)declared.asElement()).getTypeParameters().isEmpty();
         if (!raw && !invalidBounds(declared)) return null;
         if (invocation.checkedType() != null && !(invocation.checkedType() instanceof JCPrimitiveTypeTree))
             return TreeCopier.copy(invocation.checkedType());
@@ -141,6 +314,8 @@ final class JavaGenericLowering implements AutoCloseable {
 
     private JCExpression syntax(TypeMirror type) {
         var make = new TreeMaker();
+        if (type.getKind().isPrimitive() || type.getKind() == TypeKind.VOID)
+            return make.TypeIdent(TypeTag.valueOf(type.getKind().name()));
         if (type instanceof WildcardType wildcard) return syntax(wildcard.getExtendsBound() == null
                 ? elements.getTypeElement("java.lang.Object").asType() : wildcard.getExtendsBound());
         if (type instanceof TypeVariable variable) return syntax(variable.getUpperBound());
@@ -151,6 +326,177 @@ final class JavaGenericLowering implements AutoCloseable {
             return base;
         }
         return null;
+    }
+
+    private record Required(ExecutableType original, ExecutableType raw, String name) {}
+
+    private void adaptSource(JCClassDecl source, TypeElement owner) {
+        var required = new ArrayList<Required>();
+        var pending = new ArrayDeque<TypeMirror>(types.directSupertypes(owner.asType()));
+        var seen = new HashSet<String>();
+        while (!pending.isEmpty()) {
+            var next = pending.remove();
+            if (!(next instanceof DeclaredType parent) || !seen.add(parent.toString())) continue;
+            for (var member : parent.asElement().getEnclosedElements()) {
+                if (!(member instanceof ExecutableElement method) || method.getKind() != ElementKind.METHOD
+                        || method.getModifiers().contains(Modifier.STATIC) || method.getModifiers().contains(Modifier.PRIVATE)) continue;
+                required.add(new Required((ExecutableType)types.asMemberOf(parent, method),
+                        (ExecutableType)types.asMemberOf((DeclaredType)types.erasure(parent), method), method.getSimpleName().toString()));
+            }
+            pending.addAll(types.directSupertypes(parent));
+        }
+        source.extending = erase(source.extending, Map.of());
+        var parents = new ListBuffer<JCExpression>();
+        for (var parent : source.implementing) parents.append(erase(parent, Map.of()));
+        source.implementing = parents.toList();
+        var signatures = new HashSet<String>();
+        boolean metadata = source.mods.annotations.stream().anyMatch(a -> new JavaPrinter().print(a.annotationType)
+                .equals("org.eclipse.ceylon.compiler.java.metadata.Ceylon"));
+        for (var member : source.defs) if (member instanceof JCMethodDecl method) signatures.add(signature(method));
+        var bridges = new ListBuffer<JCTree>();
+        for (var member : source.defs) {
+            if (!(member instanceof JCMethodDecl method) || method.name.contentEquals("<init>")
+                    || (method.mods.flags & (Flags.PRIVATE | Flags.STATIC)) != 0) continue;
+            boolean override = method.mods.annotations.stream().anyMatch(a -> new JavaPrinter().print(a.annotationType).equals("java.lang.Override"));
+            for (var inherited : required) {
+                if (!method.name.contentEquals(inherited.name) || method.params.size() != inherited.original.getParameterTypes().size()) continue;
+                boolean matches = true;
+                for (int i = 0; i < method.params.size(); i++) {
+                    var actual = mirror(method.params.get(i).vartype, true);
+                    var expected = inherited.original.getParameterTypes().get(i);
+                    matches &= actual != null && (sameErasure(actual, expected) || override
+                            && types.isSubtype(types.erasure(actual), types.erasure(expected)));
+                }
+                if (!matches) continue;
+                boolean same = true;
+                for (int i = 0; i < method.params.size(); i++) {
+                    var actual = mirror(method.params.get(i).vartype, true);
+                    same &= sameErasure(actual, inherited.raw.getParameterTypes().get(i));
+                }
+                if (same) adaptParameters(method, inherited.raw);
+                else if (method.body != null && (source.mods.flags & Flags.INTERFACE) == 0) {
+                    JCMethodDecl bridge = bridge(method, inherited.raw, metadata);
+                    if (signatures.add(signature(bridge))) bridges.append(bridge);
+                    // The typed Ceylon entry may no longer directly override the raw
+                    // Java entry. Its bridge does; retain the semantic actual flag.
+                    var annotations = new ListBuffer<JCAnnotation>();
+                    for (var annotation : method.mods.annotations)
+                        if (!new JavaPrinter().print(annotation.annotationType).equals("java.lang.Override")) annotations.append(annotation);
+                    if (metadata && override && !method.mods.annotations.stream().anyMatch(a -> new JavaPrinter().print(a.annotationType)
+                            .equals("ceylon.language.ActualAnnotation$annotation$")))
+                        annotations.append(new TreeMaker().Annotation(new TreeMaker().qualified("ceylon.language.ActualAnnotation$annotation$"),
+                                org.eclipse.ceylon.fenix.javatree.List.nil()));
+                    method.mods.annotations = annotations.toList();
+                }
+            }
+        }
+        source.defs = source.defs.appendList(bridges.toList());
+        // A raw interface can also require the erased subsignature of a generic
+        // implementation inherited from a source/binary superclass.
+        if ((source.mods.flags & Flags.INTERFACE) == 0) for (var inherited : required) {
+            for (var member : elements.getAllMembers(owner)) {
+                if (!(member instanceof ExecutableElement method) || !method.getSimpleName().contentEquals(inherited.name)
+                        || method.getParameters().size() != inherited.raw.getParameterTypes().size()
+                        || !(method.getEnclosingElement() instanceof TypeElement parent) || parent == owner || parent.getKind().isInterface()
+                        || method.getModifiers().contains(Modifier.ABSTRACT)
+                        || method.getModifiers().contains(Modifier.STATIC) || method.getModifiers().contains(Modifier.PRIVATE)) continue;
+                var actual = (ExecutableType)types.asMemberOf((DeclaredType)owner.asType(), method);
+                boolean same = true;
+                for (int i = 0; i < actual.getParameterTypes().size(); i++)
+                    same &= sameErasure(actual.getParameterTypes().get(i), inherited.raw.getParameterTypes().get(i));
+                if (!same || types.isSubsignature(actual, inherited.raw)) continue;
+                if (method.getModifiers().contains(Modifier.FINAL)) {
+                    for (var implementation : sourceMethods.getOrDefault(parent.getQualifiedName() + "." + method.getSimpleName(), java.util.List.of()))
+                        if (implementation.params.size() == method.getParameters().size()) adaptParameters(implementation, inherited.raw);
+                    continue;
+                }
+                JCMethodDecl bridge = inheritedBridge(inherited.name, inherited.raw, actual.getReturnType(), metadata);
+                if (signatures.add(signature(bridge))) source.defs = source.defs.append(bridge);
+            }
+        }
+    }
+
+    private JCMethodDecl inheritedBridge(String name, ExecutableType raw, TypeMirror actualReturn, boolean metadata) {
+        var make = new TreeMaker();
+        var parameters = new ListBuffer<JCVariableDecl>(); var arguments = new ListBuffer<JCExpression>();
+        for (int i = 0; i < raw.getParameterTypes().size(); i++) {
+            var argument = syntaxNames.fromString("$fenix$bridge$" + i);
+            parameters.append(make.VarDef(make.Modifiers(Flags.PARAMETER), argument, syntax(types.erasure(raw.getParameterTypes().get(i))), null));
+            arguments.append(make.Ident(argument));
+        }
+        var call = make.Apply(org.eclipse.ceylon.fenix.javatree.List.nil(),
+                make.Select(make.Ident(syntaxNames.fromString("super")), syntaxNames.fromString(name)), arguments.toList());
+        JCExpression result = syntax(types.erasure(actualReturn));
+        JCStatement statement = raw.getReturnType().getKind() == TypeKind.VOID ? make.Exec(call)
+                : make.Return(result instanceof JCPrimitiveTypeTree ? call : make.TypeCast(TreeCopier.copy(result), call));
+        var annotations = metadata ? org.eclipse.ceylon.fenix.javatree.List.of(make.Annotation(
+                make.qualified("org.eclipse.ceylon.compiler.java.metadata.Ignore"), org.eclipse.ceylon.fenix.javatree.List.nil()))
+                : org.eclipse.ceylon.fenix.javatree.List.<JCAnnotation>nil();
+        return make.MethodDef(make.Modifiers(Flags.PUBLIC, annotations), syntaxNames.fromString(name), result,
+                org.eclipse.ceylon.fenix.javatree.List.nil(), parameters.toList(), org.eclipse.ceylon.fenix.javatree.List.nil(),
+                make.Block(0, org.eclipse.ceylon.fenix.javatree.List.of(statement)), null);
+    }
+
+    private boolean sameErasure(TypeMirror a, TypeMirror b) {
+        return types.isSameType(types.erasure(a), types.erasure(b));
+    }
+
+    private String signature(JCMethodDecl method) {
+        var parameters = new ArrayList<String>();
+        for (var parameter : method.params) {
+            var type = mirror(parameter.vartype, true);
+            parameters.add(type == null ? new JavaPrinter().print(parameter.vartype) : types.erasure(type).toString());
+        }
+        return method.name + "(" + String.join(",", parameters) + ")";
+    }
+
+    private void adaptParameters(JCMethodDecl method, ExecutableType raw) {
+        var make = new TreeMaker();
+        var substitutions = new LinkedHashMap<String, JCExpression>();
+        for (var parameter : method.typarams) substitutions.put(parameter.name.toString(), parameter.bounds.isEmpty()
+                ? make.qualified("java.lang.Object") : erase(TreeCopier.copy(parameter.bounds.head), substitutions));
+        method.typarams = org.eclipse.ceylon.fenix.javatree.List.nil();
+        method.restype = (JCExpression)substituteSyntax(method.restype, substitutions, true);
+        substituteSyntax(method.body, substitutions, false);
+        var locals = new ListBuffer<JCStatement>();
+        var reserved = new HashSet<String>(); collectNames(method, reserved);
+        for (int i = 0; i < method.params.size(); i++) {
+            var parameter = method.params.get(i);
+            JCExpression original = (JCExpression)substituteSyntax(TreeCopier.copy(parameter.vartype), substitutions, true);
+            JCExpression erased = syntax(types.erasure(raw.getParameterTypes().get(i)));
+            parameter.vartype = original;
+            if (new JavaPrinter().print(original).equals(new JavaPrinter().print(erased))) continue;
+            var name = parameter.name;
+            parameter.vartype = erased;
+            if (method.body != null) {
+                String alias = name + "$fenix$erased";
+                while (!reserved.add(alias)) alias += "$";
+                parameter.name = syntaxNames.fromString(alias);
+                locals.append(make.VarDef(make.Modifiers(Flags.FINAL), name, original,
+                        make.TypeCast(TreeCopier.copy(original), make.Ident(parameter.name))));
+            }
+        }
+        if (method.body != null) method.body.stats = locals.toList().appendList(method.body.stats);
+    }
+
+    private JCMethodDecl bridge(JCMethodDecl target, ExecutableType raw, boolean metadata) {
+        var make = new TreeMaker();
+        var parameters = new ListBuffer<JCVariableDecl>();
+        var arguments = new ListBuffer<JCExpression>();
+        for (int i = 0; i < target.params.size(); i++) {
+            var name = syntaxNames.fromString("$fenix$bridge$" + i);
+            parameters.append(make.VarDef(make.Modifiers(Flags.PARAMETER), name,
+                    syntax(types.erasure(raw.getParameterTypes().get(i))), null));
+            arguments.append(make.TypeCast(TreeCopier.copy(target.params.get(i).vartype), make.Ident(name)));
+        }
+        var call = make.Apply(org.eclipse.ceylon.fenix.javatree.List.nil(), make.Select(make.Ident(syntaxNames.fromString("this")), target.name), arguments.toList());
+        JCStatement statement = raw.getReturnType().getKind() == TypeKind.VOID ? make.Exec(call) : make.Return(call);
+        var annotations = metadata ? org.eclipse.ceylon.fenix.javatree.List.of(
+                        make.Annotation(make.qualified("org.eclipse.ceylon.compiler.java.metadata.Ignore"), org.eclipse.ceylon.fenix.javatree.List.nil()))
+                : org.eclipse.ceylon.fenix.javatree.List.<JCAnnotation>nil();
+        return make.MethodDef(make.Modifiers(Flags.PUBLIC, annotations),
+                target.name, syntax(types.erasure(raw.getReturnType())), org.eclipse.ceylon.fenix.javatree.List.nil(), parameters.toList(),
+                org.eclipse.ceylon.fenix.javatree.List.nil(), make.Block(0, org.eclipse.ceylon.fenix.javatree.List.of(statement)), null);
     }
 
     // A changed generic bound would stop overriding an unchanged binary method.
@@ -210,7 +556,8 @@ final class JavaGenericLowering implements AutoCloseable {
     }
 
     private TypeElement declaration(JCTree syntax) {
-        String name = new JavaPrinter().print(syntax);
+        String name = nominalName(syntax);
+        if (name == null) name = new JavaPrinter().print(syntax);
         if (!declarations.containsKey(name)) declarations.put(name, elements.getTypeElement(name));
         return declarations.get(name);
     }
@@ -218,6 +565,8 @@ final class JavaGenericLowering implements AutoCloseable {
     private TypeMirror mirror(JCTree syntax) { return mirror(syntax, false); }
 
     private TypeMirror mirror(JCTree syntax, boolean locals) {
+        if (syntax instanceof JCPrimitiveTypeTree primitive) return primitive.typetag == TypeTag.VOID
+                ? types.getNoType(TypeKind.VOID) : types.getPrimitiveType(TypeKind.valueOf(primitive.typetag.name()));
         if (syntax instanceof JCTypeApply application) {
             var owner = declaration(application.clazz);
             if (owner == null) return null; // Source types remain governed by their checked Ceylon model.
@@ -228,7 +577,7 @@ final class JavaGenericLowering implements AutoCloseable {
                 arguments.add(type);
             }
             if (owner.getTypeParameters().size() != arguments.size()) return null;
-            return types.getDeclaredType(owner, arguments.toArray(TypeMirror[]::new));
+            return declaredType(owner, application.clazz, arguments.toArray(TypeMirror[]::new), locals);
         }
         if (syntax instanceof JCWildcard wildcard) {
             var type = wildcard.inner == null ? null : mirror(wildcard.inner, locals);
@@ -241,14 +590,28 @@ final class JavaGenericLowering implements AutoCloseable {
             return element == null ? null : types.getArrayType(element);
         }
         if (syntax instanceof JCIdent || syntax instanceof JCFieldAccess) {
+            if (syntax instanceof JCIdent id && typeParameters.containsKey(id.name.toString())) return typeParameters.get(id.name.toString());
             var owner = declaration(syntax);
-            if (owner != null) return types.erasure(owner.asType());
+            if (owner != null) return owner.getTypeParameters().isEmpty()
+                    ? declaredType(owner, syntax, new TypeMirror[0], locals) : types.erasure(owner.asType());
             String name = new JavaPrinter().print(syntax);
             if (locals)
                 return localTypes.computeIfAbsent(name, ignored -> placeholders.get(localTypes.size()).asType());
             return null;
         }
         return null;
+    }
+
+    private DeclaredType declaredType(TypeElement owner, JCTree syntax, TypeMirror[] arguments, boolean locals) {
+        if (!owner.getModifiers().contains(Modifier.STATIC)
+                && owner.asType() instanceof DeclaredType nominal && nominal.getEnclosingType() instanceof DeclaredType enclosing) {
+            // A non-generic intermediate member still carries its outer instance's
+            // arguments (Outer<T>.Middle.Inner<U>), not just an adjacent TypeApply.
+            if (syntax instanceof JCFieldAccess access && mirror(access.selected, locals) instanceof DeclaredType selected
+                    && selected.asElement().equals(owner.getEnclosingElement())) enclosing = selected;
+            return types.getDeclaredType(enclosing, owner, arguments);
+        }
+        return types.getDeclaredType(owner, arguments);
     }
 
     private boolean conflicting(Element element) {
@@ -314,16 +677,18 @@ final class JavaGenericLowering implements AutoCloseable {
     }
 
     private static String nominalName(JCTree tree) {
+        if (tree instanceof JCTypeApply application) return nominalName(application.clazz);
         if (tree instanceof JCIdent id) return id.name.toString();
         if (tree instanceof JCFieldAccess access) {
             String owner = nominalName(access.selected);
-            return owner == null ? null : owner + "." + access.name;
+            return owner == null ? null : owner.isEmpty() ? access.name.toString() : owner + "." + access.name;
         }
         return null;
     }
 
     private static void collectNames(JCTree tree, Set<String> names) {
         if (tree == null) return;
+        if (tree instanceof JCVariableDecl variable) names.add(variable.name.toString());
         String name = nominalName(tree);
         if (name != null) names.add(name);
         for (Field field : tree.getClass().getFields()) try {

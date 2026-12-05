@@ -668,6 +668,9 @@ public class CeylonTransformer extends AbstractTransformer {
         List<JCTree> attr =  builder.buildWithWrapperClass(classBuilder);
         JCNewClass newExpr = makeNewClass(attrClassName, false, null);
         JCExpression result = makeLetExpr(naming.temp(), List.<JCStatement>of((JCStatement)attr.get(0)), newExpr);
+        // Fenix: the local wrapper class cannot appear in an extracted helper signature.
+        ((org.eclipse.ceylon.fenix.javatree.JCTree.LetExpr) result)
+                .withResultType(makeJavaType(getGetterInterfaceType(declarationModel)));
         return result;
     }
     

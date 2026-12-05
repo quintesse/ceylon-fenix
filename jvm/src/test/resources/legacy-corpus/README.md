@@ -96,7 +96,9 @@ the newest definition and retain earlier, unreplaced declarations. Original stag
 outputs stay separate and unchanged; supplied API JARs are not filtered.
 `source-context.tsv` records package-annotation companion sources and overridden
 source roots from the legacy harness; their original test locations are recorded
-alongside the inputs.
+alongside the inputs. An optional fifth column scopes a context to a case-ID
+prefix, preserving PackageIssuesTests' deeper source roots without changing
+the same files' source context in other harnesses.
 
 For source comparisons, passing means the emitted Java compiles, without an
 exact textual comparison or an invented entry function. Run cases follow
@@ -115,7 +117,13 @@ and marked. Warning-only legacy checks currently measure compilation. Legacy
 repository launchers, custom reflection assertions, or unresolved harness setup
 are recorded in notes; successful compilation alone never passes such a case.
 Their first compile failure is still reported if compilation fails first.
-No external repositories, SDKs or old compiler test classes are executed.
+No external repositories, SDK test suites or old compiler test classes are executed.
+`:jvm:sdkModules` compiles the seven copied SDK modules listed in
+`../sdk-modules.tsv`, without reading a sibling checkout. Corpus receives
+`build/sdk/inputs.tsv` as a second explicit input manifest. Its fourth column
+lists the SDK dependencies that must accompany a selected JAR; the runner
+passes that closure explicitly and restores JVM descriptors when those inputs
+are available. SDK versions are exact, with no substitution for older imports.
 
 Imported inputs are byte-identical to legacy revision
 `060c4faecbcf0f334565832354683b4bb1d31e2c`: 2,164 Ceylon inputs, 1,600

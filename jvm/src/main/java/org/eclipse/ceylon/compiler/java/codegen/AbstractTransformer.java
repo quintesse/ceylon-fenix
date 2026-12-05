@@ -4146,6 +4146,9 @@ public abstract class AbstractTransformer implements Transformation {
         }
         if (spread == null) {
             spread = makeNull();
+        } else {
+            // Fenix: the runtime constructor's Element is invariant in stock Java.
+            spread = make().TypeCast(makeJavaType(typeFact().getIterableType(seqElemType), JT_CLASS_NEW), spread);
         }
         return at(sequencedArgument).NewClass(null, 
                 List.<JCExpression>nil(), 
@@ -4465,7 +4468,9 @@ public abstract class AbstractTransformer implements Transformation {
         
         return //make().TypeCast(
                 //make().TypeArray(makeJavaType(arrayType)),
-                makeLetExpr(seqName, List.<JCStatement>nil(), seqTypeExpr1, expr, sequenceToArrayExpr)/*)*/;
+                // Fenix: retain the legacy conversion's array result for LetExpr helpers.
+                ((JCTree.LetExpr) makeLetExpr(seqName, List.<JCStatement>nil(), seqTypeExpr1, expr, sequenceToArrayExpr))
+                        .withResultType(make().TypeArray(makeJavaType(castType, JT_CLASS_NEW | JT_NO_PRIMITIVES)))/*)*/;
     }
 
     /** 

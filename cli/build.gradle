@@ -60,10 +60,11 @@ tasks.named('processTestResources') {
 tasks.register('cliPrograms', JavaExec) {
     group = 'verification'
     description = 'Run the CLI acceptance manifest.'
-    dependsOn testClasses
+    dependsOn testClasses, ':jvm:sdkModules'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.cli.CliPrograms'
     maxHeapSize = '256m'
     systemProperty 'fenix.cliPrograms.classpath', sourceSets.test.runtimeClasspath.asPath
     systemProperty 'fenix.cliPrograms.selection', providers.gradleProperty('cliPrograms.selection').orElse('').get()
+    systemProperty 'fenix.sdk.manifest', rootProject.file('jvm/build/sdk/inputs.tsv').absolutePath
 }

@@ -11,6 +11,134 @@ import static org.junit.jupiter.api.Assertions.*;
 class CeylonJvmCompilerTest {
     @TempDir Path temp;
 
+    @Test void jvmNativeSelectionIgnoresDynamicJavascriptBodies() throws Exception {
+        run("""
+                native Integer answer();
+                native("jvm") Integer answer() => 42;
+                native("js") Integer answer() { dynamic { return unavailable.answer; } }
+                shared void run() { print(answer()); }
+                """, "42\n");
+    }
+
+    @Test void libraryPreservesCaseDistinctPublicOwners() throws Exception {
+        Path jar = temp.resolve("case.jar");
+        var library = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("Case.ceylon", "api",
+                "shared Integer parseUri() => 1; shared Integer parseURI() => 2;")), RuntimeTestInputs.libraryOptions(jar));
+        assertTrue(library.successful(), library.diagnostics()::toString);
+        var client = CeylonJvmCompiler.compile(List.of(new SourceUnit("run.ceylon", "client",
+                "import api { parseUri, parseURI } shared void run() { print(parseUri()+parseURI()); }")),
+                RuntimeTestInputs.options(new EntryPoint("client", "run"), temp.resolve("client"),
+                        new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(jar))));
+        assertTrue(client.successful(), client.diagnostics()::toString);
+        try (var loader = RuntimeTestInputs.loader(jar)) {
+            assertEquals(1L, loader.loadClass("api.parseUri_").getMethod("parseUri").invoke(null));
+            assertEquals(2L, loader.loadClass("api.parseURI_").getMethod("parseURI").invoke(null));
+        }
+    }
+
+    @Test void primitiveTypeTestsAndJavaComprehensionBindingsRun() throws Exception {
+        run("""
+                import java.nio.file { Paths { path=get } }
+                native shared void run();
+                native("jvm") shared void run() {
+                    Object val = "text";
+                    print((val is String).string);
+                    print([for (part in path("alpha/beta")) part.string]);
+                }
+                """, "true\n[alpha, beta]\n");
+    }
+
+    @Test void checkedJavaCatchesPreserveOrderAndIdentityAcrossCeylonCalls() throws Exception {
+        run("""
+                import java.nio.file { NoSuchFileException }
+                import java.io { IOException }
+                native shared void run();
+                native("jvm") shared void run() {
+                    value original = NoSuchFileException("missing");
+                    void fail() { throw original; }
+                    try { fail(); }
+                    catch (NoSuchFileException caught) { print(caught === original); }
+                    catch (IOException caught) { print("wrong catch"); }
+                }
+                """, "true\n");
+    }
+
+    @Test void sourceCovarianceAndContravariantMutationShareOneRuntimeValue() throws Exception {
+        run("""
+                interface Read<out T> { shared formal T get(); }
+                interface Write<in T> satisfies Read<Anything> { shared formal void set(T item); }
+                interface ReadWrite<T> satisfies Read<T> & Write<T> {}
+                class Cell<T>(variable T item) satisfies ReadWrite<T> {
+                    shared actual T get() => item;
+                    shared actual void set(T next) { item = next; }
+                }
+                shared void run() {
+                    value cell = Cell(1);
+                    Read<Integer> reader = cell;
+                    Write<Integer> writer = cell;
+                    writer.set(42);
+                    Read<Anything> wide = writer;
+                    print(reader.get()); print(wide.get());
+                }
+                """, "42\n42\n");
+    }
+
+    @Test void separatelyCompiledInterfacesRetainFormalAndDefaultMembers() throws Exception {
+        Path api = temp.resolve("api.jar"), client = temp.resolve("client.jar");
+        var library = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("Counter.ceylon", "api", """
+                shared interface Counter {
+                    shared formal Integer count;
+                    shared default String label => "base";
+                }
+                shared Integer offset => 2;
+                """)), RuntimeTestInputs.libraryOptions(api));
+        assertTrue(library.successful(), library.diagnostics()::toString);
+        var consumer = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("Answer.ceylon", "client", """
+                import api { Counter, offset }
+                class Impl() satisfies Counter {
+                    count => 7;
+                    shared actual String label => "client";
+                }
+                shared Integer answer() {
+                    value counter = Impl();
+                    assert (counter.label == "client");
+                    return counter.count + offset;
+                }
+                """)), RuntimeTestInputs.libraryOptions(client, new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(List.of(api))));
+        assertTrue(consumer.successful(), consumer.diagnostics()::toString);
+        try (var loader = RuntimeTestInputs.loader(api, client)) {
+            assertEquals(9L, loader.loadClass("client.answer_").getMethod("answer").invoke(null));
+        }
+    }
+
+    @Test void constructorGetterWrappersKeepTheirInterfaceResult() throws Exception {
+        run("""
+                final class Choice of left|right {
+                    shared actual String string;
+                    shared new left { string => "left"; }
+                    shared new right { string => "right"; }
+                }
+                shared void run() { print(Choice.left.string); print(Choice.right.string); }
+                """, "left\nright\n");
+    }
+
+    @Test void javaObjectArrayValueAccessAndVariadicConversionsRun() throws Exception {
+        run("""
+                import java.math { BigDecimal }
+                import java.nio.file { CopyOption, StandardCopyOption }
+                import java.util { ArrayList, Collections { addAll } }
+                native shared void run();
+                native("jvm") shared void run() {
+                    value values = BigDecimal("7").divideAndRemainder(BigDecimal("2")).array;
+                    print(values[0]?.string);
+                    print(values[1]?.string);
+                    value options = ArrayList<CopyOption>();
+                    addAll(options, *[StandardCopyOption.copyAttributes, StandardCopyOption.replaceExisting]);
+                    print(options.size());
+                }
+                """, "3\n1\n2\n");
+    }
+
     @Test void entrylessLibraryPublishesAJarUsableByJavaAndCeylon() throws Exception {
         Path jar = temp.resolve("library.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("Answer.ceylon", "api",

@@ -4,9 +4,10 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 11 — compile the selected SDK modules before Task 10.** Task 9 is
-approved. Lock its 1,656 passing cases in must-pass, then compile copied SDK
-sources with explicit local inputs. Task 10 implementation has not started.
+**Task 10 — grow the corpus pass rate**, starting from the current first-cause
+report. Task 11 is complete: seven selected SDK modules compile from copied
+sources, their explicit JARs feed the corpus, and all 125 CLI programs pass.
+Task 10 implementation has not started.
 
 ## Decisions
 
@@ -34,108 +35,113 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ## Validation
 
-| Check | Final result | Time |
-| --- | --- | --- |
-| `test --offline` | **806 passed, 0 failures/errors/skips**: JVM 486 freshly run, CLI 142 and typechecker 178 up-to-date | 5m 57.959s |
-| `:jvm:corpus --offline` | **1,656 / 2,050**, compiled 1,638, ran 200; **1,656 / 1,656** must-pass; **0 pass regressions** | 10m 35.425s (runner 10m 04.906s) |
-| `:cli:cliPrograms --offline` | **118 / 118** acceptance programs; applications from classes and executable JARs, public library observers | 4m 36.642s (runner 4m 34.658s) |
+### `test --offline`
 
-Task 11 housekeeping: all three commands ran sequentially, with no overlapping
-check tasks. Added the 760 measured passes since the last must-pass update;
-expectations and classifications are unchanged. The full corpus command exceeded
-ten minutes. Baseline logs, timings, results and actual stage source inputs are
-under ignored `build/task11/`.
+**814 passed, 0 failures/errors/skips**: JVM 494 and CLI 142 freshly run,
+typechecker 178 up-to-date. **7m 56.301s**.
+
+### `:jvm:corpus --offline`
+
+**1,815 / 2,050 passed**, **1,795 compiled**, **226 ran**;
+**1,815 / 1,815 must-pass**, **zero regressions** in all three measures.
+**12m 39.770s** (runner **12m 38.716s**); the full corpus exceeds ten minutes.
+Before/after: passes **1,656 → 1,815 (+159)**, compiled **1,638 → 1,795 (+157)**,
+ran **200 → 226 (+26)**. All 159 new passes were added to must-pass; the expanded
+list was rechecked against this full run with reportOnly (**29.348s**, green,
+no compiler rerun).
+
+### `:cli:cliPrograms --offline`
+
+**125 / 125** acceptance programs, up from 118; applications run from class
+directories and executable JARs, plus public-library observers.
+**5m 08.077s** (runner **5m 06.725s**).
+
+All three full commands ran sequentially, with no overlapping check tasks.
+Housekeeping first promoted **896 → 1,656** must-pass (+760, `19365fdb`) and ran
+all three baseline commands sequentially: test **5m 57.959s**, corpus
+**10m 35.425s** (runner **10m 04.906s**), CLI **4m 36.642s** (118/118).
+Expectations and classifications are unchanged.
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
-| annotations | 68 | 55 | 3 | 56 |
-| expression | 281 | 261 | 20 | 261 |
-| interop | 149 | 95 | 9 | 106 |
-| issues | 813 | 587 | 74 | 585 |
-| metamodel | 25 | 21 | 14 | 15 |
+| annotations | 68 | 60 | 3 | 61 |
+| expression | 281 | 265 | 22 | 265 |
+| interop | 149 | 111 | 15 | 119 |
+| issues | 813 | 704 | 90 | 708 |
+| metamodel | 25 | 21 | 14 | 17 |
 | metamodelDefaultModule | 1 | 1 | 1 | 0 |
-| misc | 11 | 10 | 3 | 10 |
-| nativecode | 72 | 46 | 40 | 64 |
-| quoting | 32 | 28 | 1 | 28 |
+| misc | 11 | 11 | 3 | 11 |
+| nativecode | 72 | 47 | 40 | 65 |
+| quoting | 32 | 29 | 1 | 29 |
 | reporting | 6 | 5 | 0 | 5 |
-| statement | 196 | 171 | 16 | 171 |
-| structure | 392 | 354 | 15 | 351 |
+| statement | 196 | 172 | 17 | 172 |
+| structure | 392 | 365 | 16 | 359 |
 | task4 | 4 | 4 | 4 | 4 |
-| **Total** | 2050 | 1638 | 200 | 1656 |
+| **Total** | 2050 | 1795 | 226 | 1815 |
 
-The normal suite includes corpus smoke checks. Full corpus failures outside
-must-pass remain report-only. Reports: `jvm/build/corpus/{summary.md,results.tsv}`
-and `cli/build/cli-programs/{summary.md,results.tsv}`. Task 9 logs, before/after
-results, timing and dependency-size evidence are under ignored
-`build/task9-finish/`; earlier audits remain in `build/task7/`, `build/task8/`,
-`build/task8b/` and `build/task9/`.
+Reports are `jvm/build/corpus/{summary.md,results.tsv}` and
+`cli/build/cli-programs/{summary.md,results.tsv}`. Logs, baseline/final results,
+input inventories, comparisons and timings are under ignored `build/task11/`.
+Exploratory failures exposed numeric/catch, nested-owner, attribute-sentinel and
+source-root bugs; all were repaired and focused checks passed. One exploratory
+corpus tail was invalidated by changing its live recipe before recompiling its
+parser; it was discarded. Final counts above come from a fresh full 2,050-case run.
 
-## Task 9 inputs and unavailable modules
+## Selected SDK modules (Task 11)
 
-Whole Task 9: **1,525 → 1,656 passed (+131)**;
-**1,506 → 1,638 compiled (+132)**; **186 → 200 ran (+14)**; no pass regressions.
-Continuation after Task 8b: **1,538 → 1,656 passed (+118)**,
-**1,524 → 1,638 compiled (+114 net)**. No Task 10 compiler fixes are included.
+Copied **175 Ceylon files and 11 Java helpers**, byte-identical to SDK revision
+`e19b70e4d747426d7c657440f657937fc362dc73`; provenance is in `IMPORTS.md`.
+The descriptors declare **1.3.4-SNAPSHOT** and use the pinned 1.3.4 language
+graph/runtime. The checkout's old build.properties version is not a build input.
+`:jvm:sdkModules` compiles ordinary JARs from repository fixtures, stock javac
+and explicit local inputs. No sibling-checkout reads, SDK test suites or
+third-party SDK Java dependencies. Outputs and per-module timings:
+`jvm/build/sdk/{inputs.tsv,results.tsv}`. The last fresh module compilations
+total **65.857s** (before the full checks; their SDK build inputs then
+remained up-to-date).
 
-Provisioning: **25 exact direct JAR pins**, **15s**, in `corpusInputs` only;
-`:jvm:provisionCorpusInputs` may use Maven Central once. The runner receives a TSV
-of explicit local files, module names and versions. No compiler/runner lookup,
-artifact substitution, expectation edits or must-pass edits. The two JPA API
-versions stay in their respective module scopes, never one combined classpath.
-The 18 prerequisite targets cite the original per-folder harness; seven share the
-same import helper batch. Java/Ceylon outputs remain separate and subsequent
-stages receive them explicitly. Three source-context records preserve package
-annotation companions and overridden source roots. Incremental input views omit
-only older classfiles replaced by later stages, matching legacy publication;
-original outputs remain intact and API JARs are never filtered.
+| SDK module | Compiles | Time | First failure causes and fixes |
+| --- | --- | ---: | --- |
+| `ceylon.collection` | Yes | 13.353s | Local getter wrapper helper types; incompatible Java projections of covariant ancestry; annotation constructors. Retain transformer result types, normalize source/binary generic signatures and bridges together, decode pinned annotation metadata onto checked declarations. |
+| `ceylon.buffer` | Yes | 11.367s | Initially blocked by collection; then Sequential/Sequence helper results and dependent generic bounds. Preserve the Java sequence result inside helpers, the nonempty cast outside, and scoped bounds in the generic projection. |
+| `ceylon.file` | Yes | 8.209s | Array-conversion helper result type, checked Java catch reachability and Windows case-distinct parseUri/parseURI owners. Preserve array result syntax and ordered Throwable catch dispatch; capture stock javac library output directly into distinct JAR entries. |
+| `ceylon.io` | Yes | 7.745s | Initially blocked by collection/buffer/file; compiles unchanged once their explicit JARs are supplied. |
+| `ceylon.math` | Yes | 8.124s | Parameterized static ObjectArray helper owners. Emit raw static Java owners and preserve checked array results. |
+| `ceylon.numeric` | Yes | 5.690s | Dynamic constructs inside JavaScript-only native bodies. Apply the legacy JVM native-backend gate before unsupported-construct checks. |
+| `ceylon.interop.java` | Yes | 11.369s | Initially blocked by collection; false Object inheritance on interfaces, duplicate checked/binary language identities, lost actual flags and package visibility, Java comprehension bindings, variance/mutation bridge signatures. Match legacy mirror contracts and source-module ownership, preserve source bindings/projections, and emit Java subsignatures/bridges while retaining Ceylon metadata. |
 
-Initial input step (`590991cd`): **1,525 → 1,538 passed (+13)**;
-**1,506 → 1,524 compiled (+18)**; **186 → 186 ran**. Newly compiled cases still
-gated by their original external/runtime harness requirements remain failures,
-with no waivers. The following counts are measured case transitions, with joint
-inputs grouped rather than credited twice.
+Eight added backend behavior tests cover these roots. Separate-library coverage
+also reads a top-level attribute: void.class metadata defaults retain the legacy
+primitive-sentinel contract. Generic source projection retains nested enclosing
+types, and javac's input view retains their enclosing class owners. Existing
+numeric operand-order and recovery-catch tests exposed and verified two repairs.
+The optional ClassFile transform still changes only debug information.
 
-| Input / runner fix | Newly compiled | Newly passing |
-| --- | ---: | ---: |
-| `javax.inject:javax.inject:1` | 2 | 1 |
-| `javax.validation:validation-api:1.1.0.Final` | 1 | 1 |
-| `javax.ws.rs:javax.ws.rs-api:2.0.1` | 1 | 1 |
-| `javax.enterprise:cdi-api:2.0.Alpha4a` + `javax.persistence:persistence-api:1.0.2` (jointly needed) | 3 | 3 |
-| `org.hibernate.javax.persistence:hibernate-jpa-2.1-api:1.0.0.Final` | 3 | 2 |
-| `javax.xml.bind:jaxb-api:2.2.12` | 1 | 0 |
-| `com.thoughtworks.xstream:xstream:1.4.8` + `org.codehaus.jettison:jettison:1.2` | 1 | 0 |
-| Separate `bug4389.a/1` Java fixture | 2 | 1 |
-| Separate `com.ceylon.java8/1` Java fixture | 1 | 1 |
-| Separate `bug1755.mod1/1.0` Ceylon prerequisite | 1 | 1 |
-| Separate `bug2024a/1` Ceylon prerequisite | 1 | 1 |
-| One running-JDK model for historical JDK imports (`testBug1469`) | 1 | 1 |
-| Other 16 API pins and seven prerequisite recipes | 0 | 0 |
-| **Total** | **18** | **13** |
+Seven Fenix-owned CLI manifest programs: **sdk-collection, sdk-buffer, sdk-file,
+sdk-io, sdk-math, sdk-numeric, sdk-interop-java**. They exercise map mutation,
+clone/removal and sorting; Unicode buffers/codecs; normalized paths; in-memory
+I/O; Whole/Decimal arithmetic; numeric functions; and Java/Ceylon list mutation
+through both concrete and interface views. Each runs from class directories and
+executable JARs.
 
-Descriptor-restoration continuation against Task 8b's **1,538** baseline:
+The corpus receives SDK JARs and their transitive dependencies as explicit inputs.
+Five JVM descriptors were restored in 719 cases: issues/module.ceylon,
+interop/sdk/module.ceylon and the bug1712, bug5774 and bug7105 descriptors.
+The audit counts 782 restored inputs in pre-existing stages (newly reached
+stages add eight more). Case-scoped
+source-root recipes retain PackageIssuesTests' original deeper roots, excluding
+its out-of-scope ancestor descriptor. Versions are exact, without substitution.
 
-| Input / runner fix (joint where needed) | Newly compiled | Newly passing |
-| --- | ---: | ---: |
-| Restored `interop/module.ceylon`, scoped API pins and plain-Java carriers | 77 | 85 |
-| Restored `expression/operator/module.ceylon` | 2 | 2 |
-| Restored `bug1339`, `bug1360`, `bug2011`, `bug6624` descriptors | 4 (one each) | 4 (one each) |
-| Restored `issues/bug67xx/dyn/b/module.ceylon` | 1 | 0 |
-| Restored `metamodel/module.ceylon` and its JPA pin | 3 | 3 |
-| Restored `statement/trycatch/module.ceylon` | 5 | 5 |
-| Restored `structure/importIt/module.ceylon` | 2 | 2 |
-| Already explicit module probes: plain-Java carrier omission | 11 | 11 |
-| Package-annotation companion source and carrier omission | 1 | 1 |
-| `bug2024c` overridden source root | 1 | 1 |
-| `importIt/src` overridden root and mutually dependent source batch | 2 | 2 |
-| Legacy `compileImportedPackage` prerequisite batch (seven targets) | 4 | 0 |
-| Incremental duplicate-class input views (`testBug330`, `testBug1495`) | 2 | 2 |
-| **Total newly successful outcomes** | **115** | **118** |
+## Remaining unavailable inputs
 
-Restoring `interop` also exposes one previously compiled, already failing case's
-real type error (`testIopJavaIterableWithoutJavaBase`), so the compiled net gain is
-114. The four newly compiled import-helper cases retain their existing harness
-failure; the other three expose compiler null-pointer failures for Task 10.
-Expectations, classification, must-pass and smoke manifests are unchanged.
+- SDK: collection **1.3.0** and interop.java **1.2.0** are not the copied 1.3.4
+  sources. Other SDK modules and SDK tests remain outside this task.
+- Legacy infrastructure: ceylon.runtime **1.1.1 / 1.3.4-SNAPSHOT**, typechecker
+  **1.1.1 / 1.3.4-SNAPSHOT**, module-resolver **1.2.0 / 1.3.4-SNAPSHOT**,
+  common/model **1.2.0**, JBoss Modules **1.4.4.Final**, XNIO **3.1.0.CR7**,
+  javax.servlet **3.1.0**, and external Vert.x Ceylon modules **3.2.2**.
+- The local EE enabledModule fixture remains blocked by its skipped EE input.
+  com.ceylon.java9/123 is a JPMS fixture requiring module-info/qualified exports.
 
 | Dependency not provisioned | Reason |
 | --- | --- |
@@ -146,85 +152,22 @@ Expectations, classification, must-pass and smoke manifests are unchanged.
 | `com.vaadin:vaadin-themes:8.0.0` | 6,578,680-byte resource bundle used by one case. The three smaller Vaadin JARs are pinned. |
 | `org.springframework.boot:{spring-boot-starter-web,spring-boot-starter-undertow,spring-boot-starter-data-jpa}:1.3.5.RELEASE`; `org.springframework.cloud:spring-cloud-starter-eureka:1.1.2.RELEASE` | Large single-case framework graph: metadata resolution found 148 JARs totaling 51,212,740 bytes by Central HEAD requests; skipped as permitted. PostgreSQL's descriptor pin is provisioned. |
 
-Remaining non-Maven inputs (original versions, no substitutions):
+The 25 direct Java API pins and legacy prerequisite/source-context recipes from
+Task 9 remain explicit and isolated. Task 9's input investigation is preserved in
+git and ignored `build/task9*` audits; no artifact/version substitutions were made.
 
-- SDK: `ceylon.math`, `ceylon.io`, `ceylon.file`, `ceylon.numeric` at
-  `1.3.4-SNAPSHOT`; `ceylon.collection` at `1.3.0` and `1.3.4-SNAPSHOT`;
-  `ceylon.interop.java` at `1.2.0` and `1.3.4-SNAPSHOT` (Task 11/later).
-- Legacy infrastructure: `ceylon.runtime` at `1.1.1`/`1.3.4-SNAPSHOT`,
-  `org.eclipse.ceylon.typechecker` at `1.1.1`/`1.3.4-SNAPSHOT`,
-  `org.eclipse.ceylon.module-resolver` at `1.2.0`/`1.3.4-SNAPSHOT`,
-  `org.eclipse.ceylon.common`/`org.eclipse.ceylon.model` at `1.2.0`,
-  `org.jboss.modules/1.4.4.Final`, `org.jboss.xnio.nio/3.1.0.CR7`, and
-  `javax.servlet/3.1.0`. Repository/launcher inputs and old runtime pins are not
-  replaced with differently named Maven artifacts or the current runtime pins.
-- `io.vertx.ceylon.core/3.2.2`, `io.vertx.ceylon.web/3.2.2`: external Ceylon modules.
-- Local `org.eclipse.ceylon.compiler.java.test.structure.ee.enabledModule/1`:
-  its output is unavailable because its EE API input was skipped.
-- `com.ceylon.java9/123`: legacy JPMS fixture; the current explicit-input reader
-  rejects `module-info.class`, and its harness checks qualified package exports.
-  The separate Java-8 fixture and locally built dynamic-Maven `a/1` fixture are
-  supplied from copied corpus sources, not looked up in Central.
+## Remaining work
 
-The initial Task 9 input step was committed in `590991cd`; descriptor restoration
-follows the approved plain-Java policy. Saved `build/task9/before.{md,tsv}` supplies
-the **1,525** baseline; `build/task9-finish/before.{md,tsv}` records **1,538** after
-Task 8b. Final logs, timings and input audits are in `build/task9-finish/`.
-Exploratory runs that stopped at integration failures are not final validation.
-
-## Task 7 test changes against pre-switch
-
-Counts are JUnit methods; renames count as updates. Resource observers and corpus
-cases are counted separately.
-
-| Category | Deleted | Updated | Added |
-| --- | ---: | ---: | ---: |
-| Valid-program admission/rejection checks | 73 | — | — |
-| Scalar IR, private layouts and exclusive seams | 43 | — | — |
-| JVM behavior/diagnostics: retain execution, remove private observations and migrate historical oracles | — | 165 | — |
-| Existing transformer tests moved to the single API | — | 17 | — |
-| CLI programs delegated to the maintained acceptance manifest | — | 100 | — |
-| CLI input, runtime and observer checks | — | 10 | — |
-| JVM backend regressions | — | — | 14 |
-| CLI required runtime and named source modules | — | — | 2 |
-| **Total** | **116** | **292** | **16** |
-
-The original **73** failures are all resolved: **49** retained tests now pass
-(25 JVM, 24 CLI), **24** obsolete JVM admission/layout tests were deleted.
-At the switch/follow-up, **14** tests classified as backend bugs were repaired:
-Java-JAR default-module ownership **8**, Java owner captures **2**, comprehension
-helpers **2**, Byte formatting **1**, method-local generic bounds **1**.
-Four later existing-test failures were also repaired: String constant limits **2**,
-applied static callable results **1**, codegen warning publication **1**. Thus
-**18 existing tests** needed real backend fixes (a subset of updated tests).
-Seven further root fixes cover comparison width, boxed membership, applied static
-callable results, String constant limits, codegen warnings, CLI runtime inputs and
-module descriptor forwarding: **12** root-fix commits in 7b. Other later failures
-needed historical runtime/diagnostic oracle migrations or obsolete-test deletion.
-
-Five approved ABI observer files migrated. **22** obsolete private-layout Java
-observers and the scalar-only checked-pipeline fixture were deleted. All **118**
-CLI manifest programs remain; their old backend comparison and selection are gone.
-Runtime effect checks now follow historical first-pull/RHS-first assignment and
-native assertion behavior. Float numeric/absence oracles are preserved using an
-explicit advertised-Nothing check and the authentic native minimum's List path.
-
-## Size and remaining work
-
-Committed-tree diff against `pre-switch` (rename-aware): **20,297 production Java
-lines deleted**, **19,435 net removed**. Across all tracked files: **42,022 lines
-deleted**, **38,271 net removed**. Counts include removed tests/resources/documentation.
-
-**394 / 2,050** corpus expectations remain unmet outside must-pass; these are
-Phase 3 work, not normal-test failures. Language implementation source compilation
-remains **0**; pinned binaries supply it. The historical runtime's general-Iterable
-`Float.min` uses `Math.max`; its List path implements minimum. The fixture retains
-its numeric oracle through that path; runtime/API changes remain out of scope.
+**235 / 2,050** corpus expectations remain unmet outside must-pass.
+Task 10 resumes growth of the legacy corpus pass rate, prioritizing generic root
+causes in interop, structure, expression and statement. Compiling ceylon.language
+from source remains Phase 4; the original API/sources and three runtime pins are
+unchanged. The historical runtime's general-Iterable Float.min uses Math.max;
+the maintained acceptance fixture retains its numeric oracle via the List path.
 
 ## Recent
 
-- 2026-12-05: Locked all 1,656 Task 9 passes in must-pass (+760); test, corpus and 118 CLI programs green in sequential baseline runs. Task 11 next, before Task 10.
-- 2026-12-05: Completed Task 9: explicit pinned inputs, legacy prerequisites/source roots, available JVM descriptors and plain-Java import carriers; annotated illegal-name import carriers remain a Phase 4 limitation. Task 10 next.
-- 2026-12-05: Completed only Task 8b: local debug tables, synthetic LetExpr/rethrow helpers and a passing JDI breakpoint/local test; all three checks green, corpus outcomes unchanged.
-- 2026-12-05: Completed Task 8 Ceylon stack trace mapping for top-level functions, methods, callables and LetExpr helpers in classes/JARs; removed D1; Task 9 next.
-- 2026-12-04: Completed the sole-backend switch, generic root fixes, behavior-test migration, ordinary CLI acceptance and verified usage docs; Phase 2 complete, Phase 3 next.
+- 2026-12-05: Completed Task 11: seven copied SDK modules, seven CLI consumers, five restored descriptors; corpus 1,656 → 1,815 (+159), all 1,815 locked; test/corpus/125 CLI programs green sequentially. Task 10 next.
+- 2026-12-05: Locked all 1,656 approved Task 9 passes in must-pass (+760); baseline test, corpus and 118 CLI programs green sequentially (`19365fdb`).
+- 2026-12-05: Completed Task 9 explicit inputs and available JVM descriptors; annotated illegal-name import carriers remain a Phase 4 limitation.
+- 2026-12-05: Completed Tasks 8/8b Ceylon stack traces, debugger locals and synthetic debug helpers; all checks green.

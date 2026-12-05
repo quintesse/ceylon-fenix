@@ -13,6 +13,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.net.URI;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import javax.tools.*;
@@ -45,6 +49,12 @@ final class IsolatedJavac {
     static boolean compile(List<Path> sources, Path classes, List<Path> classPath,
             DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
             Function<StandardJavaFileManager, JavaFileManager> decorate) throws IOException {
+        return compile(sources, classes, classPath, diagnostics, writer, decorate, null);
+    }
+
+    static boolean compile(List<Path> sources, Path classes, List<Path> classPath,
+            DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
+            Function<StandardJavaFileManager, JavaFileManager> decorate, Map<String, byte[]> output) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         try (var phase = CompilerPhase.start("javac");
@@ -54,7 +64,25 @@ final class IsolatedJavac {
             manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
             manager.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
             manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
-            return compiler.getTask(writer, decorate.apply(manager), diagnostics,
+            JavaFileManager view = decorate.apply(manager);
+            if (output != null) view = new ForwardingJavaFileManager<JavaFileManager>(view) {
+                @Override public JavaFileObject getJavaFileForOutput(Location location, String name,
+                        JavaFileObject.Kind kind, FileObject sibling) throws IOException {
+                    if (location != StandardLocation.CLASS_OUTPUT || kind != JavaFileObject.Kind.CLASS)
+                        return super.getJavaFileForOutput(location, name, kind, sibling);
+                    String entry = name.replace('.', '/') + ".class";
+                    return new SimpleJavaFileObject(URI.create("memory:///" + entry), kind) {
+                        @Override public OutputStream openOutputStream() {
+                            return new ByteArrayOutputStream() {
+                                @Override public void close() throws IOException {
+                                    super.close(); output.put(entry, toByteArray());
+                                }
+                            };
+                        }
+                    };
+                }
+            };
+            return compiler.getTask(writer, view, diagnostics,
                     OPTIONS, null, manager.getJavaFileObjectsFromPaths(sources)).call();
         }
     }

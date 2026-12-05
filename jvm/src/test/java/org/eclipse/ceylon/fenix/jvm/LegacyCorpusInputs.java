@@ -14,26 +14,42 @@ final class LegacyCorpusInputs {
     record Descriptor(String path, ModuleIdentity identity, List<ModuleIdentity> imports, boolean jvm) {}
     record Recipe(String root, String stages, String javaName, String javaVersion, String origin) {}
     record Stage(String files, int expectation, ModuleIdentity javaModule) {}
-    record SourceContext(String path, List<String> companions, String sourceRoot, String origin) {}
+    record SourceContext(String path, List<String> companions, String sourceRoot, String origin, String casePrefix) {
+        SourceContext(String path, List<String> companions, String sourceRoot, String origin) {
+            this(path, companions, sourceRoot, origin, "");
+        }
+    }
     final Map<ModuleIdentity, Path> libraries;
     final List<Recipe> recipes;
     final List<SourceContext> contexts;
+    final Map<ModuleIdentity, List<ModuleIdentity>> libraryImports;
 
     LegacyCorpusInputs(Map<ModuleIdentity, Path> libraries, List<Recipe> recipes) {
         this(libraries, recipes, List.of());
     }
     LegacyCorpusInputs(Map<ModuleIdentity, Path> libraries, List<Recipe> recipes, List<SourceContext> contexts) {
+        this(libraries, recipes, contexts, Map.of());
+    }
+    LegacyCorpusInputs(Map<ModuleIdentity, Path> libraries, List<Recipe> recipes, List<SourceContext> contexts,
+                       Map<ModuleIdentity, List<ModuleIdentity>> libraryImports) {
         this.libraries = Map.copyOf(libraries); this.recipes = List.copyOf(recipes);
         this.contexts = List.copyOf(contexts);
+        this.libraryImports = Map.copyOf(libraryImports);
     }
     static LegacyCorpusInputs configured() throws IOException {
         var libraries = new LinkedHashMap<ModuleIdentity, Path>();
-        String manifest = System.getProperty("fenix.corpus.inputs");
-        if (manifest != null) for (String line : Files.readAllLines(Path.of(manifest))) {
-            String[] fields = line.split("\t", -1);
-            if (fields.length != 3 || !Files.isRegularFile(Path.of(fields[2]))) throw new IOException("Invalid corpus library: " + line);
-            if (libraries.put(new ModuleIdentity(fields[0], fields[1]), Path.of(fields[2])) != null)
-                throw new IOException("Duplicate corpus library: " + line);
+        var imports = new HashMap<ModuleIdentity, List<ModuleIdentity>>();
+        for (String property : List.of("fenix.corpus.inputs", "fenix.corpus.sdkInputs")) {
+            String manifest = System.getProperty(property);
+            if (manifest != null) for (String line : Files.readAllLines(Path.of(manifest))) {
+                String[] fields = line.split("\t", -1);
+                if ((fields.length != 3 && fields.length != 4) || !Files.isRegularFile(Path.of(fields[2]))) throw new IOException("Invalid corpus library: " + line);
+                var identity = new ModuleIdentity(fields[0], fields[1]);
+                if (libraries.put(identity, Path.of(fields[2])) != null)
+                    throw new IOException("Duplicate corpus library: " + line);
+                if (fields.length == 4) imports.put(identity, fields[3].isEmpty() ? List.of()
+                        : Arrays.stream(fields[3].split(",")).map(name -> new ModuleIdentity(name, fields[1])).toList());
+            }
         }
         var recipes = new ArrayList<Recipe>();
         for (String line : Files.readAllLines(LegacyCorpusRunner.INPUT.resolve("prerequisites.tsv"))) {
@@ -46,10 +62,14 @@ final class LegacyCorpusInputs {
         for (String line : Files.readAllLines(LegacyCorpusRunner.INPUT.resolve("source-context.tsv"))) {
             if (line.startsWith("#") || line.isBlank()) continue;
             String[] f = line.split("\t", -1);
-            if (f.length != 4) throw new IOException("Invalid corpus source context: " + line);
-            contexts.add(new SourceContext(f[0], f[1].isEmpty() ? List.of() : List.of(f[1].split(",")), f[2], f[3]));
+            if (f.length != 4 && f.length != 5) throw new IOException("Invalid corpus source context: " + line);
+            contexts.add(new SourceContext(f[0], f[1].isEmpty() ? List.of() : List.of(f[1].split(",")), f[2], f[3], f.length == 5 ? f[4] : ""));
         }
-        return new LegacyCorpusInputs(libraries, recipes, contexts);
+        return new LegacyCorpusInputs(libraries, recipes, contexts, imports);
+    }
+    LegacyCorpusInputs forCase(LegacyCorpusRunner.Case c) {
+        return new LegacyCorpusInputs(libraries, recipes, contexts.stream()
+                .filter(context -> context.casePrefix.isEmpty() || c.id().startsWith(context.casePrefix)).toList(), libraryImports);
     }
     List<Stage> stages(LegacyCorpusRunner.Case c) {
         var result = new ArrayList<Stage>();
@@ -152,13 +172,23 @@ final class LegacyCorpusInputs {
     JavaDependencyInputs dependencies(Path root, Collection<String> files, List<Path> previous,
                                       Map<Path, ModuleIdentity> previousModules) throws IOException {
         var paths = new ArrayList<>(previous); var identities = new HashMap<>(previousModules);
+        var pending = new ArrayDeque<ModuleIdentity>();
         for (String file : files) {
             var descriptor = sourceDescriptor(root, file);
             if (descriptor == null) continue;
-            for (var imported : descriptor.imports) {
-                Path jar = libraries.get(imported);
-                if (jar != null && !paths.contains(jar)) { paths.add(jar); identities.put(jar, imported); }
+            pending.addAll(descriptor.imports);
+        }
+        var seen = new HashSet<ModuleIdentity>();
+        while (!pending.isEmpty()) {
+            var imported = pending.remove();
+            if (!seen.add(imported)) continue;
+            Path jar = libraries.get(imported);
+            if (jar != null && !paths.contains(jar)) {
+                paths.add(jar);
+                // Ceylon JARs advertise their own metadata; the identity override is for Java APIs.
+                if (!libraryImports.containsKey(imported)) identities.put(jar, imported);
             }
+            pending.addAll(libraryImports.getOrDefault(imported, List.of()));
         }
         return new JavaDependencyInputs(paths, identities);
     }

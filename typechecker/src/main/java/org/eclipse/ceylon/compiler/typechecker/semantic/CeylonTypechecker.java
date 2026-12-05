@@ -113,6 +113,11 @@ public final class CeylonTypechecker {
     private static void preflight(CheckedUnit unit, SemanticDiagnostics diagnostics) {
         SemanticPipeline.visit(unit.compilationUnit(), new Visitor() {
             @Override public void visitAny(Node node) {
+                // Fenix: match the legacy JVM UnsupportedVisitor's native-backend gate.
+                if (node instanceof Tree.Declaration declaration) {
+                    var backends = TreeUtil.getNativeBackend(declaration.getAnnotationList(), null);
+                    if (!backends.none() && !backends.header() && !backends.supports(Backend.Java)) return;
+                }
                 if (node instanceof Tree.Dynamic || node instanceof Tree.DynamicModifier || node instanceof Tree.DynamicStatement)
                     diagnostics.unsupported(unit.sourceName(), node, "Dynamic constructs are not supported");
                 super.visitAny(node);

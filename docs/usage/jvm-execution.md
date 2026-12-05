@@ -149,6 +149,33 @@ helpers and runtime metamodel integration. Passing typechecking alone does not
 guarantee successful JVM generation. See [STATUS](../../STATUS.md) for measured
 coverage. The compiler does not yet build `ceylon.language` from source.
 
+## Selected SDK libraries
+
+Build the copied 1.3.4 SDK sources as ordinary local JARs:
+
+```powershell
+.\gradlew.bat :jvm:sdkModules --offline
+```
+
+This compiles `ceylon.collection`, `ceylon.buffer`, `ceylon.file`, `ceylon.io`,
+`ceylon.math`, `ceylon.numeric` and `ceylon.interop.java`, in dependency order.
+The sources are under `jvm/src/test/resources/sdk-source`; normal builds never
+read an SDK checkout. The task uses the pinned runtime and the running JDK,
+including stock javac for interop.java's Java helpers. It runs no SDK test suites.
+
+Outputs are `jvm/build/sdk/<module>/<module>.jar`. Pass the required JARs and
+their SDK dependencies through repeated `--java-dependency` arguments, at
+compile time and on the runtime classpath. `jvm/build/sdk/inputs.tsv` records
+the exact local files, versions and direct SDK dependencies; the runners add
+their transitive closure explicitly. This is a build fixture manifest. Corpus and CLI acceptance tasks build these
+inputs automatically. Requests for collection 1.3.0 or interop.java 1.2.0 are
+not substituted with these 1.3.4 artifacts.
+
+Library compilation captures stock javac output directly into the JAR, retaining
+case-distinct public owners such as file's `parseUri` and `parseURI` even on
+Windows. Generated Java remains plain Java; the optional ClassFile transform
+still changes only debug information.
+
 ## Diagnostics and API
 
 The CLI writes source diagnostics to stderr as

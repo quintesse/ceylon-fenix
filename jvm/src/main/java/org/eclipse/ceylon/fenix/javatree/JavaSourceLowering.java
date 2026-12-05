@@ -138,6 +138,25 @@ public final class JavaSourceLowering {
         Name caught = fresh(names, used, "$fenix$caught$");
         boolean needed = false;
         for (var member : declaration.defs) {
+            // Ceylon permits catching a checked Java exception even when a Ceylon
+            // call does not advertise Java throws. Dispatch in source order without
+            // imposing javac's checked-catch reachability rule.
+            scan(member, tree -> {
+                if (!(tree instanceof JCTry attempt) || attempt.catchers.isEmpty()) return;
+                Name dispatch = fresh(names, used, "$fenix$catch$");
+                JCStatement next = make.Throw(make.Apply(List.nil(), make.Ident(helper), List.of(make.Ident(dispatch))));
+                var catches = new java.util.ArrayList<JCCatch>();
+                for (var catcher : attempt.catchers) catches.add(catcher);
+                for (int i = catches.size() - 1; i >= 0; i--) {
+                    var catcher = catches.get(i);
+                    var binding = TreeCopier.copy(catcher.param);
+                    binding.init = make.TypeCast(binding.vartype, make.Ident(dispatch));
+                    var body = make.Block(0, catcher.body.stats.prepend(binding));
+                    next = make.If(make.TypeTest(make.Ident(dispatch), catcher.param.vartype), body, next);
+                }
+                var parameter = make.VarDef(make.Modifiers(Flags.FINAL), dispatch, make.qualified("java.lang.Throwable"), null);
+                attempt.catchers = List.of(make.Catch(parameter, make.Block(0, List.of(next))));
+            });
             if (member instanceof JCMethodDecl method && method.body != null && method.body.stats.nonEmpty()) {
                 // JDK 25 permits a constructor prologue, but delegation cannot be inside a try.
                 var prefix = new ListBuffer<JCStatement>();

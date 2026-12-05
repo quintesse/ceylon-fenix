@@ -1,5 +1,11 @@
 # Legacy source provenance
 
+## Selected SDK consumers (Task 11)
+
+| Original path / group | SDK revision | Adaptation |
+| --- | --- | --- |
+| `ceylon-sdk/source/ceylon/{collection,buffer,file,io,math,numeric,interop/java}/**` (175 Ceylon files, 11 Java helpers) | `e19b70e4d747426d7c657440f657937fc362dc73` | Byte-identical source fixtures under `jvm/src/test/resources/sdk-source`; preserve original headers. Module descriptors declare `1.3.4-SNAPSHOT`; their implicit language import uses Fenix's pinned 1.3.4 language graph. Compile with the dedicated `:jvm:sdkModules` task, explicit preceding SDK outputs and JDK inputs. No SDK tests, third-party libraries, sibling-checkout reads or binary SDK artifacts. The checkout's old `build.properties` says `1.3.3-SNAPSHOT`; it is not an input and does not override the module descriptors. |
+
 ## Legacy compiler corpus (Task 5)
 
 | Original path / group | Legacy revision | Adaptation |
@@ -64,6 +70,15 @@ Task 6 round 2 compiled-model imports at revision `060c4faecbcf0f334565832354683
 | `model/src/org/eclipse/ceylon/model/loader/model/LazyPackage.java` | Unchanged source/binary package lookup and metadata completion. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/AnnotationLoader.java` | Unchanged annotation-constructor and Java annotation proxy decoder. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/CeylonModelLoader.java` (`setupSourceFileObjects`) | Port source declaration/descriptor registration into ClassFileModelInputs using the existing SourceDeclarationVisitor and Naming rules, so explicit sources take precedence over earlier classfiles. |
+
+Task 11 adaptations at the same legacy revision:
+
+| Original path / group | Adaptation |
+| --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{AbstractTransformer,CeylonTransformer,ExpressionTransformer}.java` | Retain checked getter/array/sequence helper results and primitive JVM kinds, select raw static value-type owners, cast covariant iterable spreads at the invariant runtime constructor, and preserve Java iterator binding names and wildcard element projections. Original transformer decisions remain; these adapt them to stock Java syntax. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/AnnotationLoader.java` | Decode the authenticated runtime's annotation-constructor metadata onto existing checked language Functions as well as binary LazyFunctions, retaining declaration identity and using the supplied method's declaring class for default arguments. |
+| `model/src/org/eclipse/ceylon/model/loader/impl/reflect/mirror/{ReflectionClass,ReflectionType}.java` (mirror contracts) | ClassFileMirrors projects interfaces without an Object superclass and treats void.class annotation sentinels as primitive, matching the legacy reflection mirror contracts. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/UnsupportedVisitor.java` (native-backend gate) | Apply the JVM backend selection gate in CeylonTypechecker preflight so JavaScript-only dynamic bodies are not diagnosed as JVM constructs. |
 
 Fenix-owned ClassFileMirrors and ClassFileModelInputs connect the legacy loader to
 JDK 25 ClassFile data from explicit dependencies, the authenticated runtime snapshot

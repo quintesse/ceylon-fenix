@@ -156,6 +156,9 @@ final class ClassFileMirrors {
                     .map(i -> (ClassMirror)find(i.innerClass().asInternalName().replace('/', '.'))).filter(Objects::nonNull).toList();
         }
         public TypeMirror getSuperclass() {
+            // Match Class.getGenericSuperclass()/javac: an interface's classfile
+            // super_class=Object is a JVM encoding detail, not model ancestry.
+            if (isInterface()) return null;
             if (signature != null) return type(signature.superclassSignature(), variables());
             return model.superclass().map(c -> type(Signature.of(c.asSymbol()), variables())).orElse(null);
         }
@@ -276,7 +279,9 @@ final class ClassFileMirrors {
         public TypeMirror getQualifyingType() { return signature instanceof Signature.ClassTypeSig c ? c.outerType().map(s -> type(s, variables)).orElse(null) : null; }
         public List<TypeMirror> getTypeArguments() { return signature instanceof Signature.ClassTypeSig c ? c.typeArgs().stream().map(a -> argument(a, variables)).toList() : List.of(); }
         public TypeMirror getComponentType() { return signature instanceof Signature.ArrayTypeSig a ? type(a.componentSignature(), variables) : null; }
-        public boolean isPrimitive() { return getKind().isPrimitive(); }
+        // ReflectionType includes void.class: metadata uses it as the absent
+        // getter/setter class sentinel rather than as a declared reference type.
+        public boolean isPrimitive() { return getKind() == TypeKind.VOID || getKind().isPrimitive(); }
         public boolean isRaw() { return getKind() == TypeKind.DECLARED && getTypeArguments().isEmpty() && getDeclaredClass() != null && !getDeclaredClass().getTypeParameters().isEmpty(); }
         public TypeMirror getUpperBound() { return wildcard instanceof Signature.TypeArg.Bounded b && b.wildcardIndicator() == Signature.TypeArg.Bounded.WildcardIndicator.EXTENDS ? type(b.boundType(), variables) : null; }
         public TypeMirror getLowerBound() { return wildcard instanceof Signature.TypeArg.Bounded b && b.wildcardIndicator() == Signature.TypeArg.Bounded.WildcardIndicator.SUPER ? type(b.boundType(), variables) : null; }

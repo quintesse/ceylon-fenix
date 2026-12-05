@@ -401,6 +401,11 @@ public class ExpressionTransformer extends AbstractTransformer {
         boolean primitive = boxingStrategy == BoxingStrategy.UNBOXED
                 || boxingStrategy == BoxingStrategy.INDIFFERENT && CodegenUtil.isUnBoxed(expr);
         JCExpression syntaxType = makeJavaType(resultType, primitive ? 0 : JT_NO_PRIMITIVES);
+        // Fenix: a boxed expected supertype does not change an unboxed operand's JVM kind.
+        if (primitive && !(syntaxType instanceof JCTree.JCPrimitiveTypeTree)) {
+            JCExpression actualType = makeJavaType(expr.getTypeModel(), 0);
+            if (actualType instanceof JCTree.JCPrimitiveTypeTree) syntaxType = actualType;
+        }
         result.checkedType(syntaxType);
         if (result instanceof JCTree.LetExpr let) let.withResultType(syntaxType);
 
@@ -4399,7 +4404,8 @@ public class ExpressionTransformer extends AbstractTransformer {
             callBuilder.invoke(make().Select(TreeTools.typeName(make(), syms().ceylonUtilType),
                                              names().fromString("apply")));
         } else if (invocation.isOnValueType()) {
-            JCExpression primTypeExpr = makeJavaType(invocation.getQmePrimary().getTypeModel(), JT_NO_PRIMITIVES | JT_VALUE_TYPE);
+            // Fenix: static value-type helpers need a raw Java owner, never Owner<T>.method.
+            JCExpression primTypeExpr = makeJavaType(invocation.getQmePrimary().getTypeModel(), JT_NO_PRIMITIVES | JT_VALUE_TYPE | JT_RAW);
             callBuilder.invoke(naming.makeQuotedQualIdent(primTypeExpr, transformedPrimary.selector));
 
         } else {
@@ -5347,6 +5353,9 @@ public class ExpressionTransformer extends AbstractTransformer {
             // Do we *statically* know the result must be a Sequence 
             final boolean primaryIsSequence = typeFact().isNonemptyIterableType(expr.getPrimary().getTypeModel());
             Type returnElementType = expr.getTarget().getType();
+            // Fenix: sequence() returns Sequential in Java; the nonempty cast stays outside the helper.
+            result.checkedType(makeJavaType(typeFact().getSequentialType(returnElementType)));
+            if (spread instanceof JCTree.LetExpr let) let.withResultType(result.checkedType());
             if(primaryIsSequence){
                 int flags = EXPR_DOWN_CAST;
                 spread = applyErasureAndBoxing(spread, 
@@ -5965,7 +5974,8 @@ public class ExpressionTransformer extends AbstractTransformer {
                         && (CodegenUtil.isUnBoxed(qmePrimary) || javaArray)
                         // Java arrays length property does not go via value types
                         && !(javaArray && ("length".equals(selector) || "hashCode".equals(selector)))) {
-                    JCExpression primTypeExpr = makeJavaType(qmePrimary.getTypeModel(), JT_NO_PRIMITIVES | JT_VALUE_TYPE);
+                    // Fenix: static value-type helpers need a raw Java owner.
+                    JCExpression primTypeExpr = makeJavaType(qmePrimary.getTypeModel(), JT_NO_PRIMITIVES | JT_VALUE_TYPE | JT_RAW);
                     result = makeQualIdent(primTypeExpr, selector);
                     result = make().Apply(List.<JCTree.JCExpression>nil(),
                             result,
@@ -7056,8 +7066,13 @@ public class ExpressionTransformer extends AbstractTransformer {
         JAVA_ITERABLE {
             @Override
             JCExpression makeIteratorType(ExpressionTransformer gen, Type iterType) {
-                return gen.makeJavaType(gen.typeFact().getJavaIteratorType(
+                JCExpression type = gen.makeJavaType(gen.typeFact().getJavaIteratorType(
                         gen.typeFact().getJavaIteratedType(iterType)));
+                // Fenix: preserve a Java Iterable's covariant element projection when reading its iterator.
+                if (type instanceof JCTree.JCTypeApply application && !(application.arguments.head instanceof JCTree.JCWildcard))
+                    application.arguments = List.of(gen.make().Wildcard(gen.make().TypeBoundKind(
+                            org.eclipse.ceylon.fenix.javatree.BoundKind.EXTENDS), application.arguments.head));
+                return type;
             }
 
             @Override
@@ -7090,7 +7105,8 @@ public class ExpressionTransformer extends AbstractTransformer {
                                 gen.make().Block(0, innerBody.toList()),
                                 gen.make().Block(0,
                                         List.<JCStatement>of(
-                                                gen.make().Exec(gen.make().Assign(itemVar.makeIdent(),
+                                                // Fenix: itemVar names the context method; the field keeps the source binding.
+                                                gen.make().Exec(gen.make().Assign(gen.naming.synthetic(forIterator).makeIdent(),
                                                         nextInvocation)),
                                                 gen.make().Return(gen.makeBoolean(true))))));
                 return contextBody;
@@ -7185,7 +7201,8 @@ public class ExpressionTransformer extends AbstractTransformer {
                                 gen.make().Block(0, innerBody.toList()),
                                 gen.make().Block(0,
                                         List.<JCStatement>of(
-                                                gen.make().Exec(gen.make().Assign(itemVar.makeIdent(),
+                                                // Fenix: itemVar names the context method; the field keeps the source binding.
+                                                gen.make().Exec(gen.make().Assign(gen.naming.synthetic(forIterator).makeIdent(),
                                                 indexed)),
                                                 gen.make().Return(gen.makeBoolean(true))))));
                 return contextBody;
