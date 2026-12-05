@@ -48,6 +48,32 @@ public final class JavaSourceLowering {
                 for (int j = i + 1; j < stats.size(); j++)
                     stats.set(j, (JCStatement) castCellReads(stats.get(j), cell.name, target.name, originalType, false));
             }
+            // Legacy singleton constructors put their empty capture boxes before
+            // the local class too, with allocation already after the class. A
+            // captured variable may also precede the class that types its value.
+            for (int i = 0; i < stats.size(); i++) {
+                if (!(stats.get(i) instanceof JCVariableDecl cell)
+                        || !(cell.vartype instanceof JCTypeApply application)
+                        || application.arguments.size() != 1
+                        || !new JavaPrinter().print(application.clazz)
+                            .equals("org.eclipse.ceylon.compiler.java.language.VariableBox")) continue;
+                JCExpression valueType = application.arguments.head;
+                JCExpression nominal = valueType instanceof JCTypeApply applied ? applied.clazz : valueType;
+                if (!(nominal instanceof JCIdent typeName)) continue;
+                int declaration = -1;
+                for (int j = i + 1; j < stats.size(); j++) {
+                    if (stats.get(j) instanceof JCClassDecl local && local.name.equals(typeName.name)) {
+                        declaration = j;
+                        break;
+                    }
+                }
+                if (declaration < 0) continue;
+                application.arguments = List.of(new TreeMaker().qualified("java.lang.Object"));
+                if (cell.init instanceof JCNewClass constructor) constructor.clazz = TreeCopier.copy(application);
+                for (int j = declaration; j < stats.size(); j++)
+                    stats.set(j, (JCStatement) castCellReads(stats.get(j), cell.name,
+                            new Names().fromString("ref"), valueType, false));
+            }
             block.stats = List.from(stats);
         }
         for (Field field : tree.getClass().getFields()) {
@@ -62,7 +88,7 @@ public final class JavaSourceLowering {
 
     private static JCTree castCellReads(JCTree tree, Name cell, Name member, JCExpression type, boolean target) {
         if (tree == null) return null;
-        if (!target && tree instanceof JCFieldAccess access && access.name.equals(member)
+        if (!target && tree instanceof JCFieldAccess access && access.name.contentEquals(member)
                 && access.selected instanceof JCIdent id && id.name.equals(cell))
             return new TreeMaker().TypeCast(TreeCopier.copy(type), access);
         for (Field field : tree.getClass().getFields()) {

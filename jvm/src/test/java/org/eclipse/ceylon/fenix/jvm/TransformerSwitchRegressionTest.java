@@ -90,6 +90,27 @@ class TransformerSwitchRegressionTest {
                 """, "first\nright\nleft\n3\n9\n");
     }
 
+    @Test void localSingletonCellsPreserveIdentityMutationAndAllocationOrder() throws Exception {
+        run("""
+                void inspect(Integer start) {
+                    variable Local? saved = null;
+                    class Local {
+                        shared Integer number;
+                        shared new first { print("first"); number=start; }
+                        shared new second { print("second"); number=start+1; }
+                        shared Local same => first;
+                        shared Boolean stored => if (exists current=saved) then current===this else false;
+                    }
+                    saved=Local.first;
+                    print(Local.first.same===Local.first); print(Local.first.stored);
+                    print(Local.second.number); if (exists current=saved) {print(current.number);}
+                    saved=Local.second;
+                    print(Local.first.stored); print(Local.second.stored);
+                }
+                shared void run(){inspect(4);inspect(8);}
+                """, "first\nsecond\ntrue\ntrue\n5\n4\nfalse\ntrue\nfirst\nsecond\ntrue\ntrue\n9\n8\nfalse\ntrue\n");
+    }
+
     @Test void whileContinueInsideOptimizedRangeTargetsTheWhile() throws Exception {
         var java = new JavaInteropCompilerTest(); java.temp=temp;
         Path dependency=temp.resolve("reads");
