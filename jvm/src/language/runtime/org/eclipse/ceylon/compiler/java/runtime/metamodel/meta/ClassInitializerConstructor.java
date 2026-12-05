@@ -186,7 +186,9 @@ public class ClassInitializerConstructor<Type, Arguments extends Sequential<? ex
     }
 
     @Override
-    public ClassModel<?,?> getType() {
+    // Fenix: preserve the pinned Ceylon getter type before erasing the incompatible Java return.
+    @org.eclipse.ceylon.compiler.java.metadata.TypeInfo("ceylon.language.meta.model::ClassModel<ceylon.language::Object,ceylon.language::Sequential<ceylon.language::Object>>")
+    public ClassModel getType() {
         return clazz;
     }
 

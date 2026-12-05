@@ -5,10 +5,10 @@
 | Original path / group | Legacy revision | Adaptation |
 | --- | --- | --- |
 | `language/src/**/*.ceylon` (230 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Byte-identical copies under `jvm/src/language/src`; all declarations supply bootstrap models, with the original 25-file native swap list selecting 205 files for emission. |
-| `language/runtime/**/*.java` (163 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copies under `jvm/src/language/runtime`, compiled together with generated Java. Only the eight primitive-array wrappers replace `javax.annotation.Generated` with `javax.annotation.processing.Generated`, each marked `// Fenix:`. No reflective-access adaptations. |
+| `language/runtime/**/*.java` (163 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copies under `jvm/src/language/runtime`, compiled together with generated Java. Only the eight primitive-array wrappers replace `javax.annotation.Generated` with `javax.annotation.processing.Generated`, each marked `// Fenix:`. No reflective-access adaptations. Further native adaptation is listed separately below. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/AbstractTransformer.java` (`simpleAnnotationModels`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Restore the legacy bootstrap option through an invocation-local Context key shared by every transformer; compact annotation metadata is enabled only for the language bootstrap. |
-
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{Naming,AbstractTransformer,ClassTransformer}.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Scoped Java aliases for inherited method type parameters that collide with enclosing type parameters; preserve model identities and metadata names while printing stock Java source. |
+| `language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/meta/ClassInitializerConstructor.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` erase only `getType(): ClassModel<?,?>` to raw `ClassModel`; add its previously absent `@TypeInfo("ceylon.language.meta.model::ClassModel<ceylon.language::Object,ceylon.language::Sequential<ceylon.language::Object>>")`, exported from the pinned loaded getter model by `:jvm:modelMemberMetadata`. Ancestry, type-parameter bounds, bodies and all existing metadata unchanged. Full class model comparison: zero differences. |
 
 ## Selected SDK consumers (Task 11)
 

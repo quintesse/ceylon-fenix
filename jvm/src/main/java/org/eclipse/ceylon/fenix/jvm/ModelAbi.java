@@ -202,6 +202,20 @@ public final class ModelAbi {
         Files.write(path, values.entrySet().stream().map(e -> e.getKey() + "\t" + escape(e.getValue())).toList());
     }
     public static void main(String[] args) throws Exception {
+        if (args.length == 7 && args[0].equals("--member-metadata")) {
+            try (var session = new Session(Path.of(args[1]), List.of(Path.of(args[2]), Path.of(args[3])))) {
+                var owner = (TypeDeclaration) session.classDeclaration(args[4]);
+                var members = owner.getMembers().stream().filter(d -> d.getName().equals(args[5])).toList();
+                if (members.size() != 1 || !(members.getFirst() instanceof TypedDeclaration member))
+                    throw new IllegalArgumentException("Expected exactly one typed member: " + args[4] + "." + args[5]);
+                String annotation = "@org.eclipse.ceylon.compiler.java.metadata.TypeInfo(\""
+                        + metadataType(member.getType()).replace("\\", "\\\\").replace("\"", "\\\"") + "\")";
+                Files.writeString(Path.of(args[6]), "// Derived through the Fenix ClassFile loader from "
+                        + Path.of(args[1]).toAbsolutePath() + "\n// " + args[4] + "." + args[5] + "\n" + annotation + "\n");
+                System.out.println(annotation);
+            }
+            return;
+        }
         if (args.length != 5) throw new IllegalArgumentException("ModelAbi before.jar after.jar common.jar model.jar report-directory");
         Path output = Files.createDirectories(Path.of(args[4]));
         var support = List.of(Path.of(args[2]), Path.of(args[3]));
