@@ -56,7 +56,7 @@ properties (method and javac bridge). The inventory lists 16 erased sites and on
 necessary self-bound variance projection. Existing annotations preserve the source
 model at generated sites; only the one native getter needed an annotation addition.
 
-The following **671** properties are excluded only with the recorded bytecode evidence:
+The following **676** properties are excluded only with the recorded bytecode evidence:
 
 - **510 interface covariance-bridge properties**: new `ACC_BRIDGE | ACC_SYNTHETIC`
   methods in interfaces with code, each forwarding to exactly one narrower
@@ -74,8 +74,14 @@ The following **671** properties are excluded only with the recorded bytecode ev
 - **15 nestmate-access-token properties**: three removed empty synthetic token
   classes. Each appeared only as the extra argument of a synthetic constructor
   accessor; the candidate has the original private constructor plus NestHost.
-  The evidence names each accessor and replacement. `Array$7` is deliberately
-  **not** waived by this proof and remains in the unexplained count.
+  The evidence names each accessor and replacement.
+
+- **5 private-enum switch-helper properties**: removed `Array$7` holds a single
+  synthetic `$SwitchMap$...` field and its initializer. Every former user now
+  invokes `Array$ArrayType.ordinal()` followed by a direct switch; the private
+  enum's fields and constructor descriptors match. `Array.java` itself remains
+  byte-identical to the imported source. The evidence records all former users;
+  the before/after javap dumps are `build/task13/array-{before,after}-javap.txt`.
 
 Separately, **932 matched class-file version differences** (51.0 → 69.0) are
 listed in `class-versions.tsv`; versions are outside JarAbi's original inventory

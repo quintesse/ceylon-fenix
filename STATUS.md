@@ -12,7 +12,7 @@ class is model-identical. No loader fallback or Ceylon source changes.
 
 First building candidate → current: raw **JarAbi 892 → 861** property differences;
 model **10 → 0**. Current ABI: **37 justified generic-adaptation properties**,
-**671 proven javac artifacts**, **153 unexplained properties**. Next: reduce the
+**676 proven javac artifacts**, **148 unexplained properties**. Next: reduce the
 unexplained categories listed under Language bootstrap. Ordinary consumers retain
 the three pinned JARs; Task 15 is untouched. Corpus baseline **1,837 / 2,050**, all
 1,837 locked; 213 failures remain.
@@ -129,6 +129,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Private enum switch proof | Raw **861**, model **0**; **676** proven javac artifacts, **148** unexplained | Array$7 has a single synthetic switch-map field; all former users become direct ordinal switches, private enum fields/constructors unchanged. Java erasures now rendered as readable signatures. |
 | Evidence-based ABI classification / Java inventory | Raw **861**, model **0**; **37** justified adaptation, **671** proven javac artifacts, **153** unexplained | Regenerable 16-site erasure inventory plus one variance projection; 932 matched class-version changes separate. Audit pinned self-check **0**. |
 | Retain legal projected recursive bounds | **861**: class-changed **158**, class-removed **65**, method-added **520**, method-changed **95**, method-removed **23**. Model **0** | Avoid a second captured-bound erasure after graph attribution; useful F-bounds stay generic. Java observer chains through a captured self-bound under -Werror; JAR **24.427s**. |
 | Bootstrap exception ancestry metadata | **882**: class-changed **164**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10 → 0** | Preserve the swapped native header as the actual superclass in @Class. JAR builds **25.350s**; both complete inventories remain 5,549 declarations / 59,324 properties and 28 existing unknowns. |
@@ -152,16 +153,16 @@ properties on the method/bridge). **16 erased sites + 1 self-bound variance
 projection** are generated in `docs/design/java-visible-erasures.md` by
 `:jvm:auditLanguageAbi --offline`. Existing generated metadata stays unchanged.
 
-**671 javac-version artifact properties**, separately evidenced in `evidence.tsv`:
+**676 javac-version artifact properties**, separately evidenced in `evidence.tsv`:
 510 forwarding covariance-bridge properties in interfaces (old version 51 cannot
 contain their code bodies; each target existed before), 73 implicit anonymous
 final flags, 73 anonymous InnerClasses static flags with identical field/constructor
 capture shapes, and 15 properties of three empty synthetic constructor-access
-tokens replaced by private constructors/NestHost. No other artifact waiver.
+tokens replaced by private constructors/NestHost, plus 5 properties of Array$7, whose mapping-table users become direct ordinal switches on the unchanged private enum. No other artifact waiver.
 **932 matched class-file version changes (51.0 → 69.0)** are listed separately in
 `class-versions.tsv`; outside the original ABI inventory, they do not reduce 861.
 
-**Remaining 153 unexplained properties / next fixes**:
+**Remaining 148 unexplained properties / next fixes**:
 
 | Category | Count | Next step |
 | --- | ---: | --- |
@@ -169,10 +170,9 @@ tokens replaced by private constructors/NestHost. No other artifact waiver.
 | Missing local-declaration metadata | 45 | Restore model annotations on Java-source lowered local callable classes. |
 | interleave local-class Signature swaps | 4 | Reconcile source traversal/local numbering with the legacy generator. |
 | Module dependency metadata | 1 | Preserve explicit common/model descriptor imports, omit synthetic checker imports in bootstrap metadata. |
-| Removed Array$7 properties | 5 | Investigate its accessor use; no artifact exclusion without a matching proof. |
 | Added method flags / metadata | 2 | Inspect remaining unmatched generated method. |
 | Removed method flags / parameter metadata / Signature | 5 | Inspect Array.set bridge and recursive companion erasure. |
-| **Total** | **153** | Keep all counted until fixed or proven artifacts. |
+| **Total** | **148** | Keep all counted until fixed or proven artifacts. |
 
 Applied native adaptations: eight `javax.annotation.Generated` imports changed to
 `javax.annotation.processing.Generated`; one raw `ClassInitializerConstructor.getType`
@@ -254,8 +254,7 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-Continue **Task 13** with minimal generic ancestry normalization and pinned-model
-metadata additions; build the JAR, then reduce both JarAbi and model differences.
+Continue **Task 13** from the building, model-identical JAR; reduce the 148 unexplained JarAbi properties above, preserving model equality.
 The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
 original language API/sources, JDK 25 minimum and three runtime pins until the
 planned source-runtime switch. The historical runtime's general-Iterable
@@ -263,6 +262,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 Array private-enum switch-map artifact proven at every former use; raw ABI stays 861, unexplained 153 → 148, model zero. Readable Java erasure report regenerated; full test passed 833 cases in 7m53.342s, corpus running.
 
 - 2026-12-05: Task 13 ABI audit preserves raw 861; evidence justifies 37 adaptation properties and 671 javac artifacts, leaving 153 unexplained. Generated 16-site Java erasure inventory plus one projection; pinned audit self-check zero. Full sequential validation is running.
 
