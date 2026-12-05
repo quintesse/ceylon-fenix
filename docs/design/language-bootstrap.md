@@ -353,8 +353,20 @@ subclass now carries them and forwards the original AbstractCallable constructor
 arguments at the original allocation site. Let lowering keeps declaration-only
 carriers in lexical scope (no evaluation moves), including captures of local
 function classes; nested scopes share a reserved name namespace. The compile/run
-regression checks annotations, captures, nested functions and a local function.
+regression checks captures, nested functions and a local function; the full ABI
+audit checks exact annotation equality for every bootstrap carrier.
 No native or Ceylon source changes were needed.
+
+The first candidate corpus exposed Bug6840: changing ordinary callable class
+names invalidated the legacy LocalDeclarations paths of nested local objects.
+The carrier adaptation is therefore **bootstrap-only**, as scoped by Task 13;
+ordinary compilation retains its established anonymous-class output. The
+language JAR and its 45 metadata matches/model comparison are unchanged. The
+ordinary nested-callable/capture regression remains behavioral; bootstrap
+annotation equality is verified in the full ABI report. No loader fallback or
+runtime repair is introduced. Initial comparative corpus before this correction:
+1,841 passed / 2,050, 1,823 compiled / 234 ran, one locked regression (Bug6840),
+12m06s including SDK rebuilding; retained in build/task14's before-scope reports.
 
 Bootstrap module metadata now includes explicit native common/model dependencies,
 retains the declared java.base import once, and omits the checker-only synthetic

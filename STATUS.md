@@ -15,7 +15,7 @@ Java Signature differences. Task 15's default-runtime switch is not authorized.
 
 ## Numbers
 
-- Language JAR builds: **19.420s**, 230 original Ceylon / 163 native Java inputs.
+- Language JAR builds: **20.679s**, 230 original Ceylon / 163 native Java inputs.
 - Ceylon model: **0 differences**, pinned self and candidate, **5,898 declarations /
   61,252 properties**; 81 explicit existing unknown properties on both sides.
 - Raw JarAbi **861 → 1,925** after named metadata carriers: class-added 348,
@@ -27,6 +27,9 @@ Java Signature differences. Task 15's default-runtime switch is not authorized.
   Current 368 class-removed properties: **306 matched / 20 artifacts / 42 unexplained**.
 - Behavior metadata outstanding: local **0**, module dependencies **0**. All 45
   callable annotation properties match exactly by Ceylon source/declaration metadata.
+- Carrier fix is bootstrap-only: Bug6840 exposed ordinary LocalDeclarations path
+  breakage; focused candidate regression now passes. ABI **1,925**, model **0**
+  after this scope correction; fresh full comparisons are in progress.
 - Java-API quality afterwards: method Signature **91**, interleave Signature **4**,
   other method properties **7**. Detailed accounting/evidence/checkpoints:
   [language-bootstrap.md](docs/design/language-bootstrap.md).
