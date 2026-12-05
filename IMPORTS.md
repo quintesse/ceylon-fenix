@@ -3772,6 +3772,12 @@ Sequence collector's local List, its original cursor, and the same
 authenticated native Array copy. No new runtime source or archive
 owner was introduced.
 
+Task 10 descriptor adaptation:
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/loader/CeylonModelLoader.java` (`isFunctionalInterface`, `isFunctionalInterfaceType`, `getFunctionalInterfaceType`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Restore the legacy descriptor queries through stock javac public Elements/Types in JavaFunctionalInterfaces and ClassFileModelInputs; detach substituted descriptor types for the original coercion and Callable code. |
+
 ## M24 checked join and split source ownership
 
 Sequence.ceylon, Sequential.ceylon, Empty.ceylon, List.ceylon,

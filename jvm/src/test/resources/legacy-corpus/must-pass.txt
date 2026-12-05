@@ -1857,3 +1857,13 @@ metamodel/MetamodelTests/testTypeLiteralRuntime
 metamodel/MetamodelTests/testTypeLiterals
 structure/ConstructorTests/testCtorBug2223
 structure/ConstructorTests/testCtorSingletonCtors
+interop/InteropTests/testBug6635
+issues/IssuesTests_6500_6999/testBug6706
+issues/IssuesTests_6500_6999/testBug6725
+issues/IssuesTests_6500_6999/testBug6747
+issues/IssuesTests_6500_6999/testBug6963
+issues/IssuesTests_6500_6999/testBug6982
+issues/IssuesTests_7000_7499/bug7053
+issues/IssuesTests_7000_7499/bug7073
+issues/IssuesTests_7000_7499/bug7105
+issues/IssuesTests_7000_7499/bug7112
