@@ -3798,3 +3798,11 @@ composition defaults, original JoinedSequence and source overrides,
 including their original super fallback. The two result positions use
 the existing checked private Tuple representation. No new runtime
 binary owner or language source was introduced.
+
+## Task 13 declaration metadata and Task 14 language tests
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CallableBuilder.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Fenix: carry anonymous function declaration annotations on a named local Java class; forward the original AbstractCallable constructor arguments at their original evaluation site. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/AbstractTransformer.java` (`makeAtModule`) | same | Fenix: omit the checker-only `fenix.java.classpath` import from bootstrap module metadata; include the explicit common/model support dependencies. |
+| `language/test` (173 files), `language/test-java` (3), `language/test-jvm` (7), `language/test-resource` (2) → `jvm/src/test/resources/language-suite` | same | Exact byte copies, checked by `language-suite-sources.tsv`. New runner uses explicit local JAR inputs and runtime module registration; packages the actual fixture source mapping and resources. The five-class original Java suite runs unchanged (19 tests); WrappingTest needs the absent legacy compiler.wrapping implementation and is excluded explicitly. No original Ceylon/Java test source changed. |

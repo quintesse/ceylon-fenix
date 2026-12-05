@@ -1807,6 +1807,34 @@ public class CallableBuilder {
         JCExpression result;
         if (typeModel.isTypeConstructor()) {
             result = buildTypeConstructor(callableType, callableInstance);
+        } else if (annotations != null && !annotations.isEmpty()) {
+            // Fenix: declaration annotations cannot be written on a Java
+            // anonymous class. Retain the legacy callable metadata on a named
+            // local class, and evaluate all constructor arguments at the original
+            // allocation site (not in the local class's captured-this scope).
+            var localName = gen.naming.temp("callable");
+            classDef.name = localName.asName();
+            classDef.mods.flags = Flags.FINAL;
+            classDef.extending = functionalInterface == null ? callableInstance.clazz : null;
+            classDef.implementing = functionalInterface == null ? List.nil() : List.of(callableInstance.clazz);
+            var parameters = new ListBuffer<JCVariableDecl>();
+            var arguments = new ListBuffer<JCExpression>();
+            var types = functionalInterface == null ? List.of(gen.makeTypeDescriptorType(), gen.makeTypeDescriptorType(),
+                    TreeTools.typeName(gen.make(), gen.syms().stringType), gen.syms().shortType) : List.<JCExpression>nil();
+            int index = 0;
+            for (var type : types) {
+                var name = gen.names().fromString("$callable$argument$" + index++);
+                parameters.append(gen.make().VarDef(gen.make().Modifiers(Flags.FINAL), name, type, null));
+                arguments.append(gen.make().Ident(name));
+            }
+            var constructor = gen.make().MethodDef(gen.make().Modifiers(0), gen.names().init, null, List.nil(),
+                    parameters.toList(), List.nil(), gen.make().Block(0, List.of(gen.make().Exec(gen.make().Apply(
+                            List.nil(), gen.naming.makeUnquotedIdent("super"), arguments.toList())))), null);
+            classDef.defs = classDef.defs.prepend(constructor);
+            callableInstance.clazz = localName.makeIdent();
+            callableInstance.def = null;
+            result = gen.make().LetExpr(List.<JCStatement>of(classDef), callableInstance)
+                    .withResultType(gen.makeJavaType(callableType));
         } else {
             result = callableInstance;
         }

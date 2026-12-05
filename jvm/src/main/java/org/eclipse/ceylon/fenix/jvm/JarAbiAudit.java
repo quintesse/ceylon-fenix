@@ -137,6 +137,7 @@ public final class JarAbiAudit {
         Files.write(output.resolve("class-versions.tsv"), versions);
         Files.write(output.resolve("counts.tsv"), counts.entrySet().stream().map(e -> e.getKey() + "\t" + e.getValue()).toList());
         erasures(output.resolve("java-visible-erasures.md"), sites, before, after);
+        ClassMatchAudit.main(new String[]{args[0], args[1], output.resolve("class-matches").toString(), output.resolve("classified.tsv").toString()});
         System.out.println("Raw ABI properties: " + JarAbi.compare(before, after).size() + "; " + counts
                 + "; separate matched class-version changes: " + versions.size());
     }

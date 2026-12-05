@@ -19,6 +19,42 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceLibraryCompilerTest {
+    @Test void callableDeclarationMetadataSurvivesJavaSourceCompilation(@TempDir Path directory) throws Exception {
+        var output = directory.resolve("callable-metadata.jar");
+        var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("callable.ceylon", "callablemeta", """
+                shared class Maker(shared Integer base) {
+                    shared String(Integer) annotated() => (Integer n) => (base+n).string;
+                    shared String(Integer)(Integer)(Integer) nested() =>
+                        (Integer a) => (Integer b) => (Integer c) => (base+a+b+c).string;
+                    shared String localCapture() {
+                        variable String text = "";
+                        void append(Integer n) { text += n.string; }
+                        {1,2}.each((Integer n) => append(n));
+                        return text;
+                    }
+                }
+                """)), RuntimeTestInputs.libraryOptions(output));
+        assertTrue(result.successful(), result.diagnostics().toString());
+        try (var loader = RuntimeTestInputs.loader(output)) {
+            var maker = loader.loadClass("callablemeta.Maker");
+            var callable = maker.getMethod("annotated").invoke(maker.getConstructor(long.class).newInstance(3L));
+            var annotations = java.util.Arrays.stream(callable.getClass().getDeclaredAnnotations())
+                    .map(a -> a.annotationType().getName()).collect(java.util.stream.Collectors.toSet());
+            for (var annotation : List.of("Method", "Name", "LocalDeclaration"))
+                assertTrue(annotations.contains("org.eclipse.ceylon.compiler.java.metadata." + annotation), annotations.toString());
+            var integer = loader.loadClass("ceylon.language.Integer").getMethod("instance", long.class).invoke(null, 4L);
+            var call = callable.getClass().getMethod("$call$", Object.class);
+            call.setAccessible(true);
+            assertEquals("7", call.invoke(callable, integer).toString());
+            Object nested=maker.getMethod("nested").invoke(maker.getConstructor(long.class).newInstance(3L));
+            for(int i=0;i<3;i++) {
+                var next=nested.getClass().getMethod("$call$",Object.class);next.setAccessible(true);
+                nested=next.invoke(nested,integer);
+            }
+            assertEquals("15",nested.toString());
+            assertEquals("12",maker.getMethod("localCapture").invoke(maker.getConstructor(long.class).newInstance(3L)));
+        }
+    }
     @Test void bottomRefinementReturnsPreserveCeylonBehavior(@TempDir Path directory) throws Exception {
         var output = directory.resolve("bottom.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("bottom.ceylon", "bottom", """

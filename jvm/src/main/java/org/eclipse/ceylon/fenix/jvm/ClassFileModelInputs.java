@@ -215,11 +215,20 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     void prepareCodegen() {
         // Internal codegen queries need java.base even when the source has no Java imports.
         Module base = registry.getOrCreateModule(List.of("java", "base"), jdkProvider.getJDKVersion());
-        for (var source : sourceModules) source.addImport(new ModuleImport(null, base, false, false));
+        for (var source : sourceModules)
+            if (!bootstrap || source.getImports().stream().noneMatch(i -> i.getModule() == base))
+                source.addImport(new ModuleImport(null, base, false, false));
         // Fenix: AbstractModelLoader.setupCompanionClass tests the binary owner.
         // Preserve checked language declarations, but give codegen the same ABI fact
         // as a LazyInterface loaded from the authenticated runtime.
-        if (bootstrap) return; // Fenix: InterfaceVisitor determines companion bodies from source.
+        if (bootstrap) {
+            // The language's native Java implementation depends on the explicit
+            // support modules as well as the descriptor's java.base import.
+            for (var source : sourceModules) for (var dependency : dependencies.classPath().stream().map(javaModules::get).filter(Objects::nonNull).toList())
+                if (source.getImports().stream().noneMatch(i -> i.getModule() == dependency))
+                    source.addImport(new ModuleImport(null, dependency, false, false, Backend.Java.asSet()));
+            return; // Fenix: InterfaceVisitor determines companion bodies from source.
+        }
         for (var pkg : languageSourcePackages) for (var declaration : pkg.getMembers()) {
             if (declaration instanceof Interface iface && iface.isToplevel()) {
                 String owner = Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(pkg.getNameAsString()), iface);
