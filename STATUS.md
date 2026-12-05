@@ -4,9 +4,9 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 10 — grow the corpus pass rate.** Task 9's input provisioning, ordered
-prerequisites and descriptor restoration are complete. Expectations and case
-classifications are unchanged. Task 10 implementation has not started.
+**Task 11 — compile the selected SDK modules before Task 10.** Task 9 is
+approved. Lock its 1,656 passing cases in must-pass, then compile copied SDK
+sources with explicit local inputs. Task 10 implementation has not started.
 
 ## Decisions
 
@@ -36,20 +36,15 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 | Check | Final result | Time |
 | --- | --- | --- |
-| `test --offline` | **806 passed, 0 failures/errors/skips**: JVM 486 freshly run, CLI 142 and typechecker 178 up-to-date | 7m 22.279s |
-| `:jvm:corpus --offline` | **1,656 / 2,050**, compiled 1,638, ran 200; **896 / 896** must-pass; **0 pass regressions** against either baseline | 15m 09.534s (runner 15m 08.355s) |
-| `:cli:cliPrograms --offline` | **118 / 118** acceptance programs; applications from classes and executable JARs, public library observers | 8m 36.669s (runner 8m 13.199s) |
+| `test --offline` | **806 passed, 0 failures/errors/skips**: JVM 486 freshly run, CLI 142 and typechecker 178 up-to-date | 5m 57.959s |
+| `:jvm:corpus --offline` | **1,656 / 2,050**, compiled 1,638, ran 200; **1,656 / 1,656** must-pass; **0 pass regressions** | 10m 35.425s (runner 10m 04.906s) |
+| `:cli:cliPrograms --offline` | **118 / 118** acceptance programs; applications from classes and executable JARs, public library observers | 4m 36.642s (runner 4m 34.658s) |
 
-Task 9 adds four invocations: class-directory/JAR carrier behavior (including
-executing direct stock-javac output), descriptor/source restoration, and
-incremental input replacement. The final focused runner/smoke checks passed
-**32 / 32**; 14 focused import cases compiled 11 and passed 7 with unchanged
-harness requirements. An initial concurrent `test` attempt failed only the
-healthy worker's 15-second deadline in the existing worker-recovery test
-(485/486 JVM tests passed, 13m 47.532s); the unchanged suite passed when rerun alone.
-Corpus and CLI acceptance overlapped with that attempt after compilation;
-timings are not a serial performance comparison. The full corpus exceeded ten
-minutes. Compiler JAR hashes remained unchanged across acceptance runs.
+Task 11 housekeeping: all three commands ran sequentially, with no overlapping
+check tasks. Added the 760 measured passes since the last must-pass update;
+expectations and classifications are unchanged. The full corpus command exceeded
+ten minutes. Baseline logs, timings, results and actual stage source inputs are
+under ignored `build/task11/`.
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
@@ -228,6 +223,7 @@ its numeric oracle through that path; runtime/API changes remain out of scope.
 
 ## Recent
 
+- 2026-12-05: Locked all 1,656 Task 9 passes in must-pass (+760); test, corpus and 118 CLI programs green in sequential baseline runs. Task 11 next, before Task 10.
 - 2026-12-05: Completed Task 9: explicit pinned inputs, legacy prerequisites/source roots, available JVM descriptors and plain-Java import carriers; annotated illegal-name import carriers remain a Phase 4 limitation. Task 10 next.
 - 2026-12-05: Completed only Task 8b: local debug tables, synthetic LetExpr/rethrow helpers and a passing JDI breakpoint/local test; all three checks green, corpus outcomes unchanged.
 - 2026-12-05: Completed Task 8 Ceylon stack trace mapping for top-level functions, methods, callables and LetExpr helpers in classes/JARs; removed D1; Task 9 next.
