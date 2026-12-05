@@ -3032,6 +3032,8 @@ public abstract class AbstractTransformer implements Transformation {
         ListBuffer<JCExpression> imports = new ListBuffer<JCTree.JCExpression>();
 
         for(ModuleImport dependency : module.getImports()){
+            // Fenix: the bootstrap checker classpath is not a published module dependency.
+            if (isLanguageBootstrap() && dependency.getModule().getNameAsString().equals("fenix.java.classpath")) continue;
             if (!isForBackend(dependency.getNativeBackends(), Backend.Java)) {
                 continue;
             }

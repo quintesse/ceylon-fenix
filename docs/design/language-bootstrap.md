@@ -311,3 +311,90 @@ alone to print differences. Exit codes: 0 equal, 1 differences, 2 invalid input.
 Pinned language SHA-256 `7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250`
 versus itself: **936 classes, 37,107 properties per side, zero differences**.
 Task 12's sanity command took **1.347s**; five focused ABI tests passed in **3.593s**.
+
+## Approved Task 13 checkpoint measurements
+
+The checkpoint table below is historical; the following section records the
+approved metadata follow-up. Generated evidence belongs under `build/task14`.
+
+| Root fix / checkpoint | JarAbi differences by category | Result |
+| --- | --- | --- |
+| Task 12 oracle self-check | 0 in all categories; 936 classes / 37,107 properties | Pinned versus pinned only, **not** a bootstrap result. |
+| Task 13 start | **Unavailable**: no Fenix-built JAR | No candidate inventory. |
+| Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
+| Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
+| Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Complete cached-local model traversal / final rebuild | Raw **861**, model **0**; **676** proven javac artifacts, **148** unexplained | Pinned self and candidate: **5,898 declarations / 61,252 properties**, 81 explicit existing unknowns each, no traversal errors. Six focused tests pass; final fresh JAR **26.266s**. |
+| Private enum switch proof | Raw **861**, model **0**; **676** proven javac artifacts, **148** unexplained | Array$7 has a single synthetic switch-map field; all former users become direct ordinal switches, private enum fields/constructors unchanged. Java erasures now rendered as readable signatures. |
+| Evidence-based ABI classification / Java inventory | Raw **861**, model **0**; **37** justified adaptation, **671** proven javac artifacts, **153** unexplained | Regenerable 16-site erasure inventory plus one variance projection; 932 matched class-version changes separate. Audit pinned self-check **0**. |
+| Retain legal projected recursive bounds | **861**: class-changed **158**, class-removed **65**, method-added **520**, method-changed **95**, method-removed **23**. Model **0** | Avoid a second captured-bound erasure after graph attribution; useful F-bounds stay generic. Java observer chains through a captured self-bound under -Werror; JAR **24.427s**. |
+| Bootstrap exception ancestry metadata | **882**: class-changed **164**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10 → 0** | Preserve the swapped native header as the actual superclass in @Class. JAR builds **25.350s**; both complete inventories remain 5,549 declarations / 59,324 properties and 28 existing unknowns. |
+| Native getter metadata before erasure; first JAR | **892**: class-changed **174**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10** (extended type), edited native classes **0** | JAR builds **24.193s**. Native getType raw return plus pinned-model TypeInfo, no body change. 28 existing unknown model properties on both sides. |
+| Mixed-output native debug publication | Candidate JarAbi / model counts **unavailable** | With the pending native getter adaptation, mixed javac has **0 errors** (**23.906s**); publication exposed a missing source-map assumption for native Array.java. Preserve explicitly registered native Java debug tables; focused native/anonymous debug test green (**6s**). |
+| Bottom-type Java refinement returns | Candidate JarAbi / model counts **unavailable** | **26 → 2 javac errors**, both native; attempt **23.264s**. Only incompatible generated override returns are erased; existing Ceylon metadata retained. Source-library and model tests green (**25s**). |
+| Inherited generic delegate parameter capture | Candidate JarAbi / model counts **unavailable** | **57 → 26 javac errors** (24 generated / 2 native); attempt **21.524s**. Scoped aliases preserve enclosing and inherited method parameter identities; compile/run regression green. |
+| Minimal generated ancestry / variant F-bounds | Candidate JarAbi / model counts **unavailable** | **753 → 57 javac errors** (55 generated / 2 native); mixed javac attempt **20.656s**. Generic Java observer compiles with unchecked warnings fatal and runs; source-library + model comparator focused tests green. |
+| Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
+
+
+
+## Metadata follow-up and class-name accounting
+
+The approved starting inventory is 861 properties: class-changed 158,
+class-removed 65, method-added 520, method-changed 95, method-removed 23.
+Its 37 justified generic erasures, 676 proven compiler artifacts and 148
+unexplained properties remain the historical accounting above; none is silently
+removed from the raw inventory.
+
+`CallableBuilder.methodArgument` already attaches Method, Name and
+LocalDeclaration annotations, but Java source cannot annotate an anonymous
+class declaration. The printer dropped those annotations. A named final local
+subclass now carries them and forwards the original AbstractCallable constructor
+arguments at the original allocation site. Let lowering keeps declaration-only
+carriers in lexical scope (no evaluation moves), including captures of local
+function classes; nested scopes share a reserved name namespace. The compile/run
+regression checks annotations, captures, nested functions and a local function.
+No native or Ceylon source changes were needed.
+
+Bootstrap module metadata now includes explicit native common/model dependencies,
+retains the declared java.base import once, and omits the checker-only synthetic
+fenix.java.classpath input. Ordinary consumer inputs still use authenticated pins.
+
+After these root fixes and the local-scope correction: JAR **19.171s**, model
+**0 differences**, 5,898 declarations / 61,252 properties on each side, 81 existing
+unknown properties each. Raw ABI **1,925**: class-added **348**, class-changed **156**,
+class-removed **368**, method-added **727**, method-changed **96**, method-removed
+**230**, no field differences. The earlier helper-based carrier build also had
+1,925 raw / 0 model differences (20.206s); the scope fix changes no ABI counts.
+
+Named carriers change binary names and nearby anonymous numbering. The audit
+retains raw differences and emits `class-matches` evidence alongside them:
+
+- All **45** former missing annotation properties match exactly by Ceylon source
+  and complete declaration metadata. Module dependency metadata differences: **0**.
+- Every original **65** removed property is in
+  `approved-checkpoint-removed-accounting.tsv`: **45 restored matched metadata**,
+  **20 proven artifacts** (15 nestmate access tokens, 5 private enum switch helper
+  properties). The original 65 have **0 unexplained** entries.
+- Current **368** removed properties are all in `class-removed-accounting.tsv`:
+  **306 matched**, **20 proven artifacts**, **42 explicitly unexplained**. Matching
+  a class does not excuse a differing property; both values remain in the report.
+- **150** unique local classes match, **61 renamed**. The stricter diagnostic
+  name-aligned comparison has **983** properties: class-added 48, class-changed
+  207, class-removed 68, method-added 532, method-changed 93, method-removed 35.
+  This is partial alignment, not a fully normalized equivalence claim.
+- Raw proven exclusions now total **650**: interface covariance bridges 510,
+  anonymous final flags 60, anonymous static inner flags 60, nestmate access
+  tokens 15, private enum switch helper properties 5. The same bytecode proofs
+  apply; physical-name matches decrease when classes move. **37** justified
+  generic inheritance adaptations remain separate. The other **1,238** raw
+  properties include moves and unresolved Java API items, not proven artifacts.
+- **881** class-version differences at matching physical names remain separate
+  from raw properties. Version 51 versus 69 is recorded explicitly; version alone
+  is never used to excuse another differing property.
+
+Reproduce using `:jvm:languageJar`, `:jvm:compareModel` with explicit before/after
+JAR properties, and `:jvm:auditLanguageAbi -Pabi.output=build/task14/step2-complete-audit`.
+The report includes inventories, raw classifications, annotation equality and
+per-property class matching. Java API cleanup (91 method Signature changes,
+interleave signatures and small method items) remains deferred as approved.

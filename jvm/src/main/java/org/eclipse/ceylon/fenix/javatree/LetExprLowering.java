@@ -25,13 +25,16 @@ public final class LetExprLowering {
     private JCExpression returnType;
     private final java.util.Set<String> boxedLocals = new java.util.HashSet<>();
     private final java.util.Set<JCIdent> cellArguments = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-    private final java.util.Set<String> reserved = new java.util.HashSet<>();
+    private final java.util.Set<String> reserved;
+    private ListBuffer<JCStatement> declarationPrefix;
 
-    private LetExprLowering(JCClassDecl owner) { this.owner = owner; }
-    public static void lower(JCClassDecl declaration) { new LetExprLowering(declaration).run(); }
+    private LetExprLowering(JCClassDecl owner, java.util.Set<String> reserved) { this.owner = owner; this.reserved = reserved; }
+    public static void lower(JCClassDecl declaration) { new LetExprLowering(declaration, new java.util.HashSet<>()).run(); }
+    private void lowerNested(JCClassDecl declaration) { new LetExprLowering(declaration, reserved).run(); }
 
     private void run() {
         scan(owner, node -> {
+            if (node instanceof JCClassDecl declaration) reserved.add(declaration.name.toString());
             if (node instanceof JCIdent id) reserved.add(id.name.toString());
             if (node instanceof JCVariableDecl variable) reserved.add(variable.name.toString());
         });
@@ -61,7 +64,7 @@ public final class LetExprLowering {
             } else if (member instanceof JCBlock initializer) {
                 staticContext = (initializer.flags & Flags.STATIC) != 0;
                 initializer.stats = block(initializer, new LinkedHashMap<>()).stats;
-            } else if (member instanceof JCClassDecl nested) lower(nested);
+            } else if (member instanceof JCClassDecl nested) lowerNested(nested);
         }
         owner.defs = owner.defs.appendList(List.from(helpers));
     }
@@ -85,6 +88,8 @@ public final class LetExprLowering {
 
     private List<JCStatement> statement(JCStatement statement, Map<String, JCExpression> environment) {
         var prefix = new ListBuffer<JCStatement>();
+        var previousPrefix = declarationPrefix;
+        declarationPrefix = prefix;
         switch (statement) {
             case JCBlock b -> block(b, environment);
             case JCVariableDecl v -> v.init = expression(v.init, v.vartype, environment, prefix);
@@ -105,6 +110,7 @@ public final class LetExprLowering {
                 d.cond = expression(d.cond, make.TypeIdent(TypeTag.BOOLEAN), environment, null);
             }
             case JCForLoop f -> {
+                declarationPrefix = null;
                 var loop = new LinkedHashMap<>(environment);
                 for (var init : f.init) {
                     if (init instanceof JCVariableDecl v) {
@@ -147,9 +153,10 @@ public final class LetExprLowering {
                 }
                 if (t.finalizer != null) t.finalizer = block(t.finalizer, environment);
             }
-            case JCClassDecl c -> lower(c);
+            case JCClassDecl c -> lowerNested(c);
             default -> children(statement, child -> rewrite(child, environment));
         }
+        declarationPrefix = previousPrefix;
         prefix.append(statement);
         return prefix.toList();
     }
@@ -157,7 +164,7 @@ public final class LetExprLowering {
     private JCTree rewrite(JCTree tree, Map<String, JCExpression> environment) {
         if (tree instanceof JCExpression expression) return expression(expression, null, environment, null);
         if (tree instanceof JCStatement statement) return controlled(statement, environment);
-        if (tree instanceof JCClassDecl declaration) { lower(declaration); return declaration; }
+        if (tree instanceof JCClassDecl declaration) { lowerNested(declaration); return declaration; }
         children(tree, child -> rewrite(child, environment));
         return tree;
     }
@@ -170,6 +177,14 @@ public final class LetExprLowering {
             // Let scopes may reuse names and syntax nodes. Give each evaluation
             // independent bindings before either hoisting or helper extraction.
             let = freshBindings(TreeCopier.copy(let));
+            // A class declaration has no evaluation. Keep metadata carriers in
+            // the enclosing lexical scope even inside an argument expression;
+            // extracting a member helper would lose access to local types.
+            if (prefix == null && declarationPrefix != null && !let.defs.isEmpty()
+                    && let.defs.stream().allMatch(d -> d instanceof JCClassDecl)) {
+                for (var definition : let.defs) declarationPrefix.appendList(statement(definition, environment));
+                return expression((JCExpression) let.expr, expected, environment, null);
+            }
             if (prefix == null) return helper(let, expected, environment);
             var local = new LinkedHashMap<>(environment);
             for (var definition : let.defs) {
@@ -195,21 +210,24 @@ public final class LetExprLowering {
                     && (id.name.contentEquals("this") || id.name.contentEquals("super"));
             boolean previous = staticContext;
             var previousParameters = methodParameters;
+            var previousDeclarationPrefix = declarationPrefix;
             if (delegation) {
                 // Constructor arguments cannot invoke an instance helper before super.
                 staticContext = true;
                 methodParameters = owner.typarams.appendList(methodParameters);
+                declarationPrefix = null;
             }
             call.meth = expression(call.meth, null, environment, prefix);
             call.args = mapExpressions(call.args, environment);
             staticContext = previous;
             methodParameters = previousParameters;
+            declarationPrefix = previousDeclarationPrefix;
         } else if (expression instanceof JCNewClass n) {
             var packed = packLargeCapture(n, environment);
             if (packed != null) return expression(packed, expected, environment, prefix);
             n.encl = expression(n.encl, null, environment, prefix);
             n.args = mapExpressions(n.args, environment);
-            if (n.def != null) lower(n.def);
+            if (n.def != null) lowerNested(n.def);
         } else {
             // Argument lists, assignments (including their lvalues), array indices,
             // assertions and resource expressions retain their exact evaluation sites.
