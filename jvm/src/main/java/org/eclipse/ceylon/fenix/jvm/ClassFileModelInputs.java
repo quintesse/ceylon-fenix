@@ -228,10 +228,12 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
                 // Fenix: source packages can be LazyPackage during bootstrap. A
                 // missing source name must not recursively re-enter mirror lookup.
                 String memberName = part;
-                result = scope.getMembers().stream().filter(d -> memberName.equals(d.getName())).findFirst().orElse(null);
+                result = bootstrap ? scope.getMembers().stream().filter(d -> memberName.equals(d.getName())).findFirst().orElse(null)
+                        : scope.getDirectMember(part, null, false);
                 if (result == null && part.endsWith("_")) {
                     String valueName = part.substring(0, part.length() - 1);
-                    result = scope.getMembers().stream().filter(d -> valueName.equals(d.getName())).findFirst().orElse(null);
+                    result = bootstrap ? scope.getMembers().stream().filter(d -> valueName.equals(d.getName())).findFirst().orElse(null)
+                            : scope.getDirectMember(valueName, null, false);
                 }
                 if (result == null) return null;
                 scope = result instanceof Scope nested ? nested : null;

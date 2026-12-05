@@ -1,8 +1,22 @@
 # Language bootstrap and ABI comparison
 
-Bootstrap investigation completed 2026-12-05; building the language JAR starts in Task 13.
+Bootstrap investigation completed 2026-12-05; Task 13 is in progress.
 All legacy paths below refer to revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 The sibling checkout was inspected manually; no build task reads it.
+
+**Task 13 build entry point.** `:jvm:languageJar --offline` reads the copied
+`jvm/src/language/{src,runtime}` trees and `native-swaps.txt`, with common/model
+from `FENIX_BOOTSTRAP_LIB` (the same default provisioned directory as consumers).
+It checks all 230 original Ceylon declarations, including the native signatures,
+and emits only the 205 selected files. Native support mirrors use public javac
+Elements/Types without pinned language owners. Bootstrap source companions and
+compact annotation models replace binary-consumer shortcuts. Generated and native
+Java enter one fresh in-process stock-javac invocation; the prospective output is
+`jvm/build/language/ceylon.language-1.3.4-SNAPSHOT.jar`. Consumer defaults are unchanged.
+Diagnostics, generated Java and compiler timing are under `jvm/build/language`;
+`javac-counts.tsv` counts errors by diagnostic code and generated/native origin.
+Failed javac staging is retained. The current build is blocked on mixed-source
+generic compatibility; see STATUS.md for measured counts and next steps.
 
 **Inputs and options.** `language/build.xml:ceylon.language.java` first runs
 `generate.sources.java`, generating the eight primitive-array wrappers (Short,

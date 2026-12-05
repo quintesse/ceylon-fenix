@@ -6,7 +6,8 @@ Updated: 2026-12-05 · Branch: `main`
 
 **Task 13 — build the language JAR** is in progress. Task 12 is approved.
 The copied original language now typechecks completely using source/native models;
-the mixed-source javac invocation is wired but does not yet produce a JAR.
+the mixed-source javac invocation is blocked on generic compatibility and does
+not yet produce a JAR. All work remains within Task 13.
 Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
 Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
@@ -23,8 +24,25 @@ Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Open decisions
 
-No new language/API decisions at this checkpoint. The following earlier corpus extension
-remains deferred and does not block Task 13.
+**Task 13 implementation blocker — generic compatibility of the mixed batch.**
+The legacy fork permits conflicting instantiations of `Ranged` through
+`List`/`Sequential`/`Sequence`. Current JavaGenericLowering propagates raw ancestry
+into generated language interfaces but cannot yet reconcile their native Java
+implementations, overloads and anonymous/local overrides: **753 javac errors**
+(**301 generated / 452 native**). A control compiling only the original native
+Java against the pinned language JAR independently fails: **73 conflicting-Ranged
+bounds + 2 inherited getType return errors = 75**, **2.350s**. These are compiler
+compatibility failures, not demonstrated JDK API/removal or reflection failures.
+
+Next step: fix the bootstrap mixed-source generic graph and erased overrides in
+Fenix-owned compiler preparation/lowering, preserving Ceylon models/metadata and
+leaving consumer binary ABI preparation intact. The approved scope allows only
+the eight Generated import edits to native sources; changing their generic APIs
+or the Ceylon sources, or requiring post-javac repair for correctness, needs a
+separate decision. No such change has been made or assumed. This session stops
+at this blocker after the required regression checks; Task 13 is incomplete.
+
+The following earlier corpus extension remains deferred and does not block Task 13.
 
 First-class generic function/type-constructor values: three corpus cases
 (`testBug2198`, `testTypefnTypeConstructorsInDeclarations`, `testTypefnTypeFn1`)
@@ -44,8 +62,9 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ### `test --offline`
 
-**822 passed, 0 failures/errors/skips**: JVM **502** and CLI **142** freshly run;
-typechecker **178** up-to-date. **6m 30.454s**.
+**824 passed, 0 failures/errors/skips**: JVM **504** and CLI **142** freshly run;
+typechecker **178** up-to-date. Final run **7m 59.797s**. An earlier full run
+also passed all 824 tests in **8m 31.693s** before the final consumer-lookup guard.
 
 ### `:jvm:corpus --offline`
 
@@ -102,15 +121,33 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Task 13 start | **Unavailable**: no Fenix-built JAR | No candidate inventory. |
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
+| Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
 
 No differences have been excluded or justified. Class-version differences are
 outside JarAbi's inventory; no javac-version artifact waiver has been claimed.
 Counts against the pinned JAR become available only after successful compilation.
 
+Current compiler failures (diagnostic counts, **not ABI differences**):
+
+| javac category | Generated | Native |
+| --- | ---: | ---: |
+| Method does not override | 127 | 212 |
+| Same-erasure name clash | 111 | 212 |
+| Missing abstract implementation | 9 | 13 |
+| Incompatible return | 10 | 1 |
+| Inaccessible declaration | 28 | 0 |
+| Incompatible types | 16 | 2 |
+| Type argument outside bounds | 0 | 2 |
+| Ambiguous overload | 0 | 9 |
+| Unresolved symbol | 0 | 1 |
+| **Total** | **301** | **452** |
+
 Applied adaptations: eight `javax.annotation.Generated` imports changed to
 `javax.annotation.processing.Generated`, each marked `// Fenix:` and recorded
 in `IMPORTS.md`. No reflective-access failure or adaptation so far. The other
 155 Java files are byte-identical; no Ceylon API/source change.
+Focused checks: **24 bootstrap/transformer tests**, **42s**; printer suite **48
+tests**, **5s** (including a compile/run regression for nested enclosing `this`).
 Logs and timing files: `build/task13/`, `jvm/build/language/`.
 
 ## Task 10 root fixes
