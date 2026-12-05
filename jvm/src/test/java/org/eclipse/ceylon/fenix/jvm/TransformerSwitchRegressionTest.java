@@ -111,6 +111,39 @@ class TransformerSwitchRegressionTest {
                 """, "first\nsecond\ntrue\ntrue\n5\n4\nfalse\ntrue\nfirst\nsecond\ntrue\ntrue\n9\n8\nfalse\ntrue\n");
     }
 
+    @Test void javaFunctionalDescriptorsKeepInheritedTypesAndGetterNames() throws Exception {
+        var java = new JavaInteropCompilerTest(); java.temp=temp;
+        Path dependency=temp.resolve("sam");
+        java.javac(dependency, "demo.SamApi", """
+                package demo;
+                public class SamApi {
+                    public interface Parent<T> { T apply(T input); }
+                    public interface Child extends Parent<String> {
+                        boolean equals(Object other);
+                        default int unrelated() { return 9; }
+                    }
+                    public interface Getter<T> { T getValue(); }
+                    public interface Varargs { int sum(int... values); }
+                    public static String use(Child action, String text) { return action.apply(text); }
+                    public static String read(Getter<String> getter) { return getter.getValue(); }
+                    public static int sum(Varargs action) { return action.sum(2, 3); }
+                    public static int compute(java.util.function.IntUnaryOperator action, int input) { return action.applyAsInt(input); }
+                }
+                """);
+        run("""
+                import demo {SamApi}
+                shared void run() {
+                    print(SamApi.use((String text)=>text+"!", "inherited"));
+                    print(SamApi.read(()=>"ready"));
+                    Integer sum(Integer* values) { variable Integer total=0; for (item in values) {total+=item;} return total; }
+                    print(SamApi.sum(sum));
+                    variable Integer offset=2;
+                    print(SamApi.compute((item)=>item+offset, 3));
+                    offset=4; print(SamApi.compute((item)=>item+offset, 3));
+                }
+                """, "inherited!\nready\n5\n5\n7\n", dependency);
+    }
+
     @Test void whileContinueInsideOptimizedRangeTargetsTheWhile() throws Exception {
         var java = new JavaInteropCompilerTest(); java.temp=temp;
         Path dependency=temp.resolve("reads");

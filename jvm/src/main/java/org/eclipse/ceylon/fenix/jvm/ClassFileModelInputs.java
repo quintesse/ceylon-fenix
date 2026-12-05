@@ -22,10 +22,12 @@ import org.eclipse.ceylon.model.typechecker.util.JdkModules;
 import org.eclipse.ceylon.model.typechecker.util.ModuleManager;
 
 /** Installs the legacy metadata loader over detached classfile mirrors, before checking sources. */
-final class ClassFileModelInputs extends AbstractModelLoader implements ExternalModelInputs {
+final class ClassFileModelInputs extends AbstractModelLoader implements ExternalModelInputs, AutoCloseable {
     private final ClassFileMirrors mirrors;
     private final Set<String> names;
     private final PreparedJavaDependencies dependencies;
+    private final Map<String, byte[]> runtime;
+    private JavaFunctionalInterfaces functionalInterfaces;
     private final Map<java.nio.file.Path, Module> javaModules = new HashMap<>();
     private final Map<String, Module> packageOwners = new HashMap<>();
     private final Set<Module> compiledModules = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -38,6 +40,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
 
     ClassFileModelInputs(PreparedJavaDependencies dependencies, Map<String, byte[]> runtime) {
         this.dependencies = dependencies;
+        this.runtime = runtime;
         mirrors = new ClassFileMirrors(dependencies, runtime); names = mirrors.names();
     }
     @Override public void initialize(Modules modules, ModuleManager registry) {
@@ -293,6 +296,34 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             return x.substring(0, x.indexOf(')')).equals(y.substring(0, y.indexOf(')')));
         }
         return false;
+    }
+    // Fenix: CeylonModelLoader's descriptor queries use public javac Elements/Types;
+    // the existing AbstractModelLoader still builds all callable/coercion models.
+    private JavaFunctionalInterfaces functionalInterfaces() {
+        if (functionalInterfaces == null) try {
+            functionalInterfaces = new JavaFunctionalInterfaces(dependencies.classPath(), runtime, mirrors);
+        } catch (IOException failure) { throw new UncheckedIOException(failure); }
+        return functionalInterfaces;
+    }
+    @Override protected String isFunctionalInterface(ClassMirror klass) {
+        if (klass == null || !klass.isInterface() || klass.isAnnotationType()) return null;
+        var method = functionalInterfaces().method(klass);
+        if (method == null) return null;
+        String name = method.getName();
+        boolean getter = name.length() > 3 && name.startsWith("get") && isStartOfJavaBeanPropertyName(name.codePointAt(3))
+                && !Set.of("getString", "getHash", "getEquals").contains(name) && !method.isDeclaredVoid();
+        boolean is = name.length() > 2 && name.startsWith("is") && isStartOfJavaBeanPropertyName(name.codePointAt(2))
+                && !Set.of("isString", "isHash", "isEquals").contains(name) && method.getReturnType().getKind() == TypeKind.BOOLEAN;
+        return method.getParameters().isEmpty() && (getter || is) ? NamingBase.getJavaAttributeName(name) : name;
+    }
+    @Override protected boolean isFunctionalInterfaceType(TypeMirror type) {
+        return type.getKind() == TypeKind.DECLARED && isFunctionalInterface(type.getDeclaredClass()) != null;
+    }
+    @Override protected FunctionalInterfaceType getFunctionalInterfaceType(TypeMirror type) {
+        return functionalInterfaces().type(type);
+    }
+    @Override public void close() throws IOException {
+        if (functionalInterfaces != null) functionalInterfaces.close();
     }
     @Override protected void logWarning(String message) { /* Legacy nonfatal model warnings do not replace located diagnostics. */ }
     @Override protected void logVerbose(String message) {}

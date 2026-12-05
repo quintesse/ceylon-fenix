@@ -69,7 +69,7 @@ public final class CeylonJvmCompiler {
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
         var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses());
+        try (var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses())) {
         TypecheckResult checked;
         try (var phase = CompilerPhase.start("frontend.total")) {
             checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
@@ -240,6 +240,7 @@ public final class CeylonJvmCompiler {
             if (!retained && Files.exists(stage)) try (var files = Files.walk(stage)) {
                 for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
             }
+        }
         }
     }
 
