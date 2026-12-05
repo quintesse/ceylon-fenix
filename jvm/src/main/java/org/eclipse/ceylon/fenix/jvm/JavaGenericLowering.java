@@ -195,9 +195,18 @@ final class JavaGenericLowering implements AutoCloseable {
     }
 
     private boolean projectBoundVariance() {
+        var required = new HashSet<String>();
+        for (String name : sourceNames.values()) {
+            var owner = elements.getTypeElement(name);
+            if (owner == null) continue;
+            for (var parent : types.directSupertypes(owner.asType()))
+                if (parent instanceof DeclaredType declared && invalidBounds(declared))
+                    required.add(((TypeElement)declared.asElement()).getQualifiedName().toString());
+        }
         boolean changed = false;
-        for (var source : sourceNames.keySet()) for (var parameter : source.typarams)
-            for (var bound : parameter.bounds) changed |= projectBoundVariance(bound);
+        for (var entry : sourceNames.entrySet()) if (required.contains(entry.getValue()))
+            for (var parameter : entry.getKey().typarams)
+                for (var bound : parameter.bounds) changed |= projectBoundVariance(bound);
         return changed;
     }
 
@@ -397,7 +406,10 @@ final class JavaGenericLowering implements AutoCloseable {
         }
         if (tree instanceof JCTypeApply application) {
             TypeMirror mirror = mirror(application);
-            if (mirror instanceof DeclaredType declared && (invalidBounds(declared)
+            // Upper bounds were variance-projected and re-attributed as a
+            // graph. Rechecking a captured recursive wildcard here loses that
+            // relation and unnecessarily makes otherwise legal F-bounds raw.
+            if (mirror instanceof DeclaredType declared && (!bound && invalidBounds(declared)
                     || bound && conflicting(declared.asElement()))) return application.clazz;
         }
         for (Field field : tree.getClass().getFields()) {

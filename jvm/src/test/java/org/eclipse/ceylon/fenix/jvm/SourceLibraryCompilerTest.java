@@ -60,20 +60,29 @@ class SourceLibraryCompilerTest {
                     shared actual String item = "kept";
                     shared actual Integer size = 1;
                 }
-                shared interface Range<out Item, out Self> given Self satisfies Range<Item,Self> {}
+                shared interface Range<out Item, out Self> given Self satisfies Range<Item,Self> {
+                    shared formal Item rangeItem;
+                    shared formal Self tail;
+                }
                 shared interface Items<out Item> satisfies Range<Item,Items<Item>> {}
-                shared class Strings() satisfies Items<String> {}
+                shared class Strings() satisfies Items<String> {
+                    shared actual String rangeItem = "bound";
+                    shared actual Strings tail => this;
+                }
                 """)), RuntimeTestInputs.libraryOptions(output));
         assertTrue(result.successful(), result.diagnostics().toString());
         var observer = directory.resolve("Observer.java");
         Files.writeString(observer, """
                 public class Observer {
+                    static ceylon.language.String bound(generic.Range<ceylon.language.String, ?> range) {
+                        return range.getTail().getRangeItem();
+                    }
                     public static String observe() {
                         generic.Composite<ceylon.language.String> composite = new generic.Both();
                         generic.Parent<ceylon.language.String> parent = composite;
                         generic.Items<ceylon.language.String> items = new generic.Strings();
                         generic.Range<ceylon.language.String, ? extends generic.Items<? extends ceylon.language.String>> range = items;
-                        return parent.getItem().toString() + composite.getSize() + (range != null);
+                        return parent.getItem().toString() + composite.getSize() + bound(range);
                     }
                 }
                 """);
@@ -82,7 +91,7 @@ class SourceLibraryCompilerTest {
                 "--release", "25", "-proc:none", "-Xlint:unchecked", "-Werror", "-classpath",
                 RuntimeTestInputs.classPath(output.toString()), "-d", directory.toString(), observer.toString()), errors.toString());
         try (var loader = RuntimeTestInputs.loader(directory, output)) {
-            assertEquals("kept1true", loader.loadClass("Observer").getMethod("observe").invoke(null));
+            assertEquals("kept1bound", loader.loadClass("Observer").getMethod("observe").invoke(null));
         }
     }
 
