@@ -4,18 +4,22 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 9 — corpus inputs and runner gaps, partial; stopped for the decision below.**
-Task 8 is approved. Task 10 has not started. The independent work provisions 25
-original Maven pins in a corpus-only Gradle configuration, passes scoped local
-files/identities to Java fixtures and Ceylon, and records 11 legacy prerequisite
-recipes with separate outputs. Quoted/split Maven spellings and historical JDK
-imports now share their respective local models. No case expectations or
-classifications were changed.
+**Task 8b — debuggability complete; all requested checks green.** Stock javac
+emits source, line and local-variable debug tables with `-g`. LetExpr and unchecked
+rethrow helpers are explicitly tagged in the lowered tree; the printer records
+their Java locations, and the existing ClassFile transform adds `ACC_SYNTHETIC`
+only to those private methods while preserving Task 8's Ceylon line mapping.
+Ordinary declarations and runtime/Java entry points retain their flags. The
+post-javac step remains optional for program correctness.
 
-Restoring omitted descriptors is deferred. Their legacy module-import annotation
-carrier fields contain `:` or `-`, which stock Java source cannot express. The
-prototype ClassFile field/access renaming was withdrawn after the updated
-post-javac rule was read; no correctness-dependent rewrite is retained.
+Class-directory and JAR inspection finds `input`, `offset`, `result` in a function
+and `this`, `factor`, `scaled` in a method (plus generated catch locals). A nested
+owner with an identically named private method guards helper classification.
+The optional **JDI test is added**: a breakpoint at `Debug.ceylon:4` reads
+`input=5`, `offset=6`, `result=12` and the program completes with expected output.
+
+Only Task 8b is in scope. Task 9 remains partial, with descriptor restoration
+deferred for the existing carrier-policy decision below; Task 10 has not started.
 
 ## Decisions
 
@@ -29,6 +33,8 @@ post-javac rule was read; no correctness-dependent rewrite is retained.
   the three runtime pins are unchanged.
 
 ## Open decisions
+
+Task 8b introduces no open decisions. The following Task 9 decision is unchanged.
 
 **Task 9: module-import annotation carriers.** Updated AGENTS.md requires asking
 before "a change that would make the post-javac ClassFile step necessary for
@@ -51,14 +57,16 @@ stop instruction, commit the independent work and stop; do not advance to Task 1
 
 | Check | Final result | Time |
 | --- | --- | --- |
-| `test --offline` | **798 passed, 0 failures/errors/skips**: JVM 478, CLI 142, typechecker 178 | 8m 34s |
-| `:jvm:corpus --offline` | **1,538 / 2,050**, compiled 1,524, ran 186; **896 / 896** must-pass; no regressions | 13m 44s (runner 13m 18.135s) |
-| `:cli:cliPrograms --offline` | **118 / 118** acceptance programs; applications from classes and executable JARs, public library observers | 7m 16s (runner 7m 05.400s) |
+| `test --offline --rerun-tasks` | **802 passed, 0 failures/errors/skips**: JVM 482, CLI 142, typechecker 178 | 8m 02.325s |
+| `:jvm:corpus --offline` | **1,538 / 2,050**, compiled 1,524, ran 186; **896 / 896** must-pass; no changed compile/run/pass outcomes against Task 9 | 13m 52.239s (runner 13m 44.996s) |
+| `:cli:cliPrograms --offline` | **118 / 118** acceptance programs; applications from classes and executable JARs, public library observers | 7m 55.616s (runner 7m 29.041s) |
 
-Task 9 adds four normal regression methods for explicit input identities, scoped
-libraries and prerequisite ordering. All three projects' tests ran fresh.
-Corpus and CLI acceptance ran concurrently; their wall times are not a serial
-performance comparison with Task 8. The full corpus exceeded ten minutes.
+Task 8b adds four test invocations: class-directory/JAR metadata, a nested-owner
+helper-name collision, and JDI. All three projects' tests ran fresh. The focused
+debug-info and existing stack-trace checks passed **6 / 6** in **12.643s**.
+Corpus and CLI acceptance overlapped with the tail of `test`, after compilation
+finished; compiler JAR hashes stayed unchanged. Timings are not a serial
+performance comparison. The full corpus exceeded ten minutes.
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
@@ -79,9 +87,9 @@ performance comparison with Task 8. The full corpus exceeded ten minutes.
 
 The normal suite includes corpus smoke checks. Full corpus failures outside
 must-pass remain report-only. Reports: `jvm/build/corpus/{summary.md,results.tsv}`
-and `cli/build/cli-programs/{summary.md,results.tsv}`. Task 9 logs, before/after
-evidence and timings are under ignored `build/task9/`; earlier audits remain in
-`build/task7/` and `build/task8/`.
+and `cli/build/cli-programs/{summary.md,results.tsv}`. Task 8b logs, debug evidence,
+baseline corpus results and timings are under ignored `build/task8b/`; earlier
+audits remain in `build/task7/`, `build/task8/` and `build/task9/`.
 
 ## Task 9 inputs and unavailable modules
 
@@ -189,9 +197,9 @@ explicit advertised-Nothing check and the authentic native minimum's List path.
 
 ## Size and remaining work
 
-Git diff against `pre-switch` (rename-aware): **20,294 production Java lines
-deleted**, **19,475 net removed**. Across all tracked files: **42,013 lines deleted**,
-**38,860 net removed**. Counts include removed tests/resources/documentation.
+Committed-tree diff against `pre-switch` (rename-aware): **20,296 production Java
+lines deleted**, **19,442 net removed**. Across all tracked files: **42,015 lines
+deleted**, **38,607 net removed**. Counts include removed tests/resources/documentation.
 
 **512 / 2,050** corpus expectations remain unmet outside must-pass; these are
 Phase 3 work, not normal-test failures. Language implementation source compilation
@@ -201,6 +209,7 @@ its numeric oracle through that path; runtime/API changes remain out of scope.
 
 ## Recent
 
+- 2026-12-05: Completed only Task 8b: local debug tables, synthetic LetExpr/rethrow helpers and a passing JDI breakpoint/local test; all three checks green, corpus outcomes unchanged.
 - 2026-12-05: Task 9 partial: pinned/scoped corpus APIs and legacy prerequisite recipes; stopped for module-import carrier policy, with descriptor restoration deferred.
 - 2026-12-05: Completed Task 8 Ceylon stack trace mapping for top-level functions, methods, callables and LetExpr helpers in classes/JARs; removed D1; Task 9 next.
 - 2026-12-04: Completed the sole-backend switch, generic root fixes, behavior-test migration, ordinary CLI acceptance and verified usage docs; Phase 2 complete, Phase 3 next.

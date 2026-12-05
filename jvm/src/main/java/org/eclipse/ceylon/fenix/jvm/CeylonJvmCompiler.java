@@ -176,7 +176,7 @@ public final class CeylonJvmCompiler {
                 }
                 String java = printed.source();
                 debugSources.put(entry.getKey().replace('.', '/') + ".java",
-                        new CeylonDebugInfo.Source(sourceNames.get(entry.getKey()), printed.lines()));
+                        new CeylonDebugInfo.Source(sourceNames.get(entry.getKey()), printed.lines(), printed.syntheticMethods()));
                 observer.generated(entry.getKey(), java);
                 generated.put(entry.getKey(), java);
             }

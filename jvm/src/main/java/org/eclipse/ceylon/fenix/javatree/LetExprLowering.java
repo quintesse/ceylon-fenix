@@ -424,7 +424,7 @@ public final class LetExprLowering {
         returnType = previousReturn;
         // Recursive body lowering changes the maker cursor. The extracted method
         // and replacement call belong to the LetExpr, not its last definition.
-        var method = make.at(let.pos).MethodDef(make.Modifiers(Flags.PRIVATE | (staticContext ? Flags.STATIC : 0)), name,
+        var method = make.at(let.pos).MethodDef(make.Modifiers(Flags.PRIVATE | Flags.SYNTHETIC | (staticContext ? Flags.STATIC : 0)), name,
                 resultType, methodParameters, params.toList(), methodThrown, body, null);
         helpers.add(method);
         JCExpression receiver = staticContext ? make.Ident(owner.name) : make.Ident(names.fromString("this"));
