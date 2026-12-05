@@ -19,7 +19,7 @@ import javax.tools.*;
 import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 
 final class IsolatedJavac {
-    private static final List<String> OPTIONS = List.of("--release", "25", "-proc:none", "-implicit:none", "-encoding", "UTF-8");
+    private static final List<String> OPTIONS = List.of("--release", "25", "-g", "-proc:none", "-implicit:none", "-encoding", "UTF-8");
 
     static List<CompilationUnitTree> parse(Collection<Path> sources) throws IOException {
         return parse(sources, (unit, positions) -> unit);

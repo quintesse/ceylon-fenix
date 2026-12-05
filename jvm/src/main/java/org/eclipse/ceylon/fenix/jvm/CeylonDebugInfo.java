@@ -6,12 +6,13 @@ import java.lang.classfile.attribute.SourceFileAttribute;
 import java.lang.classfile.instruction.LineNumber;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.lang.reflect.AccessFlag;
 import java.util.Map;
 
 /** Replaces javac's Java locations before either class-directory or JAR publication. */
 final class CeylonDebugInfo {
-    record Source(String fileName, Map<Integer, Integer> lines) {
-        Source { lines = Map.copyOf(lines); }
+    record Source(String fileName, Map<Integer, Integer> lines, Map<Integer, String> syntheticMethods) {
+        Source { lines = Map.copyOf(lines); syntheticMethods = Map.copyOf(syntheticMethods); }
     }
 
     static void rewrite(Path classes, Map<String, Source> sources) throws IOException {
@@ -37,10 +38,24 @@ final class CeylonDebugInfo {
                 };
                 ClassTransform location = (builder, element) -> {
                     if (element instanceof SourceFileAttribute) builder.with(SourceFileAttribute.of(source.fileName()));
+                    else if (element instanceof MethodModel method) {
+                        // Only explicitly tagged private lowering helpers qualify.
+                        // Match javac locations before translating their line table;
+                        // nested owners may legitimately reuse the same method name.
+                        boolean synthetic = method.flags().has(AccessFlag.PRIVATE) && method.code()
+                                .flatMap(code -> code.findAttribute(Attributes.lineNumberTable()))
+                                .stream().flatMap(table -> table.lineNumbers().stream())
+                                .anyMatch(line -> method.methodName().stringValue().equals(source.syntheticMethods().get(line.lineNumber())));
+                        MethodTransform flags = (mb, me) -> {
+                            if (synthetic && me instanceof AccessFlags access)
+                                mb.withFlags(access.flagsMask() | ClassFile.ACC_SYNTHETIC);
+                            else mb.with(me);
+                        };
+                        builder.transformMethod(method, flags.andThen(MethodTransform.transformingCode(lines)));
+                    }
                     else builder.with(element);
                 };
-                Files.write(file, classFile.transformClass(model,
-                        location.andThen(ClassTransform.transformingMethodBodies(lines))));
+                Files.write(file, classFile.transformClass(model, location));
             }
         }
     }

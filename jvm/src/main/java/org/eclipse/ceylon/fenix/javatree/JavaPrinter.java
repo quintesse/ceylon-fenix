@@ -14,8 +14,8 @@ public final class JavaPrinter {
     private boolean trackPositions;
 
     /** One generated Java file, including the lines used by its nested/anonymous classes. */
-    public record PrintedSource(String source, Map<Integer, Integer> lines) {
-        public PrintedSource { lines = Map.copyOf(lines); }
+    public record PrintedSource(String source, Map<Integer, Integer> lines, Map<Integer, String> syntheticMethods) {
+        public PrintedSource { lines = Map.copyOf(lines); syntheticMethods = Map.copyOf(syntheticMethods); }
     }
 
     public PrintedSource print(JCTree tree, Position.LineMap ceylonLines) {
@@ -26,6 +26,9 @@ public final class JavaPrinter {
         var lines = new TreeMap<Integer, Integer>();
         var positions = new ArrayDeque<Integer>();
         positions.push(Position.NOPOS);
+        var methods = new ArrayDeque<String>();
+        methods.push("");
+        var syntheticMethods = new TreeMap<Integer, String>();
         int javaLine = 1;
         boolean occupied = false;
         for (int i = 0; i < marked.length(); i++) {
@@ -33,6 +36,18 @@ public final class JavaPrinter {
             if (ch == '\0') {
                 int end = marked.indexOf('\0', i + 1);
                 String position = marked.substring(i + 1, end);
+                // Method scopes identify plumbing by its printed location, even in
+                // local/anonymous classes; never infer it from a name prefix.
+                if (position.startsWith("m:")) {
+                    methods.push(position.substring(2));
+                    i = end;
+                    continue;
+                }
+                if (position.equals("/m")) {
+                    methods.pop();
+                    i = end;
+                    continue;
+                }
                 if (position.isEmpty()) positions.pop();
                 else positions.push(Integer.parseInt(position));
                 int current = positions.peek();
@@ -50,10 +65,11 @@ public final class JavaPrinter {
                 else if (!Character.isWhitespace(ch)) {
                     occupied = true;
                     if (positions.peek() >= 0) lines.putIfAbsent(javaLine, ceylonLines.getLineNumber(positions.peek()));
+                    if (!methods.peek().isEmpty()) syntheticMethods.put(javaLine, methods.peek());
                 }
             }
         }
-        return new PrintedSource(source.toString(), lines);
+        return new PrintedSource(source.toString(), lines, syntheticMethods);
     }
 
     // NUL cannot occur in printed tokens: literal control characters are escaped.
@@ -99,6 +115,8 @@ public final class JavaPrinter {
             case TypeBoundKind t -> switch (t.kind) { case EXTENDS -> "extends"; case SUPER -> "super"; case UNBOUND -> ""; };
             default -> throw unsupported(tree, "Unknown Java tree");
         };
+        if (trackPositions && tree instanceof JCMethodDecl method)
+            text = "\0m:" + ((method.mods.flags & Flags.SYNTHETIC) != 0 ? method.name : "") + "\0" + text + "\0/m\0";
         return tree instanceof JCExpression ? text : positioned(tree, text);
     }
 

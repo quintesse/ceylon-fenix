@@ -175,7 +175,7 @@ public final class JavaSourceLowering {
                 break;
             }
         }
-        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | Flags.STATIC, annotations), helper,
+        var method = make.MethodDef(make.Modifiers(Flags.PRIVATE | Flags.STATIC | Flags.SYNTHETIC, annotations), helper,
                 make.qualified("java.lang.RuntimeException"),
                 List.of(make.TypeParameter(thrown, List.of(make.qualified("java.lang.Throwable")))),
                 List.of(make.VarDef(make.Modifiers(Flags.PARAMETER), caught, make.qualified("java.lang.Throwable"), null)),
