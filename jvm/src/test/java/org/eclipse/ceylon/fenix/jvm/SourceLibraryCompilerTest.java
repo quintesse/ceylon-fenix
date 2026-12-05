@@ -19,6 +19,24 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceLibraryCompilerTest {
+    @Test void bottomRefinementReturnsPreserveCeylonBehavior(@TempDir Path directory) throws Exception {
+        var output = directory.resolve("bottom.jar");
+        var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("bottom.ceylon", "bottom", """
+                shared interface Vacant satisfies Iterable<Nothing> {
+                    shared actual formal Empty collect<Result>(Result collecting(Nothing element));
+                }
+                shared class VacantImpl() satisfies Vacant {
+                    shared actual Iterator<Nothing> iterator() => [].iterator();
+                    shared actual Empty collect<Result>(Result collecting(Nothing element)) => [];
+                }
+                shared Boolean observe() => VacantImpl().collect((Nothing n) => n).empty;
+                """)), RuntimeTestInputs.libraryOptions(output));
+        assertTrue(result.successful(), result.diagnostics().toString());
+        try (var loader = RuntimeTestInputs.loader(output)) {
+            assertEquals(true, loader.loadClass("bottom.observe_").getMethod("observe").invoke(null));
+        }
+    }
+
     @Test void inheritedGenericMethodDoesNotCaptureEnclosingTypeParameter(@TempDir Path directory) throws Exception {
         var output = directory.resolve("capture.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(new SourceUnit("capture.ceylon", "capture", """
