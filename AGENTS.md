@@ -44,7 +44,9 @@ Ask the user before changing any of these.
    conventional commit messages. No candidates, review rounds, approvals,
    handoff documents or per-step history files.
 4. Decide implementation details yourself. Ask the user only about language
-   semantics, the `ceylon.language` API, or the fixed decisions above.
+   semantics, the `ceylon.language` API, the fixed decisions above, or a change
+   that would make the post-javac ClassFile step necessary for correctness (see
+   "Keep the post-javac step optional" in transformer-backend.md).
 5. Report accurately what was run, what passed and what did not.
 
 ## Tests
