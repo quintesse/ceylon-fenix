@@ -46,7 +46,7 @@ It preserves JarAbi's raw differences and writes `classified.tsv`, `counts.tsv`,
 `evidence.tsv`, `class-versions.tsv` and a regenerable
 [`java-visible-erasures.md`](java-visible-erasures.md). All complete Ceylon models
 must compare equal before accepting an erasure category; the audit does not replace
-that gate. The current model comparison is zero over 59,324 properties.
+that gate. The current model comparison is zero over 61,252 properties.
 
 The **37** justified property differences in **Java-inexpressible generic
 inheritance, erased** comprise 18 Signature properties, 3 interface-list properties,
@@ -105,16 +105,23 @@ contain per-declaration types, ancestry, parameters (including function-valued
 parameters), getters/setters, type-parameter variance/bounds/defaults and Java
 `hasNonErasedBounds`. Overload sets, physical small-parameter distinctions and
 unnamed constructors have distinct stable model identities; Java descriptors and
-archive order do not identify Ceylon declarations. Coverage distinguishes loaded
-declarations from ignored helpers/descriptors and local implementations visited
-through exposed model containers. Unexpected loading/traversal failures exit 2;
+archive order do not identify Ceylon declarations. Local qualifiers distinguish
+same-named lexical declarations. Coverage distinguishes loaded declarations from
+ignored helpers/descriptors and local implementations. The diagnostic traversal
+also walks the actual loader caches: lazy containers keep local declarations
+outside `Scope.getMembers()`. This reads declarations already registered in their
+real enclosing scopes, without changing resolution or fallback logic.
+Unexpected loading/traversal failures exit 2;
 model differences exit 1. Explicit `UnknownType` model results retain diagnostics
 in the inventory and a separate `*-unknowns.tsv` report. They are not resolved
 types and cannot supply an added metadata payload (`ModelAbi.metadataType`
-rejects them). Pinned self-check: **5,549 declarations / 59,324 properties, zero
-differences**, 28 explicit unknown properties on both sides, zero traversal errors.
-Five focused tests cover equality after metadata-preserved erasure, missing
-metadata, variance/bounds/default changes and non-erased-bound differences.
+rejects them). Expanded pinned self-check and candidate comparison: **5,898
+declarations / 61,252 properties, zero differences**, 81 explicit existing unknown
+properties on both sides, zero traversal errors. The earlier root/member-only
+inventory had 5,549 declarations, 59,324 properties and 28 unknown properties;
+349 cached declarations are now included. Six focused tests cover equality after
+metadata-preserved erasure, missing metadata, variance/bounds/default changes,
+non-erased-bound differences and a changed getter type in a loaded local class.
 
 **Task 13 native-erasure prerequisite (2026-12-05): failed.** The proposed
 metadata-only safety argument does not hold for every Ceylon-annotated class.

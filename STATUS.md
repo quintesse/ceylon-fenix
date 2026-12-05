@@ -5,17 +5,18 @@ Updated: 2026-12-05 · Branch: `main`
 ## Current goal
 
 **Task 13 — build the language JAR** is active, at a model-equivalent JAR checkpoint.
-The JAR builds in **24.427s**. Pinned vs pinned and pinned vs candidate both have
-**zero Ceylon-model differences** across **5,549 declarations / 59,324 properties**;
-28 explicit existing unknown properties remain on each side. Every edited native
-class is model-identical. No loader fallback or Ceylon source changes.
+The JAR builds in **26.266s**. Pinned vs pinned and pinned vs candidate both have
+**zero Ceylon-model differences** across **5,898 declarations / 61,252 properties**;
+81 explicit existing unknown properties remain on each side, including cached
+locals. Every edited native class is model-identical. No loader fallback or Ceylon source changes.
 
 First building candidate → current: raw **JarAbi 892 → 861** property differences;
 model **10 → 0**. Current ABI: **37 justified generic-adaptation properties**,
 **676 proven javac artifacts**, **148 unexplained properties**. Next: reduce the
 unexplained categories listed under Language bootstrap. Ordinary consumers retain
-the three pinned JARs; Task 15 is untouched. Corpus baseline **1,837 / 2,050**, all
-1,837 locked; 213 failures remain.
+the three pinned JARs; Task 15 is untouched. Corpus **1,838 / 2,050**, all 1,837
+locked cases green; 212 failures remain.
+
 ## Decisions
 
 - The five approved optional-String Java observers use historical boxed
@@ -36,7 +37,7 @@ native erasure; fallback logic and `.ceylon` sources stay unchanged. No post-jav
 signature repair, and no requirement to preserve old binary artifacts. Keep the
 most useful generic instantiation and adapt generated user-library code minimally.
 
-The self-comparison reports **28 explicit unknown model properties per side**,
+The expanded self-comparison reports **81 explicit unknown model properties per side**,
 with their diagnostics, rather than treating them as resolved types. They are
 existing pinned-model results (e.g. Java Callable argument placeholders and
 unresolvable private/support members). A metadata value cannot be synthesized from
@@ -60,41 +61,44 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ## Validation
 
-Current step: model/Java-generic/debug focused checks pass; sequential full checks are running. Earlier comparator: **5 ModelAbi tests passed**, including a valid raw-superinterface/
-return erasure whose added metadata preserves the loaded model, a missing-metadata
-change, variance/bounds/default changes, and Java non-erased-bound changes.
-The sequential full-suite checks below are from the preceding implementation session.
+The three required commands ran sequentially and passed. Afterward, the final
+diagnostic-only local-cache traversal passed **6 ModelAbi tests** (16.327s test
+worker; **22.764s** including candidate comparison / ABI audit). This includes a
+local declaration whose getter type changes without changing its Java descriptor.
+Final pinned self / candidate reports: **0 / 0 model differences**, **5,898
+declarations / 61,252 properties**, 81 explicit existing unknowns on each side,
+zero traversal errors. Fresh JAR + both reports: **31.759s**; compiler **26.266s**.
 
 ### `test --offline`
 
-**824 passed, 0 failures/errors/skips**: JVM **504** and CLI **142** freshly run;
-typechecker **178** up-to-date. Final run **7m 59.797s**. An earlier full run
-also passed all 824 tests in **8m 31.693s** before the final consumer-lookup guard.
+**833 passed, 0 failures/errors/skips**: JVM **513**, CLI **142**, frontend **178**
+(up-to-date). **7m 53.342s**. The subsequent six-test comparator run adds one new
+regression test; 834 distinct tests passed across the full and focused runs.
 
 ### `:jvm:corpus --offline`
 
-**1,837 / 2,050 passed**, **1,819 compiled**, **233 ran**;
+**1,838 / 2,050 passed**, **1,820 compiled**, **234 ran**;
 **1,837 / 1,837 must-pass**, zero pass/compile/run regressions against the saved
-Task 12 baseline; no individual outcome changes. **213** failures remain
-outside must-pass. **13m 51.072s** including SDK rebuilding; corpus runner
-**12m 44.157s**. The full corpus exceeds ten minutes.
+Task 12 baseline. One new pass: `issues/IssuesTests_1500_1999/testBug1589` now
+compiles and runs. **212** failures remain outside must-pass. **13m 31.396s**
+including SDK rebuilding; corpus runner **12m 21.172s**. The full corpus exceeds
+ten minutes. No expectation or classification changes.
 
 ### `:cli:cliPrograms --offline`
 
 **125 / 125** acceptance programs; class directories, executable JARs and
-public-library observers. **5m 17.255s** (runner **5m 15.986s**); zero outcome changes
-against the saved Task 12 CLI baseline.
+public-library observers. **6m 19.192s** including SDK rebuilding; runner
+**5m 9.606s**. Zero outcome changes against the saved Task 12 CLI baseline.
 
-All three full commands ran sequentially before the final commit. Expectations,
-manifest entries, runner classification and imported corpus sources are unchanged.
-The post-javac ClassFile step remains optional and debug-only.
+The post-javac ClassFile step remains optional and debug-only. All original
+Ceylon sources, acceptance manifests and pinned consumer inputs remain unchanged.
 
 | Folder | Cases | Compiled | Ran | Passed |
 | --- | ---: | ---: | ---: | ---: |
 | annotations | 68 | 60 | 3 | 61 |
 | expression | 281 | 265 | 22 | 265 |
 | interop | 149 | 116 | 17 | 123 |
-| issues | 813 | 715 | 93 | 718 |
+| issues | 813 | 716 | 94 | 719 |
 | metamodel | 25 | 23 | 15 | 19 |
 | metamodelDefaultModule | 1 | 1 | 1 | 0 |
 | misc | 11 | 11 | 3 | 11 |
@@ -104,14 +108,12 @@ The post-javac ClassFile step remains optional and debug-only.
 | statement | 196 | 172 | 17 | 172 |
 | structure | 392 | 371 | 17 | 365 |
 | task4 | 4 | 4 | 4 | 4 |
-| **Total** | 2050 | 1819 | 233 | 1837 |
+| **Total** | 2050 | 1820 | 234 | 1838 |
 
-Reports are `jvm/build/corpus/{summary.md,results.tsv}` and
-`cli/build/cli-programs/{summary.md,results.tsv}`. Task 13 validation logs,
-source-byte audit, outcome comparison and timings are under `build/task13/`.
-The Task 12 ABI oracle reports remain under `build/task12/`.
-Task 10 root-fix audits and remaining-case triage remain under `build/task10/`.
-
+Reports: `jvm/build/corpus/{summary.md,results.tsv}` and
+`cli/build/cli-programs/{summary.md,results.tsv}`. Logs, comparisons, native
+metadata export and timings: `build/task13/`. Task 12 oracle reports remain in
+`build/task12/`; the earlier Task 10 triage is in `build/task10/`.
 ## Language bootstrap (Task 13)
 
 Inputs: **230 original Ceylon files**, byte-identical to revision
@@ -129,6 +131,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Complete cached-local model traversal / final rebuild | Raw **861**, model **0**; **676** proven javac artifacts, **148** unexplained | Pinned self and candidate: **5,898 declarations / 61,252 properties**, 81 explicit existing unknowns each, no traversal errors. Six focused tests pass; final fresh JAR **26.266s**. |
 | Private enum switch proof | Raw **861**, model **0**; **676** proven javac artifacts, **148** unexplained | Array$7 has a single synthetic switch-map field; all former users become direct ordinal switches, private enum fields/constructors unchanged. Java erasures now rendered as readable signatures. |
 | Evidence-based ABI classification / Java inventory | Raw **861**, model **0**; **37** justified adaptation, **671** proven javac artifacts, **153** unexplained | Regenerable 16-site erasure inventory plus one variance projection; 932 matched class-version changes separate. Audit pinned self-check **0**. |
 | Retain legal projected recursive bounds | **861**: class-changed **158**, class-removed **65**, method-added **520**, method-changed **95**, method-removed **23**. Model **0** | Avoid a second captured-bound erasure after graph attribution; useful F-bounds stay generic. Java observer chains through a captured self-bound under -Werror; JAR **24.427s**. |
@@ -141,7 +144,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
 
 Reports: first `build/task13/{abi-first,model-first}`, current
-`build/task13/{abi-bounds-minimal,model-bounds-minimal,abi-audit}`. Counts are
+`build/task13/{abi-bounds-minimal,model-final,model-final-self,abi-audit}`. Counts are
 property differences, not counts of classes or methods. Current raw categories:
 class-changed **158**, class-removed **65**, method-added **520**,
 method-changed **95**, method-removed **23** (total **861**).
@@ -203,11 +206,11 @@ SAM restoration **100.792s**; serialization **8.630s**; discarded expressions
 
 ## Remaining failure triage
 
-These are report-only groups; all **213** still count as failures in the corpus.
+These are report-only groups; all **212** still count as failures in the corpus. Bug1589, previously in group (a), now passes.
 
 | Group | Cases | Root areas |
 | --- | ---: | --- |
-| (a) Compiler/runner work | **95** | 34 frontend/model/source-context/diagnostic parity; 23 generic signatures/bridges/erased results; 20 local scope/helper placement/naming/mixed Java inputs; 4 constructor definite assignment; 7 other stock-javac boundaries; 3 generated runtime behavior; 4 transformer exceptions. |
+| (a) Compiler/runner work | **94** | 34 frontend/model/source-context/diagnostic parity; 22 generic signatures/bridges/erased results; 20 local scope/helper placement/naming/mixed Java inputs; 4 constructor definite assignment; 7 other stock-javac boundaries; 3 generated runtime behavior; 4 transformer exceptions. |
 | (b) Missing inputs | **35** | Exact unavailable modules/APIs and their dependent contexts; see the single inventory below. No version/artifact substitutions. |
 | (c) Needs a decision | **3** | First-class generic values/type constructors; see Open decisions. |
 | (d) Outside this round | **80** | 22 external harness assertions/launchers; 36 invalid/recovery fixtures (including all six satisfies-condition cases); 6 obsolete syntax/API fixtures; 16 runtime metamodel/module-resource/local-registration cases. |
@@ -254,8 +257,9 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-Continue **Task 13** from the building, model-identical JAR; reduce the 148 unexplained JarAbi properties above, preserving model equality.
-The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
+Continue **Task 13** from the building, model-identical JAR; reduce the 148
+unexplained JarAbi properties above, preserving model equality.
+The **212 / 2,050** unmet corpus expectations remain triaged above. Keep the
 original language API/sources, JDK 25 minimum and three runtime pins until the
 planned source-runtime switch. The historical runtime's general-Iterable
 Float.min uses Math.max; the maintained acceptance fixture retains its numeric
@@ -263,29 +267,8 @@ oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisi
 
 ## Recent
 
-- 2026-12-05: Task 13 Array private-enum switch-map artifact proven at every former use; raw ABI stays 861, unexplained 153 → 148, model zero. Readable Java erasure report regenerated; full test passed 833 cases in 7m53.342s, corpus running.
-
-- 2026-12-05: Task 13 ABI audit preserves raw 861; evidence justifies 37 adaptation properties and 671 javac artifacts, leaving 153 unexplained. Generated 16-site Java erasure inventory plus one projection; pinned audit self-check zero. Full sequential validation is running.
-
-- 2026-12-05: Task 13 legal F-bounds retained after variance projection; Java captured-self-bound observer passes, JAR builds 24.458s, model remains zero differences. JarAbi counts recorded below.
-
-- 2026-12-05: Task 13 swapped-native exception ancestry metadata fixed; complete Ceylon model 10 → 0 differences, JarAbi 892 → 882, JAR builds in 25.350s.
-
-- 2026-12-05: Task 13 first language JAR builds in 24.193s; JarAbi 892 properties (174 class-changed, 65 class-removed, 520 method-added, 110 method-changed, 23 method-removed), model 10 extended-type differences; every edited native class model-identical. Missing native getType metadata derived before its sole return erasure.
-
-- 2026-12-05: Task 13 bottom-type Java override returns normalized without changing Ceylon metadata; 26 → 2 javac errors, both at native ClassInitializerConstructor.getType. Focused source-library/model tests green.
-
-- 2026-12-05: Task 13 inherited-delegate type-parameter capture fixed with scoped Java aliases; mixed-javac errors 57 → 26, focused compile/run regression green; JAR and candidate ABI/model counts still unavailable.
-
-- 2026-12-05: Task 13 minimal generic ancestry/F-bound normalization reduces mixed-javac errors 753 → 57; useful generic Java API observer passes with unchecked warnings fatal. Candidate ABI/model counts unavailable until JAR builds.
-
-- 2026-12-05: Task 13 model-first decision: binary-only ModelAbi comparator, 0 pinned self-differences across 5,549 declarations / 59,324 properties; 28 explicit existing unknown properties, five focused tests green. Candidate JAR still unbuilt.
-
-- 2026-12-05: Task 13 native-erasure prerequisite failed: both loaders have Java-signature fallbacks on Ceylon-annotated native declarations; three pinned-binary counterexamples confirmed. Recorded code paths and stopped without implementation changes.
-
-- 2026-12-05: Task 13 checkpoint: 230 source files typecheck; source/native bootstrap, nested enclosing `this` and bootstrap annotation fixes committed. JAR blocked on 753 mixed-javac errors; ABI categories unmeasured. Sequential checks green: 824 tests, 1,837 corpus must-pass, 125 CLI programs.
-
-- 2026-12-05: Task 12 complete: same-revision bootstrap/swap/API audit and ClassFile ABI tool (936 classes, zero self-differences); 822 tests, 1,837 corpus must-pass and 125 CLI programs green sequentially. Task 13 is next; no language build started.
-- 2026-12-05: Task 10 round complete: four generic root fixes, corpus 1,815 → 1,837 (+22), all locked; 817 tests, full corpus and 125 CLI programs green sequentially. Remaining 213 triaged; three generic-value cases deferred for a decision.
+- 2026-12-05: Task 13 checkpoint: JAR builds 26.266s; JarAbi 892 → 861 (37 justified, 676 proven artifacts, 148 unexplained); expanded model comparison zero across 5,898 declarations / 61,252 properties. Sequential checks green: 833 full tests, 1,838 corpus (all 1,837 locked), 125 CLI programs; six final model tests green. Continue ABI fixes above.
+- 2026-12-05: Task 12 complete: same-revision bootstrap/swap/API audit and ClassFile ABI tool (936 classes, zero self-differences); 822 tests, 1,837 corpus must-pass and 125 CLI programs green sequentially.
+- 2026-12-05: Task 10 complete: four root fixes, corpus 1,815 → 1,837 (+22), all locked; 817 tests, full corpus and 125 CLI programs green sequentially.
 - 2026-12-05: Task 11 approved: seven copied SDK modules and seven CLI consumers; original corpus 1,656 → 1,815 (+159), all locked.
 - 2026-12-05: Task 9 explicit inputs/descriptors complete; illegal-name annotated import carriers remain a Phase 4 limitation.
