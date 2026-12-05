@@ -65,6 +65,21 @@ tasks.register('modelMemberMetadata', JavaExec) {
     }
 }
 
+tasks.register('auditLanguageAbi', JavaExec) {
+    group = 'verification'
+    description = 'Classify language ABI differences with bytecode evidence and regenerate the erasure inventory.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbiAudit'
+    doFirst {
+        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        args = [new File(support, 'ceylon.language-1.3.4-SNAPSHOT.jar').absolutePath,
+                layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar').get().asFile.absolutePath,
+                file('src/language/java-erasure-sites.tsv').absolutePath,
+                rootProject.file(providers.gradleProperty('abi.output').getOrElse('build/task13/abi-audit')).absolutePath]
+    }
+}
+
 // Only :corpus consumes these fixtures. Versions are the corpus module imports,
 // not modern replacements. Do not extend testRuntimeClasspath with these APIs.
 configurations { corpusInputs { canBeConsumed = false; transitive = false } }

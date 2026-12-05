@@ -1,0 +1,18 @@
+# binary class	kind	site
+ceylon.language.Empty	supertype	ceylon.language.Ranged
+ceylon.language.Empty	member	collect
+ceylon.language.Sequential	supertype	ceylon.language.Ranged
+ceylon.language.StringBuilder	supertype	ceylon.language.Ranged
+ceylon.language.Ranged	projection	Subrange
+ceylon.language.empty_	member	collect
+ceylon.language.empty_	member	getKeys
+ceylon.language.empty_	member	combinations
+ceylon.language.empty_	member	getPermutations
+ceylon.language.empty_	member	group
+ceylon.language.empty_	member	partition
+ceylon.language.emptyMap_	member	inverse
+ceylon.language.emptySet_	member	combinations
+ceylon.language.emptySet_	member	getPermutations
+ceylon.language.emptySet_	member	group
+ceylon.language.emptySet_	member	partition
+org.eclipse.ceylon.compiler.java.runtime.metamodel.meta.ClassInitializerConstructor	member	getType
