@@ -1,5 +1,12 @@
 # Legacy source provenance
 
+## Language bootstrap (Task 13)
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `language/src/**/*.ceylon` (230 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Byte-identical copies under `jvm/src/language/src`; all declarations supply bootstrap models, with the original 25-file native swap list selecting 205 files for emission. |
+| `language/runtime/**/*.java` (163 files) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copies under `jvm/src/language/runtime`, compiled together with generated Java. Only the eight primitive-array wrappers replace `javax.annotation.Generated` with `javax.annotation.processing.Generated`, each marked `// Fenix:`. No reflective-access adaptations. |
+
 ## Selected SDK consumers (Task 11)
 
 | Original path / group | SDK revision | Adaptation |

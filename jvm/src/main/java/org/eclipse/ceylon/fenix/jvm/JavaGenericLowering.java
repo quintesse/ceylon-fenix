@@ -35,6 +35,11 @@ final class JavaGenericLowering implements AutoCloseable {
 
     JavaGenericLowering(java.util.List<Path> classPath, Map<String, byte[]> snapshot,
             Map<String, JCClassDecl> sources) throws IOException {
+        this(classPath, snapshot, sources, java.util.List.of());
+    }
+
+    JavaGenericLowering(java.util.List<Path> classPath, Map<String, byte[]> snapshot,
+            Map<String, JCClassDecl> sources, java.util.List<Path> nativeSources) throws IOException {
         var names = new HashSet<String>();
         for (var declaration : sources.values()) collectNames(declaration, names);
         var compiler = ToolProvider.getSystemJavaCompiler();
@@ -71,6 +76,7 @@ final class JavaGenericLowering implements AutoCloseable {
             }
         };
         var headers = new ArrayList<JavaFileObject>(); headers.add(anchor);
+        files.getJavaFileObjectsFromPaths(nativeSources).forEach(headers::add);
         for (var entry : sources.entrySet()) {
             String name = entry.getKey(); int dot = name.lastIndexOf('.');
             String text = (dot < 0 ? "" : "package " + name.substring(0, dot) + ";\n")
