@@ -16,8 +16,8 @@ import org.eclipse.ceylon.fenix.javatree.JCTree.*;
 /** Stock Java's invariant generic constraints are stricter than checked Ceylon types. */
 final class JavaGenericLowering implements AutoCloseable {
     private final StandardJavaFileManager files;
-    private final Elements elements;
-    private final Types types;
+    private Elements elements;
+    private Types types;
     private final Map<String, TypeElement> declarations = new HashMap<>();
     private final Map<String, Boolean> conflicts = new HashMap<>();
     private final Map<String, TypeMirror> localTypes = new LinkedHashMap<>();
@@ -75,27 +75,31 @@ final class JavaGenericLowering implements AutoCloseable {
                 return super.getJavaFileForInput(location, name, kind);
             }
         };
-        var headers = new ArrayList<JavaFileObject>(); headers.add(anchor);
-        files.getJavaFileObjectsFromPaths(nativeSources).forEach(headers::add);
-        for (var entry : sources.entrySet()) {
-            String name = entry.getKey(); int dot = name.lastIndexOf('.');
-            String text = (dot < 0 ? "" : "package " + name.substring(0, dot) + ";\n")
-                    + new JavaPrinter().print(header(entry.getValue(), name));
-            headers.add(new SimpleJavaFileObject(URI.create("string:///" + name.replace('.', '/') + ".java"), JavaFileObject.Kind.SOURCE) {
-                @Override public CharSequence getCharContent(boolean ignore) { return text; }
-            });
-        }
+        var headers = projectionSources(sources, nativeSources, anchor);
         var task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
                 java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null, headers);
         task.parse();
         task.analyze();
         elements = task.getElements();
         types = task.getTypes();
+        boolean improved = omitConflictingRedundantInterfaces();
+        improved |= projectBoundVariance();
+        if (improved) {
+            // Re-attribute the improved graph before making any raw-type choice.
+            // Otherwise a removed duplicate still poisons every descendant and
+            // causes the old blanket erasure of useful generic parents.
+            task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
+                    java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null,
+                    projectionSources(sources, nativeSources, anchor));
+            task.parse(); task.analyze(); elements = task.getElements(); types = task.getTypes();
+        }
         placeholders = elements.getTypeElement("FenixGenericAnchor").getTypeParameters();
         for (String name : sourceNames.values()) {
             TypeElement owner = elements.getTypeElement(name);
             if (owner != null && (conflicting(owner) || types.directSupertypes(owner.asType()).stream()
-                    .anyMatch(t -> t instanceof DeclaredType declared && invalidBounds(declared)))) rawSources.add(name);
+                    .anyMatch(t -> t instanceof DeclaredType declared && invalidBounds(declared)))) {
+                rawSources.add(name);
+            }
         }
         boolean changed;
         do {
@@ -129,12 +133,108 @@ final class JavaGenericLowering implements AutoCloseable {
         currentOwner = null; typeParameters = new LinkedHashMap<>();
     }
 
+    private ArrayList<JavaFileObject> projectionSources(Map<String, JCClassDecl> sources,
+            java.util.List<Path> nativeSources, JavaFileObject anchor) {
+        sourceNames.clear(); sourceMethods.clear();
+        var headers = new ArrayList<JavaFileObject>(); headers.add(anchor);
+        files.getJavaFileObjectsFromPaths(nativeSources).forEach(headers::add);
+        for (var entry : sources.entrySet()) {
+            String name = entry.getKey(); int dot = name.lastIndexOf('.');
+            String text = (dot < 0 ? "" : "package " + name.substring(0, dot) + ";\n")
+                    + new JavaPrinter().print(header(entry.getValue(), name));
+            headers.add(new SimpleJavaFileObject(URI.create("string:///" + name.replace('.', '/') + ".java"), JavaFileObject.Kind.SOURCE) {
+                @Override public CharSequence getCharContent(boolean ignore) { return text; }
+            });
+        }
+        return headers;
+    }
+
+    private boolean omitConflictingRedundantInterfaces() {
+        boolean changed = false;
+        for (var entry : sourceNames.entrySet()) {
+            var source = entry.getKey(); var owner = elements.getTypeElement(entry.getValue());
+            if (owner == null || owner.getInterfaces().size() != source.implementing.size()
+                    || source.mods.annotations.stream().noneMatch(a -> new JavaPrinter().print(a.annotationType)
+                        .equals("org.eclipse.ceylon.compiler.java.metadata.SatisfiedTypes"))) continue;
+            var keep = new ListBuffer<JCExpression>(); int index = 0;
+            for (var syntax : source.implementing) {
+                var target = owner.getInterfaces().get(index++);
+                boolean redundant = false;
+                if (target instanceof DeclaredType declared) {
+                    var pending = new ArrayDeque<TypeMirror>();
+                    for (var parent : types.directSupertypes(owner.asType())) if (parent != target)
+                        pending.addAll(types.directSupertypes(parent));
+                    var seen = new HashSet<String>();
+                    while (!pending.isEmpty()) {
+                        var parent = pending.remove();
+                        if (!(parent instanceof DeclaredType inherited) || !seen.add(parent.toString())) continue;
+                        if (declared.asElement().equals(inherited.asElement()) && !types.isSameType(target, parent)) {
+                            redundant = true; break;
+                        }
+                        pending.addAll(types.directSupertypes(parent));
+                    }
+                }
+                // Java rejects even a raw plus a parameterized instantiation of
+                // the same interface. Keep the more useful composite parent
+                // fully generic and inherit its instantiation. The complete
+                // Ceylon ancestry is retained by the existing @SatisfiedTypes.
+                if (!redundant) keep.append(syntax); else changed = true;
+            }
+            source.implementing = keep.toList();
+        }
+        return changed;
+    }
+
+    private boolean projectBoundVariance() {
+        boolean changed = false;
+        for (var source : sourceNames.keySet()) for (var parameter : source.typarams)
+            for (var bound : parameter.bounds) changed |= projectBoundVariance(bound);
+        return changed;
+    }
+    private boolean projectBoundVariance(JCExpression bound) {
+        if (!(bound instanceof JCTypeApply application)) return false;
+        String name = nominalName(application.clazz);
+        var owner = name == null ? null : elements.getTypeElement(name);
+        if (owner == null) return false;
+        var variance = new ArrayList<String>();
+        for (var annotation : owner.getAnnotationMirrors()) {
+            if (!annotation.getAnnotationType().toString().equals("org.eclipse.ceylon.compiler.java.metadata.TypeParameters")) continue;
+            for (var value : elements.getElementValuesWithDefaults(annotation).entrySet()) if (value.getKey().getSimpleName().contentEquals("value")) {
+                if (!(value.getValue().getValue() instanceof java.util.List<?> parameters)) continue;
+                for (Object parameter : parameters) {
+                    var nested = (javax.lang.model.element.AnnotationMirror)((AnnotationValue)parameter).getValue();
+                    String direction = "NONE";
+                    for (var item : elements.getElementValuesWithDefaults(nested).entrySet())
+                        if (item.getKey().getSimpleName().contentEquals("variance")) direction = item.getValue().getValue().toString();
+                    variance.add(direction);
+                }
+            }
+        }
+        var args = new ListBuffer<JCExpression>(); boolean changed = false; int index = 0;
+        for (var argument : application.arguments) {
+            String direction = index < variance.size() ? variance.get(index) : "NONE"; index++;
+            if (!(argument instanceof JCWildcard) && (direction.equals("OUT") || direction.equals("IN"))) {
+                // Preserve the other arguments instead of making an entire
+                // F-bound raw. Ceylon declaration-site variance is represented
+                // as a Java wildcard at this upper-bound use site.
+                var make = new TreeMaker();
+                argument = make.Wildcard(make.TypeBoundKind(direction.equals("OUT") ? BoundKind.EXTENDS : BoundKind.SUPER), argument);
+                changed = true;
+            }
+            args.append(argument);
+        }
+        if (changed) application.arguments = args.toList();
+        return changed;
+    }
+
     // Public javac projects nominal source headers alongside explicit binary inputs.
     // It never sees bodies containing LetExpr, nor contributes diagnostics to Ceylon checking.
     private JCClassDecl header(JCClassDecl source, String name) {
         sourceNames.put(source, name);
         JCClassDecl copy = TreeCopier.copy(source);
-        copy.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
+        // Nominal bounds need the Ceylon variance, not just Java invariance.
+        copy.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.from(copy.mods.annotations.stream()
+                .filter(a -> new JavaPrinter().print(a.annotationType).equals("org.eclipse.ceylon.compiler.java.metadata.TypeParameters")).toList());
         copy.mods.flags = (copy.mods.flags & (Flags.PUBLIC | Flags.PRIVATE | Flags.PROTECTED | Flags.STATIC | Flags.INTERFACE)) | Flags.ABSTRACT;
         var members = new ListBuffer<JCTree>();
         for (var member : source.defs) {

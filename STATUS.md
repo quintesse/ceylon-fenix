@@ -7,7 +7,7 @@ Updated: 2026-12-05 · Branch: `main`
 **Task 13 — build the language JAR** is active under the approved model-first
 native erasure decision. The binary-only Ceylon model comparator is implemented:
 pinned versus pinned gives **0 differences, 5,549 declarations / 59,324 properties**.
-The last language build still has 753 javac errors and no candidate JAR; no native
+The latest language build has **57 javac errors** (55 generated / 2 native) and no candidate JAR; no native
 erasure has been applied yet. Next: preserve the useful generic ancestry, derive
 any missing native metadata from the pinned model and prove edited-class equality.
 Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
@@ -126,27 +126,29 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Minimal generated ancestry / variant F-bounds | Candidate JarAbi / model counts **unavailable** | **753 → 57 javac errors** (55 generated / 2 native); mixed javac attempt **22.7s**. Generic Java observer compiles with unchecked warnings fatal and runs; source-library + model comparator focused tests green. |
 | Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
 
 No differences have been excluded or justified. Class-version differences are
 outside JarAbi's inventory; no javac-version artifact waiver has been claimed.
 Counts against the pinned JAR become available only after successful compilation.
 
-Last measured compiler failures (preceding build; **not ABI differences**):
+Latest compiler failures (**not ABI differences**):
 
 | javac category | Generated | Native |
 | --- | ---: | ---: |
-| Method does not override | 127 | 212 |
-| Same-erasure name clash | 111 | 212 |
-| Missing abstract implementation | 9 | 13 |
-| Incompatible return | 10 | 1 |
-| Inaccessible declaration | 28 | 0 |
-| Incompatible types | 16 | 2 |
-| Type argument outside bounds | 0 | 2 |
-| Ambiguous overload | 0 | 9 |
-| Unresolved symbol | 0 | 1 |
-| **Total** | **301** | **452** |
+| Missing abstract implementation | 10 | 1 |
+| Method does not override | 17 | 0 |
+| Incompatible return | 20 | 1 |
+| Incompatible types | 8 | 0 |
+| **Total** | **55** | **2** |
 
+Remaining roots: method type-parameter capture in inherited generic delegates;
+`Nothing` refinement return shapes; native ClassInitializerConstructor.getType.
+The generic normalization keeps composite parents parameterized, omits only a
+conflicting redundant direct interface already inherited through that parent
+(Ceylon ancestry remains in @SatisfiedTypes), and projects declared variance in
+F-bounds before choosing erasure. No native erasure or metadata additions yet.
 Applied adaptations: eight `javax.annotation.Generated` imports changed to
 `javax.annotation.processing.Generated`, each marked `// Fenix:` and recorded
 in `IMPORTS.md`. No reflective-access failure or adaptation so far. The other
@@ -234,6 +236,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 minimal generic ancestry/F-bound normalization reduces mixed-javac errors 753 → 57; useful generic Java API observer passes with unchecked warnings fatal. Candidate ABI/model counts unavailable until JAR builds.
 
 - 2026-12-05: Task 13 model-first decision: binary-only ModelAbi comparator, 0 pinned self-differences across 5,549 declarations / 59,324 properties; 28 explicit existing unknown properties, five focused tests green. Candidate JAR still unbuilt.
 
