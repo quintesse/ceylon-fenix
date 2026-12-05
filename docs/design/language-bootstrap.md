@@ -398,3 +398,75 @@ JAR properties, and `:jvm:auditLanguageAbi -Pabi.output=build/task14/step2-compl
 The report includes inventories, raw classifications, annotation equality and
 per-property class matching. Java API cleanup (91 method Signature changes,
 interleave signatures and small method items) remains deferred as approved.
+
+## Task 14 comparative language tests
+
+The new `:jvm:languageSuite` measurement compiles and runs the copied original
+suite independently against the pinned and Fenix-built JARs. Each compiler and
+runtime worker is isolated. Runtime classpaths contain the selected language,
+pinned common/model, fixture classes, and exact explicit Java dependencies; they
+do not include Fenix's frontend model. A local ArtifactResult adapter registers
+these files with the historical metamodel; no resolver, remote module lookup,
+CMR or JBoss runtime is introduced. Runtime acceptance of a candidate requires an
+explicit SHA-256 property and still authenticates common/model. Normal defaults
+are unchanged. A regression test checks default rejection, wrong digest
+rejection, explicit acceptance and missing-support rejection.
+
+The 185 copied test/resource inputs remain byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`; their manifest is verified before each
+run. The original Ceylon entry points are default, javaa, metamodel, annotations,
+jvm, resmod and serialization. Optional-module classes are omitted from the
+runtime test archive as in the original harness. Resource files and a mapping
+derived from the compiled fixture's real SourceFile attributes are packaged in
+that archive, preventing a fallback to a runtime's unrelated mapping resource.
+The original five-class LanguageUnitTestSuite contributes 19 Java tests.
+WrappingTest is copied but excluded because it tests legacy compiler.wrapping,
+which is absent here and outside the runtime suite's applicable Java selection.
+
+| Group | Pinned | Fenix-built | Counted assertions / failures, each |
+| --- | --- | --- | --- |
+| default | Compile diagnostics | Same diagnostics | Not run |
+| javaa | Passed | Passed | No counter; its inline Ceylon assertion passed |
+| metamodel | Compiler exception | Same exception | Not run |
+| annotations | Seven assertion failures | Same seven failures | 250 / 7 |
+| jvm | Runtime metamodel error | Same error | 0 / 0 before error |
+| resmod | Passed | Passed | 15 / 0 |
+| serialization | Compiler exception | Same exception | Not run |
+| Java suite | 19 passed, 0 failed | 19 passed, 0 failed | JUnit tests, not assertion counts |
+
+Totals are **265 counted Ceylon assertions / 7 failed assertions per runtime**,
+plus the successful Java interop entry and **19/19 JUnit tests**. This is partial
+execution, not a fully passing language suite. Shared gaps are retained:
+
+- default: four CODEGEN diagnostics in constructors.ceylon (277/292, anonymous
+  function definite return; 331/340, nothing to return from).
+- metamodel: JCErroneous cannot be printed as Java, position 28571, during
+  JavaSourceLowering.eraseReferenceCastChecks.
+- annotations: failed labels `module 1` through `module 6` and
+  `import.annotated<Doc>`. These exercise the already recorded missing module
+  import annotation carriers and synthetic checker imports in ordinary modules;
+  Task 15's runtime carrier policy remains deferred.
+- jvm: java.base/7 cannot resolve java.util.function.UnaryOperator while the
+  historical runtime metamodel loads JDK 25 APIs.
+- serialization: TypeParser.parseIterableAbbreviatedType sees a null unit during
+  frontend semantic analysis of serialization.ceylon, line 26.
+
+There are **zero differing outcomes, assertions or failed-check labels**. The
+complete normalized diagnostics/trace comparison retains **one difference**:
+the pinned JVM error trace has a StringBuilder.append frame before
+Util.assertIsFailed; the Fenix-built trace does not. Bytecode evidence in
+`build/task14/{pinned,fenix}-Util-bytecode.txt` shows historical javac's explicit
+StringBuilder concatenation versus JDK 25's invokedynamic makeConcatWithConstants
+in that unchanged native method. The error type/message and all other trace
+lines match. This trace-only compiler artifact is listed, not hidden by the
+comparison. Generated detailed reports are
+`jvm/build/language-suite/{results.tsv,differences.tsv,outcome-differences.tsv}`
+and the per-group compile/run logs. The completed measurement took **1m30s**;
+the first correct SDK-plus-suite comparison took **2m24s** (seven SDK modules
+compiled in 54.755s summed worker time).
+
+Use `-PlanguageComparison.jar=jvm/build/language/ceylon.language-1.3.4-SNAPSHOT.jar`
+with `:jvm:corpus` or `:cli:cliPrograms` for explicit candidate-runtime runs.
+These use separate `sdk-comparison`, `corpus-comparison` and
+`cli-programs-comparison` reports; pinned task defaults and must-pass
+expectations remain intact.

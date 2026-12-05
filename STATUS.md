@@ -10,12 +10,12 @@ Java Signature differences. Task 15's default-runtime switch is not authorized.
 
 1. Restored 45 local-declaration metadata properties and module dependency metadata.
 2. Original 65 class-removed properties: 45 restored/matched, 20 proven artifacts.
-3. Copy/run the language suite twice; compare assertions, failures and every outcome.
+3. Language suite copied/run twice: identical outcomes; shared failures remain.
 4. Exercise corpus, CLI and SDK with the built JAR explicitly; retain pinned defaults.
 
 ## Numbers
 
-- Language JAR builds: **19.171s**, 230 original Ceylon / 163 native Java inputs.
+- Language JAR builds: **19.420s**, 230 original Ceylon / 163 native Java inputs.
 - Ceylon model: **0 differences**, pinned self and candidate, **5,898 declarations /
   61,252 properties**; 81 explicit existing unknown properties on both sides.
 - Raw JarAbi **861 → 1,925** after named metadata carriers: class-added 348,
@@ -32,6 +32,9 @@ Java Signature differences. Task 15's default-runtime switch is not authorized.
   [language-bootstrap.md](docs/design/language-bootstrap.md).
 - Erasure inventory: **16 sites + 1 variance projection** in
   [java-visible-erasures.md](docs/design/java-visible-erasures.md).
+- Task 14: pinned and built each **265 counted assertions / 7 failures**, plus
+  Java interop passed and **19/19 JUnit tests**. **0 outcome differences**; one
+  proven concat trace artifact. **1m30s**; full details in language-bootstrap.md.
 - Last full tests: **833 passed**, 7m53.342s; final **6 comparator tests** also passed
   after diagnostic coverage expansion (834 distinct tests across those runs).
 - Corpus: **1,838/2,050**, compiled 1,820, ran 234; all **1,837 locked** green,
@@ -53,6 +56,9 @@ original JVM checkNotJvm restriction remains. This does not block current work.
 
 ## Known limitations
 
+- Language suite: default, metamodel and serialization blocked at compilation;
+  annotations has seven shared import-metadata failures; JVM metamodel cannot
+  resolve UnaryOperator through java.base/7 on JDK 25. Partial execution only.
 - Module-import carriers with illegal Java field names are omitted by the approved
   policy. Their annotations are unavailable to the runtime metamodel; revisit in
   Task 15 with a Java-legal lookup. Dependency metadata remains required.

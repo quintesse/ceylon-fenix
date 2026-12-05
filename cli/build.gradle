@@ -67,4 +67,14 @@ tasks.register('cliPrograms', JavaExec) {
     systemProperty 'fenix.cliPrograms.classpath', sourceSets.test.runtimeClasspath.asPath
     systemProperty 'fenix.cliPrograms.selection', providers.gradleProperty('cliPrograms.selection').orElse('').get()
     systemProperty 'fenix.sdk.manifest', rootProject.file('jvm/build/sdk/inputs.tsv').absolutePath
+    if (providers.gradleProperty('languageComparison.jar').isPresent()) {
+        def candidate = rootProject.file(providers.gradleProperty('languageComparison.jar').get())
+        inputs.file(candidate)
+        doFirst {
+            systemProperty 'fenix.language.runtime', candidate.absolutePath
+            systemProperty 'fenix.language.comparison.sha256', java.security.MessageDigest.getInstance('SHA-256').digest(candidate.bytes).encodeHex().toString()
+            systemProperty 'fenix.cliPrograms.output', layout.buildDirectory.dir('cli-programs-comparison').get().asFile.absolutePath
+            systemProperty 'fenix.sdk.manifest', rootProject.file('jvm/build/sdk-comparison/inputs.tsv').absolutePath
+        }
+    }
 }

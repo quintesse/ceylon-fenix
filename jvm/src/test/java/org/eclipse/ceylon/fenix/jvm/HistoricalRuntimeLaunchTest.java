@@ -17,6 +17,34 @@ import org.junit.jupiter.params.provider.ValueSource;
 class HistoricalRuntimeLaunchTest {
     @TempDir Path temp;
 
+    @org.junit.jupiter.api.Test
+    void comparisonRuntimeRequiresItsExplicitDigestAndPinnedSupport() throws Exception {
+        var runtime = RuntimeTestInputs.classPath(List.of());
+        var bytes = Files.readAllBytes(runtime.getFirst());
+        var candidate = temp.resolve("comparison.jar");
+        Files.write(candidate, java.util.Arrays.copyOf(bytes, bytes.length + 1));
+        var dependencies = org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies.prepare(
+                new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(runtime.subList(1,3)), List.of());
+        String key = "fenix.language.comparison.sha256";
+        String previous = System.getProperty(key);
+        try {
+            System.clearProperty(key);
+            assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,
+                    () -> LanguageRuntime.prepare(candidate, dependencies));
+            System.setProperty(key, "0".repeat(64));
+            assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,
+                    () -> LanguageRuntime.prepare(candidate, dependencies));
+            System.setProperty(key, LanguageRuntime.digest(Files.readAllBytes(candidate)));
+            assertTrue(LanguageRuntime.prepare(candidate, dependencies).owns("ceylon.language.String"));
+            var empty = org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies.prepare(
+                    org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.empty(), List.of());
+            assertThrows(org.eclipse.ceylon.fenix.interop.DependencyInputException.class,
+                    () -> LanguageRuntime.prepare(candidate, empty));
+        } finally {
+            if(previous == null) System.clearProperty(key); else System.setProperty(key,previous);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "runtime argument"})
     void legacyMainRunsOnOnlyTheThreePinnedJars(String argument) throws Exception {
