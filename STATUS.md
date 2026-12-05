@@ -4,10 +4,10 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 10 — one growth round complete.** Corpus **1,815 → 1,837 / 2,050**
-(+22), all 1,837 locked; 213 failures remain. Continue Task 10 with generic Java
-signature/result compatibility and local scope/helper placement. Task 11 review
-is approved; its seven SDK modules and 125 CLI programs remain green.
+**Task 13 — build the language JAR** is next in Phase 4; not started here.
+Task 10 round 1 and Task 11 are approved. Task 12's bootstrap investigation and
+ABI baseline are complete; all three final checks passed sequentially.
+Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Decisions
 
@@ -21,6 +21,9 @@ is approved; its seven SDK modules and 125 CLI programs remain green.
   the three runtime pins are unchanged.
 
 ## Open decisions
+
+No Task 12 blockers or new decisions. The following earlier corpus extension
+remains deferred and does not block the language bootstrap investigation.
 
 First-class generic function/type-constructor values: three corpus cases
 (`testBug2198`, `testTypefnTypeConstructorsInDeclarations`, `testTypefnTypeFn1`)
@@ -40,22 +43,21 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ### `test --offline`
 
-**817 passed, 0 failures/errors/skips**: JVM **497** and CLI **142** freshly run;
-typechecker **178** up-to-date. **8m 35.413s**.
+**822 passed, 0 failures/errors/skips**: JVM **502** and CLI **142** freshly run;
+typechecker **178** up-to-date. **6m 30.454s**.
 
 ### `:jvm:corpus --offline`
 
 **1,837 / 2,050 passed**, **1,819 compiled**, **233 ran**;
 **1,837 / 1,837 must-pass**, zero pass/compile/run regressions against the saved
-Task 11 baseline. Before/after: passes **1,815 → 1,837 (+22)**, compiled
-**1,795 → 1,819 (+24)**, ran **226 → 233 (+7)**; failures **235 → 213**.
-**14m 14.527s** including SDK rebuilding; corpus runner
-**13m 05.357s**. The full corpus exceeds ten minutes.
+Task 10 round 1 baseline; no individual outcome changes. **213** failures remain
+outside must-pass. **11m 54.735s** including SDK rebuilding; corpus runner
+**10m 57.595s**. The full corpus exceeds ten minutes.
 
 ### `:cli:cliPrograms --offline`
 
 **125 / 125** acceptance programs; class directories, executable JARs and
-public-library observers. **5m 09.360s**.
+public-library observers. **4m 59.017s** (runner **4m 57.953s**).
 
 All three full commands ran sequentially before the final commit. Expectations,
 manifest entries, runner classification and imported corpus sources are unchanged.
@@ -79,10 +81,37 @@ The post-javac ClassFile step remains optional and debug-only.
 | **Total** | 2050 | 1819 | 233 | 1837 |
 
 Reports are `jvm/build/corpus/{summary.md,results.tsv}` and
-`cli/build/cli-programs/{summary.md,results.tsv}`. Baseline/after snapshots,
-focused logs, recovered IDs, remaining-case triage and timings are under ignored
-`build/task10/`. Exploratory fixture/cast failures were corrected before the final
-checks; the numbers above come from a fresh full run.
+`cli/build/cli-programs/{summary.md,results.tsv}`. Task 12 validation logs,
+baseline snapshots, outcome comparison and timings are under `build/task12/`.
+Task 10 root-fix audits and remaining-case triage remain under `build/task10/`.
+
+## Language bootstrap baseline (Task 12)
+
+Investigation and full swap/mode mapping: [Language bootstrap](docs/design/language-bootstrap.md).
+Legacy build selects **205 Ceylon files** (230 minus 25 native swaps) and all
+**163 runtime Java files**, including eight generated primitive-array wrappers.
+All **200** currently typechecked language inputs and the eight other bundled
+Ceylon resources match runtime-source revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c` byte-for-byte.
+
+`:jvm:compareAbi` inventories classes, public/protected members, descriptors,
+signatures, flags and visible/invisible Ceylon metadata/parameter annotations
+through the JDK 25 ClassFile API. Pinned JAR versus itself: **936 classes,
+37,107 properties per side, 0 differences** (**1.347s**). Five focused ABI tests
+passed (**3.593s**); code/debug and archive order do not affect the inventory.
+Sanity/source/API audits and final validation logs are under `build/task12/`.
+
+Confirmed JDK API adaptation: replace `javax.annotation.Generated` imports in
+eight array wrappers with `javax.annotation.processing.Generated`. Reflection:
+**27 setAccessible sites in 11 files**, conditional on target-module openness;
+no blanket opens or classpath change indicated. No internal-JDK, finalization,
+security-manager or removed EE/CORBA uses found; pinned-runtime `jdeps` and
+`jdeprscan` are clean. These adaptations are listed only, not applied.
+
+Task 13 will need full source models/native owners, simple annotation models,
+source ABI preparation and a fresh mixed-source javac invocation instead of the
+current binary-consumer shortcuts. No language build task, source copy, runtime
+adaptation, language API change or pin change is part of Task 12.
 
 ## Task 10 root fixes
 
@@ -122,7 +151,7 @@ provenance is in `IMPORTS.md`. Descriptors declare **1.3.4-SNAPSHOT** and use th
 pinned 1.3.4 language graph/runtime.
 
 The final corpus command freshly rebuilt all seven ordinary JARs: collection,
-buffer, file, io, math, numeric and interop.java, **67.884s** total. Their explicit
+buffer, file, io, math, numeric and interop.java, **55.966s** total. Their explicit
 JARs and dependency closures feed the corpus. Per-module timings and inputs are
 `jvm/build/sdk/{inputs.tsv,results.tsv}`. No sibling-checkout reads, SDK test suites
 or third-party SDK Java dependencies. Seven existing SDK CLI consumers remain in
@@ -154,15 +183,16 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-**213 / 2,050** expectations remain unmet outside must-pass; continue the generic
-compiler work above. Keep the original language API/sources, JDK 25 minimum and
-three runtime pins. Compiling ceylon.language remains Phase 4. The historical
-runtime's general-Iterable Float.min uses Math.max; the maintained acceptance
-fixture retains its numeric oracle via the List path.
+Continue Phase 4 with **Task 13**; this session does not build the language JAR.
+The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
+original language API/sources, JDK 25 minimum and three runtime pins until the
+planned source-runtime switch. The historical runtime's general-Iterable
+Float.min uses Math.max; the maintained acceptance fixture retains its numeric
+oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
 
+- 2026-12-05: Task 12 complete: same-revision bootstrap/swap/API audit and ClassFile ABI tool (936 classes, zero self-differences); 822 tests, 1,837 corpus must-pass and 125 CLI programs green sequentially. Task 13 is next; no language build started.
 - 2026-12-05: Task 10 round complete: four generic root fixes, corpus 1,815 → 1,837 (+22), all locked; 817 tests, full corpus and 125 CLI programs green sequentially. Remaining 213 triaged; three generic-value cases deferred for a decision.
 - 2026-12-05: Task 11 approved: seven copied SDK modules and seven CLI consumers; original corpus 1,656 → 1,815 (+159), all locked.
 - 2026-12-05: Task 9 explicit inputs/descriptors complete; illegal-name annotated import carriers remain a Phase 4 limitation.
-- 2026-12-05: Tasks 8/8b Ceylon stack traces, debugger locals and synthetic debug helpers complete.
