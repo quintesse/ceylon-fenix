@@ -17,8 +17,12 @@ final class SourceModules {
     private final ModuleSourceMapper links = new ModuleSourceMapper();
 
     SourceModules(LanguageBootstrap.Model language, List<CheckedUnit> units, ExternalModelInputs models) {
-        modules.setLanguageModule(language.module());
-        modules.getListOfModules().add(language.module());
+        this(language.module(), units, models, false);
+    }
+
+    SourceModules(Module language, List<CheckedUnit> units, ExternalModelInputs models, boolean bootstrap) {
+        modules.setLanguageModule(language);
+        modules.getListOfModules().add(language);
         manager = new ModuleManager() {
             { setModules(SourceModules.this.modules); }
             @Override public Module getOrCreateModule(List<String> name, String version) {
@@ -40,7 +44,8 @@ final class SourceModules {
         var packages = new TreeMap<String, Package>();
         for (var unit : units) {
             LanguageBootstrap.bind(unit, packages.computeIfAbsent(unit.packageName(),
-                    name -> models == null ? LanguageBootstrap.newPackage(fallback, name) : models.sourcePackage(fallback, name)));
+                    name -> models == null ? LanguageBootstrap.newPackage(fallback, name)
+                            : models.sourcePackage(bootstrap ? language : fallback, name)));
             unit.compilationUnit().getUnit().setSupportedBackends(Backend.Java.asSet());
         }
         var visitors = new ArrayList<ModuleVisitor>();
@@ -57,7 +62,7 @@ final class SourceModules {
         }
         // A nested descriptor owns its subtree, independent of source operand order.
         for (var entry : packages.entrySet()) {
-            Module owner = fallback;
+            Module owner = bootstrap ? language : fallback;
             int longest = -1;
             for (var root : roots.entrySet())
                 if ((entry.getKey().equals(root.getKey()) || entry.getKey().startsWith(root.getKey() + "."))
@@ -66,7 +71,7 @@ final class SourceModules {
             entry.getValue().setShared(owner.isDefaultModule());
         }
         for (var module : modules.getListOfModules())
-            if (module != language.module()) module.addImport(new ModuleImport(null, language.module(), false, false));
+            if (module != language) module.addImport(new ModuleImport(null, language, false, false));
         for (int i = 0; i < visitors.size(); i++) {
             var visitor = visitors.get(i); visitor.setPhase(ModuleVisitor.Phase.REMAINING);
             SemanticPipeline.visit(descriptors.get(i).compilationUnit(), visitor);

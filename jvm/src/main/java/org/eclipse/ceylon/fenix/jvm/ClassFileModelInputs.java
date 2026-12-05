@@ -37,10 +37,19 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     private AnnotationLoader annotations;
     private List<Package> languageSourcePackages;
     private final Set<String> sourceDeclarations = new HashSet<>();
+    private final boolean bootstrap;
+    private final Set<String> nativeOwners;
+    private final JavaSourceMirrors nativeMirrors;
 
     ClassFileModelInputs(PreparedJavaDependencies dependencies, Map<String, byte[]> runtime) {
+        this(dependencies, runtime, null, null);
+    }
+    ClassFileModelInputs(PreparedJavaDependencies dependencies, Map<String, byte[]> runtime, Set<String> nativeOwners, JavaSourceMirrors nativeMirrors) {
         this.dependencies = dependencies;
         this.runtime = runtime;
+        this.bootstrap = nativeOwners != null;
+        this.nativeOwners = nativeOwners == null ? Set.of() : Set.copyOf(nativeOwners);
+        this.nativeMirrors = nativeMirrors;
         mirrors = new ClassFileMirrors(dependencies, runtime); names = mirrors.names();
     }
     @Override public void initialize(Modules modules, ModuleManager registry) {
@@ -49,6 +58,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
                 .sorted(Comparator.comparingInt((Package p) -> p.getNameAsString().length()).reversed()).toList();
         initModuleManager(registry); jdkProvider = new JdkProvider();
         typeFactory = new Unit(); typeParser = new TypeParser(this); timer = new Timer(false);
+        if (bootstrap) sourcePackage(modules.getLanguageModule(), CEYLON_LANGUAGE);
         isBootstrap = true; setupWithNoStandardModules(); annotations = new AnnotationLoader(this, typeFactory);
         classpath = registry.getOrCreateModule(List.of("fenix", "java", "classpath"), "unversioned");
         ((LazyModule)classpath).setJava(true); classpath.setAvailable(true);
@@ -109,7 +119,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             private void register(String name) { sourceDeclarations.add(name.replace("\\i", "").replace("\\I", "")); }
             private String prefix() { return unit.packageName().isEmpty() ? "" : JVMModuleUtil.quoteJavaKeywords(unit.packageName()) + "."; }
             @Override public void loadFromSource(Tree.Declaration declaration) {
-                if (checkNative(declaration)) register(Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(unit.packageName()), declaration));
+                if (bootstrap || checkNative(declaration)) register(Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(unit.packageName()), declaration));
             }
             @Override public void loadFromSource(Tree.ModuleDescriptor descriptor) { register(prefix() + Naming.MODULE_DESCRIPTOR_CLASS_NAME); }
             @Override public void loadFromSource(Tree.PackageDescriptor descriptor) { register(prefix() + Naming.PACKAGE_DESCRIPTOR_CLASS_NAME); }
@@ -120,8 +130,12 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             var pkg = unit.compilationUnit().getUnit().getPackage(); sourceModules.add(pkg.getModule());
             // An explicit Java helper root may share the module's identity. The
             // source descriptor still defines a Ceylon module and its package visibility.
-            ((LazyModule)pkg.getModule()).setJava(false);
+            if (pkg.getModule() instanceof LazyModule lazy) lazy.setJava(false);
             packageOwners.put(pkg.getNameAsString(), pkg.getModule()); findOrCreatePackage(pkg.getModule(), pkg.getNameAsString());
+        }
+        if (bootstrap) {
+            languageSourcePackages = List.copyOf(modules.getLanguageModule().getPackages());
+            for (String owner : nativeOwners) packageOwners.put(packageName(owner), modules.getLanguageModule());
         }
         for (String module : jdkProvider.getJDKModuleNames()) registry.getOrCreateModule(List.of(module.split("\\.")), jdkProvider.getJDKVersion());
         for (String name : names) {
@@ -162,6 +176,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         // Fenix: AbstractModelLoader.setupCompanionClass tests the binary owner.
         // Preserve checked language declarations, but give codegen the same ABI fact
         // as a LazyInterface loaded from the authenticated runtime.
+        if (bootstrap) return; // Fenix: InterfaceVisitor determines companion bodies from source.
         for (var pkg : languageSourcePackages) for (var declaration : pkg.getMembers()) {
             if (declaration instanceof Interface iface && iface.isToplevel()) {
                 String owner = Naming.toplevelClassName(JVMModuleUtil.quoteJavaKeywords(pkg.getNameAsString()), iface);
@@ -170,6 +185,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         }
     }
     void prepareLanguageAbi() {
+        if (bootstrap) return; // Fenix: source preparation/annotation visitors own the output ABI.
         // The source graph supplies Ceylon identity/types. Calls link against the
         // runtime, so use the same erasure/untrusted flags as its binary models.
         var visited = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
@@ -209,8 +225,14 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             Declaration result = null; Scope scope = pkg;
             for (String part : relative.split("\\.")) {
                 if (scope == null) return null;
-                result = scope.getDirectMember(part, null, false);
-                if (result == null && part.endsWith("_")) result = scope.getDirectMember(part.substring(0, part.length() - 1), null, false);
+                // Fenix: source packages can be LazyPackage during bootstrap. A
+                // missing source name must not recursively re-enter mirror lookup.
+                String memberName = part;
+                result = scope.getMembers().stream().filter(d -> memberName.equals(d.getName())).findFirst().orElse(null);
+                if (result == null && part.endsWith("_")) {
+                    String valueName = part.substring(0, part.length() - 1);
+                    result = scope.getMembers().stream().filter(d -> valueName.equals(d.getName())).findFirst().orElse(null);
+                }
                 if (result == null) return null;
                 scope = result instanceof Scope nested ? nested : null;
             }
@@ -241,8 +263,10 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         String binary = JVMModuleUtil.quoteJavaKeywords(name);
         if (isSourceDeclaration(binary)) return null;
         if (name.startsWith(CEYLON_LANGUAGE + ".") && languageSource(name, DeclarationType.TYPE) != null) return null;
-        var mirror = mirrors.find(name);
-        if (mirror == null && lastPartHasLowerInitial(name) && !name.endsWith("_") && !sourceDeclarations.contains(binary + "_")) mirror = mirrors.find(name + "_");
+        ClassMirror mirror = nativeMirrors == null ? mirrors.find(name) : nativeMirrors.find(name);
+        if (mirror == null) mirror = mirrors.find(name);
+        if (mirror == null && lastPartHasLowerInitial(name) && !name.endsWith("_") && !sourceDeclarations.contains(binary + "_"))
+            mirror = nativeMirrors == null ? mirrors.find(name + "_") : nativeMirrors.find(name + "_");
         return mirror;
     }
     private boolean isSourceDeclaration(String binary) {

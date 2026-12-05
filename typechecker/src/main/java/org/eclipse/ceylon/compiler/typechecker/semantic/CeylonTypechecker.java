@@ -16,6 +16,34 @@ import org.eclipse.ceylon.model.typechecker.model.Type;
 public final class CeylonTypechecker {
     private CeylonTypechecker() {}
 
+    /** Bootstrap the original language module itself, without a prechecked consumer graph. */
+    public static TypecheckResult checkLanguageSources(List<SourceUnit> sources, ExternalModelInputs models) {
+        Boolean previous = TypeCache.setEnabled(false);
+        try {
+            var diagnostics = new SemanticDiagnostics();
+            var units = new ArrayList<CheckedUnit>();
+            for (var source : sources) {
+                if (!source.packageName().equals("ceylon.language") && !source.packageName().startsWith("ceylon.language."))
+                    throw new IllegalArgumentException("Not a language bootstrap source: " + source.sourceName());
+                var parsed = CeylonParserFacade.parse(source.sourceName(), source.source());
+                var unit = new CheckedUnit(source.sourceName(), source.packageName(), parsed.compilationUnit());
+                units.add(unit);
+                diagnostics.parsed(unit, parsed.diagnostics());
+            }
+            if (diagnostics.hasErrors()) return new TypecheckResult(units, diagnostics.sorted(), false);
+            var language = new org.eclipse.ceylon.model.typechecker.model.Module();
+            language.setName(List.of("ceylon", "language"));
+            language.setVersion(LanguageBootstrap.MODULE_VERSION);
+            language.setLanguageModule(language);
+            language.setAvailable(true);
+            new SourceModules(language, units, models, true).validateImports();
+            SemanticPipeline.declarations(units);
+            SemanticPipeline.remaining(units);
+            diagnostics.collect(units);
+            return new TypecheckResult(units, diagnostics.sorted(), true);
+        } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
+    }
+
     public static TypecheckResult check(List<SourceUnit> sources) {
         return check(sources, LanguageBootstrap::load, units -> {});
     }

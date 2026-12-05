@@ -4,9 +4,10 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 13 — build the language JAR** is next in Phase 4; not started here.
-Task 10 round 1 and Task 11 are approved. Task 12's bootstrap investigation and
-ABI baseline are complete; all three final checks passed sequentially.
+**Task 13 — build the language JAR** is in progress. Task 12 is approved.
+The copied original language now typechecks completely using source/native models;
+the mixed-source javac invocation is wired but does not yet produce a JAR.
+Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
 Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Decisions
@@ -85,33 +86,31 @@ Reports are `jvm/build/corpus/{summary.md,results.tsv}` and
 baseline snapshots, outcome comparison and timings are under `build/task12/`.
 Task 10 root-fix audits and remaining-case triage remain under `build/task10/`.
 
-## Language bootstrap baseline (Task 12)
+## Language bootstrap (Task 13)
 
-Investigation and full swap/mode mapping: [Language bootstrap](docs/design/language-bootstrap.md).
-Legacy build selects **205 Ceylon files** (230 minus 25 native swaps) and all
-**163 runtime Java files**, including eight generated primitive-array wrappers.
-All **200** currently typechecked language inputs and the eight other bundled
-Ceylon resources match runtime-source revision
-`060c4faecbcf0f334565832354683b4bb1d31e2c` byte-for-byte.
+Inputs: **230 original Ceylon files**, byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`; the original **25 native swaps**
+select **205 files** for emission, plus **163 runtime Java files**. Build with
+`:jvm:languageJar --offline`; all inputs are copied under `jvm/src/language`.
+The dedicated bootstrap path uses source declarations/native Java mirrors,
+source companions and simple annotation models, without pinned language owners.
+One fresh stock-javac invocation receives generated and native Java together.
 
-`:jvm:compareAbi` inventories classes, public/protected members, descriptors,
-signatures, flags and visible/invisible Ceylon metadata/parameter annotations
-through the JDK 25 ClassFile API. Pinned JAR versus itself: **936 classes,
-37,107 properties per side, 0 differences** (**1.347s**). Five focused ABI tests
-passed (**3.593s**); code/debug and archive order do not affect the inventory.
-Sanity/source/API audits and final validation logs are under `build/task12/`.
+| Root fix / checkpoint | JarAbi differences by category | Result |
+| --- | --- | --- |
+| Task 12 oracle self-check | 0 in all categories; 936 classes / 37,107 properties | Pinned versus pinned only, **not** a bootstrap result. |
+| Task 13 start | **Unavailable**: no Fenix-built JAR | No candidate inventory. |
+| Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 
-Confirmed JDK API adaptation: replace `javax.annotation.Generated` imports in
-eight array wrappers with `javax.annotation.processing.Generated`. Reflection:
-**27 setAccessible sites in 11 files**, conditional on target-module openness;
-no blanket opens or classpath change indicated. No internal-JDK, finalization,
-security-manager or removed EE/CORBA uses found; pinned-runtime `jdeps` and
-`jdeprscan` are clean. These adaptations are listed only, not applied.
+No differences have been excluded or justified. Class-version differences are
+outside JarAbi's inventory; no javac-version artifact waiver has been claimed.
+Counts against the pinned JAR become available only after successful compilation.
 
-Task 13 will need full source models/native owners, simple annotation models,
-source ABI preparation and a fresh mixed-source javac invocation instead of the
-current binary-consumer shortcuts. No language build task, source copy, runtime
-adaptation, language API change or pin change is part of Task 12.
+Applied adaptations: eight `javax.annotation.Generated` imports changed to
+`javax.annotation.processing.Generated`, each marked `// Fenix:` and recorded
+in `IMPORTS.md`. No reflective-access failure or adaptation so far. The other
+155 Java files are byte-identical; no Ceylon API/source change.
+Logs and timing files: `build/task13/`, `jvm/build/language/`.
 
 ## Task 10 root fixes
 
@@ -183,7 +182,8 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-Continue Phase 4 with **Task 13**; this session does not build the language JAR.
+Continue **Task 13**: resolve mixed-source javac failures, then inventory the
+Fenix-built JAR and eliminate unexplained ABI differences by root cause.
 The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
 original language API/sources, JDK 25 minimum and three runtime pins until the
 planned source-runtime switch. The historical runtime's general-Iterable
@@ -191,6 +191,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 source/native bootstrap path: all 230 original language files typecheck without pinned language owners; 205-file emission/native Java batch reaches javac. JAR/ABI counts remain unavailable.
 
 - 2026-12-05: Task 12 complete: same-revision bootstrap/swap/API audit and ClassFile ABI tool (936 classes, zero self-differences); 822 tests, 1,837 corpus must-pass and 125 CLI programs green sequentially. Task 13 is next; no language build started.
 - 2026-12-05: Task 10 round complete: four generic root fixes, corpus 1,815 → 1,837 (+22), all locked; 817 tests, full corpus and 125 CLI programs green sequentially. Remaining 213 triaged; three generic-value cases deferred for a decision.

@@ -22,6 +22,14 @@ import org.eclipse.ceylon.model.typechecker.model.Modules;
 public final class CeylonJvmCompiler {
     private CeylonJvmCompiler() {}
 
+    record BootstrapInputs(List<Path> nativeSources, Set<String> nativeOwners, Set<String> swappedSources) {}
+
+    static JvmCompileResult compileLanguage(List<SourceUnit> sources, Path output, List<Path> support,
+            BootstrapInputs bootstrap, Observer observer) throws IOException {
+        return compile(sources, new JvmCompileOptions(null, output,
+                new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(support), null), observer, true, bootstrap);
+    }
+
     public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
             throws IOException {
         if (options == null || options.entryPoint() == null)
@@ -57,22 +65,31 @@ public final class CeylonJvmCompiler {
 
     private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
             Observer observer, boolean library) throws IOException {
+        return compile(sources, options, observer, library, null);
+    }
+
+    private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
+            Observer observer, boolean library, BootstrapInputs bootstrap) throws IOException {
         if (options == null || options.outputDirectory() == null)
             throw new IllegalArgumentException("Supply a new output directory");
         if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
         Path output = options.outputDirectory().toAbsolutePath().normalize();
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
-        sources = CeylonTypechecker.validateSources(sources);
+        sources = bootstrap == null ? CeylonTypechecker.validateSources(sources) : List.copyOf(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
-        if (options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
+        if (bootstrap == null && options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
-        var runtime = LanguageRuntime.prepare(options.languageRuntime(), dependencies);
-        try (var binaryModels = new ClassFileModelInputs(dependencies, runtime.modelClasses())) {
+        var runtime = bootstrap == null ? LanguageRuntime.prepare(options.languageRuntime(), dependencies) : null;
+        Map<String, byte[]> runtimeClasses = runtime == null ? Map.of() : runtime.modelClasses();
+        try (var natives = bootstrap == null ? null : new JavaSourceMirrors(bootstrap.nativeSources(), dependencies.classPath(), bootstrap.nativeOwners());
+             var binaryModels = new ClassFileModelInputs(dependencies, runtimeClasses,
+                bootstrap == null ? null : bootstrap.nativeOwners(), natives)) {
         TypecheckResult checked;
         try (var phase = CompilerPhase.start("frontend.total")) {
-            checked = CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels);
+            checked = bootstrap == null ? CeylonTypechecker.checkPrepared(sources, dependencies, binaryModels)
+                    : CeylonTypechecker.checkLanguageSources(sources, binaryModels);
         }
         observer.checked(checked);
         if (!checked.successful()) return CeylonJvmCompiler.failure(checked.diagnostics());
@@ -121,8 +138,10 @@ public final class CeylonJvmCompiler {
         var sourceLines = new HashMap<String, Position.LineMap>();
         var sourceNames = new HashMap<String, String>();
         var transformer = CeylonTransformer.getInstance(context);
-        try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels); }
+        transformer.simpleAnnotationModels = bootstrap != null;
+        try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels, bootstrap); }
         for (var unit : checked.units()) {
+            if (bootstrap != null && bootstrap.swappedSources().contains(unit.sourceName())) continue;
             var input = sources.stream().filter(source -> source.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
             var file = new SimpleJavaFileObject(URI.create("string:///" + unit.sourceName().replace('\\', '/').replace(" ", "%20")), JavaFileObject.Kind.SOURCE) {
                 @Override public CharSequence getCharContent(boolean ignore) { return input.source(); }
@@ -152,10 +171,12 @@ public final class CeylonJvmCompiler {
         var generated = new LinkedHashMap<String, String>();
         var debugSources = new HashMap<String, CeylonDebugInfo.Source>();
         var owners = new HashSet<String>(dependencies.binaryNames());
-        owners.addAll(runtime.modelClasses().keySet()); owners.addAll(declarations.keySet());
+        owners.addAll(runtimeClasses.keySet()); owners.addAll(declarations.keySet());
+        if (bootstrap != null) owners.addAll(bootstrap.nativeOwners());
         var references = new HashSet<String>();
         var packages = new HashSet<String>();
-        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtime.modelClasses(), declarations)) {
+        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtimeClasses, declarations,
+                bootstrap == null ? List.of() : bootstrap.nativeSources())) {
             for (var entry : declarations.entrySet()) {
                 var declaration = entry.getValue();
                 try (var phase = CompilerPhase.start("lowering")) {
@@ -205,8 +226,9 @@ public final class CeylonJvmCompiler {
             }
             var classes = Files.createDirectory(stage.resolve("classes"));
             var classPath = new ArrayList<>(dependencies.classPath());
-            var runtimeSnapshot = runtime.stage(stage);
-            classPath.add(runtimeSnapshot);
+            var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
+            if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
+            if (bootstrap != null) javaSources.addAll(bootstrap.nativeSources());
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             boolean compiled;
@@ -224,7 +246,7 @@ public final class CeylonJvmCompiler {
             }
             if (library) libraryClasses.replaceAll((name, bytes) -> CeylonDebugInfo.rewrite(bytes, debugSources));
             else CeylonDebugInfo.rewrite(classes, debugSources);
-            Files.delete(runtimeSnapshot);
+            if (runtimeSnapshot != null) Files.delete(runtimeSnapshot);
             dependencies.recheck();
             if (library) {
                 Path jar = stage.resolve("library.jar");
@@ -245,7 +267,8 @@ public final class CeylonJvmCompiler {
     }
 
     // Fenix: CeylonEnter's preparation passes, preserving batch boundaries and ordering.
-    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime, ClassFileModelInputs binaryModels) {
+    private static void prepare(TypecheckResult checked, CeylonTransformer gen, LanguageRuntime runtime, ClassFileModelInputs binaryModels,
+            BootstrapInputs bootstrap) {
         var boxing = new CompilerBoxingDeclarationVisitor(gen);
         var visited = Collections.newSetFromMap(new IdentityHashMap<org.eclipse.ceylon.model.typechecker.model.Declaration, Boolean>());
         var language = checked.units().getFirst().compilationUnit().getUnit().getPackage().getModule().getLanguageModule();
@@ -269,7 +292,8 @@ public final class CeylonJvmCompiler {
         visit(checked, new JvmMissingNativeVisitor(model -> {
             var pkg = org.eclipse.ceylon.model.typechecker.model.ModelUtil.getPackage(model);
             return pkg != null && pkg.getModule().isLanguageModule()
-                    && runtime.owns(Naming.toplevelClassName(pkg.getNameAsString(), model));
+                    && (bootstrap == null ? runtime.owns(Naming.toplevelClassName(pkg.getNameAsString(), model))
+                        : bootstrap.nativeOwners().contains(Naming.toplevelClassName(pkg.getNameAsString(), model)));
         }), new CompilerBoxingVisitor(gen), new SmallVisitor(),
                 new DeferredVisitor(), new DefiniteAssignmentVisitor(), new TypeParameterCaptureVisitor(), new InterfaceVisitor());
     }

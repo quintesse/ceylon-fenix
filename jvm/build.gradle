@@ -1,5 +1,19 @@
 dependencies { api project(':typechecker') }
 
+// Dedicated bootstrap output. Consumer tasks retain the authenticated pinned JAR.
+tasks.register('languageJar', JavaExec) {
+    group = 'build'
+    description = 'Build ceylon.language from the copied original Ceylon and native Java sources.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageJar'
+    maxHeapSize = '2g'
+    doFirst {
+        def support = System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib"
+        args = [file('src/language').absolutePath, layout.buildDirectory.dir('language').get().asFile.absolutePath, support]
+    }
+}
+
 tasks.register('compareAbi', JavaExec) {
     group = 'verification'
     description = 'Compare explicit JAR ABI inventories with the JDK 25 ClassFile API.'
