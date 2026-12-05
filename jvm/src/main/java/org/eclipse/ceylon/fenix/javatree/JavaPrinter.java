@@ -143,7 +143,9 @@ public final class JavaPrinter {
                     || unary.opcode == Tag.PREDEC || unary.opcode == Tag.POSTINC || unary.opcode == Tag.POSTDEC))
             return print(expression);
         // Evaluate once, including exceptions/unboxing, without invoking user code on the discarded value.
-        return "java.util.Objects.isNull(" + print(expression) + ")";
+        // Type positions cannot be shadowed by a local named java. This static
+        // selection has no receiver effects and introduces no local binding.
+        return "((java.util.Objects) null).isNull(" + print(expression) + ")";
     }
 
     private String compilationUnit(JCCompilationUnit t) {

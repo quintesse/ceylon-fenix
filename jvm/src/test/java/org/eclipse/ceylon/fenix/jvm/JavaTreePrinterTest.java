@@ -76,7 +76,8 @@ class JavaTreePrinterTest {
                 block(m.Exec(m.Unary(PREINC, id("trace")))));
         var badCast = m.TypeCast(q("java.lang.String"), m.TypeCast(q("java.lang.Object"), lit(1)));
         var caught = var("caught", q("java.lang.ClassCastException"), null);
-        assertEquals(4, run(block(m.Exec(lit(null)), m.Exec(m.Parens(call(id("nothing")))),
+        assertEquals(4, run(block(var("java", q("java.lang.Object"), lit(null)),
+                m.Exec(lit(null)), m.Exec(m.Parens(call(id("nothing")))),
                 m.Exec(m.Binary(PLUS, call(id("tick")), lit(1))),
                 m.Exec(m.Conditional(lit(false), call(id("nothing")), lit(null))),
                 m.Exec(m.Conditional(lit(true), call(id("nothing")), lit(null))),
