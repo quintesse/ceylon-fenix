@@ -3,12 +3,13 @@
 Run the complete measurement independently of the normal suite:
 
 ```powershell
+.\gradlew.bat :jvm:provisionCorpusInputs # once, with network access
 .\gradlew.bat :jvm:corpus --offline
 .\gradlew.bat :jvm:corpus --offline '-Pcorpus.folder=expression'
 .\gradlew.bat :jvm:corpus --offline '-Pcorpus.reportOnly=true'
 ```
 
-The task compiles through `TransformerJvmCompiler` and stock JDK 25 javac.
+The task compiles through `CeylonJvmCompiler` and stock JDK 25 javac.
 It never reads the reference checkout. The usual `test` task runs `smoke.txt`
 (20 cases across folders and the four Task 4 programs) and the runner's own
 checks. `:jvm:corpus` runs everything and fails on any `must-pass.txt` regression.
@@ -75,6 +76,20 @@ modules and unresolved mixed Java/Ceylon cycles are measured as failures.
 Ordinary packages follow the source path;
 `PackageIssuesTests` retains its overridden source root.
 
+Gradle's dedicated `corpusInputs` configuration pins the Maven versions found in
+the corpus descriptors. `provisionCorpusInputs` writes an explicit local-file
+manifest; only `:jvm:corpus` receives it, and neither compiler nor runner performs
+resolution. Libraries are scoped to each stage's enclosing module imports and
+retained for dependent stages and runtime execution. The ordinary `test` task
+does not resolve or use this configuration.
+
+`prerequisites.tsv` records dependent source roots, prerequisite batches in the
+legacy order, optional Java module identities, and the original harness location.
+Each prerequisite gets a separate output directory. Original manifest stage
+numbers still select diagnostics and runtime invocations; prerequisites do not
+change case expectations. Automatic restoration of omitted descriptors is pending
+the module-import carrier decision in the root `STATUS.md`.
+
 For source comparisons, passing means the emitted Java compiles, without an
 exact textual comparison or an invented entry function. Run cases follow
 `CompilerTests.run`: invoke a top-level function or construct a class in a fresh
@@ -96,7 +111,9 @@ No external repositories, SDKs or old compiler test classes are executed.
 
 Imported inputs are byte-identical to legacy revision
 `060c4faecbcf0f334565832354683b4bb1d31e2c`: 2,164 Ceylon inputs, 1,600
-reference sources and 116 Java fixtures. Exclusions are the repository,
+reference sources and 116 Java fixtures. Task 9 also copies four unchanged Java-8
+support sources from the same revision for the separate `com.ceylon.java8/1`
+prerequisite. Exclusions are the repository,
 packaging, compatibility and debugger/fork folders `cmr`, `cargeneration`,
 `bc`, `compat`, `fordebug`; `model` (classfile model-loader and type-parser tests);
 and `recovery` (fork-specific recovery-stub generation and execution of invalid

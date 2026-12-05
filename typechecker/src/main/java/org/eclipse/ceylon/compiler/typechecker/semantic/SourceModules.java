@@ -22,7 +22,12 @@ final class SourceModules {
         manager = new ModuleManager() {
             { setModules(SourceModules.this.modules); }
             @Override public Module getOrCreateModule(List<String> name, String version) {
-                return super.getOrCreateModule(List.of(JdkModules.canonicalName(String.join(".", name), version).split("\\.")), version);
+                String canonical = JdkModules.canonicalName(ModelUtil.formatPath(name), version);
+                // One running-JDK model backs every supported historical JDK import.
+                // The descriptor AST retains its original version for emitted metadata.
+                if (JdkModules.supportedVersion(version) && ModuleFinder.ofSystem().find(canonical).isPresent())
+                    version = Integer.toString(Runtime.version().feature());
+                return super.getOrCreateModule(List.of(canonical.split("\\.")), version);
             }
             @Override protected Module createModule(List<String> name, String version) {
                 return models == null ? super.createModule(name, version) : models.createModule(name, version);

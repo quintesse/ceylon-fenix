@@ -359,6 +359,18 @@ native declarations; the original declaration, refinement and missing-native
 visitors select implementations and report missing bodies. Language headers
 retain the pinned-runtime authentication performed before codegen.
 
+Task 9's corpus APIs use caller-supplied Java module identities alongside explicit
+local classpath roots. Quoted and split Maven imports share one in-memory module
+identity. The compiler does not resolve coordinates. Gradle's separate
+`corpusInputs` configuration pins the original descriptor versions; run
+`:jvm:provisionCorpusInputs` once, then `:jvm:corpus --offline`. These libraries
+never enter the normal test or application classpath. The runner scopes them to
+each source module's imports and uses `prerequisites.tsv` for the legacy harness's
+ordered, separately compiled prerequisite modules. Expectations in `cases.tsv`
+are unchanged. Descriptor restoration is pending the decision in STATUS.md:
+legacy import annotation carriers use names containing `:` or `-` that stock
+Java source cannot express. No correctness-dependent ClassFile rewrite is installed.
+
 ## Stock Java source normalization
 
 Interface superclass slots are internal tree metadata; only the implementing list

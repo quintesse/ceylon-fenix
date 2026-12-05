@@ -170,6 +170,11 @@ main class and artifacts. Failed source results have no main class or artifacts;
 library results have no application entry.
 
 Inputs/results are snapshots and each invocation owns fresh frontend models.
+An embedding caller can give an ordinary Java input its imported module identity
+with `new JavaDependencyInputs(paths, Map.of(path, new JavaDependencyInputs.ModuleIdentity(name, version)))`.
+This associates an exact local file or class directory with a module name/version;
+it performs no lookup. Without an explicit identity, Java JARs retain their JPMS
+or automatic-module identity.
 There is no concurrent API guarantee. Invalid arguments throw
 `IllegalArgumentException`, I/O throws `IOException`, and internal failures
 propagate as exceptions.

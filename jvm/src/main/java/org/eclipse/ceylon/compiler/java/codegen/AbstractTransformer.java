@@ -3012,7 +3012,8 @@ public abstract class AbstractTransformer implements Transformation {
                 String name = imported.getName();
                 if (name != null 
                         && imported.getVersion() != null
-                        && name.equals(moduleImport.getModule().getNameAsString())) {
+                        && org.eclipse.ceylon.model.typechecker.util.JdkModules.canonicalName(name,
+                                imported.getVersion().getText().replace("\"", "")).equals(moduleImport.getModule().getNameAsString())) {
                     String versionString = imported.getVersion().getText();
                     return versionString.substring(1, versionString.length()-1);
                 }
