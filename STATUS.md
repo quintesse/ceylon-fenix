@@ -4,7 +4,8 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 13 — build the language JAR** is in progress. Task 12 is approved.
+**Task 13 — build the language JAR** remains incomplete at the compiler blocker
+recorded below. Task 12 is approved.
 The copied original language now typechecks completely using source/native models;
 the mixed-source javac invocation is blocked on generic compatibility and does
 not yet produce a JAR. All work remains within Task 13.
@@ -36,8 +37,8 @@ compatibility failures, not demonstrated JDK API/removal or reflection failures.
 
 Next step: fix the bootstrap mixed-source generic graph and erased overrides in
 Fenix-owned compiler preparation/lowering, preserving Ceylon models/metadata and
-leaving consumer binary ABI preparation intact. The approved scope allows only
-the eight Generated import edits to native sources; changing their generic APIs
+leaving consumer binary ABI preparation intact. Native edits are restricted to the approved Generated imports and demonstrated
+JDK 25 reflective-access failures; changing their generic APIs
 or the Ceylon sources, or requiring post-javac repair for correctness, needs a
 separate decision. No such change has been made or assumed. This session stops
 at this blocker after the required regression checks; Task 13 is incomplete.
@@ -70,14 +71,15 @@ also passed all 824 tests in **8m 31.693s** before the final consumer-lookup gua
 
 **1,837 / 2,050 passed**, **1,819 compiled**, **233 ran**;
 **1,837 / 1,837 must-pass**, zero pass/compile/run regressions against the saved
-Task 10 round 1 baseline; no individual outcome changes. **213** failures remain
-outside must-pass. **11m 54.735s** including SDK rebuilding; corpus runner
-**10m 57.595s**. The full corpus exceeds ten minutes.
+Task 12 baseline; no individual outcome changes. **213** failures remain
+outside must-pass. **13m 51.072s** including SDK rebuilding; corpus runner
+**12m 44.157s**. The full corpus exceeds ten minutes.
 
 ### `:cli:cliPrograms --offline`
 
 **125 / 125** acceptance programs; class directories, executable JARs and
-public-library observers. **4m 59.017s** (runner **4m 57.953s**).
+public-library observers. **5m 17.255s** (runner **5m 15.986s**); zero outcome changes
+against the saved Task 12 CLI baseline.
 
 All three full commands ran sequentially before the final commit. Expectations,
 manifest entries, runner classification and imported corpus sources are unchanged.
@@ -101,8 +103,9 @@ The post-javac ClassFile step remains optional and debug-only.
 | **Total** | 2050 | 1819 | 233 | 1837 |
 
 Reports are `jvm/build/corpus/{summary.md,results.tsv}` and
-`cli/build/cli-programs/{summary.md,results.tsv}`. Task 12 validation logs,
-baseline snapshots, outcome comparison and timings are under `build/task12/`.
+`cli/build/cli-programs/{summary.md,results.tsv}`. Task 13 validation logs,
+source-byte audit, outcome comparison and timings are under `build/task13/`.
+The Task 12 ABI oracle reports remain under `build/task12/`.
 Task 10 root-fix audits and remaining-case triage remain under `build/task10/`.
 
 ## Language bootstrap (Task 13)
@@ -188,7 +191,7 @@ provenance is in `IMPORTS.md`. Descriptors declare **1.3.4-SNAPSHOT** and use th
 pinned 1.3.4 language graph/runtime.
 
 The final corpus command freshly rebuilt all seven ordinary JARs: collection,
-buffer, file, io, math, numeric and interop.java, **55.966s** total. Their explicit
+buffer, file, io, math, numeric and interop.java, **65.595s** total. Their explicit
 JARs and dependency closures feed the corpus. Per-module timings and inputs are
 `jvm/build/sdk/{inputs.tsv,results.tsv}`. No sibling-checkout reads, SDK test suites
 or third-party SDK Java dependencies. Seven existing SDK CLI consumers remain in
@@ -230,7 +233,7 @@ oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisi
 
 ## Recent
 
-- 2026-12-05: Task 13 source/native bootstrap path: all 230 original language files typecheck without pinned language owners; 205-file emission/native Java batch reaches javac. JAR/ABI counts remain unavailable.
+- 2026-12-05: Task 13 checkpoint: 230 source files typecheck; source/native bootstrap, nested enclosing `this` and bootstrap annotation fixes committed. JAR blocked on 753 mixed-javac errors; ABI categories unmeasured. Sequential checks green: 824 tests, 1,837 corpus must-pass, 125 CLI programs.
 
 - 2026-12-05: Task 12 complete: same-revision bootstrap/swap/API audit and ClassFile ABI tool (936 classes, zero self-differences); 822 tests, 1,837 corpus must-pass and 125 CLI programs green sequentially. Task 13 is next; no language build started.
 - 2026-12-05: Task 10 round complete: four generic root fixes, corpus 1,815 → 1,837 (+22), all locked; 817 tests, full corpus and 125 CLI programs green sequentially. Remaining 213 triaged; three generic-value cases deferred for a decision.
