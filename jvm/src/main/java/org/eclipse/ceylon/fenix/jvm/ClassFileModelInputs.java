@@ -52,6 +52,30 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         this.nativeMirrors = nativeMirrors;
         mirrors = new ClassFileMirrors(dependencies, runtime); names = mirrors.names();
     }
+
+    /** Binary-only diagnostic session: no checked-source graph or bootstrap declarations. */
+    void initializeBinaryLanguage(String version) {
+        modules = new Modules();
+        jdkProvider = new JdkProvider();
+        var language = createModule(List.of("ceylon", "language"), version);
+        language.setLanguageModule(language); language.setAvailable(true);
+        modules.setLanguageModule(language); modules.getListOfModules().add(language);
+        var manager = new ModuleManager() {
+            { setModules(ClassFileModelInputs.this.modules); }
+            @Override protected Module createModule(List<String> name, String version) {
+                return ClassFileModelInputs.this.createModule(name, version);
+            }
+        };
+        findOrCreatePackage(language, CEYLON_LANGUAGE);
+        initialize(modules, manager);
+        // Select the loader's existing binary path, not its source-bootstrap path.
+        languageSourcePackages = List.of();
+        isBootstrap = false;
+        modules.setDefaultModule(classpath);
+        sourcesBound(List.of());
+        language.addImport(new ModuleImport(null, classpath, false, false));
+        language.addImport(new ModuleImport(null, manager.getOrCreateModule(List.of("java", "base"), jdkProvider.getJDKVersion()), false, false));
+    }
     @Override public void initialize(Modules modules, ModuleManager registry) {
         this.modules = modules; this.registry = registry;
         languageSourcePackages = modules.getLanguageModule().getPackages().stream()
