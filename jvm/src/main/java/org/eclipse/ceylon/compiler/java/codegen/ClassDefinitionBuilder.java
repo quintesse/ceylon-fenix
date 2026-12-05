@@ -467,6 +467,9 @@ public class ClassDefinitionBuilder
             if (hasConstructors || thisType != null) {
                 Type exType = extendingType;
                 if (extendingType != null
+                        // Fenix: a swapped language native header denotes the
+                        // actual superclass, not its own extended type.
+                        && !gen.isLanguageBootstrap()
                         && extendingType.getDeclaration()
                                 .isNativeHeader()) {
                     exType = extendingType.getExtendedType();

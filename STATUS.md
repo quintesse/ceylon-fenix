@@ -7,7 +7,7 @@ Updated: 2026-12-05 · Branch: `main`
 **Task 13 — build the language JAR** is active under the approved model-first
 native erasure decision. The binary-only Ceylon model comparator is implemented:
 pinned versus pinned gives **0 differences, 5,549 declarations / 59,324 properties**.
-The language JAR **builds in 24.193s**. First candidate: **892 JarAbi property
+The language JAR **builds in 25.350s**. First candidate: **892 JarAbi property
 differences**, **10 Ceylon model differences**, across the same 5,549 declarations
 and 59,324 model properties. Every edited native class has **zero model
 differences**; the ten differences are generated exception-subclass extended types.
@@ -130,6 +130,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Bootstrap exception ancestry metadata | **882**: class-changed **164**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10 → 0** | Preserve the swapped native header as the actual superclass in @Class. JAR builds **25.350s**; both complete inventories remain 5,549 declarations / 59,324 properties and 28 existing unknowns. |
 | Native getter metadata before erasure; first JAR | **892**: class-changed **174**, class-removed **65**, method-added **520**, method-changed **110**, method-removed **23**. Model **10** (extended type), edited native classes **0** | JAR builds **24.193s**. Native getType raw return plus pinned-model TypeInfo, no body change. 28 existing unknown model properties on both sides. |
 | Mixed-output native debug publication | Candidate JarAbi / model counts **unavailable** | With the pending native getter adaptation, mixed javac has **0 errors** (**23.906s**); publication exposed a missing source-map assumption for native Array.java. Preserve explicitly registered native Java debug tables; focused native/anonymous debug test green (**6s**). |
 | Bottom-type Java refinement returns | Candidate JarAbi / model counts **unavailable** | **26 → 2 javac errors**, both native; attempt **23.264s**. Only incompatible generated override returns are erased; existing Ceylon metadata retained. Source-library and model tests green (**25s**). |
@@ -230,6 +231,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 swapped-native exception ancestry metadata fixed; complete Ceylon model 10 → 0 differences, JarAbi 892 → 882, JAR builds in 25.350s.
 
 - 2026-12-05: Task 13 first language JAR builds in 24.193s; JarAbi 892 properties (174 class-changed, 65 class-removed, 520 method-added, 110 method-changed, 23 method-removed), model 10 extended-type differences; every edited native class model-identical. Missing native getType metadata derived before its sole return erasure.
 
