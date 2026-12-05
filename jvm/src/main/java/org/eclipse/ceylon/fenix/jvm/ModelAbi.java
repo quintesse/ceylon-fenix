@@ -80,6 +80,24 @@ public final class ModelAbi {
                         if (Boolean.getBoolean("fenix.model.trace")) { System.err.println("MODEL " + name); failure.printStackTrace(); }
                     }
                 }
+                // Lazy containers store local declarations separately from their
+                // ordinary members. Walk only declarations the real loader has
+                // actually registered, in their original enclosing scopes.
+                var inspected = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+                boolean more;
+                do {
+                    more = false;
+                    for (var entry : loader.binaryModelDeclarations().entrySet()) for (var local : entry.getValue()) {
+                        if (visited.contains(local) || !inspected.add(local)) continue;
+                        more = true;
+                        try {
+                            declaration(local, identity(local), entry.getKey());
+                            coverage.put(entry.getKey(), "loaded cached declaration, including local model scope");
+                        } catch (RuntimeException | LinkageError failure) {
+                            errors.put(entry.getKey(), active + ": " + message(failure));
+                        }
+                    }
+                } while (more);
                 return new Inventory(Collections.unmodifiableSortedMap(properties), Collections.unmodifiableSortedMap(owners),
                         Collections.unmodifiableSortedMap(coverage), Collections.unmodifiableSortedMap(errors));
             } finally { TypeCache.setEnabled(previous); Type.resetDepth(0); }
@@ -158,7 +176,7 @@ public final class ModelAbi {
 
     private static String identity(Declaration d) { return d.getQualifiedNameString() + ":" + localIdentity(d); }
     private static String localIdentity(Declaration d) {
-        String key = d.getDeclarationKind() + " " + d.getName() + " " + d.getNativeBackends() + (d.isStatic() ? " static" : "");
+        String key = d.getDeclarationKind() + " " + d.getPrefixedName() + " " + d.getNativeBackends() + (d.isStatic() ? " static" : "");
         if (d instanceof Function f && f.isAbstraction() || d instanceof Class c && c.isAbstraction()) key += " overload-set";
         if (d instanceof Functional f) for (var ps : f.getParameterLists())
             key += "(" + String.join(",", ps.getParameters().stream().map(p -> escape(type(p.getModel().getType()))

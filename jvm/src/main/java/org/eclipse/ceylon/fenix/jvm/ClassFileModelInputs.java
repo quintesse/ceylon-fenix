@@ -76,6 +76,25 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         language.addImport(new ModuleImport(null, classpath, false, false));
         language.addImport(new ModuleImport(null, manager.getOrCreateModule(List.of("java", "base"), jdkProvider.getJDKVersion()), false, false));
     }
+
+    /** Diagnostic snapshot, including locals kept outside Scope.getMembers(). */
+    Map<String, List<Declaration>> binaryModelDeclarations() {
+        var result = new TreeMap<String, List<Declaration>>();
+        var cached = Collections.newSetFromMap(new IdentityHashMap<Declaration, Boolean>());
+        cached.addAll(typeDeclarationsByName.values()); cached.addAll(valueDeclarationsByName.values());
+        for (var declaration : cached) {
+            var mirror = switch (declaration) {
+                case LazyClass type -> type.classMirror;
+                case LazyInterface type -> type.classMirror;
+                case LazyFunction function -> function.classMirror;
+                case LazyValue value -> value.classMirror;
+                case null, default -> null;
+            };
+            if (mirror != null && runtime.containsKey(mirror.getQualifiedName()))
+                result.computeIfAbsent(mirror.getQualifiedName(), ignored -> new ArrayList<>()).add(declaration);
+        }
+        return result;
+    }
     @Override public void initialize(Modules modules, ModuleManager registry) {
         this.modules = modules; this.registry = registry;
         languageSourcePackages = modules.getLanguageModule().getPackages().stream()

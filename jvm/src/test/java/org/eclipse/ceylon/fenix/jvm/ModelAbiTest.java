@@ -55,6 +55,38 @@ class ModelAbiTest {
         assertTrue(ModelAbi.compare(before, after).stream().anyMatch(d -> d.property().equals("type-parameter[0].non-erased-bounds")
                 && d.before().equals("false") && d.after().equals("true")));
     }
+    @Test void localDeclarationMemberTypesAreComparedInTheirLoadedScopes() throws Exception {
+        var before = load(localFixture("localBefore", "String"));
+        var after = load(localFixture("localAfter", "Integer"));
+        assertTrue(ModelAbi.compare(before, after).stream().anyMatch(d -> d.property().equals("type")
+                && d.before().equals("ceylon.language::String") && d.after().equals("ceylon.language::Integer")));
+    }
+    private Path localFixture(String name, String type) throws Exception {
+        var root = Files.createDirectory(temp.resolve(name));
+        var source = root.resolve("LocalOwner.java");
+        Files.writeString(source, """
+                package audit;
+                @org.eclipse.ceylon.compiler.java.metadata.Ceylon(major=8)
+                @org.eclipse.ceylon.compiler.java.metadata.Class
+                @org.eclipse.ceylon.compiler.java.metadata.LocalDeclarations("1Hidden")
+                public class LocalOwner {
+                    public LocalOwner() {
+                        @org.eclipse.ceylon.compiler.java.metadata.Ceylon(major=8)
+                        @org.eclipse.ceylon.compiler.java.metadata.Class
+                        @org.eclipse.ceylon.compiler.java.metadata.LocalDeclaration(qualifier="1")
+                        class Hidden {
+                            @org.eclipse.ceylon.compiler.java.metadata.TypeInfo("ceylon.language::%s")
+                            public Object getText() { return null; }
+                        }
+                        new Hidden();
+                    }
+                }
+                """.formatted(type));
+        var classes = Files.createDirectory(root.resolve("classes"));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "25", "-proc:none",
+                "-classpath", RuntimeTestInputs.classPath(""), "-d", classes.toString(), source.toString()));
+        return jar(root, classes);
+    }
     private Path fixture(String name, String parent, String annotation, String result, String methodAnnotation) throws Exception {
         return fixture(name, parent, annotation, result, methodAnnotation, "\"T\"");
     }
@@ -79,6 +111,9 @@ class ModelAbiTest {
         String cp = String.join(java.io.File.pathSeparator, RuntimeTestInputs.classPath(List.of()).stream().map(Path::toString).toList());
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "25", "-proc:none", "-classpath", cp,
                 "-d", classes.toString(), source.toString()));
+        return jar(root, classes);
+    }
+    private Path jar(Path root, Path classes) throws Exception {
         Path jar = root.resolve("language.jar");
         // Keep the entire binary language graph. The fixture is a declaration in
         // the explicit classpath module, with its Java parent in java.base.
@@ -88,7 +123,12 @@ class ModelAbiTest {
                 try (var stream = input.getInputStream(entry)) { stream.transferTo(output); }
                 output.closeEntry();
             }
-            output.putNextEntry(new JarEntry("audit/Probe.class")); Files.copy(classes.resolve("audit/Probe.class"), output); output.closeEntry();
+            try (var files = Files.walk(classes)) {
+                for (var file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                    output.putNextEntry(new JarEntry(classes.relativize(file).toString().replace('\\', '/')));
+                    Files.copy(file, output); output.closeEntry();
+                }
+            }
         }
         return jar;
     }
