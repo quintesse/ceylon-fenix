@@ -157,36 +157,45 @@ public final class LegacyCorpusRunner {
             recording = new Recording(); recording.enable("org.eclipse.ceylon.fenix.CompilerPhase").withThreshold(Duration.ZERO); recording.start();
         }
         try {
+            var inputs = LegacyCorpusInputs.configured();
             var previousClasses = new ArrayList<Path>();
-            String[] batches = c.batches(), expected = c.errorLines.split("\\|", -1);
-            for (int i = 0; i < batches.length; i++) {
-                Path stage = Files.createDirectories(dir.resolve("stage-" + i));
+            var previousModules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
+            String[] expected = c.errorLines.split("\\|", -1);
+            var stages = inputs.stages(c);
+            for (int index = 0; index < stages.size(); index++) {
+                var plan = stages.get(index); int i = plan.expectation();
+                Path stage = Files.createDirectories(dir.resolve("stage-" + index));
                 observation = new Observation(stage);
                 var sources = new ArrayList<SourceUnit>(); var java = new ArrayList<Path>();
-                for (String name : batches[i].split(",")) {
+                // Descriptor restoration is pending the module-import carrier decision in STATUS.md.
+                var files = List.of(plan.files().split(","));
+                Files.write(stage.resolve("inputs.txt"), files);
+                for (String name : files) {
                     Path file = INPUT.resolve(name).normalize();
                     if (!file.startsWith(INPUT) || !Files.isRegularFile(file)) throw new IOException("Missing corpus input: " + name);
                     if (name.endsWith(".java")) java.add(file);
                     else sources.add(new SourceUnit(name, packageName(c, name), Files.readString(file)));
                 }
                 Path output = stage.resolve("output");
-                var deps = new JavaDependencyInputs(previousClasses);
+                var deps = inputs.dependencies(INPUT, files, previousClasses, previousModules);
                 JvmCompileResult result = null;
                 if (!java.isEmpty()) {
                     Path classes = Files.createDirectories(stage.resolve("java-classes"));
                     var ds = new DiagnosticCollector<JavaFileObject>();
                     observation.phase = "javac";
-                    boolean ok = IsolatedJavac.compile(java, classes, RuntimeTestInputs.classPath(previousClasses), ds, new StringWriter(), m -> m);
+                    boolean ok = IsolatedJavac.compile(java, classes, RuntimeTestInputs.classPath(deps.classPath()), ds, new StringWriter(), m -> m);
                     observation.javac(ds.getDiagnostics());
                     if (!ok) throw new IllegalStateException("Java fixture did not compile");
-                    previousClasses.add(classes); deps = new JavaDependencyInputs(previousClasses);
+                    previousClasses.add(classes);
+                    if (plan.javaModule() != null) previousModules.put(classes, plan.javaModule());
+                    deps = inputs.dependencies(INPUT, files, previousClasses, previousModules);
                 }
                 if (!sources.isEmpty()) {
                     observation.phase = "typechecker";
                     observation.sources = sources;
                     result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, deps), observation);
                 }
-                String lines = i < expected.length ? expected[i] : "";
+                String lines = i >= 0 && i < expected.length ? expected[i] : "";
                 if (!lines.isEmpty()) {
                     List<Integer> wanted = Arrays.stream(lines.split(",")).map(Integer::parseInt).sorted().toList();
                     List<Integer> actual = observation.errors.stream().map(Diagnostic::line).sorted().toList();
@@ -196,8 +205,10 @@ public final class LegacyCorpusRunner {
                     break;
                 }
                 if (result != null && !result.successful()) { cause = observation.cause; break; }
+                for (Path dependency : deps.classPath()) if (!previousClasses.contains(dependency)) previousClasses.add(dependency);
+                previousModules.putAll(deps.modules());
                 if (result != null) previousClasses.add(output.resolve("classes"));
-                boolean last = i == batches.length - 1;
+                boolean last = index == stages.size() - 1;
                 if (last) compiled = true;
                 for (String invocation : c.runs.split(";")) {
                     if (invocation.isEmpty() || !invocation.startsWith(i + ":")) continue;
@@ -208,7 +219,7 @@ public final class LegacyCorpusRunner {
                     var command = javaCommand();
                     command.add("-cp");
                     command.add(RuntimeTestInputs.classPath(String.join(File.pathSeparator,
-                            concat(previousClasses.stream().map(Path::toString).toList(), List.of(
+                            concat(concat(previousClasses, deps.classPath()).stream().distinct().map(Path::toString).toList(), List.of(
                                     Path.of(LegacyCorpusInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString())))));
                     command.add(LegacyCorpusInvocation.class.getName()); command.add(entry); command.add(resultFile.toString());
                     Process p = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -327,6 +338,8 @@ public final class LegacyCorpusRunner {
         ArrayList<String> command() {
             var command = javaCommand(); command.add("-cp"); command.add(classPath());
             command.add("-Dfenix.corpus.timeoutSeconds=" + timeoutSeconds);
+            if (System.getProperty("fenix.corpus.inputs") != null)
+                command.add("-Dfenix.corpus.inputs=" + System.getProperty("fenix.corpus.inputs"));
             command.add(LegacyCorpusRunner.class.getName()); command.add("--worker");
             command.add("" + profile); command.add(root.toString());
             return command;

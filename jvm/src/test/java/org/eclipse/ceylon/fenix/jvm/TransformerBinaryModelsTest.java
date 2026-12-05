@@ -92,6 +92,45 @@ class TransformerBinaryModelsTest {
         assertTrue(result.successful(), result.diagnostics().toString());
         run(output.resolve("classes"), jar, result.mainClass(), "7\n");
     }
+    @Test void callerSuppliedJavaIdentityUsesTheExactLocalInputAndVersion() throws Exception {
+        var source = temp.resolve("Api.java");
+        Files.writeString(source, "package fixtureapi; public final class Api { public static long answer(){return 42;} }");
+        var fixture = Files.createDirectory(temp.resolve("fixture"));
+        var diagnostics = new DiagnosticCollector<JavaFileObject>();
+        assertTrue(IsolatedJavac.compile(List.of(source), fixture, List.of(), diagnostics, new StringWriter(), m -> m));
+        var identity = new JavaDependencyInputs.ModuleIdentity("explicit.supplied", "1.0.Final");
+        var dependencies = new JavaDependencyInputs(List.of(fixture), Map.of(fixture, identity));
+        for (boolean library : List.of(false, true)) {
+            var sources = List.of(
+                    new SourceUnit("module.ceylon", "app", "native(\"jvm\") module app \"1\" { import explicit.supplied \"1.0.Final\"; import java.base \"7\"; }"),
+                    new SourceUnit("run.ceylon", "app", "import fixtureapi { Api } shared void run() { print(Api.answer()); }"));
+            var output = temp.resolve(library ? "library.jar" : "output");
+            var result = library ? CeylonJvmCompiler.compileLibrary(sources, RuntimeTestInputs.libraryOptions(output, dependencies))
+                    : CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(new EntryPoint("app", "run"), output, dependencies));
+            assertTrue(result.successful(), result.diagnostics().toString());
+            Path binary = library ? output : output.resolve("classes");
+            run(binary, fixture, "app.run_", "42\n");
+        }
+    }
+    @Test void quotedAndSplitMavenImportsCheckAgainstTheSameLocalIdentity() throws Exception {
+        var source = temp.resolve("Api.java");
+        Files.writeString(source, "package fixtureapi; public final class Api { public static long answer(){return 42;} }");
+        var fixture = Files.createDirectory(temp.resolve("fixture"));
+        assertTrue(IsolatedJavac.compile(List.of(source), fixture, List.of(), new DiagnosticCollector<>(), new StringWriter(), m -> m));
+        var identity = new JavaDependencyInputs.ModuleIdentity("example:fixture-api", "1.0.Final");
+        var dependencies = RuntimeTestInputs.options(null, temp.resolve("unused"),
+                new JavaDependencyInputs(List.of(fixture), Map.of(fixture, identity))).javaDependencies();
+        for (String imported : List.of("maven:\"example:fixture-api\"", "maven:example:\"fixture-api\"")) {
+            var sources = List.of(
+                    new SourceUnit("module.ceylon", "app", "native(\"jvm\") module app \"1\" { import " + imported + " \"1.0.Final\"; }"),
+                    new SourceUnit("run.ceylon", "app", "import fixtureapi { Api } shared void run() { print(Api.answer()); }"));
+            var prepared = org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies.prepare(dependencies, sources);
+            var runtime = LanguageRuntime.prepare(RuntimeTestInputs.language(), prepared);
+            var checked = org.eclipse.ceylon.compiler.typechecker.semantic.CeylonTypechecker.checkPrepared(sources, prepared,
+                    new ClassFileModelInputs(prepared, runtime.modelClasses()));
+            assertTrue(checked.successful(), checked.diagnostics().toString());
+        }
+    }
     private void run(Path application, Path dependency, String entry, String expected) throws Exception {
         var log = temp.resolve("run.log");
         String cp = String.join(File.pathSeparator, RuntimeTestInputs.classPath(List.of(application, dependency)).stream().map(Path::toString).toList());

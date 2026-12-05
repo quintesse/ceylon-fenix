@@ -51,6 +51,39 @@ class LegacyCorpusRunnerTest {
                 "Exception in thread \"main\" java.lang.AssertionError: Native-JVM\n", "Native-JVM"));
     }
 
+    @Test void keepsPinnedLibrariesScopedToDescriptorImports() throws Exception {
+        Path root = temp.toAbsolutePath();
+        Files.createDirectories(root.resolve("sample/sub"));
+        Files.writeString(root.resolve("sample/module.ceylon"), """
+                native("jvm") module sample "1" {
+                    import java.base "7";
+                    import maven:"fixture:api" "1.0.Final";
+                }
+                """);
+        var id = new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.ModuleIdentity("fixture:api", "1.0.Final");
+        var jar = temp.resolve("api.jar");
+        var inputs = new LegacyCorpusInputs(Map.of(id, jar), List.of());
+        var files = List.of("sample/sub/run.ceylon");
+        assertEquals(Map.of(jar, id), inputs.dependencies(root, files, List.of(), Map.of()).modules());
+        assertTrue(inputs.dependencies(root, List.of("other/run.ceylon"), List.of(), Map.of()).classPath().isEmpty());
+        var unavailable = new LegacyCorpusInputs(Map.of(), List.of());
+        assertTrue(unavailable.dependencies(root, files, List.of(), Map.of()).classPath().isEmpty());
+    }
+
+    @Test void prerequisiteRecipesRetainLegacyOrderSeparateStagesAndOriginalExpectations() throws Exception {
+        var inputs = LegacyCorpusInputs.configured();
+        for (var recipe : inputs.recipes) for (String stage : recipe.stages().split("\\|"))
+            for (String file : stage.split(",")) assertTrue(Files.isRegularFile(LegacyCorpusRunner.INPUT.resolve(file)), file);
+        var cases = LegacyCorpusRunner.cases();
+        var legacy = cases.stream().filter(c -> c.id().endsWith("/testBug458")).findFirst().orElseThrow();
+        assertEquals(List.of(0, 1), inputs.stages(legacy).stream().map(LegacyCorpusInputs.Stage::expectation).toList());
+        var single = new LegacyCorpusRunner.Case("fixture", "issues", "issues/bug04xx/bug458/b/b.ceylon", "", "", "", "", "fixture");
+        var stages = inputs.stages(single);
+        assertEquals(List.of(-1, 0), stages.stream().map(LegacyCorpusInputs.Stage::expectation).toList());
+        assertEquals(legacy.batches()[0], stages.getFirst().files());
+        assertEquals(single.stages(), stages.getLast().files());
+    }
+
     @Test void omittedNativeContextReportsMissingImportsWithoutChangingTheBatch() throws Exception {
         Path root = temp.toAbsolutePath();
         Files.createDirectories(root.resolve("sample/sub"));

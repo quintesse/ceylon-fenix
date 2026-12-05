@@ -57,7 +57,17 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             if (moduleName == null || version == null || moduleName.equals(CEYLON_LANGUAGE)) continue;
             compiledModules.add(registry.getOrCreateModule(ModuleManager.splitModuleName(moduleName), version));
         }
-        for (var root : dependencies.classPath()) if (java.nio.file.Files.isRegularFile(root)) {
+        for (var root : dependencies.classPath()) {
+            var identity = dependencies.modules().get(root);
+            if (identity != null) {
+                var module = registry.getOrCreateModule(List.of(identity.name().split("\\.")), identity.version());
+                ((LazyModule)module).setJava(true); module.setNativeBackends(Backend.Java.asSet()); module.setAvailable(true);
+                ((LazyModule)module).setExportedJavaPackages(names.stream().filter(n -> root.equals(dependencies.classPathRoot(n)))
+                        .map(ClassFileModelInputs::packageName).distinct().toList());
+                javaModules.put(root, module);
+                continue;
+            }
+            if (!java.nio.file.Files.isRegularFile(root)) continue;
             try {
                 for (var reference : ModuleFinder.of(root).findAll()) {
                     var descriptor = reference.descriptor();

@@ -42,7 +42,7 @@ final class RuntimeTestInputs {
     }
 
     private static JavaDependencyInputs withRuntime(JavaDependencyInputs inputs) {
-        return new JavaDependencyInputs(withSupportJars(inputs.classPath()));
+        return new JavaDependencyInputs(withSupportJars(inputs.classPath()), inputs.modules());
     }
 
     private static List<Path> withSupportJars(List<Path> inputs) {

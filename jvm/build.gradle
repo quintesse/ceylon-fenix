@@ -1,5 +1,55 @@
 dependencies { api project(':typechecker') }
 
+// Only :corpus consumes these fixtures. Versions are the corpus module imports,
+// not modern replacements. Do not extend testRuntimeClasspath with these APIs.
+configurations { corpusInputs { canBeConsumed = false; transitive = false } }
+dependencies {
+    // interop/module.ceylon; javax.inject is the legacy non-Maven spelling.
+    corpusInputs 'javax.inject:javax.inject:1'
+    corpusInputs 'javax.validation:validation-api:1.1.0.Final'
+    corpusInputs 'javax.ws.rs:javax.ws.rs-api:2.0.1'
+    corpusInputs 'javax.persistence:persistence-api:1.0.2'
+    corpusInputs 'javax.enterprise:cdi-api:2.0.Alpha4a'
+    // metamodel/module.ceylon and issues/bug57xx/{bug5751,bug5752}/module.ceylon
+    corpusInputs 'org.hibernate.javax.persistence:hibernate-jpa-2.1-api:1.0.0.Final'
+    // Nested corpus descriptors, kept at their original coordinates and versions.
+    corpusInputs 'javax.xml.bind:jaxb-api:2.2.12' // interop/packageannotations
+    corpusInputs 'com.google.code.findbugs:jsr305:3.0.1' // interop/nullable
+    corpusInputs 'com.google.guava:guava:19.0' // annotations/bug6085
+    corpusInputs 'com.google.inject:guice:4.0' // issues/bug57xx/bug5774
+    corpusInputs 'com.thoughtworks.xstream:xstream:1.4.8' // issues/bug60xx/bug6005
+    corpusInputs 'org.codehaus.jettison:jettison:1.2' // same descriptor
+    corpusInputs 'org.eclipse.aether:aether-api:1.0.0.v20140518' // issues/bug24xx/bug2414
+    corpusInputs 'com.jakewharton:butterknife-annotations:8.1.0' // issues/bug59xx/bug5919
+    corpusInputs 'org.postgresql:postgresql:9.4.1208' // issues/bug65xx/bug6597
+    corpusInputs 'org.springframework:spring-core:4.3.5.RELEASE' // issues/bug68xx/bug6846
+    corpusInputs 'org.springframework:spring-beans:4.3.5.RELEASE' // same descriptor
+    corpusInputs 'org.springframework:spring-context:4.3.5.RELEASE' // same descriptor
+    corpusInputs 'net.bytebuddy:byte-buddy:1.5.8' // issues/bug71xx/bug7105
+    corpusInputs 'org.apache.wicket:wicket-core:7.1.0' // issues/bug69xx/bug6916
+    corpusInputs 'io.reactivex:rxjava:1.3.0' // issues/bug70xx/bug7053
+    corpusInputs 'com.zaxxer:HikariCP:2.6.3' // issues/bug70xx/bug7072
+    corpusInputs 'com.vaadin:vaadin-cdi:2.0.0' // issues/bug70xx/bug7083
+    corpusInputs 'com.vaadin:vaadin-server:8.0.0' // same descriptor
+    corpusInputs 'com.vaadin:vaadin-client-compiled:8.0.0' // same descriptor
+}
+
+def corpusInputManifest = layout.buildDirectory.file('corpus-inputs.tsv')
+tasks.register('provisionCorpusInputs') {
+    group = 'verification'
+    description = 'Provision pinned corpus-only Maven inputs (subsequent corpus runs work offline).'
+    inputs.files configurations.corpusInputs
+    outputs.file corpusInputManifest
+    doLast {
+        def rows = configurations.corpusInputs.resolvedConfiguration.resolvedArtifacts.collect { artifact ->
+            def id = artifact.moduleVersion.id
+            def name = id.group == 'javax.inject' && id.name == 'javax.inject' ? 'javax.inject' : "${id.group}:${id.name}"
+            "${name}\t${id.version}\t${artifact.file.absolutePath}"
+        }.sort()
+        corpusInputManifest.get().asFile.text = rows.join('\n') + '\n'
+    }
+}
+
 // Separate worker JVMs isolate the legacy checker's process-global state.
 // JUnit remains sequential inside each worker; no compiler models are shared.
 tasks.named('test') {
@@ -23,11 +73,12 @@ tasks.named('compileTestJava') {
 tasks.register('corpus', JavaExec) {
     group = 'verification'
     description = 'Measure the imported legacy corpus in isolated, bounded worker JVMs.'
-    dependsOn testClasses
+    dependsOn testClasses, tasks.named('provisionCorpusInputs')
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LegacyCorpusRunner'
     maxHeapSize = '256m'
     systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
+    systemProperty 'fenix.corpus.inputs', corpusInputManifest.get().asFile.absolutePath
     if (providers.gradleProperty('corpus.reportOnly').map { it.toBoolean() }.getOrElse(false)) args '--report'
     ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile', 'selection', 'output'].each { key ->
         if (providers.gradleProperty("corpus.${key}").isPresent())

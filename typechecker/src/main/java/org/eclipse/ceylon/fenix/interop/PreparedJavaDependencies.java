@@ -17,16 +17,20 @@ public final class PreparedJavaDependencies {
                  Map<String, Integer> fields, List<String> accessibleNestedTypes,
                  boolean annotated, Set<String> annotatedMethods, Path root) {}
     private final List<Path> roots;
+    private final Map<Path, JavaDependencyInputs.ModuleIdentity> modules;
     final Map<String, Entry> entries;
     private final Set<String> packages;
     private final Map<Path, String> jarFingerprints;
-    private PreparedJavaDependencies(List<Path> roots, Map<String, Entry> entries, Map<Path, String> jarFingerprints) {
+    private PreparedJavaDependencies(List<Path> roots, Map<String, Entry> entries, Map<Path, String> jarFingerprints,
+                                     Map<Path, JavaDependencyInputs.ModuleIdentity> modules) {
+        this.modules = Map.copyOf(modules);
         this.jarFingerprints = Map.copyOf(jarFingerprints);
         this.roots = List.copyOf(roots); this.entries = Map.copyOf(entries);
         var names = new TreeSet<String>();
         entries.keySet().forEach(n -> names.add(packageName(n))); packages = Set.copyOf(names);
     }
     public List<Path> classPath() { return roots; }
+    public Map<Path, JavaDependencyInputs.ModuleIdentity> modules() { return modules; }
     public Set<String> binaryNames() { return entries.keySet(); }
     public Path classPathRoot(String binaryName) {
         var entry = entries.get(binaryName);
@@ -63,6 +67,7 @@ public final class PreparedJavaDependencies {
     public static PreparedJavaDependencies prepare(JavaDependencyInputs inputs, List<SourceUnit> sources) throws IOException {
         Objects.requireNonNull(inputs);
         var roots = new ArrayList<Path>();
+        var modules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
         var entries = new TreeMap<String, Entry>();
         var jarFingerprints = new HashMap<Path, String>();
         for (var supplied : inputs.classPath()) {
@@ -75,6 +80,7 @@ public final class PreparedJavaDependencies {
                     throw error(supplied + " -> " + root, "Duplicate or overlapping dependency roots: " + previous);
             }
             roots.add(root);
+            if (inputs.modules().containsKey(supplied)) modules.put(root, inputs.modules().get(supplied));
             try {
                 if (Files.isDirectory(root)) {
                     try (var walk = Files.walk(root)) {
@@ -114,7 +120,7 @@ public final class PreparedJavaDependencies {
             } catch (DependencyInputException e) { throw e; }
             catch (IOException | UncheckedIOException e) { throw error(supplied + " -> " + root, "Cannot read dependency: " + e); }
         }
-        return new PreparedJavaDependencies(roots, entries, jarFingerprints);
+        return new PreparedJavaDependencies(roots, entries, jarFingerprints, modules);
     }
     public void recheck() throws IOException {
         PreparedJavaDependencies now;

@@ -70,6 +70,13 @@ JDK 25 ClassFile data from explicit dependencies, the authenticated runtime snap
 and jrt. JdkProvider uses immutable facts from the running JDK; no repository,
 reflection, user class loading or javac internals are involved.
 
+Task 9 additional corpus support inputs at revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:
+
+| Original path / group | Adaptation |
+| --- | --- |
+| `compiler-java/test/java8/src/com/ceylon/java8/{Interface,Test,TypeAnnotation,TypeAnnotations}.java` | Copied unchanged under `legacy-corpus/support/java8`; compile as the separate `com.ceylon.java8/1` prerequisite used by IssuesTests_1000_1499. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/AbstractTransformer.java` (`getImportVersionFromDescriptor`) | Match canonical legacy JDK aliases when retaining source import versions in emitted module metadata. |
+
 ## Current JVM runtime provenance
 
 Task 6 round 2 frontend imports, revision `060c4faecbcf0f334565832354683b4bb1d31e2c`:
