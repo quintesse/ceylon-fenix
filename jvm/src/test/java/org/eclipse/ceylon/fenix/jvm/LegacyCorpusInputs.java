@@ -11,14 +11,20 @@ import org.eclipse.ceylon.model.typechecker.util.JdkModules;
 
 /** Local input planning only: Gradle supplies files; the legacy harness supplies recipes. */
 final class LegacyCorpusInputs {
-    record Descriptor(String path, ModuleIdentity identity, List<ModuleIdentity> imports) {}
+    record Descriptor(String path, ModuleIdentity identity, List<ModuleIdentity> imports, boolean jvm) {}
     record Recipe(String root, String stages, String javaName, String javaVersion, String origin) {}
     record Stage(String files, int expectation, ModuleIdentity javaModule) {}
+    record SourceContext(String path, List<String> companions, String sourceRoot, String origin) {}
     final Map<ModuleIdentity, Path> libraries;
     final List<Recipe> recipes;
+    final List<SourceContext> contexts;
 
     LegacyCorpusInputs(Map<ModuleIdentity, Path> libraries, List<Recipe> recipes) {
+        this(libraries, recipes, List.of());
+    }
+    LegacyCorpusInputs(Map<ModuleIdentity, Path> libraries, List<Recipe> recipes, List<SourceContext> contexts) {
         this.libraries = Map.copyOf(libraries); this.recipes = List.copyOf(recipes);
+        this.contexts = List.copyOf(contexts);
     }
     static LegacyCorpusInputs configured() throws IOException {
         var libraries = new LinkedHashMap<ModuleIdentity, Path>();
@@ -36,7 +42,14 @@ final class LegacyCorpusInputs {
             if (f.length != 5) throw new IOException("Invalid corpus prerequisite: " + line);
             recipes.add(new Recipe(f[0], f[1], f[2], f[3], f[4]));
         }
-        return new LegacyCorpusInputs(libraries, recipes);
+        var contexts = new ArrayList<SourceContext>();
+        for (String line : Files.readAllLines(LegacyCorpusRunner.INPUT.resolve("source-context.tsv"))) {
+            if (line.startsWith("#") || line.isBlank()) continue;
+            String[] f = line.split("\t", -1);
+            if (f.length != 4) throw new IOException("Invalid corpus source context: " + line);
+            contexts.add(new SourceContext(f[0], f[1].isEmpty() ? List.of() : List.of(f[1].split(",")), f[2], f[3]));
+        }
+        return new LegacyCorpusInputs(libraries, recipes, contexts);
     }
     List<Stage> stages(LegacyCorpusRunner.Case c) {
         var result = new ArrayList<Stage>();
@@ -44,7 +57,7 @@ final class LegacyCorpusInputs {
         for (int i = 0; i < c.batches().length; i++) {
             String batch = c.batches()[i];
             for (var recipe : recipes) {
-                if (Arrays.stream(batch.split(",")).noneMatch(f -> f.startsWith(recipe.root + "/"))) continue;
+                if (Arrays.stream(batch.split(",")).noneMatch(f -> f.equals(recipe.root) || f.startsWith(recipe.root + "/"))) continue;
                 for (String prerequisite : recipe.stages.split("\\|")) {
                     // A legacy multi-stage case already contains its prerequisites.
                     var inBatch = new HashSet<>(supplied); inBatch.addAll(Arrays.asList(batch.split(",")));
@@ -78,23 +91,109 @@ final class LegacyCorpusInputs {
                     String version = dependency.getVersion() == null ? "<constant>" : unquote(dependency.getVersion().getText());
                     imports.add(new ModuleIdentity(JdkModules.canonicalName(imported, version), version));
                 }
+                var backends = TreeUtil.getNativeBackend(module.getAnnotationList(), null);
                 return new Descriptor(name, new ModuleIdentity(TreeUtil.formatPath(module.getImportPath().getIdentifiers()),
-                        unquote(module.getVersion().getText())), List.copyOf(imports));
+                        unquote(module.getVersion().getText())), List.copyOf(imports),
+                        !backends.none() && backends.supports(org.eclipse.ceylon.common.Backend.Java));
             }
             parent = parent.getParent();
         }
         return null;
     }
+    private static final Set<ModuleIdentity> RUNTIME_MODULES = runtimeModules();
+    private Descriptor sourceDescriptor(Path root, String file) throws IOException {
+        var descriptor = descriptor(root, file);
+        if (descriptor != null) for (var context : contexts)
+            if (!context.sourceRoot.isEmpty() && file.startsWith(context.path)
+                    && !descriptor.path.startsWith(context.sourceRoot + "/")) return null;
+        return descriptor;
+    }
+    private static Set<ModuleIdentity> runtimeModules() {
+        var result = new HashSet<ModuleIdentity>();
+        for (Path jar : RuntimeTestInputs.classPath(List.of()))
+            for (var module : java.lang.module.ModuleFinder.of(jar).findAll())
+                result.add(new ModuleIdentity(module.descriptor().name(), module.descriptor().rawVersion().orElse("unversioned")));
+        return Set.copyOf(result);
+    }
+    List<String> files(Path root, String batch, Set<ModuleIdentity> previous) throws IOException {
+        var files = new LinkedHashSet<>(Arrays.asList(batch.split(",")));
+        var available = new HashSet<>(libraries.keySet()); available.addAll(previous); available.addAll(RUNTIME_MODULES);
+        int size;
+        do {
+            size = files.size();
+            for (String file : List.copyOf(files)) if (file.endsWith("/module.ceylon")) {
+                var descriptor = sourceDescriptor(root, file);
+                if (descriptor != null) available.add(descriptor.identity);
+            }
+            for (String file : List.copyOf(files)) {
+                var descriptor = sourceDescriptor(root, file);
+                if (descriptor == null || !descriptor.jvm || !descriptor.imports.stream().allMatch(id -> available.contains(id)
+                        || JdkModules.supportedVersion(id.version()) && java.lang.module.ModuleFinder.ofSystem().find(id.name()).isPresent())) continue;
+                files.add(descriptor.path);
+                // CompilerTests' -src made package descriptors visible alongside the module.
+                Path moduleRoot = root.resolve(descriptor.path).getParent();
+                for (Path parent = root.resolve(file).getParent(); parent != null && parent.startsWith(moduleRoot); parent = parent.getParent()) {
+                    Path pkg = parent.resolve("package.ceylon");
+                    if (Files.isRegularFile(pkg)) files.add(root.relativize(pkg).toString().replace('\\', '/'));
+                }
+            }
+            for (var context : contexts) if (files.contains(context.path)
+                    || context.path.endsWith("/") && files.stream().anyMatch(f -> f.startsWith(context.path))) files.addAll(context.companions);
+        } while (files.size() != size);
+        return List.copyOf(files);
+    }
+    String packageName(LegacyCorpusRunner.Case c, String file) {
+        for (var context : contexts) if (!context.sourceRoot.isEmpty() && file.startsWith(context.path)) {
+            String relative = file.substring(context.sourceRoot.length() + 1);
+            return relative.contains("/") ? relative.substring(0, relative.lastIndexOf('/')).replace('/', '.') : "";
+        }
+        return LegacyCorpusRunner.packageName(c, file);
+    }
     JavaDependencyInputs dependencies(Path root, Collection<String> files, List<Path> previous,
                                       Map<Path, ModuleIdentity> previousModules) throws IOException {
         var paths = new ArrayList<>(previous); var identities = new HashMap<>(previousModules);
         for (String file : files) {
-            var descriptor = descriptor(root, file);
+            var descriptor = sourceDescriptor(root, file);
             if (descriptor == null) continue;
             for (var imported : descriptor.imports) {
                 Path jar = libraries.get(imported);
                 if (jar != null && !paths.contains(jar)) { paths.add(jar); identities.put(jar, imported); }
             }
+        }
+        return new JavaDependencyInputs(paths, identities);
+    }
+    /** Legacy incremental module outputs replaced earlier binaries, including descriptors. */
+    static JavaDependencyInputs overlay(JavaDependencyInputs inputs, Path directory) throws IOException {
+        var seen = new HashSet<String>();
+        var shadowed = new HashMap<Path, Set<String>>();
+        var roots = inputs.classPath();
+        for (int i = roots.size() - 1; i >= 0; i--) {
+            Path root = roots.get(i);
+            if (!Files.isDirectory(root)) continue; // Never mask collisions in supplied API JARs.
+            try (var files = Files.walk(root)) {
+                for (Path file : files.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".class")).toList()) {
+                    String relative = root.relativize(file).toString();
+                    if (!seen.add(relative)) shadowed.computeIfAbsent(root, unused -> new HashSet<>()).add(relative);
+                }
+            }
+        }
+        var paths = new ArrayList<Path>();
+        var identities = new HashMap<Path, ModuleIdentity>();
+        for (int i = 0; i < roots.size(); i++) {
+            Path root = roots.get(i), view = root;
+            if (shadowed.containsKey(root)) {
+                view = Files.createDirectories(directory.resolve("input-" + i));
+                try (var files = Files.walk(root)) {
+                    for (Path file : files.filter(Files::isRegularFile).toList()) {
+                        Path relative = root.relativize(file);
+                        if (shadowed.get(root).contains(relative.toString())) continue;
+                        Path target = view.resolve(relative);
+                        Files.createDirectories(target.getParent()); Files.copy(file, target);
+                    }
+                }
+            }
+            paths.add(view);
+            if (inputs.modules().containsKey(root)) identities.put(view, inputs.modules().get(root));
         }
         return new JavaDependencyInputs(paths, identities);
     }

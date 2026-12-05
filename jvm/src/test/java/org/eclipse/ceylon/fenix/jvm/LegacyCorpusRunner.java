@@ -160,6 +160,7 @@ public final class LegacyCorpusRunner {
             var inputs = LegacyCorpusInputs.configured();
             var previousClasses = new ArrayList<Path>();
             var previousModules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
+            var available = new HashSet<JavaDependencyInputs.ModuleIdentity>();
             String[] expected = c.errorLines.split("\\|", -1);
             var stages = inputs.stages(c);
             for (int index = 0; index < stages.size(); index++) {
@@ -167,33 +168,35 @@ public final class LegacyCorpusRunner {
                 Path stage = Files.createDirectories(dir.resolve("stage-" + index));
                 observation = new Observation(stage);
                 var sources = new ArrayList<SourceUnit>(); var java = new ArrayList<Path>();
-                // Descriptor restoration is pending the module-import carrier decision in STATUS.md.
-                var files = List.of(plan.files().split(","));
+                available.addAll(previousModules.values());
+                var files = plan.javaModule() == null ? inputs.files(INPUT, plan.files(), available) : List.of(plan.files().split(","));
                 Files.write(stage.resolve("inputs.txt"), files);
                 for (String name : files) {
                     Path file = INPUT.resolve(name).normalize();
                     if (!file.startsWith(INPUT) || !Files.isRegularFile(file)) throw new IOException("Missing corpus input: " + name);
                     if (name.endsWith(".java")) java.add(file);
-                    else sources.add(new SourceUnit(name, packageName(c, name), Files.readString(file)));
+                    else sources.add(new SourceUnit(name, inputs.packageName(c, name), Files.readString(file)));
                 }
                 Path output = stage.resolve("output");
                 var deps = inputs.dependencies(INPUT, files, previousClasses, previousModules);
+                var compileDeps = LegacyCorpusInputs.overlay(deps, stage.resolve("java-inputs"));
                 JvmCompileResult result = null;
                 if (!java.isEmpty()) {
                     Path classes = Files.createDirectories(stage.resolve("java-classes"));
                     var ds = new DiagnosticCollector<JavaFileObject>();
                     observation.phase = "javac";
-                    boolean ok = IsolatedJavac.compile(java, classes, RuntimeTestInputs.classPath(deps.classPath()), ds, new StringWriter(), m -> m);
+                    boolean ok = IsolatedJavac.compile(java, classes, RuntimeTestInputs.classPath(compileDeps.classPath()), ds, new StringWriter(), m -> m);
                     observation.javac(ds.getDiagnostics());
                     if (!ok) throw new IllegalStateException("Java fixture did not compile");
                     previousClasses.add(classes);
                     if (plan.javaModule() != null) previousModules.put(classes, plan.javaModule());
                     deps = inputs.dependencies(INPUT, files, previousClasses, previousModules);
+                    compileDeps = LegacyCorpusInputs.overlay(deps, stage.resolve("ceylon-inputs"));
                 }
                 if (!sources.isEmpty()) {
                     observation.phase = "typechecker";
                     observation.sources = sources;
-                    result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, deps), observation);
+                    result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, compileDeps), observation);
                 }
                 String lines = i >= 0 && i < expected.length ? expected[i] : "";
                 if (!lines.isEmpty()) {
@@ -205,11 +208,16 @@ public final class LegacyCorpusRunner {
                     break;
                 }
                 if (result != null && !result.successful()) { cause = observation.cause; break; }
+                for (String file : files) if (file.endsWith("/module.ceylon")) {
+                    var descriptor = LegacyCorpusInputs.descriptor(INPUT, file);
+                    if (descriptor != null) available.add(descriptor.identity());
+                }
                 for (Path dependency : deps.classPath()) if (!previousClasses.contains(dependency)) previousClasses.add(dependency);
                 previousModules.putAll(deps.modules());
                 if (result != null) previousClasses.add(output.resolve("classes"));
                 boolean last = index == stages.size() - 1;
                 if (last) compiled = true;
+                JavaDependencyInputs runtimeDeps = null;
                 for (String invocation : c.runs.split(";")) {
                     if (invocation.isEmpty() || !invocation.startsWith(i + ":")) continue;
                     observation.phase = "runtime";
@@ -217,9 +225,11 @@ public final class LegacyCorpusRunner {
                     Path log = stage.resolve("run-" + entry + ".log");
                     Path resultFile = stage.resolve("return-" + entry + ".txt");
                     var command = javaCommand();
+                    if (runtimeDeps == null) runtimeDeps = LegacyCorpusInputs.overlay(new JavaDependencyInputs(previousClasses, previousModules),
+                            stage.resolve("runtime-inputs"));
                     command.add("-cp");
                     command.add(RuntimeTestInputs.classPath(String.join(File.pathSeparator,
-                            concat(concat(previousClasses, deps.classPath()).stream().distinct().map(Path::toString).toList(), List.of(
+                            concat(runtimeDeps.classPath().stream().map(Path::toString).toList(), List.of(
                                     Path.of(LegacyCorpusInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString())))));
                     command.add(LegacyCorpusInvocation.class.getName()); command.add(entry); command.add(resultFile.toString());
                     Process p = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();

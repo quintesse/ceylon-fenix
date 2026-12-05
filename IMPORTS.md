@@ -76,6 +76,7 @@ Task 9 additional corpus support inputs at revision `060c4faecbcf0f3345658323546
 | --- | --- |
 | `compiler-java/test/java8/src/com/ceylon/java8/{Interface,Test,TypeAnnotation,TypeAnnotations}.java` | Copied unchanged under `legacy-corpus/support/java8`; compile as the separate `com.ceylon.java8/1` prerequisite used by IssuesTests_1000_1499. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/AbstractTransformer.java` (`getImportVersionFromDescriptor`) | Match canonical legacy JDK aliases when retaining source import versions in emitted module metadata. |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CeylonTransformer.java` (`transformModuleDescriptor`) | Apply the approved plain-Java policy: omit import annotation carriers whose historical names are illegal Java identifiers; retain dependency metadata and legal carriers. Annotated omitted carriers have the documented Phase 4 metamodel limitation. |
 
 ## Current JVM runtime provenance
 

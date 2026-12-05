@@ -1,4 +1,4 @@
-# dependent source root	prerequisite batches (legacy order, separate outputs)	Java module name	version	legacy origin
+# dependent source root/file	prerequisite batches (legacy order, separate outputs)	Java module name	version	legacy origin
 issues/bug04xx/bug458/b	issues/bug04xx/bug458/a/module.ceylon,issues/bug04xx/bug458/a/package.ceylon,issues/bug04xx/bug458/a/a.ceylon			issues/IssuesTests_0000_0499.java:281
 issues/bug14xx/bug1469/bug1469modB	issues/bug14xx/bug1469/bug1469modA/Bug1469Java.java,issues/bug14xx/bug1469/bug1469modA/package.ceylon,issues/bug14xx/bug1469/bug1469modA/module.ceylon			issues/IssuesTests_1000_1499.java:778
 issues/bug17xx/bug1755/mod2	issues/bug17xx/bug1755/mod1/mod1.ceylon,issues/bug17xx/bug1755/mod1/module.ceylon,issues/bug17xx/bug1755/mod1/package.ceylon			issues/IssuesTests_1500_1999.java:617
@@ -10,3 +10,10 @@ issues/bug20xx/bug2024c	issues/bug20xx/bug2024a/module.ceylon,issues/bug20xx/bug
 interop/bug4389/b	interop/bug4389/a/A.java	org.eclipse.ceylon.compiler.java.test.interop.bug4389.a	1	interop/InteropTests.java:760 compileJavaModule
 issues/bug13xx/bug1347	support/java8/com/ceylon/java8/Interface.java,support/java8/com/ceylon/java8/Test.java,support/java8/com/ceylon/java8/TypeAnnotation.java,support/java8/com/ceylon/java8/TypeAnnotations.java	com.ceylon.java8	1	issues/IssuesTests_1000_1499.java:606; compiler-java/test/java8/build.xml
 issues/bug67xx/dyn/b	issues/bug67xx/dyn/a/A.java	org.eclipse.ceylon.compiler.java.test.issues.bug67xx.dyn:a	1	issues/IssuesTests_6500_6999.java:241 compileJavaModule
+structure/importIt/ImportAliasAndWildcard.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:152; compileImportedPackage:157-159
+structure/importIt/ImportAttrSingle.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:162; compileImportedPackage:157-159
+structure/importIt/ImportMethodSingle.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:168; compileImportedPackage:157-159
+structure/importIt/ImportTypeSingle.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:174; compileImportedPackage:157-159
+structure/importIt/ImportTypeMultiple.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:180; compileImportedPackage:157-159
+structure/importIt/ImportTypeAlias.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:186; compileImportedPackage:157-159
+structure/importIt/ImportWildcard.ceylon	structure/importIt/pkg/C1.ceylon,structure/importIt/pkg/C2.ceylon			structure/StructureTests2.java:192; compileImportedPackage:157-159

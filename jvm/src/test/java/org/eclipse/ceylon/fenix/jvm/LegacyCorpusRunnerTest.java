@@ -74,6 +74,8 @@ class LegacyCorpusRunnerTest {
         var inputs = LegacyCorpusInputs.configured();
         for (var recipe : inputs.recipes) for (String stage : recipe.stages().split("\\|"))
             for (String file : stage.split(",")) assertTrue(Files.isRegularFile(LegacyCorpusRunner.INPUT.resolve(file)), file);
+        for (var context : inputs.contexts) for (String companion : context.companions())
+            assertTrue(Files.isRegularFile(LegacyCorpusRunner.INPUT.resolve(companion)), context.origin() + ": " + companion);
         var cases = LegacyCorpusRunner.cases();
         var legacy = cases.stream().filter(c -> c.id().endsWith("/testBug458")).findFirst().orElseThrow();
         assertEquals(List.of(0, 1), inputs.stages(legacy).stream().map(LegacyCorpusInputs.Stage::expectation).toList());
@@ -82,6 +84,69 @@ class LegacyCorpusRunnerTest {
         assertEquals(List.of(-1, 0), stages.stream().map(LegacyCorpusInputs.Stage::expectation).toList());
         assertEquals(legacy.batches()[0], stages.getFirst().files());
         assertEquals(single.stages(), stages.getLast().files());
+        var special = new LegacyCorpusRunner.Case("fixture", "issues", "", "", "", "", "", "fixture");
+        assertEquals("bug2024c", inputs.packageName(special, "issues/bug20xx/bug2024c/Bug2024.ceylon"));
+    }
+
+    @Test void restoresJvmSourcePathContextOnlyWithExplicitlyAvailableImports() throws Exception {
+        Path root = temp.toAbsolutePath();
+        Files.createDirectories(root.resolve("sample/sub"));
+        Files.writeString(root.resolve("sample/module.ceylon"), """
+                native("jvm") module sample "1" {
+                    import java.base "7";
+                    import maven:"fixture:api" "1.0.Final";
+                }
+                """);
+        Files.writeString(root.resolve("sample/package.ceylon"), "shared package sample;");
+        Files.writeString(root.resolve("sample/sub/package.ceylon"), "shared package sample.sub;");
+        var id = new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.ModuleIdentity("fixture:api", "1.0.Final");
+        var inputs = new LegacyCorpusInputs(Map.of(id, temp.resolve("api.jar")), List.of());
+        assertEquals(List.of("sample/sub/run.ceylon", "sample/module.ceylon", "sample/sub/package.ceylon", "sample/package.ceylon"),
+                inputs.files(root, "sample/sub/run.ceylon", Set.of()));
+        var unavailable = new LegacyCorpusInputs(Map.of(), List.of());
+        assertEquals(List.of("sample/sub/run.ceylon"), unavailable.files(root, "sample/sub/run.ceylon", Set.of()));
+        assertTrue(unavailable.files(root, "sample/sub/run.ceylon", Set.of(id)).contains("sample/module.ceylon"));
+        Files.writeString(root.resolve("sample/sub/module.ceylon"), """
+                native("jvm") module sample.sub "1" { import ceylon.collection "1.3.4-SNAPSHOT"; }
+                """);
+        assertEquals(List.of("sample/sub/run.ceylon"), inputs.files(root, "sample/sub/run.ceylon", Set.of()));
+        Files.delete(root.resolve("sample/sub/module.ceylon"));
+        var rooted = new LegacyCorpusInputs(inputs.libraries, List.of(), List.of(new LegacyCorpusInputs.SourceContext(
+                "sample/sub/", List.of("sample/sub/Peer.ceylon"), "sample/sub", "overridden source root")));
+        assertEquals(List.of("sample/sub/run.ceylon", "sample/sub/Peer.ceylon"), rooted.files(root, "sample/sub/run.ceylon", Set.of()));
+        assertEquals("", rooted.packageName(new LegacyCorpusRunner.Case("scope", "sample", "", "", "", "", "", "fixture"), "sample/sub/run.ceylon"));
+    }
+
+    @Test void incrementalOutputsReplaceOlderBinariesAndRetainEarlierDeclarations() throws Exception {
+        var old = temp.resolve("old");
+        var newer = temp.resolve("newer");
+        var first = CeylonJvmCompiler.compile(List.of(
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("module.ceylon", "lib", "module lib \"1\" {}"),
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("package.ceylon", "lib", "shared package lib;"),
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("answer.ceylon", "lib", "shared Integer answer() => 1; shared Integer retained() => 40;")),
+                RuntimeTestInputs.options(null, old), CeylonJvmCompiler.Observer.NONE);
+        assertTrue(first.successful(), first.diagnostics().toString());
+        var second = CeylonJvmCompiler.compile(List.of(
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("module.ceylon", "lib", "module lib \"1\" {}"),
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("answer.ceylon", "lib", "shared Integer answer() => 2;")),
+                RuntimeTestInputs.options(null, newer), CeylonJvmCompiler.Observer.NONE);
+        assertTrue(second.successful(), second.diagnostics().toString());
+        var inputs = LegacyCorpusInputs.overlay(new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(
+                List.of(old.resolve("classes"), newer.resolve("classes"))), temp.resolve("view"));
+        Path output = temp.resolve("consumer");
+        var consumer = CeylonJvmCompiler.compile(List.of(
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("module.ceylon", "app", "module app \"1\" { import lib \"1\"; }"),
+                new org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit("total.ceylon", "app",
+                        "import lib { answer, retained } shared Integer total() => answer() + retained();")),
+                RuntimeTestInputs.options(null, output, inputs), CeylonJvmCompiler.Observer.NONE);
+        assertTrue(consumer.successful(), consumer.diagnostics().toString());
+        var paths = new ArrayList<>(inputs.classPath()); paths.add(output.resolve("classes"));
+        try (var loader = RuntimeTestInputs.loader(paths.toArray(Path[]::new))) {
+            assertEquals(42L, loader.loadClass("app.total_").getMethod("total").invoke(null));
+        }
+        try (var loader = RuntimeTestInputs.loader(old.resolve("classes"))) {
+            assertEquals(1L, loader.loadClass("lib.answer_").getMethod("answer").invoke(null));
+        }
     }
 
     @Test void omittedNativeContextReportsMissingImportsWithoutChangingTheBatch() throws Exception {

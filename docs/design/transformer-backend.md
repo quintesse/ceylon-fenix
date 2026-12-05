@@ -366,10 +366,30 @@ identity. The compiler does not resolve coordinates. Gradle's separate
 `:jvm:provisionCorpusInputs` once, then `:jvm:corpus --offline`. These libraries
 never enter the normal test or application classpath. The runner scopes them to
 each source module's imports and uses `prerequisites.tsv` for the legacy harness's
-ordered, separately compiled prerequisite modules. Expectations in `cases.tsv`
-are unchanged. Descriptor restoration is pending the decision in STATUS.md:
-legacy import annotation carriers use names containing `:` or `-` that stock
-Java source cannot express. No correctness-dependent ClassFile rewrite is installed.
+ordered, separately compiled prerequisite modules. The runner restores omitted
+JVM-native module descriptors and their package descriptors only when the imports
+are available from those explicit inputs, earlier stages or the running JDK.
+Expectations in `cases.tsv` are unchanged.
+
+Incremental stages retain their separate original outputs. Explicit input views
+omit older duplicate classfiles when later stages replace them, matching the
+legacy harness's incremental module publication (including module descriptors).
+Earlier declarations that were not replaced remain available. Supplied API JARs
+are not combined or filtered by these views.
+`source-context.tsv` records companion sources used by package annotations and
+the legacy harness's overridden source roots, with their original test locations.
+
+Approved Task 9 carrier policy (2026-12-05): `CeylonTransformer` omits module-import
+annotation carrier fields whose historical names are not legal Java identifiers,
+including names containing `:` or `-`. The legacy `ImportImpl` returns no
+annotations when the field is absent, so unannotated imports keep their behavior.
+Module dependency names, versions and import flags remain in the module metadata;
+legal carrier fields and their annotations remain unchanged. No post-javac field
+renaming or other correctness-dependent ClassFile processing is used.
+
+**Known limitation:** annotations on imports with omitted carriers are not visible
+through the metamodel. Revisit this in Phase 4, when the runtime is compiled from
+source and its import-annotation lookup can use a Java-legal mangled field name.
 
 ## Stock Java source normalization
 

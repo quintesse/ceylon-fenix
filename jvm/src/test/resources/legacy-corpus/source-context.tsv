@@ -1,0 +1,4 @@
+# context descriptor/directory	companion source batch	overridden source root	legacy origin
+interop/packageannotations/package.ceylon	interop/packageannotations/AnnotateJavaPackage.ceylon		interop/InteropTests.java:937
+issues/bug20xx/bug2024c/		issues/bug20xx	issues/IssuesTests_2000_2499.java:115-121
+structure/importIt/src/	structure/importIt/src/pkg/File.ceylon,structure/importIt/src/pkg/sub/ConcreteDirectory.ceylon	structure/importIt/src	structure/StructureTests2.java:198-205
