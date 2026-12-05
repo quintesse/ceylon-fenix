@@ -290,6 +290,27 @@ After:  at trace.fail_.fail(Crash.ceylon:2)
         at trace.top_.top(Crash.ceylon:5)
 ```
 
+## Keep the post-javac step optional (nice-to-have)
+
+The ClassFile step after javac (Task 8 line numbers and `SourceFile`, Task 8b
+synthetic flags) currently changes only debug metadata. The generated `.java`
+files are therefore plain Java that a stock javac in an ordinary Gradle or Maven
+build could compile into a working program (a possible future "transpile only"
+mode writing to `generated-sources`), losing only Ceylon line numbers and
+synthetic flags.
+
+This is not a requirement, but keep it true where it costs nothing. If a change
+would make the post-javac step necessary for correctness, such as rewriting
+bytecode, adding or removing members, changing flags or attributes the runtime
+or Java callers depend on, or emitting anything javac cannot express, do not make
+it silently: record it under "Open decisions" in STATUS.md with the alternative
+that stays in plain Java source, and ask the user.
+
+If a transpile mode is wanted later, the preferred route is to write the line map
+next to the generated sources and apply it with a small javac plugin
+(`com.sun.source.util.Plugin`, enabled with `-Xplugin:`), so the build stays an
+ordinary javac compile.
+
 ## D2: binary and JDK models
 
 Task 6 round 2 supersedes the header-only installation in TransformerJvmCompiler:

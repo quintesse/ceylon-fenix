@@ -213,6 +213,34 @@ Goal: exceptions thrown by compiled Ceylon code report `.ceylon` files and lines
    expected `.ceylon` file and line numbers, for a toplevel function, a class
    method, a lambda/callable and a LetExpr helper.
 
+## Task 8b: Debuggability
+
+Goal: a standard JVM debugger attached to a Fenix-compiled program shows Ceylon
+locals and steps through Ceylon code without landing in generated plumbing.
+
+1. Local variables: `IsolatedJavac` currently passes no `-g` option, so javac
+   emits only source and line tables. Pass `-g` (source, lines, vars) and keep
+   the Task 8 LineNumberTable rewrite working with it.
+2. Variable names: check that Ceylon locals and parameters keep recognizable
+   names in the local variable table (suffixes such as `$1` are fine). Do not
+   rename generated code for this beyond what the legacy Naming rules do.
+3. Synthetic helpers: in the same post-javac ClassFile transform as Task 8, mark
+   generated plumbing as synthetic (`ACC_SYNTHETIC`): LetExpr helper methods and
+   other compiler-generated helpers that have no Ceylon source counterpart.
+   Do not mark methods that implement Ceylon declarations, bridges that Java
+   callers use by name, or anything the historical runtime or metamodel looks
+   up reflectively, and verify that the corpus and CLI suites stay green.
+4. Tests: inspect compiled classes with the ClassFile API and assert (a) a local
+   variable table with the expected Ceylon local names for a function and a
+   method, (b) the synthetic flag on a LetExpr helper and its absence on the
+   ordinary methods. Optionally, one end-to-end test with JDI (`jdk.jdi`) that
+   launches a program, stops at a breakpoint set by class and Ceylon line, and
+   reads a local by name.
+
+Out of scope: IDE plugins or a debug adapter, custom value renderers, and JSR-45
+`SourceDebugExtension` (only needed if one class ever mixes lines from several
+source files).
+
 ## Task 9: Corpus inputs and runner gaps
 
 Goal: corpus failures caused by missing inputs, not by the compiler, disappear.
@@ -256,10 +284,12 @@ command at the checkout and record it.
    acceptance style (e.g. build and query a HashMap, sort a list, parse and
    print JSON), added to the CLI manifest.
 
-Out of scope: the rest of the SDK, the SDK's own test suites (`ceylon.test`
-needs metamodel registration the launcher does not perform), and modules that
-depend on Java libraries, `ceylon.interop.java` or native code. Those are
-separate decisions.
+Scope as executed (2026-12): `ceylon.collection`, `ceylon.buffer`, `ceylon.file`,
+`ceylon.io`, `ceylon.math`, `ceylon.numeric` and `ceylon.interop.java`, including
+`native("jvm")` modules whose only Java dependencies are JDK modules. Their JARs
+are explicit corpus inputs. Out of scope: modules needing third-party Java
+libraries, the SDK's own test suites (`ceylon.test` needs metamodel registration
+the launcher does not perform) and the rest of the SDK. Those are separate decisions.
 
 # Phase 4: compile `ceylon.language` from source
 
