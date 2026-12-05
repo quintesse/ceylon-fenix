@@ -4,11 +4,10 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 13 — build the language JAR** remains incomplete at the compiler blocker
-recorded below. Task 12 is approved.
-The copied original language now typechecks completely using source/native models;
-the mixed-source javac invocation is blocked on generic compatibility and does
-not yet produce a JAR. All work remains within Task 13.
+**Task 13 — build the language JAR** is stopped at the failed metadata-only
+prerequisite below. Task 12 is approved. All 230 original language files
+still typecheck; the last mixed compilation failed with 753 javac errors and
+produced no JAR. No native generic adaptation was made in this audit.
 Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
 Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
@@ -25,23 +24,36 @@ Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Open decisions
 
-**Task 13 implementation blocker — generic compatibility of the mixed batch.**
-The legacy fork permits conflicting instantiations of `Ranged` through
-`List`/`Sequential`/`Sequence`. Current JavaGenericLowering propagates raw ancestry
-into generated language interfaces but cannot yet reconcile their native Java
-implementations, overloads and anonymous/local overrides: **753 javac errors**
-(**301 generated / 452 native**). A control compiling only the original native
-Java against the pinned language JAR independently fails: **73 conflicting-Ranged
-bounds + 2 inherited getType return errors = 75**, **2.350s**. These are compiler
-compatibility failures, not demonstrated JDK API/removal or reflection failures.
+**Task 13 metadata prerequisite failed (2026-12-05).** The user's chosen native
+Java erasure option is conditional on both loaders getting Ceylon type information
+from metadata rather than Java `Signature`. That is not universally true.
 
-Next step: fix the bootstrap mixed-source generic graph and erased overrides in
-Fenix-owned compiler preparation/lowering, preserving Ceylon models/metadata and
-leaving consumer binary ABI preparation intact. Native edits are restricted to the approved Generated imports and demonstrated
-JDK 25 reflective-access failures; changing their generic APIs
-or the Ceylon sources, or requiring post-javac repair for correctness, needs a
-separate decision. No such change has been made or assumed. This session stops
-at this blocker after the required regression checks; Task 13 is incomplete.
+Confirmed in both ClassFile and pinned runtime reflection mirrors:
+
+- `ClassOrInterfaceImpl<Type>` has `@Ceylon` but no `@SatisfiedTypes`; its
+  `ClassOrInterface<Type>` superinterface comes from Java `Signature`.
+- `ClassImpl<Type,Arguments>` also lacks `@SatisfiedTypes`, and its `@Class`
+  has an empty `extendsType`; generic superclass/interfaces come from `Signature`.
+- `CallableConstructorImpl.getType()` is on a Ceylon-annotated class but has no
+  `@TypeInfo`; its `ClassModel<Type,?>` return is read from the Java method signature.
+
+Evidence and exact code paths: [Language bootstrap](docs/design/language-bootstrap.md).
+`AbstractModelLoader` fallback sites: `setSatisfiedTypes:5397`,
+`setExtendedType:4394`, `obtainType:5713`, `applyTypeArguments:5916`;
+`setTypeParametersFromAnnotations:5516` also reads Java non-erased bounds.
+The pinned runtime loader inherits the same fallbacks through ReflectionModelLoader;
+its metamodel exposes the resulting declaration types. A successful pinned-binary
+probe checked three classes through both mirror implementations; `javap` confirms
+runtime fallback bytecode. Evidence: `build/task13/metadata-audit/`.
+
+Decision needed before resuming: retain Java generic shapes for fallback-dependent
+sites and prove each proposed erasure safe, or authorize filling missing metadata
+and/or changing the loader fallback before erasure. Current instructions require
+metadata unchanged and explicitly say to stop if this prerequisite fails; stopped.
+No native/Ceylon source or loader change, post-javac signature repair, new build,
+ABI comparison or justified-difference classification was made. Last build remains
+**753 errors (301 generated / 452 native)**; all candidate ABI counts remain
+**unavailable**. The previously reported native-only control still has 75 errors.
 
 The following earlier corpus extension remains deferred and does not block Task 13.
 
@@ -60,6 +72,11 @@ Dependency metadata and annotations on legal carriers are preserved. No post-jav
 carrier renaming remains in source, compiled implementation classes or the JVM JAR.
 
 ## Validation
+
+Current session: documentation-only metadata audit; the pinned-binary probe
+completed successfully (three classes, both mirror paths). No full suites were
+rerun: the explicit prerequisite failed and required a stop before adaptation.
+The sequential green checks below are from the preceding implementation session.
 
 ### `test --offline`
 
@@ -130,7 +147,7 @@ No differences have been excluded or justified. Class-version differences are
 outside JarAbi's inventory; no javac-version artifact waiver has been claimed.
 Counts against the pinned JAR become available only after successful compilation.
 
-Current compiler failures (diagnostic counts, **not ABI differences**):
+Last measured compiler failures (preceding build; **not ABI differences**):
 
 | javac category | Generated | Native |
 | --- | ---: | ---: |
@@ -223,8 +240,8 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-Continue **Task 13**: resolve mixed-source javac failures, then inventory the
-Fenix-built JAR and eliminate unexplained ABI differences by root cause.
+Resume **Task 13** only after resolving the metadata/signature prerequisite in
+Open decisions; then resolve mixed-source javac failures and measure the JAR ABI.
 The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
 original language API/sources, JDK 25 minimum and three runtime pins until the
 planned source-runtime switch. The historical runtime's general-Iterable
@@ -232,6 +249,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 native-erasure prerequisite failed: both loaders have Java-signature fallbacks on Ceylon-annotated native declarations; three pinned-binary counterexamples confirmed. Recorded code paths and stopped without implementation changes.
 
 - 2026-12-05: Task 13 checkpoint: 230 source files typecheck; source/native bootstrap, nested enclosing `this` and bootstrap annotation fixes committed. JAR blocked on 753 mixed-javac errors; ABI categories unmeasured. Sequential checks green: 824 tests, 1,837 corpus must-pass, 125 CLI programs.
 
