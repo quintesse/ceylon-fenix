@@ -2957,6 +2957,8 @@ public class ClassTransformer extends AbstractTransformer {
             final String targetMethodName,
             Parameter defaultedParam, 
             boolean includeBody) {
+        // Fenix: keep captured and inherited method type parameters distinct in Java source.
+        try (var names = naming.aliasInheritedTypeParameters(typeParameters, currentType)) {
         final MethodDefinitionBuilder concreteWrapper = systemMethod(gen(), methodName);
         concreteWrapper.modifiers(mods);
         concreteWrapper.ignoreModelAnnotations();
@@ -3098,6 +3100,7 @@ public class ClassTransformer extends AbstractTransformer {
             }
         }
         return concreteWrapper;
+        }
     }
 
     protected boolean needsCastForErasedInstantiator(Interface iface,

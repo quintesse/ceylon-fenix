@@ -2167,8 +2167,9 @@ public abstract class AbstractTransformer implements Transformation {
         if (isCeylonCallable(type) && 
                 (flags & JT_CLASS_NEW) != 0) {
             jt = makeIdent(syms().ceylonAbstractCallableType);
-        } else if(tdecl instanceof TypeParameter)
-            jt = makeQuotedIdent(tdecl.getName());
+        } else if(tdecl instanceof TypeParameter parameter)
+            // Fenix: retain the identity of aliased inherited method variables.
+            jt = makeQuotedIdent(naming.javaTypeParameterName(parameter));
         // don't use underlying type if we want no primitives
         else if((flags & (JT_SATISFIES | JT_NO_PRIMITIVES)) != 0 || simpleType.getUnderlyingType() == null){
             jt = naming.makeDeclarationName(tdecl, jtFlagsToDeclNameOpts(flags));
@@ -5310,7 +5311,8 @@ public abstract class AbstractTransformer implements Transformation {
                 }
             }
         }
-        return makeTypeParameter(declarationModel.getName(), 
+        // Fenix: declarations and their uses share the scoped Java alias.
+        return makeTypeParameter(naming.javaTypeParameterName(declarationModel),
                 satisfiedTypesForBounds,
                 typeParameterForBounds.isCovariant(),
                 typeParameterForBounds.isContravariant());

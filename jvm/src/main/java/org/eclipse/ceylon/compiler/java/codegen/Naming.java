@@ -76,6 +76,39 @@ import org.eclipse.ceylon.model.typechecker.model.Value;
 
 public class Naming extends NamingBase implements LocalId {
 
+    // Fenix: Java source cannot refer to an enclosing type variable shadowed
+    // by an inherited method variable. Alias only the colliding method variables.
+    private Map<TypeParameter, String> javaTypeParameterNames = new java.util.IdentityHashMap<>();
+
+    String javaTypeParameterName(TypeParameter parameter) {
+        return javaTypeParameterNames.getOrDefault(parameter, parameter.getName());
+    }
+
+    final class TypeParameterNames implements AutoCloseable {
+        private final Map<TypeParameter, String> previous = javaTypeParameterNames;
+        TypeParameterNames(List<TypeParameter> parameters, org.eclipse.ceylon.model.typechecker.model.Type currentType) {
+            javaTypeParameterNames = new java.util.IdentityHashMap<>(previous);
+            var used = new HashSet<String>();
+            for (Scope scope = currentType.getDeclaration(); scope != null && !(scope instanceof Package); scope = scope.getContainer()) {
+                if (scope instanceof ClassOrInterface type)
+                    for (var parameter : type.getTypeParameters()) used.add(javaTypeParameterName(parameter));
+                if (scope instanceof Function function)
+                    for (var parameter : function.getTypeParameters()) used.add(javaTypeParameterName(parameter));
+            }
+            if (parameters != null) for (var parameter : parameters) {
+                String name = parameter.getName();
+                while (!used.add(name)) name = "$" + name;
+                if (!name.equals(parameter.getName())) javaTypeParameterNames.put(parameter, name);
+            }
+        }
+        @Override public void close() { javaTypeParameterNames = previous; }
+    }
+
+    TypeParameterNames aliasInheritedTypeParameters(List<TypeParameter> parameters,
+            org.eclipse.ceylon.model.typechecker.model.Type currentType) {
+        return new TypeParameterNames(parameters, currentType);
+    }
+
     static String compoundName(String name, String name2) {
         return name + "$" + name2;
     }
