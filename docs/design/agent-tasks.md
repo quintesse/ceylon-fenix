@@ -293,4 +293,75 @@ the launcher does not perform) and the rest of the SDK. Those are separate decis
 
 # Phase 4: compile `ceylon.language` from source
 
-Planned after Phase 3; tasks to be written when Phase 3 is done.
+Goal: Fenix builds the `ceylon.language` runtime JAR itself from the pinned
+original sources, and generated programs run against it instead of the pinned
+1.3.4 binary. Historically the module was built in one compilation of the 230
+`.ceylon` files in `language/src` plus the 163 Java files in `language/runtime`,
+with the natively implemented `.ceylon` files (about 25, e.g. `Array`, `Boolean`,
+`Byte`, `Callable`) swapped for their Java counterparts, and the compiler run with
+`-Xbootstrapceylon` (see `language/build.xml`, target `ceylon.language.java`).
+Fenix already compiles generated Java in-process, so the generated sources and
+the native Java sources can go through one javac invocation.
+
+Same rules as earlier phases. Each task ends with `test`, `:jvm:corpus` and
+`:cli:cliPrograms` green (run sequentially), STATUS.md updated and a commit.
+Original `.ceylon` sources stay byte-for-byte; native Java changes are minimal,
+marked `// Fenix:` and recorded in IMPORTS.md.
+
+## Task 12: Bootstrap investigation and ABI baseline
+
+1. Record exactly how the legacy build compiled the language module: the source
+   sets, the full native swap list from `language/build.xml`, compiler options,
+   and everything `-Xbootstrapceylon` changes (grep `BOOTSTRAPCEYLON` and
+   `isBootstrap` in compiler-java: AbstractTransformer, CeylonModelLoader,
+   LanguageCompiler, CeylonEnter). State what the Fenix equivalent of each is.
+2. Check that the language sources Fenix typechecks today are the same pinned
+   revision the runtime Java sources come from.
+3. Build an ABI comparison tool (JDK 25 ClassFile API): for two JARs, list
+   classes, public/protected members with descriptors and generic signatures,
+   flags, and the Ceylon metadata annotations, and report differences. Run it
+   pinned JAR vs itself (zero differences) as a sanity check.
+4. Survey the 163 runtime Java files for APIs removed or restricted in JDK 25
+   (e.g. `sun.misc`, finalization, security manager) and list the needed
+   adaptations without making them.
+5. Write a short "Language bootstrap" section in transformer-backend.md.
+
+## Task 13: Build the language JAR
+
+1. Copy the language sources (`language/src`, `language/runtime`) into the Fenix
+   tree with provenance, applying the native swap list.
+2. Add a Gradle task that compiles them with Fenix in bootstrap mode, generated
+   Java and native Java in one javac invocation, into a `ceylon.language` JAR.
+   Normal builds must not read the sibling checkout.
+3. Fix failures generically, as in Task 6. Apply the minimal JDK 25 adaptations
+   from Task 12.
+4. Progress measure: the ABI comparison against the pinned JAR. Record the
+   difference count by kind in STATUS.md. Differences that follow from deliberate
+   Fenix choices (e.g. the module-import carrier policy) are listed and justified;
+   everything else is a bug to fix.
+
+## Task 14: Run the language test suite
+
+1. Copy the language's own test suite (`language/test`, plus `test-jvm` where it
+   applies; it uses its own `check` helpers, not `ceylon.test`) into the Fenix
+   tree with provenance.
+2. Compile and run it with Fenix twice: against the pinned language JAR
+   (baseline) and against the Fenix-built JAR. Report assertions and failures
+   for both; every difference between the two runs is a bug in the Fenix-built
+   JAR, unless it is a known upstream bug.
+3. Run the corpus, CLI programs and SDK modules against the Fenix-built JAR as
+   well, without switching the default yet, and report the comparison.
+
+## Task 15: Switch to the Fenix-built language module
+
+1. Make the Fenix-built `ceylon.language` JAR the default runtime for compiling
+   and running programs, the corpus, the CLI programs and the SDK modules.
+2. Decide with the user what happens to the pinned `common` and `model` JARs:
+   Fenix already contains the `model` sources and parts of `common`, so these
+   could be built from source too.
+3. Revisit the known limitations that depended on the binary runtime: the
+   module-import annotation carriers (Java-legal mangled lookup in the runtime's
+   `ImportImpl`) and the `Float.min` behavior of the historical runtime. Changing
+   observable `ceylon.language` behavior requires user confirmation (AGENTS.md).
+4. Update the README, usage docs and STATUS.md. Runtime metamodel registration
+   (needed for `ceylon.test` and reflection-heavy programs) is the follow-up.
