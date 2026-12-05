@@ -18,6 +18,66 @@ Diagnostics, generated Java and compiler timing are under `jvm/build/language`;
 Failed javac staging is retained. The current build is blocked on mixed-source
 generic compatibility; see STATUS.md for measured counts and next steps.
 
+**Task 13 native-erasure prerequisite (2026-12-05): failed.** The proposed
+metadata-only safety argument does not hold for every Ceylon-annotated class.
+Metadata takes precedence when present, but both compiler and runtime loaders
+have Java-signature fallbacks even for `@Ceylon` declarations. No native generic
+adaptation or new ABI waiver was applied after this finding.
+
+Code paths (line numbers in the unchanged sources at this checkpoint):
+
+| Information | Ceylon metadata path | Java signature dependency |
+| --- | --- | --- |
+| Satisfied types | `AbstractModelLoader.java:5397` decodes `@SatisfiedTypes` when the annotation is present, including an explicit empty array. | If absent, the same method calls `ClassMirror.getInterfaces()` at 5407, without excluding Ceylon classes. `getNonPrimitiveType` / `applyTypeArguments` at 5901 / 5916 consume the mirror's generic arguments, with raw-bound substitution when those arguments disappear. |
+| Extended class | `AbstractModelLoader.java:4394` uses nonempty `@Class.extendsType` at 4420-4422. | Empty/default or absent `extendsType` falls through to the generic Java superclass at 4431. `@Ceylon` does not disable that fallback. |
+| Member type | `AbstractModelLoader.java:5713` decodes `@TypeInfo` when present. | Missing `@TypeInfo` calls `obtainType(moduleScope, mirrorType, ...)` at 5726 and then `applyTypeArguments`. Getter loading at 4210 and ordinary method loading at 3789 supply the Java return-type mirror. There is no inherited-metadata lookup in this fallback. |
+| Type parameters | `setTypeParameters` at 5629 / 5645 prefers `@TypeParameters` for logical names, variance, bounds and defaults. | Missing metadata uses Java parameters/bounds. Even with metadata, `setTypeParametersFromAnnotations` at 5516 calls `hasNonErasedBounds` (5564), which reads Java bounds from the mirror. |
+
+The Fenix path is `ClassFileModelInputs extends AbstractModelLoader` (line 25).
+`ClassFileMirrors.BinaryClass` reads the class `Signature` at line 106, returns
+signature-based superclass/interfaces at 158-167 and type parameters at 150.
+`BinaryMethod` reads the method `Signature` at 200 and exposes its return type
+at 213. Thus these are not merely raw-descriptor fallbacks.
+
+The runtime path is `RuntimeModelLoader extends ReflectionModelLoader` (copied
+`runtime/model/RuntimeModelLoader.java:44`), whose pinned superclass extends
+`AbstractModelLoader`. At the pinned revision, reference
+`model/src/org/eclipse/ceylon/model/loader/impl/reflect/mirror/ReflectionClass.java:185-211`
+uses `Class.getGenericSuperclass()`, `getGenericInterfaces()` and Java type
+parameters; `ReflectionMethod.java:220-239` uses `getGenericReturnType()` and
+Java method parameters. These are reflection's view of `Signature` attributes.
+The runtime metamodel consumes the resulting model types:
+`metamodel/meta/ClassOrInterfaceImpl.java:113-119` reads extended/satisfied types
+from the declaration; `metamodel/decl/ClassOrInterfaceDeclarationImpl.java:344-347`
+exposes those satisfied types. It does not reconstruct missing metadata first.
+The pinned model JAR's `javap -c -p` confirms the same fallback branches:
+`setSatisfiedTypes` jumps to Java interfaces when the annotation is null
+(bytecode offsets 7 -> 40, interface query 66); `obtainType` jumps to Java type
+conversion when `@TypeInfo` is null (12 -> 61, conversion 69).
+
+Concrete pinned-binary counterexamples, verified through **both** Fenix ClassFile
+mirrors and the pinned runtime's `ReflectionClass` (three classes, six observations):
+
+| Annotated native class/member | Missing metadata | Information currently recovered from Java `Signature` |
+| --- | --- | --- |
+| `metamodel.meta.ClassOrInterfaceImpl<Type>` | No `@SatisfiedTypes`; `@Ceylon`, `@Class`, `@TypeParameters` are present. | Satisfies `ceylon.language.meta.model.ClassOrInterface<Type>`. |
+| `metamodel.meta.ClassImpl<Type,Arguments>` | No `@SatisfiedTypes`; `@Class.extendsType` is the empty default. `@Ceylon` and `@TypeParameters` are present. | Extends `ClassOrInterfaceImpl<Type>` and satisfies `ceylon.language.meta.model.Class<Type,Arguments>`. |
+| `metamodel.meta.CallableConstructorImpl<Type,Arguments>.getType()` | Class has `@Ceylon`, `@Class`, `@SatisfiedTypes`, `@TypeParameters`, but this getter has no `@TypeInfo`. | Getter returns `ceylon.language.meta.model.ClassModel<Type,?>`. |
+
+Erasing a fallback declaration's Java type arguments with its annotations
+unchanged can therefore alter the Ceylon model, not just Java observers. This
+is not proof that every proposed native edit is unsafe; it disproves the blanket
+prerequisite. A narrower per-edit safety proof or authorization to supply missing
+metadata/change the fallback is needed before continuing.
+
+Reproduction evidence is ignored under `build/task13/metadata-audit/`:
+`MetadataProbe.java`, `probe.txt` (successful probe), pinned loader/mirror
+`javap` output and `pinned-loader-fallbacks.txt`. The original ABI inventory at
+`build/task12/abi-self/before.tsv` independently shows the same annotations and
+signatures. No build reads the sibling checkout; its reflection sources were
+consulted manually as reference only. This audit changed documentation only;
+the previous green full-suite results remain the last implementation validation.
+
 **Inputs and options.** `language/build.xml:ceylon.language.java` first runs
 `generate.sources.java`, generating the eight primitive-array wrappers (Short,
 Int, Long, Byte, Boolean, Float, Char, Double) from `language/template/.../PrimitiveArray.java`.
