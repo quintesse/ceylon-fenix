@@ -4,10 +4,12 @@ Updated: 2026-12-05 · Branch: `main`
 
 ## Current goal
 
-**Task 13 — build the language JAR** is stopped at the failed metadata-only
-prerequisite below. Task 12 is approved. All 230 original language files
-still typecheck; the last mixed compilation failed with 753 javac errors and
-produced no JAR. No native generic adaptation was made in this audit.
+**Task 13 — build the language JAR** is active under the approved model-first
+native erasure decision. The binary-only Ceylon model comparator is implemented:
+pinned versus pinned gives **0 differences, 5,549 declarations / 59,324 properties**.
+The last language build still has 753 javac errors and no candidate JAR; no native
+erasure has been applied yet. Next: preserve the useful generic ancestry, derive
+any missing native metadata from the pinned model and prove edited-class equality.
 Ordinary consumers still use the three pinned runtime JARs (Task 15 is untouched).
 Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
@@ -24,36 +26,18 @@ Corpus baseline: **1,837 / 2,050**, all 1,837 locked; 213 failures remain.
 
 ## Open decisions
 
-**Task 13 metadata prerequisite failed (2026-12-05).** The user's chosen native
-Java erasure option is conditional on both loaders getting Ceylon type information
-from metadata rather than Java `Signature`. That is not universally true.
+No new implementation decision is pending at this checkpoint. The earlier
+metadata-only prerequisite is superseded by the user's model-first decision:
+missing annotations may be derived from the pinned Ceylon model before minimal
+native erasure; fallback logic and `.ceylon` sources stay unchanged. No post-javac
+signature repair, and no requirement to preserve old binary artifacts. Keep the
+most useful generic instantiation and adapt generated user-library code minimally.
 
-Confirmed in both ClassFile and pinned runtime reflection mirrors:
-
-- `ClassOrInterfaceImpl<Type>` has `@Ceylon` but no `@SatisfiedTypes`; its
-  `ClassOrInterface<Type>` superinterface comes from Java `Signature`.
-- `ClassImpl<Type,Arguments>` also lacks `@SatisfiedTypes`, and its `@Class`
-  has an empty `extendsType`; generic superclass/interfaces come from `Signature`.
-- `CallableConstructorImpl.getType()` is on a Ceylon-annotated class but has no
-  `@TypeInfo`; its `ClassModel<Type,?>` return is read from the Java method signature.
-
-Evidence and exact code paths: [Language bootstrap](docs/design/language-bootstrap.md).
-`AbstractModelLoader` fallback sites: `setSatisfiedTypes:5397`,
-`setExtendedType:4394`, `obtainType:5713`, `applyTypeArguments:5916`;
-`setTypeParametersFromAnnotations:5516` also reads Java non-erased bounds.
-The pinned runtime loader inherits the same fallbacks through ReflectionModelLoader;
-its metamodel exposes the resulting declaration types. A successful pinned-binary
-probe checked three classes through both mirror implementations; `javap` confirms
-runtime fallback bytecode. Evidence: `build/task13/metadata-audit/`.
-
-Decision needed before resuming: retain Java generic shapes for fallback-dependent
-sites and prove each proposed erasure safe, or authorize filling missing metadata
-and/or changing the loader fallback before erasure. Current instructions require
-metadata unchanged and explicitly say to stop if this prerequisite fails; stopped.
-No native/Ceylon source or loader change, post-javac signature repair, new build,
-ABI comparison or justified-difference classification was made. Last build remains
-**753 errors (301 generated / 452 native)**; all candidate ABI counts remain
-**unavailable**. The previously reported native-only control still has 75 errors.
+The self-comparison reports **28 explicit unknown model properties per side**,
+with their diagnostics, rather than treating them as resolved types. They are
+existing pinned-model results (e.g. Java Callable argument placeholders and
+unresolvable private/support members). A metadata value cannot be synthesized from
+an unknown type; an affected site that cannot be made model-identical must stop.
 
 The following earlier corpus extension remains deferred and does not block Task 13.
 
@@ -73,10 +57,10 @@ carrier renaming remains in source, compiled implementation classes or the JVM J
 
 ## Validation
 
-Current session: documentation-only metadata audit; the pinned-binary probe
-completed successfully (three classes, both mirror paths). No full suites were
-rerun: the explicit prerequisite failed and required a stop before adaptation.
-The sequential green checks below are from the preceding implementation session.
+Current step: **5 ModelAbi tests passed**, including a valid raw-superinterface/
+return erasure whose added metadata preserves the loaded model, a missing-metadata
+change, variance/bounds/default changes, and Java non-erased-bound changes.
+The sequential full-suite checks below are from the preceding implementation session.
 
 ### `test --offline`
 
@@ -142,6 +126,7 @@ One fresh stock-javac invocation receives generated and native Java together.
 | Full source/native bootstrap models | **Unavailable**: no Fenix-built JAR | All 230 files typecheck; generation reaches mixed javac. First attempt **20.914s**, fails on parameterized enclosing `this` syntax. |
 | Nested generic enclosing-instance syntax | **Unavailable**: no Fenix-built JAR | Printer compile/run regression test passes; mixed javac reaches type attribution (**20.903s**), then reports generic inheritance/override failures (first 100 diagnostics). |
 | Bootstrap annotation mode shared by every transformer | **Unavailable**: no Fenix-built JAR | Compact `@Annotations` metadata restored; **753 mixed-javac errors**, attempt **22.801s**. All **824 tests** pass (**7m 59.797s**). |
+| Binary-only Ceylon model comparator | Candidate JarAbi / model counts **unavailable**; pinned model self-check **0** | **5,549 declarations, 59,324 properties** per side; 28 explicit unknown properties each, no traversal errors. Five focused tests pass. |
 
 No differences have been excluded or justified. Class-version differences are
 outside JarAbi's inventory; no javac-version artifact waiver has been claimed.
@@ -240,8 +225,8 @@ git and ignored `build/task9*` audits; no artifact/version substitutions were ma
 
 ## Remaining work
 
-Resume **Task 13** only after resolving the metadata/signature prerequisite in
-Open decisions; then resolve mixed-source javac failures and measure the JAR ABI.
+Continue **Task 13** with minimal generic ancestry normalization and pinned-model
+metadata additions; build the JAR, then reduce both JarAbi and model differences.
 The **213 / 2,050** unmet corpus expectations remain triaged above. Keep the
 original language API/sources, JDK 25 minimum and three runtime pins until the
 planned source-runtime switch. The historical runtime's general-Iterable
@@ -249,6 +234,8 @@ Float.min uses Math.max; the maintained acceptance fixture retains its numeric
 oracle via the List path. Runtime behavior/carrier changes remain Task 15 decisions.
 
 ## Recent
+
+- 2026-12-05: Task 13 model-first decision: binary-only ModelAbi comparator, 0 pinned self-differences across 5,549 declarations / 59,324 properties; 28 explicit existing unknown properties, five focused tests green. Candidate JAR still unbuilt.
 
 - 2026-12-05: Task 13 native-erasure prerequisite failed: both loaders have Java-signature fallbacks on Ceylon-annotated native declarations; three pinned-binary counterexamples confirmed. Recorded code paths and stopped without implementation changes.
 

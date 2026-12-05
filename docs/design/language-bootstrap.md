@@ -18,6 +18,34 @@ Diagnostics, generated Java and compiler timing are under `jvm/build/language`;
 Failed javac staging is retained. The current build is blocked on mixed-source
 generic compatibility; see STATUS.md for measured counts and next steps.
 
+**Model-first erasure acceptance (2026-12-05).** The follow-up decision permits
+minimal native erasure after adding missing metadata from the pinned model. The
+fallback analysis below remains relevant; it is no longer a blanket blocker.
+`:jvm:compareModel` loads each JAR through Fenix ClassFile mirrors and the existing
+model loader in a binary-only session. It supplies no checked language-source
+models and never borrows candidate owners from the pinned JAR. Existing fallback
+logic is unchanged; the diagnostic session selects its existing binary mode.
+
+```powershell
+.\gradlew.bat :jvm:compareModel "-Pmodel.before=C:/path/pinned.jar" "-Pmodel.after=C:/path/candidate.jar" '-Pmodel.output=build/model-abi' --offline
+```
+
+Common/model inputs come from `FENIX_BOOTSTRAP_LIB`, as for `languageJar`. Reports
+contain per-declaration types, ancestry, parameters (including function-valued
+parameters), getters/setters, type-parameter variance/bounds/defaults and Java
+`hasNonErasedBounds`. Overload sets, physical small-parameter distinctions and
+unnamed constructors have distinct stable model identities; Java descriptors and
+archive order do not identify Ceylon declarations. Coverage distinguishes loaded
+declarations from ignored helpers/descriptors and local implementations visited
+through exposed model containers. Unexpected loading/traversal failures exit 2;
+model differences exit 1. Explicit `UnknownType` model results retain diagnostics
+in the inventory and a separate `*-unknowns.tsv` report. They are not resolved
+types and cannot supply an added metadata payload (`ModelAbi.metadataType`
+rejects them). Pinned self-check: **5,549 declarations / 59,324 properties, zero
+differences**, 28 explicit unknown properties on both sides, zero traversal errors.
+Five focused tests cover equality after metadata-preserved erasure, missing
+metadata, variance/bounds/default changes and non-erased-bound differences.
+
 **Task 13 native-erasure prerequisite (2026-12-05): failed.** The proposed
 metadata-only safety argument does not hold for every Ceylon-annotated class.
 Metadata takes precedence when present, but both compiler and runtime loaders

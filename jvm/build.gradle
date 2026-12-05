@@ -29,6 +29,25 @@ tasks.register('compareAbi', JavaExec) {
     }
 }
 
+tasks.register('compareModel', JavaExec) {
+    group = 'verification'
+    description = 'Compare Ceylon declarations loaded from two explicit language JARs.'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
+    maxHeapSize = '2g'
+    doFirst {
+        if (!providers.gradleProperty('model.before').isPresent() || !providers.gradleProperty('model.after').isPresent())
+            throw new GradleException('Supply -Pmodel.before=<jar> and -Pmodel.after=<jar>.')
+        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        args = [rootProject.file(providers.gradleProperty('model.before').get()).absolutePath,
+                rootProject.file(providers.gradleProperty('model.after').get()).absolutePath,
+                new File(support, 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar').absolutePath,
+                new File(support, 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar').absolutePath,
+                rootProject.file(providers.gradleProperty('model.output').getOrElse('build/model-abi')).absolutePath]
+    }
+}
+
 // Only :corpus consumes these fixtures. Versions are the corpus module imports,
 // not modern replacements. Do not extend testRuntimeClasspath with these APIs.
 configurations { corpusInputs { canBeConsumed = false; transitive = false } }
