@@ -6,8 +6,9 @@ Updated: 2026-12-06 · Branch: `main`
 
 Task 14 is complete: both language JARs have identical suite outcomes
 (4,588 assertions / 0 failures, 19/19 JUnit tests; blocked groups remain blocked).
-Task 15a/b are complete: consumers build/stage all three runtime JARs from
-Fenix sources. Next: local getter/setter discovery, proposals and documentation.
+Task 15a–c are complete: all three runtime JARs are built from Fenix sources;
+local getter/setter metamodel discovery works with Java-expressible links.
+Next: record proposals, update docs and run final checks sequentially.
 
 ## Numbers
 
@@ -86,6 +87,8 @@ Evidence and commands: docs/design/language-bootstrap.md. Latest suite reports:
 `build/task14`.
 
 ## Recent
+
+- 2026-12-06: Task 15c original local metamodel checks pass (7.542s); no post-javac repair. Full metamodel group now has only bug711 generic-inheritance error (18.718s); focused command 1m.
 
 - 2026-12-06: Task 15b builds common/model from copied sources; no pinned default inputs remain. JDK packages/exports use system descriptors at runtime and public javac model at compile time. Support build 7s; launch tests 50s; platform tests/JVM probe 37s. JVM now exposes bug200 ArrayList assertion (not a pass).
 

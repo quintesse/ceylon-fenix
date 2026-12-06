@@ -22,6 +22,13 @@
 | `language/runtime/org/eclipse/ceylon/compiler/java/runtime/metamodel/meta/ClassInitializerConstructor.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` erase only `getType(): ClassModel<?,?>` to raw `ClassModel`; add its previously absent `@TypeInfo("ceylon.language.meta.model::ClassModel<ceylon.language::Object,ceylon.language::Sequential<ceylon.language::Object>>")`, exported from the pinned loaded getter model by `:jvm:modelMemberMetadata`. Ancestry, type-parameter bounds, bodies and all existing metadata unchanged. Full class model comparison: zero differences. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/{AbstractTransformer,ClassDefinitionBuilder}.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Bootstrap-only @Class ancestry uses the actual swapped native superclass header (e.g. Exception), rather than that header's parent (Throwable); ordinary consumers retain existing behavior. |
 
+Task 15 local getter/setter adaptation at the same legacy revision:
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/CeylonTransformer.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` local getters omit the Java-illegal forward setter class literal; preserve the setter's getter back-reference. No classfile link repair. |
+| `language/runtime/org/eclipse/ceylon/compiler/java/runtime/model/RuntimeModelLoader.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` for a local getter with the default absent link, inspect its actual Java nest members for a `@Setter` whose getter back-reference equals that class. Supply the inverse link only to the reflection model loader; no names guessed, annotations rewritten or Ceylon APIs changed. Original `metamodel/locals.ceylon` compiles/runs unchanged. |
+
 ## Selected SDK consumers (Task 11)
 
 | Original path / group | SDK revision | Adaptation |
