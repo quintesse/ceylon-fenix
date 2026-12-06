@@ -50,20 +50,16 @@ Runtime metamodel registration is follow-up work; see
 registration of modules present on the module path/classpath and the embedding API.
 Tests needing registration remain blocked. No registration implementation in Task 15.
 
-**Proposed Float.min correction (approval required).** Native `Float.min` uses
-`Math.min` for arrays/lists but `Math.max` for the general-Iterable accumulation.
-For a non-List stream of `3.0, 1.0, 2.0`, it returns `3.0`; propose changing that
-one accumulation call to `Math.min` so it returns `1.0`. Keep the `.ceylon` API
-and sources byte-identical; retain empty/NaN propagation and match the array/List
-minimum handling of signed zero (mixed zeros select `-0.0`, rather than the
-current general-Iterable `+0.0`), with checks across all three paths. This changes historical
-observable behavior and is not implemented. No broader floating-point cleanup.
-
 Approved metadata-first erasure remains in force; never synthesize a payload
 from UnknownType. First-class generic function/type-constructor extension in
 three original checkNotJvm tests remains deferred and does not block this work.
 
 ## Decisions
+
+- Intentional deviation from the historical runtime (approved): `Float.min` uses
+  `Math.min` in its general-Iterable path, correcting upstream `Math.max`. Mixed
+  zeros select `-0.0` in either order. Array/List/Iterable regression tests cover
+  ordinary minima, empty input, NaN, infinities and signed zeros (3 passed, 11s).
 
 - Approved import annotation carriers use a shared Java-legal encoding; runtime lookup
   prefers it and falls back to historical names. Punctuation, dollar and reserved-prefix
@@ -77,7 +73,6 @@ three original checkNotJvm tests remains deferred and does not block this work.
 - Automatic runtime module registration remains follow-up work. Reflection-heavy
   ordinary programs and SDK tests requiring registration remain blocked; the
   language-suite registration adapter is test-only.
-- Float.min's general-Iterable branch retains historical Math.max behavior pending the approved fix.
 - SDK scope remains collection, buffer, file, io, math, numeric, interop.java;
   the SDK's own tests, remaining modules and old unavailable prerequisites are
   outside these seven builds. Generic type-constructor extension remains deferred.
@@ -94,6 +89,8 @@ Consumers use `jvm/build/runtime/lib`; default builds read neither pinned binari
 nor the sibling checkout.
 
 ## Recent
+
+- 2026-12-07: Corrected native Float.min Iterable accumulation to Math.min; all three storage-path regression tests pass.
 
 - 2026-12-07: Restored module-import annotations with Java-legal fields and matching built-runtime lookup; focused carrier tests pass.
 

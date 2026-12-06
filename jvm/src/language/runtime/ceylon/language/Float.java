@@ -208,7 +208,8 @@ public final class Float
                 first = false;
             }
             else {
-                min = Math.max(min, x);
+                // Fenix: approved upstream bug fix; Math.min also preserves negative zero.
+                min = Math.min(min, x);
             }
         }
         return first ? null : instance(min);
