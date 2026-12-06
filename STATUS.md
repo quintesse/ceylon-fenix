@@ -58,6 +58,25 @@ Java-expressible link and make a small native metamodel adaptation, or retain a
 known limitation. Build common/model from source; JDK facts come from the JDK,
 with only legacy pre-9 aliases retained (dependencies.md).
 
+**Proposed module-import annotation carriers (approval required).**
+`CeylonTransformer.transformModuleDescriptor` currently omits fields whose names
+contain `:`/`-`; native `ImportImpl.getField()` only replaces `.` with `$`.
+Propose a shared, injective Java-legal encoding for those identities (reserved
+`$fenix$import$` prefix plus fixed-width hexadecimal UTF-16, escaping existing
+prefix-shaped names too), with runtime lookup trying the legacy field first and
+then the encoded field. Keep import identity/version/dependency metadata unchanged.
+This would make previously missing annotations observable. Not implemented;
+confirm before changing runtime behavior. Test names with punctuation, literal
+`$`, encoding-prefix collisions and separately compiled modules when approved.
+
+**Proposed Float.min correction (approval required).** Native `Float.min` uses
+`Math.min` for arrays/lists but `Math.max` for the general-Iterable accumulation.
+For a non-List stream of `3.0, 1.0, 2.0`, it returns `3.0`; propose changing that
+one accumulation call to `Math.min` so it returns `1.0`. Keep the `.ceylon` API
+and sources byte-identical; retain existing empty/NaN propagation and signed-zero
+handling, with behavioral checks across all three paths. This changes historical
+observable behavior and is not implemented. No broader floating-point cleanup.
+
 Approved metadata-first erasure remains in force; never synthesize a payload
 from UnknownType. First-class generic function/type-constructor extension in
 three original checkNotJvm tests remains deferred and does not block this work.
@@ -87,6 +106,8 @@ Evidence and commands: docs/design/language-bootstrap.md. Latest suite reports:
 `build/task14`.
 
 ## Recent
+
+- 2026-12-06: Task 15d investigated ImportImpl/carrier emission and Float.min native branches; concrete proposals recorded under Open decisions, no observable language behavior changed.
 
 - 2026-12-06: Task 15c original local metamodel checks pass (7.542s); no post-javac repair. Full metamodel group now has only bug711 generic-inheritance error (18.718s); focused command 1m.
 
