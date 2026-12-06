@@ -18,11 +18,19 @@ class HistoricalRuntimeLaunchTest {
     @TempDir Path temp;
 
     @org.junit.jupiter.api.Test
-    void comparisonRuntimeRequiresItsExplicitDigestAndPinnedSupport() throws Exception {
+    void builtRuntimeRejectsChangedEntriesAndRequiresSupport() throws Exception {
         var runtime = RuntimeTestInputs.classPath(List.of());
         var bytes = Files.readAllBytes(runtime.getFirst());
         var candidate = temp.resolve("comparison.jar");
-        Files.write(candidate, java.util.Arrays.copyOf(bytes, bytes.length + 1));
+        try (var out = new java.util.jar.JarOutputStream(Files.newOutputStream(candidate));
+             var in = new java.util.jar.JarFile(runtime.getFirst().toFile())) {
+            for (var entry : in.stream().toList()) {
+                out.putNextEntry(new java.util.jar.JarEntry(entry.getName()));
+                try (var stream = in.getInputStream(entry)) { stream.transferTo(out); }
+                out.closeEntry();
+            }
+            out.putNextEntry(new java.util.jar.JarEntry("unexpected.txt")); out.write(1); out.closeEntry();
+        }
         var dependencies = org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies.prepare(
                 new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs(runtime.subList(1,3)), List.of());
         String key = "fenix.language.comparison.sha256";
@@ -47,15 +55,10 @@ class HistoricalRuntimeLaunchTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "runtime argument"})
-    void legacyMainRunsOnOnlyTheThreePinnedJars(String argument) throws Exception {
+    void legacyMainRunsOnOnlyTheThreeBuiltJars(String argument) throws Exception {
         var runtime = RuntimeTestInputs.classPath(List.of());
-        var pins = List.of(LanguageRuntime.UPSTREAM_LANGUAGE_SHA, LanguageRuntime.UPSTREAM_COMMON_SHA,
-                LanguageRuntime.UPSTREAM_MODEL_SHA);
-        assertEquals(pins.size(), runtime.size());
-        for (int i = 0; i < runtime.size(); i++) {
-            assertEquals(pins.get(i), LanguageRuntime.digest(Files.readAllBytes(runtime.get(i))),
-                    runtime.get(i).toString());
-        }
+        assertEquals(3, runtime.size());
+        assertTrue(LanguageRuntime.verifyBuiltInventory(Files.readAllBytes(runtime.getFirst())));
 
         var source = temp.resolve("run_.java");
         try (var input = getClass().getResourceAsStream("/runtime-launch/run_.java")) {

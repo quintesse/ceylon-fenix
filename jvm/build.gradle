@@ -17,17 +17,19 @@ tasks.register('provisionLanguageSuiteInputs') {
 }
 tasks.register('languageSuite', JavaExec) {
     group = 'verification'
-    description = 'Compare copied language tests against pinned and Fenix-built runtimes.'
+    description = 'Run copied language tests on the Fenix-built runtime; optional pinned comparison.'
     dependsOn testClasses, 'provisionLanguageSuiteInputs'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageSuite'
     maxHeapSize = '256m'
     systemProperty 'fenix.languageSuite.javaInputs', layout.buildDirectory.file('language-suite/java-inputs.txt').get().asFile.absolutePath
+    if (providers.gradleProperty('languageSuite.baseline').isPresent())
+        systemProperty 'fenix.languageSuite.baseline', rootProject.file(providers.gradleProperty('languageSuite.baseline').get()).absolutePath
     if (providers.gradleProperty('languageSuite.groups').isPresent())
         systemProperty 'fenix.languageSuite.groups', providers.gradleProperty('languageSuite.groups').get()
 }
 
-// Dedicated bootstrap output. Consumer tasks retain the authenticated pinned JAR.
+// Bootstrap output is also the default consumer runtime.
 tasks.register('languageJar', JavaExec) {
     group = 'build'
     description = 'Build ceylon.language from the copied original Ceylon and native Java sources.'
@@ -215,7 +217,7 @@ tasks.register('sdkModules', JavaExec) {
     })
 }
 
-// Invocation-only runtime comparison; default consumer tasks retain their pins.
+// Invocation-only optional runtime comparison.
 tasks.withType(JavaExec).configureEach {
     if (name in ['sdkModules', 'corpus'] && providers.gradleProperty('languageComparison.jar').isPresent()) {
         def candidate = rootProject.file(providers.gradleProperty('languageComparison.jar').get())
@@ -230,4 +232,15 @@ tasks.withType(JavaExec).configureEach {
             }
         }
     }
+}
+
+// Stage one explicit runtime directory for consumers and their isolated workers.
+tasks.register('runtime', Sync) {
+    dependsOn 'languageJar'
+    into layout.buildDirectory.dir('runtime/lib')
+    from(layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar'))
+    from(provider {
+        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        ['org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar', 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'].collect { new File(support, it) }
+    })
 }

@@ -256,9 +256,7 @@ public final class CliPrograms {
     }
 
     private static List<Path> runtimeJars() {
-        String configured = System.getenv("FENIX_BOOTSTRAP_LIB");
-        Path directory = configured == null || configured.isBlank()
-                ? Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib") : Path.of(configured);
+        Path directory = Path.of(System.getenv("FENIX_RUNTIME_LIB"));
         return List.of(System.getProperty("fenix.language.runtime") == null ? directory.resolve("ceylon.language-1.3.4-SNAPSHOT.jar")
                         : Path.of(System.getProperty("fenix.language.runtime")),
                 directory.resolve("org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"), directory.resolve("org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));

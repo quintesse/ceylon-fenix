@@ -47,19 +47,53 @@ final class LanguageRuntime {
                 if (digest(bytes).equals(UPSTREAM_LANGUAGE_SHA))
                     return prepareUpstream(bytes, dependencies, supplied);
             }
-            // Explicit measurement opt-in: the harness records the reviewed JAR's
-            // digest. Ordinary compilation still accepts only the pinned archive.
+            byte[] built = Files.readAllBytes(path);
+            if (verifyBuiltInventory(built)) return prepareUpstream(built, dependencies, supplied);
+            // Optional explicit comparison baseline.
             String comparison = System.getProperty("fenix.language.comparison.sha256");
             if (comparison != null && comparison.matches("[0-9a-f]{64}")) {
                 byte[] bytes = Files.readAllBytes(path);
                 if (digest(bytes).equals(comparison)) return prepareUpstream(bytes, dependencies, supplied);
             }
-            throw invalid(supplied, "archive fingerprint mismatch for the pinned upstream language JAR");
+            throw invalid(supplied, "archive fingerprint mismatch: expected a Fenix-built language JAR");
         } catch (DependencyInputException e) {
             throw e;
         } catch (IOException e) {
             throw invalid(supplied, "cannot read JAR: " + e.getMessage());
         }
+    }
+
+    // The build records the exact output inventory inside the JAR. This checks
+    // accidental corruption/substitution without pinning a historical binary.
+    static boolean verifyBuiltInventory(byte[] bytes) throws IOException {
+        var entries = new TreeMap<String, byte[]>();
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))) {
+            for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                if (!entry.isDirectory() && entries.put(entry.getName(), zip.readAllBytes()) != null) return false;
+            }
+        }
+        byte[] inventory = entries.remove("META-INF/fenix-runtime.sha256");
+        if (inventory == null) return false;
+        var expected = new TreeMap<String, String>();
+        for (String line : new String(inventory, java.nio.charset.StandardCharsets.UTF_8).lines().toList()) {
+            if (line.length() < 67 || !line.substring(64, 66).equals("  ")) return false;
+            if (expected.put(line.substring(66), line.substring(0, 64)) != null) return false;
+        }
+        if (!entries.keySet().equals(expected.keySet())) return false;
+        for (var entry : entries.entrySet()) if (!digest(entry.getValue()).equals(expected.get(entry.getKey()))) return false;
+        return entries.containsKey("ceylon/language/$module_.class") && entries.containsKey("ceylon/language/Anything.class");
+    }
+
+    static void recordBuiltInventory(Path jar) throws IOException {
+        var entries = new TreeMap<String, byte[]>();
+        try (var input = new java.util.jar.JarFile(jar.toFile())) {
+            for (var entry : input.stream().filter(e -> !e.isDirectory()).toList())
+                try (var stream = input.getInputStream(entry)) { entries.put(entry.getName(), stream.readAllBytes()); }
+        }
+        var inventory = new StringBuilder();
+        entries.forEach((name, bytes) -> inventory.append(digest(bytes)).append("  ").append(name).append('\n'));
+        entries.put("META-INF/fenix-runtime.sha256", inventory.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        OutputPublication.packageClasses(entries, jar);
     }
 
     // Whole-archive pins for the reviewed upstream bootstrap build at 060c4faecb.
