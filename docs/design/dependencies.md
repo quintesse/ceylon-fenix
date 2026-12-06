@@ -13,7 +13,7 @@ without asking the user.
   program runs, on the module path or the classpath.
 - **`module.ceylon` is the source of truth.** Ceylon module declarations and
   imports keep their full meaning: names, versions, `shared`, `optional`,
-  `native("jvm")` and `maven:"group:artifact"` imports.
+  `native("jvm")`, and imports by Ceylon module name or `"group:artifact"`.
 - **Build tools resolve, Fenix validates.** Gradle/Maven plugins read the Ceylon
   descriptors, merge the imports with the build file's own dependencies and let
   the build tool resolve them. For a Ceylon-only application the build file
@@ -22,13 +22,53 @@ without asking the user.
 - **Compiled modules describe themselves**, for the runtime and for other builds.
 - **One version per module** in a running process, chosen by the build tool.
   Multiple versions (via separate module layers) can be revisited later.
+- **One kind of dependency.** Without a CMR there is no separate Ceylon
+  repository, so there is no distinction between "Ceylon" and "Maven"
+  dependencies. Every dependency is an artifact resolved by the build tool.
+  If it carries Ceylon metadata, Fenix uses it; otherwise Fenix treats it
+  through Java interop. The only separate category is JDK modules. (This is
+  how Kotlin and Scala work, and how the legacy model loader already decides
+  per class: `@Ceylon` metadata present or not.)
+
+## One kind of dependency
+
+An import in `module.ceylon` names a dependency; it does not say where it comes
+from. An import matches an artifact if its name equals **any** identity the
+artifact has:
+
+- the Ceylon module name in its `module_` metadata, if it has Ceylon metadata;
+- its Maven coordinates `group:artifact` (from `META-INF/maven/.../pom.properties`
+  or as reported by the build tool);
+- its Java module name (`module-info`, `Automatic-Module-Name`, or the
+  file-name-derived automatic name).
+
+So `import ceylon.collection "1.3.4"` and
+`import "org.ceylon-lang:ceylon.collection" "1.3.4"` resolve to the same JAR.
+Quoted `"group:artifact"` names were already accepted by Ceylon 1.3. The
+`maven:` prefix stays accepted for source compatibility but has no meaning of
+its own. `npm:` and other non-JVM namespaces are out of scope.
+
+`shared`, `optional` and `native` apply to any import, whatever the resolved
+artifact contains. What Fenix reads from the artifact:
+
+| Artifact contains | Model | Module identity and dependencies |
+| --- | --- | --- |
+| Ceylon metadata (`module_`, `@Ceylon`) | Ceylon model from metadata | From the `@Module` annotation |
+| Java `module-info` only | Java interop model | From the descriptor (`requires`, `requires transitive`) |
+| Plain JAR with pom | Java interop model | Coordinates and dependencies from the pom |
+| Plain JAR, nothing else | Java interop model | Identity from the build tool; no dependency information |
+
+Legacy code paths that treat `maven:` modules specially (for example the
+"is this a Maven module" checks in the model loader and module manager) are to
+be audited and unified under this rule.
 
 ## Flow
 
 1. **Describe.** Fenix offers a small API (and CLI command) that parses a
    project's module descriptors and returns, per module: name, version, Maven
    coordinates, native backends, and imports with version, `shared`,
-   `optional`, backend and namespace (`maven:` or Ceylon).
+   `optional` and backend, and whether the import is written as a Ceylon
+   module name or as `"group:artifact"` (a legacy `maven:` prefix is dropped).
 2. **Resolve (build tool).** The plugin maps imports to dependencies:
 
    | Ceylon import | Gradle | Maven |
@@ -36,11 +76,13 @@ without asking the user.
    | `import x "v"` | `implementation` | compile scope |
    | `shared import x "v"` | `api` | compile scope (transitive) |
    | `optional import x "v"` | `compileOnly` (or feature variant) | `<optional>true</optional>` |
-   | `import maven:"g:a" "v"` | `g:a:v` | `g:a:v` |
+   | `import "g:a" "v"` (or legacy `maven:"g:a"`) | `g:a:v` | `g:a:v` |
    | JDK module import | filtered out | filtered out |
 
-   Ceylon module imports become Maven coordinates through the default rule
-   below. Version conflicts are resolved by the build tool.
+   Imports written as Ceylon module names become coordinates through the
+   default rule below (which is also what Fenix writes into the `pom.xml` of
+   every module it compiles); imports written as `"group:artifact"` are used
+   as is. Version conflicts are resolved by the build tool.
 3. **Compile and validate (Fenix).** Resolved JARs are explicit inputs. Missing
    modules are reported as today ("unavailable module: X"). How strictly to
    treat a resolved version that differs from the descriptor's is undecided
@@ -93,7 +135,7 @@ To be designed when implemented:
 - **Reflection.** The metamodel reflects into user modules, including
   non-shared declarations: generated descriptors need qualified `opens` to the
   runtime module(s), or equivalent.
-- **Plain Maven JARs.** A `maven:"g:a"` import becomes `requires` of that JAR's
+- **Plain Java JARs.** A `"g:a"` import of a JAR without Ceylon metadata becomes `requires` of that JAR's
   actual module name (its own `module-info`, `Automatic-Module-Name`, or the
   file-name-derived automatic name), read from the resolved JAR, never guessed.
 - **Classpath mode stays supported.** `module-info.class` is ignored on the
@@ -137,6 +179,14 @@ To be designed when implemented:
 | `java-main/.../runtime/Main.setup`, `registerInMetamodel` | What runtime registration must establish |
 
 ## Open questions
+
+- Visibility of transitive dependencies of artifacts without Ceylon metadata.
+  Ceylon code may only use packages of modules it imports or that are
+  re-exported (`shared import`). For Ceylon modules the metadata says what is
+  re-exported; for Java modules `requires transitive` does. For a plain JAR
+  with only a pom there is no such information (legacy Ceylon had
+  `--auto-export-maven-dependencies` for this). Likely default: only directly
+  imported artifacts are visible; pom dependencies count as non-shared.
 
 - Version mismatch between a descriptor and the build tool's resolution:
   error, warning or ignore. To be investigated when the plugins are built.

@@ -365,3 +365,157 @@ marked `// Fenix:` and recorded in IMPORTS.md.
    observable `ceylon.language` behavior requires user confirmation (AGENTS.md).
 4. Update the README, usage docs and STATUS.md. Runtime metamodel registration
    (needed for `ceylon.test` and reflection-heavy programs) is the follow-up.
+
+# Phase 5: packaging and a usable `ceylon` command
+
+Goal: a user can compile and run Ceylon modules with an installed `ceylon`
+command, producing JARs that run with plain `java` (classpath or module path),
+support the metamodel, and carry the metadata build tools need. Build-tool
+plugins (Fenix publishing, Gradle, Maven) follow later and are not yet tasks.
+The agreed design is [dependencies.md](dependencies.md); read it for every
+Phase 5 task.
+
+Prerequisite: the two approved Task 15 follow-ups (Java-legal import carriers
+with runtime lookup; the `Float.min` fix) are done.
+
+Same rules as earlier phases. Each task ends with `test`, `:jvm:corpus`,
+`:cli:cliPrograms`, the language suite and the SDK builds green (run
+sequentially), STATUS.md updated and a commit.
+
+## Task 16: One kind of dependency
+
+1. Implement the matching rule from dependencies.md ("One kind of
+   dependency"): for every explicit input artifact, read its identities (Ceylon
+   `module_` metadata, `META-INF/maven/**/pom.properties`, `module-info` /
+   `Automatic-Module-Name` / file-name-derived name) and match each import
+   against any of them. A legacy `maven:` prefix is accepted and ignored.
+2. Audit and remove the `maven:`-specific paths in the module manager, model
+   loader and Fenix's input handling, so the same artifact behaves the same
+   whichever way it is named.
+3. Transitive visibility for artifacts without Ceylon metadata: implement the
+   default proposed in dependencies.md (only directly imported artifacts are
+   visible; pom dependencies count as non-shared; Java `requires transitive`
+   is honored). If corpus cases depend on the legacy auto-export behavior,
+   record them under Open decisions rather than changing the default.
+4. Tests: the same JAR imported by Ceylon name and by coordinates; a Java JAR
+   with `module-info`; plain JARs with and without a pom; a transitive
+   visibility case each way. Corpus, SDK and language suite must not regress.
+
+## Task 17: Self-describing output
+
+1. Write `META-INF/maven/<group>/<artifact>/pom.xml` and `pom.properties` into
+   every compiled module JAR (port legacy `MavenPomUtil`), using declared
+   coordinates or the default rule (`ModuleUtil.getMavenCoordinates`). Settle
+   the legacy artifactId inconsistency noted in dependencies.md and record it.
+2. Generate a `module-info` for every Ceylon module (port legacy
+   `--generate-module-info`) per the mapping table in dependencies.md,
+   including the qualified `opens` the runtime's reflection needs (determine
+   them by running the metamodel tests on the module path).
+3. Compile with javac's module support where module output is produced (module
+   path instead of one flat classpath).
+4. Make `ceylon.language`, common and model named Java modules. Fix the known
+   split package first (`org.eclipse.ceylon.model.loader` classes in `jvm`
+   while `model` has the same package).
+5. Classpath mode must keep working: the same JARs run with `java -cp`.
+6. Exit: the SDK modules and a sample application (with a Java library
+   dependency and a dependency on another Ceylon module) run both with
+   `java -cp ...` and with `java -p ... -m <module>/<main class>`.
+
+## Task 18: Runtime module registration
+
+1. The runtime discovers the Ceylon modules that are present and registers them
+   with the metamodel, without a launcher or repository: on the module path
+   from the boot layer's module descriptors, on the classpath from `module_`
+   metadata. Registration is lazy (first metamodel use) or at startup,
+   whichever the legacy metamodel code accommodates more simply. Use legacy
+   `Main.setup` / `registerInMetamodel` as the reference for what must be
+   established.
+2. An embedding API underneath lets a host register a module graph
+   explicitly; discovery uses it.
+3. Exit: the language suite's metamodel and JVM groups and the registration-
+   dependent corpus cases run (report their results); nothing else regresses.
+4. Stretch: compile `ceylon.test` from the SDK (copied with provenance) and
+   run the own test suite of at least `ceylon.collection` with it. Record the
+   results.
+
+## Task 19: The `ceylon` command and distribution
+
+The command is named `ceylon` (decided; a clash with a legacy Ceylon
+installation is acceptable).
+
+1. Port the legacy tool framework (`ceylon-eclipse/cli/src/org/eclipse/ceylon/common/tool`,
+   86 files, plus the `bin/ceylon` and `ceylon.bat` launch scripts) so
+   subcommands, `ceylon help <tool>` and option parsing behave as before.
+   Remove repository-related options and plumbing (`--rep`, `--offline`, CMR).
+2. Subcommands:
+   - `ceylon compile`: sources to module JARs (with pom and `module-info`),
+     options `--source`, `--out`, `--encoding`, plus `--classpath`/`-cp` and
+     `--module-path`/`-p` for explicit dependencies;
+   - `ceylon run`: runs a module's `run()` (or `--run <function>`) with the
+     shipped runtime and the given paths, on the module path by default and on
+     the classpath with an option;
+   - `ceylon describe`: parses module descriptors without typechecking and
+     prints modules, versions, coordinates and imports (`shared`, `optional`,
+     backend, Ceylon name vs `"group:artifact"`) as text or JSON. The same data
+     is available as a small public Java API for future build-tool plugins.
+   The command never downloads anything.
+   Also port the legacy embedding API from `ceylon-eclipse/tool-provider`
+   (`CeylonToolProvider`, `Compiler`, `CompilerOptions`, `CompilationListener`)
+   as the public Java API for compiling, adapted to explicit inputs; the
+   subcommands and future build-tool plugins use it rather than internals.
+3. Distribution: a Gradle task builds a zip/tar with `bin/ceylon`,
+   `bin/ceylon.bat` and `lib/` (compiler, `ceylon.language`, common, model and
+   their dependencies). The shipped runtime is used automatically; users never
+   list it.
+4. Tests: run the unpacked distribution in a temporary directory: compile and
+   run a hello-world module, a module with a Java library dependency, and a
+   two-module application; `ceylon describe` output; `ceylon help compile`.
+   Copy the legacy sample projects (`ceylon-eclipse/dist/samples`: helloworld,
+   interop-java, with-module, no-module; skip `plugin` unless it still applies)
+   with provenance and build and run each one through the distribution. Use the
+   legacy script tests (`compiler-java/test/src/org/eclipse/ceylon/itest`) as a
+   reference for what to cover. Convert the CLI acceptance suite to use the
+   distribution where practical.
+5. Update README quick start and usage docs to the `ceylon` command; the
+   `java ... cli/compile.java` scripts may remain as developer tools.
+
+## Task 20: More `ceylon` tools
+
+Port the legacy tools that still make sense without a module repository, as
+`ceylon` subcommands in the Task 19 framework. Each gets tests that run it
+through the distribution and a short section in the usage docs.
+
+1. `ceylon doc`: port `ceylon-eclipse/compiler-java/src/org/eclipse/ceylon/ceylondoc`
+   (31 files, HTML API docs from Ceylon doc annotations) with explicit inputs
+   instead of repository lookup. Generate the API docs of `ceylon.language` and
+   the compiled SDK modules as an acceptance check.
+2. `ceylon fat-jar`: one runnable JAR containing a module, its dependencies and
+   the runtime (`tools/src/org/eclipse/ceylon/tools/fatjar`). Must run with
+   `java -jar`, including metamodel use.
+3. `ceylon new`: project scaffolding (`tools/.../new_` plus the templates in
+   `dist/templates`: hello-world, java-interop, module, simple). Each generated
+   project must compile and run with the distribution.
+4. `ceylon bash-completion`: shell completion (`tools/.../bashcompletion`).
+5. `ceylon version`: show or update module versions across a project's
+   descriptors (`tools/.../version`), including the versions of imports
+   between the project's own modules.
+
+Not ported (obsolete given the agreed design): repository tools (`info`,
+`browse`, `copy`, `classpath`, `importjar`), `assemble`, `war`, `p2`, the Ant
+tasks and plugin, `bootstrap`, `moduleloading`.
+
+# Later phases (not yet tasks)
+
+- **Fenix publishing and build-tool plugins**: publish Fenix's own artifacts,
+  then a Gradle plugin and a Maven plugin, per dependencies.md. Waits for the
+  user's decisions on Fenix's coordinates and version and on how many Ceylon
+  modules a Gradle project holds.
+- **JavaScript backend (Node)**: port `ceylon-eclipse/compiler-js` and
+  `language/runtime-js`. The JS compiler works from the typechecker AST and
+  never depended on the forked javac. Needs its own design for packaging and
+  loading JS modules without a module repository (npm).
+- **Installation channels**: e.g. SDKMAN, using `ceylon-eclipse/dist/sdkman.sh`
+  as a reference for how Ceylon was published there.
+- **Editor support**: a language server on the typechecker. The formatter
+  (`ceylon format`) and `ceylon-ide-common` (completion, quick fixes) live in
+  separate legacy repositories and are candidates to port then.
