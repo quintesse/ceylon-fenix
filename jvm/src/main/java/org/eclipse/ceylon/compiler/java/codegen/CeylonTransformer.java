@@ -546,19 +546,10 @@ public class CeylonTransformer extends AbstractTransformer {
         }
         if (scopeAnnotations!=null) builder.classAnnotations(scopeAnnotations);
 
-        // Remember the setter class if we generate a getter
-        if(Decl.isGetter(declarationModel)
-                && declarationModel.isVariable()
-                && Decl.isLocal(declarationModel)){
-            // we must have a setter class
-            Setter setter = ((Value)declarationModel).getSetter();
-            if(setter != null){
-                String setterClassName = Naming.getAttrClassName(setter, 0);
-                JCExpression setterClassNameExpr = naming.makeUnquotedIdent(setterClassName);
-                builder.setterClass(makeSelect(setterClassNameExpr, "class"));
-            }
-        }
-        
+        // Fenix: a Java local getter cannot forward-reference its setter class.
+        // Keep the setter -> getter link below; the built runtime recovers the
+        // inverse link from the nest's actual @Setter back-references.
+
         if (declarationModel instanceof Setter
                 || (declarationModel instanceof FunctionOrValue 
                     && ((FunctionOrValue)declarationModel).isParameter())) {

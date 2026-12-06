@@ -57,6 +57,36 @@ public class RuntimeModelLoader extends ReflectionModelLoader {
         super(moduleManager, modules, new LoaderJULLogger());
     }
 
+    // Fenix: stock Java can express only the local setter -> getter link.
+    // Recover its inverse from actual nest members, never from binary-name guesses.
+    @Override
+    public ClassMirror lookupNewClassMirror(Module module, String name) {
+        ClassMirror mirror = super.lookupNewClassMirror(module, name);
+        if (!(mirror instanceof ReflectionClass reflected) || !reflected.klass.isLocalClass()) return mirror;
+        Class<?> getter = reflected.klass;
+        var attribute = getter.getAnnotation(org.eclipse.ceylon.compiler.java.metadata.Attribute.class);
+        if (attribute == null || attribute.setterClass() != void.class) return mirror;
+        for (Class<?> candidate : getter.getNestMembers()) {
+            var setter = candidate.getAnnotation(org.eclipse.ceylon.compiler.java.metadata.Setter.class);
+            if (setter == null || setter.getterClass() != getter) continue;
+            return new ReflectionClass(getter) {
+                @Override public org.eclipse.ceylon.model.loader.mirror.AnnotationMirror getAnnotation(String type) {
+                    var original = super.getAnnotation(type);
+                    if (!type.equals(CEYLON_ATTRIBUTE_ANNOTATION)) return original;
+                    return new org.eclipse.ceylon.model.loader.mirror.AnnotationMirror() {
+                        public Object getValue() { return original.getValue(); }
+                        public Object getValue(String field) {
+                            return field.equals("setterClass")
+                                    ? new org.eclipse.ceylon.model.loader.impl.reflect.mirror.ReflectionType(candidate)
+                                    : original.getValue(field);
+                        }
+                    };
+                }
+            };
+        }
+        return mirror;
+    }
+
     @Override
     public void loadStandardModules() {
         // set up the type factory and that's it: do not try to load the language module package before it's set up
