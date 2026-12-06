@@ -11,7 +11,6 @@ package org.eclipse.ceylon.model.typechecker.util;
 
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
-import static org.eclipse.ceylon.common.ModuleUtil.toCeylonModuleName;
 import static org.eclipse.ceylon.common.Versions.CEYLON_VERSION_NUMBER;
 import static org.eclipse.ceylon.model.typechecker.model.Module.DEFAULT_MODULE_NAME;
 
@@ -37,6 +36,28 @@ public class ModuleManager {
     public static final String PACKAGE_FILE = "package.ceylon";
     
     protected Modules modules;
+    private record ArtifactIdentity(String name, String version) {}
+    private final java.util.Map<ArtifactIdentity, Module> artifactAliases = new java.util.HashMap<>();
+
+    /** Alias facts come only from explicit local artifacts, never coordinate heuristics. */
+    public void registerArtifactIdentity(String name, String version, Module module) {
+        var key = new ArtifactIdentity(normalizeArtifactName(name), version);
+        Module previous = artifactAliases.putIfAbsent(key, module);
+        if (previous != null && previous != module)
+            throw new IllegalArgumentException("Ambiguous explicit artifact identity: " + name + "/" + version);
+    }
+
+    public Module findArtifactModule(String name, String version) {
+        name = normalizeArtifactName(name);
+        Module exact = artifactAliases.get(new ArtifactIdentity(name, version));
+        if (exact != null || version != null) return exact;
+        for (var entry : artifactAliases.entrySet()) if (entry.getKey().name().equals(name)) return entry.getValue();
+        return null;
+    }
+
+    private static String normalizeArtifactName(String name) {
+        return name.startsWith("maven:") ? name.substring(6) : name;
+    }
 
     public ModuleManager() {}
     
@@ -112,7 +133,8 @@ public class ModuleManager {
         if (moduleName.isEmpty()) {
             return null;
         }
-        Module module = null;
+        Module module = findArtifactModule(org.eclipse.ceylon.model.typechecker.model.ModelUtil.formatPath(moduleName), version);
+        if (module != null) return module;
         Set<Module> moduleList = modules.getListOfModules();
         for (Module current : moduleList) {
             final List<String> names = current.getName();
@@ -179,13 +201,11 @@ public class ModuleManager {
         if (left == right) {
             return true;
         }
-        String leftName = toCeylonModuleName(left.getNameAsString());
-        String rightName = toCeylonModuleName(right.getNameAsString());
-        return leftName.equals(rightName);
+        return left.getNameAsString().equals(right.getNameAsString());
     }
 
     /**
-     * This treats Maven and Ceylon modules as similar: com:foo and com.foo will match
+     * Artifact aliases already share one module; names are never guessed from coordinates
      */
     public Module findSimilarModule(Module module, List<Module> listOfModules) {
         for (Module current : listOfModules) {
@@ -205,6 +225,8 @@ public class ModuleManager {
      */
     @Deprecated
     private final Module findLoadedModule(String moduleName, String searchedVersion, Modules modules) {
+        Module artifact = findArtifactModule(moduleName, searchedVersion);
+        if (artifact != null) return artifact;
         if (moduleName.equals(DEFAULT_MODULE_NAME)) {
             return modules.getDefaultModule();
         }

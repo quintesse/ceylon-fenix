@@ -3827,3 +3827,11 @@ binary owner or language source was introduced.
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/ThrowVisitor.java` | same | Fenix: start constructor-block throw-flow analysis with bare returns allowed while retaining its throw-only result and leave definite-return validation to the frontend instead of misusing the throw/return bitmask. |
 | `compiler-java/src/org/eclipse/ceylon/compiler/java/codegen/ExpressionTransformer.java` (`transformQualifiedMemberPrimary`) | same | Fenix: project a member receiver from a known checked intersection component when invariant supertype merging has no principal type argument; preserve the Ceylon model without inventing UnknownType payloads. |
 | `model/src/org/eclipse/ceylon/model/loader/AbstractModelLoader.java` | same | Fenix: reuse checked source-package units for metadata type abbreviations in the mixed source/binary language graph; expose the original binary return-boxing routine to the detached loader adapter. |
+
+## Task 16 artifact identities and visibility
+
+| Original path / group | Legacy revision | Adaptation |
+| --- | --- | --- |
+| `model/src/org/eclipse/ceylon/model/typechecker/util/ModuleManager.java` → compiler and runtime model | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Compiler registers identities read from explicit artifacts as aliases of one module; remove coordinate-to-dotted-name similarity guessing in both models. |
+| `model/src/org/eclipse/ceylon/model/loader/AbstractModelLoader.java` → compiler and runtime model | same | Remove Maven-only flat-classpath and auto/full-export hooks and namespace inference; traverse only actual dependency edges, honoring exports after the directly imported module. |
+| `typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/ModuleVisitor.java` | same | Accept unprefixed coordinates without deprecation; treat the legacy `maven:` namespace as a compatibility spelling. |

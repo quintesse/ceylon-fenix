@@ -11,7 +11,6 @@ package org.eclipse.ceylon.model.typechecker.util;
 
 import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
-import static org.eclipse.ceylon.common.ModuleUtil.toCeylonModuleName;
 import static org.eclipse.ceylon.common.Versions.CEYLON_VERSION_NUMBER;
 import static org.eclipse.ceylon.model.typechecker.model.Module.DEFAULT_MODULE_NAME;
 
@@ -179,13 +178,12 @@ public class ModuleManager {
         if (left == right) {
             return true;
         }
-        String leftName = toCeylonModuleName(left.getNameAsString());
-        String rightName = toCeylonModuleName(right.getNameAsString());
-        return leftName.equals(rightName);
+        // Fenix: artifact identities are explicit; never guess aliases from punctuation.
+        return left.getNameAsString().equals(right.getNameAsString());
     }
 
     /**
-     * This treats Maven and Ceylon modules as similar: com:foo and com.foo will match
+     * Module names are compared without coordinate-to-dotted-name guessing
      */
     public Module findSimilarModule(Module module, List<Module> listOfModules) {
         for (Module current : listOfModules) {

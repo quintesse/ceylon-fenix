@@ -7,11 +7,11 @@ import java.util.Objects;
 
 /** Explicit local binary roots. Construction performs no I/O. */
 public record JavaDependencyInputs(List<Path> classPath, Map<Path, ModuleIdentity> modules) {
-    /** Caller-supplied identity for an ordinary Java input; never a resolution request. */
+    /** Additional build-tool identity for a local artifact; never a resolution request. */
     public record ModuleIdentity(String name, String version) {
         public ModuleIdentity {
             Objects.requireNonNull(name); Objects.requireNonNull(version);
-            if (name.isBlank() || version.isBlank()) throw new IllegalArgumentException("Empty Java module identity");
+            if (name.isBlank() || version.isBlank()) throw new IllegalArgumentException("Empty artifact identity");
         }
     }
     public JavaDependencyInputs {

@@ -18,17 +18,20 @@ public final class PreparedJavaDependencies {
                  boolean annotated, Set<String> annotatedMethods, Path root) {}
     private final List<Path> roots;
     private final Map<Path, JavaDependencyInputs.ModuleIdentity> modules;
+    private final Map<Path, ArtifactMetadata> artifacts;
     final Map<String, Entry> entries;
     private final Set<String> packages;
     private final Map<Path, String> jarFingerprints;
     private PreparedJavaDependencies(List<Path> roots, Map<String, Entry> entries, Map<Path, String> jarFingerprints,
-                                     Map<Path, JavaDependencyInputs.ModuleIdentity> modules) {
+                                     Map<Path, JavaDependencyInputs.ModuleIdentity> modules, Map<Path, ArtifactMetadata> artifacts) {
+        this.artifacts = Map.copyOf(artifacts);
         this.modules = Map.copyOf(modules);
         this.jarFingerprints = Map.copyOf(jarFingerprints);
         this.roots = List.copyOf(roots); this.entries = Map.copyOf(entries);
         var names = new TreeSet<String>();
         entries.keySet().forEach(n -> names.add(packageName(n))); packages = Set.copyOf(names);
     }
+    public Map<Path, ArtifactMetadata> artifacts() { return artifacts; }
     public List<Path> classPath() { return roots; }
     public Map<Path, JavaDependencyInputs.ModuleIdentity> modules() { return modules; }
     public Set<String> binaryNames() { return entries.keySet(); }
@@ -69,6 +72,7 @@ public final class PreparedJavaDependencies {
         var roots = new ArrayList<Path>();
         var modules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
         var entries = new TreeMap<String, Entry>();
+        var artifacts = new LinkedHashMap<Path, ArtifactMetadata>();
         var jarFingerprints = new HashMap<Path, String>();
         for (var supplied : inputs.classPath()) {
             Path root;
@@ -117,22 +121,32 @@ public final class PreparedJavaDependencies {
                         }
                     }
                 }
+                artifacts.put(root, ArtifactMetadata.read(root, modules.get(root)));
             } catch (DependencyInputException e) { throw e; }
             catch (IOException | UncheckedIOException e) { throw error(supplied + " -> " + root, "Cannot read dependency: " + e); }
         }
-        return new PreparedJavaDependencies(roots, entries, jarFingerprints, modules);
+        var owners = new HashMap<JavaDependencyInputs.ModuleIdentity, Path>();
+        for (var root : roots) for (var identity : artifacts.get(root).identities()) {
+            var previous = owners.putIfAbsent(identity, root);
+            if (previous != null && !previous.equals(root))
+                throw error(root.toString(), "Ambiguous explicit artifact identity " + identity.name() + "/" + identity.version() + " in " + previous);
+        }
+        return new PreparedJavaDependencies(roots, entries, jarFingerprints, modules, artifacts);
     }
     public void recheck() throws IOException {
         PreparedJavaDependencies now;
-        try { now = prepare(new JavaDependencyInputs(roots), List.of()); }
+        try { now = prepare(new JavaDependencyInputs(roots, modules), List.of()); }
         catch (DependencyInputException e) { throw error(roots.toString(), "Dependency inputs changed or became unreadable: " + e.getMessage()); }
-        if (!entries.equals(now.entries) || !jarFingerprints.equals(now.jarFingerprints)) throw error(roots.toString(), "Dependency inputs changed during compilation");
+        if (!entries.equals(now.entries) || !jarFingerprints.equals(now.jarFingerprints) || !artifacts.equals(now.artifacts)) throw error(roots.toString(), "Dependency inputs changed during compilation");
     }
     static DependencyInputException error(String origin, String text) { return new DependencyInputException(origin, text); }
     private static void add(Map<String, Entry> entries, Path root, String path, byte[] bytes) throws IOException {
         String origin = root + "!" + path;
-        if (path.equals("module-info.class") || path.endsWith("/module-info.class"))
-            throw error(origin, "Module descriptors are unsupported");
+        if (path.equals("module-info.class")) {
+            try { java.lang.module.ModuleDescriptor.read(new ByteArrayInputStream(bytes)); }
+            catch (RuntimeException e) { throw error(origin, "Invalid module descriptor: " + e.getMessage()); }
+            return;
+        }
         if (bytes.length < 10 || ByteBuffer.wrap(bytes).getInt() != 0xCAFEBABE) throw error(origin, "Invalid classfile header");
         int minor = Short.toUnsignedInt(ByteBuffer.wrap(bytes).getShort(4));
         int major = Short.toUnsignedInt(ByteBuffer.wrap(bytes).getShort(6));

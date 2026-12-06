@@ -194,11 +194,23 @@ main class and artifacts. Failed source results have no main class or artifacts;
 library results have no application entry.
 
 Inputs/results are snapshots and each invocation owns fresh frontend models.
-An embedding caller can give an ordinary Java input its imported module identity
+An embedding caller can add a build-tool identity to any local artifact
 with `new JavaDependencyInputs(paths, Map.of(path, new JavaDependencyInputs.ModuleIdentity(name, version)))`.
 This associates an exact local file or class directory with a module name/version;
-it performs no lookup. Without an explicit identity, Java JARs retain their JPMS
-or automatic-module identity.
+it performs no lookup. Every artifact also advertises its Ceylon `@Module` name,
+all `META-INF/maven/**/pom.properties` coordinates, and its Java module name
+(from `module-info.class`, `Automatic-Module-Name`, or the JAR filename).
+Imports match any advertised identity at its recorded version. A `maven:` import
+prefix is accepted and ignored. Ceylon metadata selects the Ceylon model even
+when the import uses coordinates; other artifacts use Java interop.
+
+For named source modules, a dependency is visible when directly imported or
+re-exported by an imported module. Ceylon `shared import` and Java
+`requires transitive` re-export dependencies. Local pom dependencies are recorded
+as non-shared edges; supplying their JARs alone does not expose their packages
+to consumers. Only explicitly supplied inputs are inspected, with no parent-pom,
+repository or remote resolution. Default-module source batches retain their
+explicit-classpath behavior.
 There is no concurrent API guarantee. Invalid arguments throw
 `IllegalArgumentException`, I/O throws `IOException`, and internal failures
 propagate as exceptions.

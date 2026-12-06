@@ -49,7 +49,7 @@ class JavaMetadataTest {
         Files.write(file, Arrays.copyOf(original, 11)); reject(root, "classfile");
         Files.write(file, original); Files.move(file, root.resolve("demo/Wrong.class")); reject(root, "mismatch");
         Files.move(root.resolve("demo/Wrong.class"), file);
-        Files.write(root.resolve("module-info.class"), original); reject(root, "Module descriptors"); Files.delete(root.resolve("module-info.class"));
+        Files.write(root.resolve("module-info.class"), original); reject(root, "Invalid module descriptor"); Files.delete(root.resolve("module-info.class"));
         var jar = temp.resolve("versioned.jar");
         try (var out = new JarOutputStream(Files.newOutputStream(jar))) {
             out.putNextEntry(new JarEntry("META-INF/versions/9/demo/Owner.class")); out.write(original); out.closeEntry();
@@ -58,6 +58,31 @@ class JavaMetadataTest {
         var sourceOnly = root.resolve("demo/SourceOnly.java"); Files.writeString(sourceOnly, "package demo; public class SourceOnly{}");
         var prepared = PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)), List.of());
         assertFalse(prepared.entries.containsKey("demo.SourceOnly")); assertFalse(Files.exists(root.resolve("demo/SourceOnly.class")));
+    }
+    @Test void artifactMetadataChangesAreDetectedBeforeCompilation() throws Exception {
+        var root = temp.resolve("artifact");
+        JavaInputsTest.compile(root, "demo.Owner", "package demo; public class Owner {}");
+        var pom = root.resolve("META-INF/maven/example/demo/pom.properties");
+        Files.createDirectories(pom.getParent());
+        Files.writeString(pom, "groupId=example\nartifactId=demo\nversion=1\n");
+        var prepared = PreparedJavaDependencies.prepare(new JavaDependencyInputs(List.of(root)), List.of());
+        Files.writeString(pom, "groupId=example\nartifactId=demo\nversion=2\n");
+        var error = assertThrows(DependencyInputException.class, prepared::recheck);
+        assertTrue(error.getMessage().contains("changed"), error.toString());
+    }
+    @Test void duplicateArtifactIdentitiesAreLocatedAtTheirExplicitInputs() throws Exception {
+        var roots = new ArrayList<Path>();
+        for (String name : List.of("One", "Two")) {
+            var root = temp.resolve(name);
+            JavaInputsTest.compile(root, "demo." + name, "package demo; public class " + name + " {}");
+            var pom = root.resolve("META-INF/maven/example/demo/pom.properties");
+            Files.createDirectories(pom.getParent());
+            Files.writeString(pom, "groupId=example\nartifactId=demo\nversion=1\n");
+            roots.add(root);
+        }
+        var error = assertThrows(DependencyInputException.class,
+                () -> PreparedJavaDependencies.prepare(new JavaDependencyInputs(roots), List.of()));
+        assertTrue(error.getMessage().contains("Ambiguous explicit artifact identity example:demo/1"), error.toString());
     }
     @Test void malformedClassMethodAndFieldSignaturesAreInputErrors() throws Exception {
         var root=Files.createDirectories(temp.resolve("signatures/demo"));

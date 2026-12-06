@@ -1,7 +1,8 @@
 # Dependencies, modules and packaging
 
 Status: agreed direction (2026-12-06). Task 15 implements the JDK module/package
-inventories; packaging and runtime registration remain follow-up work. Packaging work
+inventories; Task 16 implements artifact identity matching and transitive visibility.
+Packaging and runtime registration remain follow-up work. Packaging work
 (Gradle/Maven plugins, module output, runtime registration) starts from this
 document after Phase 4. Until then, do not make choices that contradict it
 without asking the user.
@@ -58,9 +59,16 @@ artifact contains. What Fenix reads from the artifact:
 | Plain JAR with pom | Java interop model | Coordinates and dependencies from the pom |
 | Plain JAR, nothing else | Java interop model | Identity from the build tool; no dependency information |
 
-Legacy code paths that treat `maven:` modules specially (for example the
-"is this a Maven module" checks in the model loader and module manager) are to
-be audited and unified under this rule.
+The model loaders and module managers use explicit artifact aliases rather than
+Maven-only flat-classpath/auto-export rules or coordinate-to-dotted-name guesses.
+The legacy `maven:` namespace is normalized at source and binary import boundaries.
+
+Transitive visibility (Task 16): only directly imported artifacts and re-exported
+dependencies are visible. Ceylon metadata's `shared` and Java
+`requires transitive` re-export; pom dependencies are non-shared. Automatic Java
+module readability does not imply Ceylon re-export. Inputs remain explicit,
+including transitive artifacts; Fenix reads local pom dependency facts but does
+not resolve parents, dependency management or remote metadata.
 
 ## Flow
 
@@ -179,14 +187,6 @@ To be designed when implemented:
 | `java-main/.../runtime/Main.setup`, `registerInMetamodel` | What runtime registration must establish |
 
 ## Open questions
-
-- Visibility of transitive dependencies of artifacts without Ceylon metadata.
-  Ceylon code may only use packages of modules it imports or that are
-  re-exported (`shared import`). For Ceylon modules the metadata says what is
-  re-exported; for Java modules `requires transitive` does. For a plain JAR
-  with only a pom there is no such information (legacy Ceylon had
-  `--auto-export-maven-dependencies` for this). Likely default: only directly
-  imported artifacts are visible; pom dependencies count as non-shared.
 
 - Version mismatch between a descriptor and the build tool's resolution:
   error, warning or ignore. To be investigated when the plugins are built.

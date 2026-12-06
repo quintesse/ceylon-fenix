@@ -1,7 +1,6 @@
 package org.eclipse.ceylon.fenix.jvm;
 
 import java.io.*;
-import java.lang.module.ModuleFinder;
 import java.util.*;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.common.JVMModuleUtil;
@@ -29,6 +28,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     private final Map<String, byte[]> runtime;
     private JavaFunctionalInterfaces functionalInterfaces;
     private final Map<java.nio.file.Path, Module> javaModules = new HashMap<>();
+    private final Set<java.nio.file.Path> anonymousInputs = new HashSet<>();
     private final Map<String, Module> packageOwners = new HashMap<>();
     private final Set<Module> compiledModules = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Module> sourceModules = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -105,7 +105,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         isBootstrap = true; setupWithNoStandardModules(); annotations = new AnnotationLoader(this, typeFactory);
         classpath = registry.getOrCreateModule(List.of("fenix", "java", "classpath"), "unversioned");
         ((LazyModule)classpath).setJava(true); classpath.setAvailable(true);
-        for (String name : names) if (name.endsWith("." + NamingBase.MODULE_DESCRIPTOR_CLASS_NAME)) {
+        for (String name : names) if ((name.endsWith("." + NamingBase.MODULE_DESCRIPTOR_CLASS_NAME) || name.endsWith("." + NamingBase.OLD_MODULE_DESCRIPTOR_CLASS_NAME))) {
             var mirror = mirrors.find(name);
             var metadata = mirror.getAnnotation(CEYLON_MODULE_ANNOTATION);
             if (metadata == null) continue;
@@ -114,31 +114,44 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             compiledModules.add(registry.getOrCreateModule(ModuleManager.splitModuleName(moduleName), version));
         }
         for (var root : dependencies.classPath()) {
-            var identity = dependencies.modules().get(root);
-            if (identity != null) {
-                var module = registry.getOrCreateModule(List.of(identity.name().split("\\.")), identity.version());
+            var artifact = dependencies.artifacts().get(root);
+            var identity = artifact.identities().isEmpty()
+                    ? new org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.ModuleIdentity("fenix.java.input" + javaModules.size(), "unversioned")
+                    : artifact.identities().getFirst();
+            if (artifact.identities().isEmpty()) anonymousInputs.add(root);
+            var module = registry.getOrCreateModule(ModuleManager.splitModuleName(identity.name()), identity.version());
+            if (artifact.ceylonModules().isEmpty()) {
                 ((LazyModule)module).setJava(true); module.setNativeBackends(Backend.Java.asSet()); module.setAvailable(true);
-                ((LazyModule)module).setExportedJavaPackages(names.stream().filter(n -> root.equals(dependencies.classPathRoot(n)))
-                        .map(ClassFileModelInputs::packageName).distinct().toList());
-                javaModules.put(root, module);
-                continue;
+                var descriptor = artifact.descriptor();
+                ((LazyModule)module).setExportedJavaPackages(descriptor != null && !descriptor.isAutomatic()
+                        ? descriptor.exports().stream().filter(e -> !e.isQualified()).map(e -> e.source()).toList()
+                        : names.stream().filter(n -> root.equals(dependencies.classPathRoot(n))).map(ClassFileModelInputs::packageName).distinct().toList());
             }
-            if (!java.nio.file.Files.isRegularFile(root)) continue;
-            try {
-                for (var reference : ModuleFinder.of(root).findAll()) {
-                    var descriptor = reference.descriptor();
-                    var module = registry.getOrCreateModule(List.of(descriptor.name().split("\\.")), descriptor.rawVersion().orElse("unversioned"));
-                    if (compiledModules.contains(module)) continue;
-                    ((LazyModule)module).setJava(true); module.setNativeBackends(Backend.Java.asSet()); module.setAvailable(true);
-                    ((LazyModule)module).setExportedJavaPackages(descriptor.isAutomatic() ? List.copyOf(descriptor.packages())
-                            : descriptor.exports().stream().filter(e -> !e.isQualified()).map(e -> e.source()).toList());
-                    javaModules.put(root, module);
-                }
-            } catch (java.lang.module.FindException invalidAutomaticIdentity) {
-                // Still a valid explicit classpath input; it advertises no usable module identity.
+            // A class directory may bundle several Ceylon modules; their package prefixes
+            // retain ownership below. An ordinary artifact has one model for every alias.
+            if (artifact.ceylonModules().size() <= 1) {
+                javaModules.put(root, module);
+                for (var alias : artifact.identities()) registry.registerArtifactIdentity(alias.name(), alias.version(), module);
+            }
+        }
+        for (var root : dependencies.classPath()) {
+            var artifact = dependencies.artifacts().get(root);
+            if (!artifact.ceylonModules().isEmpty()) continue; // @Module defines this graph.
+            var module = javaModules.get(root);
+            if (module == null) continue;
+            for (var required : artifact.requirements()) {
+                Module target = registry.findArtifactModule(required.name(), required.version());
+                // Build tools chose the supplied version. An unversioned requires/pom
+                // edge names that artifact; this performs no resolution or lookup.
+                if (target == null) target = registry.findArtifactModule(required.name(), null);
+                if (target == null && jdkProvider.isJDKModule(required.name()))
+                    target = registry.getOrCreateModule(ModuleManager.splitModuleName(required.name()), jdkProvider.getJDKVersion());
+                if (target != null && target != module)
+                    module.addImport(new ModuleImport(null, target, required.optional(), required.shared(), Backend.Java.asSet()));
             }
         }
     }
+
     @Override public Module createModule(List<String> name, String version) {
         var result = new LazyModule() { @Override protected AbstractModelLoader getModelLoader() { return ClassFileModelInputs.this; } };
         result.setName(name); result.setVersion(version); result.setLanguageModule(modules.getLanguageModule());
@@ -188,6 +201,12 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             // named source modules; they must not make default declarations native.
             Module owner = sourceModules.stream().allMatch(Module::isDefaultModule)
                     ? classpath : javaModules.getOrDefault(dependencies.classPathRoot(name), classpath);
+            // Raw Java helper directories can contribute to the source module's
+            // own package subtree, but cannot expose unrelated packages implicitly.
+            if (anonymousInputs.contains(dependencies.classPathRoot(name)))
+                for (var module : sourceModules)
+                    if (!module.isDefaultModule() && (pkg.equals(module.getNameAsString()) || pkg.startsWith(module.getNameAsString() + "."))
+                            && (owner.isJava() || module.getNameAsString().length() > owner.getNameAsString().length())) owner = module;
             if (pkg.equals(CEYLON_LANGUAGE) || pkg.startsWith(CEYLON_LANGUAGE + ".")
                     || pkg.startsWith("org.eclipse.ceylon.compiler.java.language")
                     || pkg.startsWith("org.eclipse.ceylon.compiler.java.runtime")
