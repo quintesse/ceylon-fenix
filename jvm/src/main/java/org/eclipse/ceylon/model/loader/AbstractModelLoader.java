@@ -689,8 +689,6 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         if(module != null && isImported(moduleScope, module)){
             return convertToDeclaration(module, typeName, declarationType);
         }else{
-            if(module != null && isFlatClasspath() && isMavenModule(moduleScope))
-                return convertToDeclaration(module, typeName, declarationType);
             String error = "Declaration '" + typeName + "' could not be found in module '" + moduleScope.getNameAsString() 
                     + "' or its imported modules";
             if(module != null && !module.isDefaultModule())
@@ -2401,23 +2399,12 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         if(loadModuleImports){
             List<AnnotationMirror> imports = getAnnotationArrayValue(moduleClass, CEYLON_MODULE_ANNOTATION, "dependencies");
             if(imports != null){
-                boolean supportsNamespaces = ModuleUtil.supportsImportsWithNamespaces(major, minor);
                 for (AnnotationMirror importAttribute : imports) {
                     String dependencyName = (String) importAttribute.getValue("name");
                     if (dependencyName != null) {
-                        String namespace;
-                        if (supportsNamespaces) {
-                            namespace = (String) importAttribute.getValue("namespace");
-                            if (namespace != null && namespace.isEmpty()) {
-                                namespace = null;
-                            }
-                        } else {
-                            if (ModuleUtil.isMavenModule(dependencyName)) {
-                                namespace = "maven";
-                            } else {
-                                namespace = null;
-                            }
-                        }
+                        // Fenix: namespaces do not determine the artifact's model.
+                        String namespace = (String) importAttribute.getValue("namespace");
+                        if (namespace != null && (namespace.isEmpty() || namespace.equals("maven"))) namespace = null;
 
                         String dependencyVersion = (String) importAttribute.getValue("version");
 
@@ -6480,30 +6467,17 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
             return true;
         if(isImportedSpecialRules(moduleScope, importedModule))
             return true;
-        boolean isMavenAutoExport = 
-                // export to a Maven module
-                (isAutoExportMavenDependencies() && isMavenModule(moduleScope))
-                // export to any module
-                || isFullyExportMavenDependencies();
-        // FIXME: this is dubious actually, that's more like a flat classpath since it does
-        // not check for imports
-        if(isMavenAutoExport && isMavenModule(importedModule))
-            return true;
         Set<Module> visited = new HashSet<Module>();
         visited.add(moduleScope);
         for(ModuleImport imp : moduleScope.getImports()){
             if(ModelUtil.equalModules(imp.getModule(), importedModule))
                 return true;
-            if((imp.isExport() || isMavenAutoExport) && isImportedTransitively(imp.getModule(), importedModule, visited))
+            if(isImportedTransitively(imp.getModule(), importedModule, visited))
                 return true;
         }
         return false;
     }
 
-    private boolean isMavenModule(Module moduleScope) {
-        return moduleScope.isJava() && ModuleUtil.isMavenModule(moduleScope.getNameAsString());
-    }
-    
     private boolean isImportedSpecialRules(Module moduleScope, Module importedModule) {
         String importedModuleName = importedModule.getNameAsString();
         // every Java module imports the JDK
@@ -6534,14 +6508,9 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
     private boolean isImportedTransitively(Module moduleScope, Module importedModule, Set<Module> visited) {
         if(!visited.add(moduleScope))
             return false;
-        boolean isMavenAutoExport = 
-                // export to a Maven module
-                (isAutoExportMavenDependencies() && isMavenModule(moduleScope))
-                // export to any module
-                || isFullyExportMavenDependencies();
         for(ModuleImport imp : moduleScope.getImports()){
             // only consider exported transitive deps
-            if(!imp.isExport() && !isMavenAutoExport)
+            if(!imp.isExport())
                 continue;
             if(ModelUtil.equalModules(imp.getModule(), importedModule))
                 return true;
@@ -6588,27 +6557,6 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         convertToDeclaration(getJDKBaseModule(), JAVA_INTEROP_UTILS, DeclarationType.TYPE);
     }
     
-    /**
-     * To be overridden by subclasses, defaults to false.
-     */
-    protected boolean isAutoExportMavenDependencies(){
-        return false;
-    }
-
-    /**
-     * To be overridden by subclasses, defaults to false.
-     */
-    public boolean isFullyExportMavenDependencies(){
-        return false;
-    }
-
-    /**
-     * To be overridden by subclasses, defaults to false.
-     */
-    protected boolean isFlatClasspath(){
-        return false;
-    }
-
     private static void setDeclarationAliases(Declaration decl, AnnotatedMirror mirror){
         AnnotationMirror annot = mirror.getAnnotation(CEYLON_LANGUAGE_ALIASES_ANNOTATION);
         if (annot != null) {

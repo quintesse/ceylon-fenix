@@ -25,6 +25,8 @@ final class SourceModules {
         manager = new ModuleManager() {
             { setModules(SourceModules.this.modules); }
             @Override public Module getOrCreateModule(List<String> name, String version) {
+                Module artifact = findArtifactModule(ModelUtil.formatPath(name), version);
+                if (artifact != null) return artifact;
                 String canonical = JdkModules.canonicalName(ModelUtil.formatPath(name), version);
                 // One running-JDK model backs every supported historical JDK import.
                 // The descriptor AST retains its original version for emitted metadata.

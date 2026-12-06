@@ -10,7 +10,6 @@
 package org.eclipse.ceylon.compiler.typechecker.analyzer;
 
 import static java.util.Arrays.asList;
-import static org.eclipse.ceylon.common.ModuleUtil.isMavenModule;
 import static org.eclipse.ceylon.compiler.typechecker.parser.CeylonLexer.STRING_LITERAL;
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.buildAnnotations;
 import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.formatPath;
@@ -509,11 +508,11 @@ public class ModuleVisitor extends Visitor {
 
             Tree.Identifier ns = that.getNamespace();
             String namespace = ns!=null ? ns.getText() : null;
-            boolean hasMavenName = 
-                    isMavenModule(path);
+            boolean hasCoordinates =
+                    path.indexOf(':') >= 0;
             boolean forCeylon 
                      = (importPath != null && namespace == null)
-                    || (importPath == null && namespace == null && !hasMavenName)
+                    || (importPath == null && namespace == null && !hasCoordinates)
                     || "ceylon".equals(namespace);
             if (name.isEmpty()) {
                 that.addError("missing module name");
@@ -537,11 +536,8 @@ public class ModuleVisitor extends Visitor {
                 }
             }
             else {
-                if (namespace == null && hasMavenName) {
-                    namespace = "maven";
-                    node.addUsageWarning(Warning.missingImportPrefix,
-                            "use of old style Maven imports is deprecated, prefix with 'maven:'");
-                }
+                // Fenix: maven is a compatibility spelling, not a dependency kind.
+                if ("maven".equals(namespace)) namespace = null;
                 Tree.AnnotationList al =
                         that.getAnnotationList();
                 Unit u = unit.getUnit();
