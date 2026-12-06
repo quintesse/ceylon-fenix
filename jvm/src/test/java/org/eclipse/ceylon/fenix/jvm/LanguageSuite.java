@@ -128,6 +128,8 @@ public final class LanguageSuite {
     }
     public static void main(String[] args) throws Exception {
         if(args.length>0&&args[0].equals("--worker")){worker(args[1],args[2],Path.of(args[3]));return;}
+        var groups=System.getProperty("fenix.languageSuite.groups")==null?GROUPS:List.of(System.getProperty("fenix.languageSuite.groups").split(","));
+        if(!GROUPS.containsAll(groups))throw new IllegalArgumentException("Unknown language suite group: "+groups);
         for(String row:Files.readAllLines(INPUT.resolveSibling("language-suite-sources.tsv")).stream().skip(1).toList()) {
             String[] fields=row.split("\t");
             if(!LanguageRuntime.digest(Files.readAllBytes(INPUT.resolve(fields[0]))).equals(fields[1]))
@@ -139,7 +141,7 @@ public final class LanguageSuite {
         for(String variant:List.of("pinned","fenix")) {
             Path language=variant.equals("pinned")?RuntimeTestInputs.language():Path.of("build/language/ceylon.language-1.3.4-SNAPSHOT.jar").toAbsolutePath();
             Files.writeString(OUTPUT.resolve(variant+"-input.txt"),language+"\nsha256="+LanguageRuntime.digest(Files.readAllBytes(language))+"\n");
-            for(String group:GROUPS) {
+            for(String group:groups) {
                 var root=OUTPUT.resolve(variant).resolve(group).normalize();
                 if(!root.startsWith(OUTPUT.normalize()) || root.getNameCount()!=OUTPUT.getNameCount()+2) throw new IOException("Invalid suite output "+root);
                 if(Files.exists(root))LegacyCorpusRunner.deleteTree(root);
@@ -167,7 +169,7 @@ public final class LanguageSuite {
         }
         Files.write(OUTPUT.resolve("differences.tsv"),differences);
         Files.write(OUTPUT.resolve("outcome-differences.tsv"),outcomeDifferences);
-        Files.writeString(OUTPUT.resolve("summary.txt"),"Language suite groups: "+GROUPS.size()+" per runtime; differing outcomes: "+outcomeDifferences.size()+"; differing diagnostics/traces: "+differences.size()+"\n");
+        Files.writeString(OUTPUT.resolve("summary.txt"),"Language suite groups: "+groups.size()+" per runtime; differing outcomes: "+outcomeDifferences.size()+"; differing diagnostics/traces: "+differences.size()+"\n");
         System.out.println("Differing groups: "+differences.size());
     }
 }

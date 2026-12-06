@@ -3031,9 +3031,18 @@ public abstract class AbstractTransformer implements Transformation {
         Module module = moduleDescriptor.getUnit().getPackage().getModule();
         ListBuffer<JCExpression> imports = new ListBuffer<JCTree.JCExpression>();
 
-        for(ModuleImport dependency : module.getImports()){
-            // Fenix: the bootstrap checker classpath is not a published module dependency.
-            if (isLanguageBootstrap() && dependency.getModule().getNameAsString().equals("fenix.java.classpath")) continue;
+        var declaredImports = moduleDescriptor.getImportModuleList().getImportModules().stream().map(imported -> imported.getName()).toList();
+        var orderedImports = new java.util.ArrayList<>(module.getImports());
+        orderedImports.sort(java.util.Comparator.comparingInt(dependency -> {
+            int index = declaredImports.indexOf(dependency.getModule().getNameAsString());
+            return index < 0 ? declaredImports.size() : index;
+        }));
+        for(ModuleImport dependency : orderedImports){
+            // Fenix: checker-only inputs are never published module dependencies.
+            String dependencyNameString = dependency.getModule().getNameAsString();
+            if (dependencyNameString.equals("fenix.java.classpath")) continue;
+            if (dependencyNameString.equals("java.base") && moduleDescriptor.getImportModuleList().getImportModules().stream()
+                    .noneMatch(imported -> dependencyNameString.equals(imported.getName()))) continue;
             if (!isForBackend(dependency.getNativeBackends(), Backend.Java)) {
                 continue;
             }

@@ -255,6 +255,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
                     && m.getAnnotation(CEYLON_IGNORE_ANNOTATION) == null).toList();
             if (candidates.size() == 1) {
                 var method = candidates.getFirst();
+                markUnboxed(typed, method, method.getReturnType());
                 markTypeErased(typed, method, method.getReturnType());
                 markUntrustedType(typed, method, method.getReturnType());
                 if (typed instanceof Function function && function.isAnnotation() && function.getAnnotationConstructor() == null)

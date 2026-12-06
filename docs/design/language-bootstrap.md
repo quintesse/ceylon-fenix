@@ -428,134 +428,216 @@ interleave signatures and small method items) remains deferred as approved.
 
 ## Task 14 comparative language tests
 
-The new `:jvm:languageSuite` measurement compiles and runs the copied original
-suite independently against the pinned and Fenix-built JARs. Each compiler and
-runtime worker is isolated. Runtime classpaths contain the selected language,
-pinned common/model, fixture classes, and exact explicit Java dependencies; they
-do not include Fenix's frontend model. A local ArtifactResult adapter registers
-these files with the historical metamodel; no resolver, remote module lookup,
-CMR or JBoss runtime is introduced. Runtime acceptance of a candidate requires an
-explicit SHA-256 property and still authenticates common/model. Normal defaults
-are unchanged. A regression test checks default rejection, wrong digest
-rejection, explicit acceptance and missing-support rejection.
+`:jvm:languageSuite` compiles the 185 copied original inputs independently
+against the pinned and Fenix-built language JARs. The manifest still verifies
+byte identity with revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
+Workers run with only the selected language JAR, authenticated common/model,
+fixtures and explicit local Java inputs. The existing test-only ArtifactResult
+adapter registers these files with the historical metamodel; ordinary generated
+mains still only store process arguments and call the entry. No runtime
+registration was added in this follow-up. WrappingTest remains excluded because
+its legacy compiler.wrapping dependency is absent; the original five-class Java
+runtime suite supplies 19 tests.
 
-The 185 copied test/resource inputs remain byte-identical to revision
-`060c4faecbcf0f334565832354683b4bb1d31e2c`; their manifest is verified before each
-run. The original Ceylon entry points are default, javaa, metamodel, annotations,
-jvm, resmod and serialization. Optional-module classes are omitted from the
-runtime test archive as in the original harness. Resource files and a mapping
-derived from the compiled fixture's real SourceFile attributes are packaged in
-that archive, preventing a fallback to a runtime's unrelated mapping resource.
-The original five-class LanguageUnitTestSuite contributes 19 Java tests.
-WrappingTest is copied but excluded because it tests legacy compiler.wrapping,
-which is absent here and outside the runtime suite's applicable Java selection.
+The initial Task 14 baseline was 265 counted assertions / seven failures on
+each JAR, with default/metamodel/serialization blocked at compilation. The
+approved follow-up fixes compiler causes rather than modifying test inputs:
+
+- Constructor-block throw-flow analysis starts with bare returns allowed and
+  keeps the throw-only result. Definite-return validation remains with the
+  frontend; that bitmask cannot validate infinite loops.
+- LetExpr helpers that use method-local types stay in a declaration-only local
+  helper class. Explicit arguments/cells and the original evaluation site are
+  preserved; the helper retains local class identity, enclosing `this` and
+  method type parameters. Ordinary member helpers remain in use elsewhere.
+- Checked language declarations receive the binary return boxing convention,
+  using the same legacy `markUnboxed` routine as binary-loaded declarations.
+  This fixes boxed value-type members inside comprehensions.
+- Generic Java calls with explicit arguments use the uniquely resolved method's
+  substituted parameter types. When checked covariance is incompatible only
+  with Java invariance, the argument crosses the existing erased nominal
+  boundary. This covers tuple-tail conversion without changing runtime APIs.
+- Binary type decoding can use an existing checked language source unit when
+  that module's first package is not lazy; serialization's iterable type
+  abbreviation no longer dereferences a null unit.
+- For a checked invariant intersection such as
+  `Constructors<T>&Constructors<String>`, the receiver cast selects a known
+  checked component rather than trying to print the merged
+  `Constructors<unknown>`. No argument is synthesized from UnknownType and the
+  Ceylon model is preserved.
+- Module metadata omits the synthetic checker classpath and an undeclared
+  codegen-only java.base import, and preserves descriptor import order ahead
+  of implicit imports. Explicit java.base imports and bootstrap support-module
+  dependencies remain present.
 
 | Group | Pinned | Fenix-built | Counted assertions / failures, each |
 | --- | --- | --- | --- |
-| default | Compile diagnostics | Same diagnostics | Not run |
-| javaa | Passed | Passed | No counter; its inline Ceylon assertion passed |
-| metamodel | Compiler exception | Same exception | Not run |
-| annotations | Seven assertion failures | Same seven failures | 250 / 7 |
-| jvm | Runtime metamodel error | Same error | 0 / 0 before error |
+| default | Passed | Passed | 4,323 / 0 |
+| javaa | Passed | Passed | No counter; original inline assertion passed |
+| metamodel | Compile blocked | Same diagnostics | Not run |
+| annotations | Passed | Passed | 250 / 0 |
+| jvm | Runtime blocked | Same error | 0 / 0 before error |
 | resmod | Passed | Passed | 15 / 0 |
-| serialization | Compiler exception | Same exception | Not run |
-| Java suite | 19 passed, 0 failed | 19 passed, 0 failed | JUnit tests, not assertion counts |
+| serialization | Passed | Passed | 0 / 0; original four entry tests use builtin assertions |
+| Java suite | 19 passed | 19 passed | JUnit tests, not assertion counts |
 
-Totals are **265 counted Ceylon assertions / 7 failed assertions per runtime**,
-plus the successful Java interop entry and **19/19 JUnit tests**. This is partial
-execution, not a fully passing language suite. Shared gaps are retained:
+Totals: **4,588 counted Ceylon assertions / zero failed assertions per JAR**,
+plus successful javaa/serialization entries and **19/19 JUnit tests**.
+Metamodel and jvm remain blocked and are not counted as passed. This is still
+partial execution of the whole suite, not a fully passing language suite.
+Worker totals are **64.001s pinned / 61.097s candidate**; complete fresh
+JAR/model/ABI/suite command **2m37.116s**, including a **20.475s** JAR build.
+There are zero outcome differences and two retained text differences: the
+default entry prints the actual wall/monotonic clocks (only that line differs),
+and the jvm error has the concat trace artifact described below. No difference
+is hidden by log normalization. The final candidate SHA-256 is recorded in
+`jvm/build/language-suite/fenix-input.txt`.
 
-- default: four CODEGEN diagnostics in constructors.ceylon (277/292, anonymous
-  function definite return; 331/340, nothing to return from).
-- metamodel: JCErroneous cannot be printed as Java, position 28571, during
-  JavaSourceLowering.eraseReferenceCastChecks.
-- annotations: failed labels `module 1` through `module 6` and
-  `import.annotated<Doc>`. These exercise the already recorded missing module
-  import annotation carriers and synthetic checker imports in ordinary modules;
-  Task 15's runtime carrier policy remains deferred.
-- jvm: java.base/7 cannot resolve java.util.function.UnaryOperator while the
-  historical runtime metamodel loads JDK 25 APIs.
-- serialization: TypeParser.parseIterableAbbreviatedType sees a null unit during
-  frontend semantic analysis of serialization.ceylon, line 26.
+### Classification of the seven baseline failures
 
-There are **zero differing outcomes, assertions or failed-check labels**. The
-complete normalized diagnostics/trace comparison retains **one difference**:
-the pinned JVM error trace has a StringBuilder.append frame before
-Util.assertIsFailed; the Fenix-built trace does not. Bytecode evidence in
-`build/task14/{pinned,fenix}-Util-bytecode.txt` shows historical javac's explicit
-StringBuilder concatenation versus JDK 25's invokedynamic makeConcatWithConstants
-in that unchanged native method. The error type/message and all other trace
-lines match. This trace-only compiler artifact is listed, not hidden by the
-comparison. Generated detailed reports are
-`jvm/build/language-suite/{results.tsv,differences.tsv,outcome-differences.tsv}`
-and the per-group compile/run logs. The completed measurement took **1m30s**;
-the first correct SDK-plus-suite comparison took **2m24s** (seven SDK modules
-compiled in 54.755s summed worker time).
+All seven were Fenix compiler metadata bugs, and all now pass unchanged on
+both JARs. They are not upstream failures and require no exclusions.
 
-Use `-PlanguageComparison.jar=jvm/build/language/ceylon.language-1.3.4-SNAPSHOT.jar`
-with `:jvm:corpus` or `:cli:cliPrograms` for explicit candidate-runtime runs.
-These use separate `sdk-comparison`, `corpus-comparison` and
-`cli-programs-comparison` reports; pinned task defaults and must-pass
-expectations remain intact.
+| Failed label | Evidence / corrected cause |
+| --- | --- |
+| `module 1` | Extra checker-only dependencies made `m.dependencies.size` exceed two. Filtering them makes the expected size pass. |
+| `module 2` | The implicit language import preceded the explicit `check` import; descriptor order restores `check` at index zero. |
+| `module 3` | The same wrong dependency supplied the language version instead of `0.1`. |
+| `module 4` | The test looked for the `check` import's DocAnnotation on the wrong dependency. |
+| `import.annotated<Doc>` | Same wrong dependency; the legal `check` carrier already retained its annotation. |
+| `module 5` | Same wrong dependency, hiding its optional annotation. |
+| `module 6` | Same wrong dependency, hiding its deprecated annotation. |
 
-Two differential compiler/Java API cases are retained for investigation:
+The intermediate run after filtering alone had **250 / 6**; preserving explicit
+import order produced **250 / 0**. Final run logs are direct behavioral evidence.
+The earlier suggestion that these seven labels were caused by omitted illegal
+Java field names was incorrect: `check` is a legal carrier and is present.
+The independent limitation on carriers containing ':' or '-' still applies.
 
-- `expression/ExpressionTests/testErsErasureCasting`: pinned javac rejects an
-  Object result where Callable is required; candidate compilation passes. The
-  generated `ec_callableWithBonds` helper is raw against the pin and retains its
-  Result/FirstArgs/SecondArgs parameters and nested Callable return against the
-  candidate.
-- `issues/IssuesTests_1000_1499/testBug1154`: pinned javac rejects Rest as outside
-  Tuple's bound; candidate compilation passes. The generated bound is raw
-  Sequential against the pin and Sequential<? extends Element> against the
-  candidate.
+### Remaining metamodel compilation boundary
 
-The snapshots in each report's `stage-0/generated-java` expose the differences.
-`JavaGenericLowering` erases a generic method when a bound owner is conflicting,
-and erases a type application when its bound is conflicting/invalid. The
-candidate's adapted ancestry permits useful generic declarations here. These
-are compile-only manifest cases, not differing runtime results. They stay
-listed as differential Java API/compiler quality items; no upstream-bug or
-artifact exclusion is claimed. Ceylon-model equality remains zero.
+The known-component receiver fix advances metamodel to mixed javac. Its final
+four errors per JAR are three forward references in annotations on local getter
+classes and one incompatible inherited generic interface in bug711.
 
-### Final consumer measurements
+`Locals_OuterLocalClass.java` contains the cycle
+`@Attribute(setterClass=localAttribute$setter$_.class)` on a local getter,
+and `@Setter(getterClass=localAttribute$getter$_.class)` on the subsequent local
+setter. Neither declaration order can make both class literals legal Java.
+`locals_metamodelEquality_` has two equivalent forward references. Both links
+are consumed by the pinned runtime/model; dropping them would change metamodel
+behavior. `AttributeDefinitionBuilder.buildWithWrapperClass` emits both links,
+and the original `metamodel/locals.ceylon` tests assert the getter/setter
+containers and variable flag. No annotation was dropped or repaired after javac.
 
-| Measurement | Pinned | Fenix-built |
-| --- | --- | --- |
-| Corpus pass / total | 1,840 / 2,050 | 1,842 / 2,050 |
-| Corpus compiled / ran | 1,821 / 234 | 1,823 / 234 |
-| Locked corpus expectations | All 1,837 pass | All 1,837 pass |
-| Corpus runner time | 13m14.939s | 10m57.563s |
-| Corpus wall time | 14m20.851s, includes SDK rebuild | 10m58.596s, SDK up-to-date |
-| Selected SDK modules compiled | 7 / 7 | 7 / 7 |
-| SDK summed worker compilation | 64.494s | 55.816s |
-| CLI programs | 125 / 125 | 125 / 125 |
-| CLI runner time | 4m52.509s | 5m09.671s |
-| CLI wall time | 4m53.758s | 5m11.809s |
+The post-javac correctness decision and source-only alternative are recorded in
+STATUS.md. Implementation stopped at that boundary as requested. The separate
+bug711 error is a compiler projection gap for a method-local class implementing
+two specialized subinterfaces; it remains a compiler bug, not an upstream
+exclusion. Neither blocked group's assertions are included in the pass total.
 
-The outcome/cause comparison covers every one of the 2,050 corpus records and
-has exactly the two compile-only differences listed above, no runtime outcome
-changes or locked regressions. The shared scope improvement also makes Bug2056
-and KlsInlineObject pass against both JARs (pinned total 1,838 → 1,840). No corpus
-or CLI oracle/expectation was changed. Remaining corpus failures are 210 pinned
-and 208 candidate; these are measured gaps, not green cases.
-All 125 CLI outcome/cause records match, as do all seven SDK compile outcomes.
+### Exact runtime blocker and explicit-classpath design
 
-Final `test --offline` is green: **836 reported tests**, zero failed/skipped,
-**6m18.665s**; 516 JVM and 142 CLI tests reran, 178 unchanged frontend tests were
-up-to-date. It precedes the final pinned corpus and CLI validations sequentially.
-Both final validations are green, including every locked corpus case and all
-125 CLI programs. The earlier Bug6840 regression was fixed before these runs;
-its failure and correction remain recorded above rather than discarded.
-The final language-suite workers total **42.853s pinned / 42.369s candidate**;
-the complete JAR build, model/ABI comparison and language-suite command took
-**1m56.883s**, including a **20.679s** language build. Its Ceylon model is still
-zero differences, raw ABI 1,925, name-aligned diagnostic 983. Input snapshots
-remain byte-identical; no additional native or Ceylon source adaptation was made.
+The jvm entry calls `bug200`, fails its reified ArrayList check, and enters
+`Util.assertIsFailed`. Rendering the failed type causes runtime reflection over
+JDK 25 ArrayList members, which include `replaceAll(UnaryOperator<E>)`.
+The pinned model JAR's `JDKUtils` recognizes only version strings for JDKs 8/9;
+`25` falls into its JDK7 branch. Its JDK7 package inventory omits
+`java.util.function`, and resolution fails for UnaryOperator in java.base/7.
+Both language JARs use the same pinned common/model, hence the identical error.
+This is not fixed by registering the application module again. The underlying
+ArrayList assertion remains unclassified while the error-reporting path is
+blocked; do not claim the whole jvm entry passes.
 
-Reproduce the two runtime measurements with the commands above. The full final
-normal checks are `test --offline`, `:jvm:corpus --offline`, then
-`:cli:cliPrograms --offline`. Logs, times, every corpus/CLI/SDK differential row
-and final model/ABI reports are under `build/task14`; per-runtime suite reports
-are under `jvm/build/language-suite`. The selected Fenix-built JAR SHA-256 is
-`33b3d43ca549ed0a4c26efba55c1b4dbfa0f09b503bc439328e4e3cea1774a9e`.
+Evidence: original `model/.../cmr/JDKUtils.java` static initializer;
+`RuntimeModelLoader.findModuleForClass`, which uses its package map/version;
+`test/jvm/bug200.ceylon`; and both final `jvm/run.log` traces. The
+binary probe `build/task14/RuntimeVersionProbe.java` records JDK7, a null package
+mapping and an actually present UnaryOperator in `runtime-jdk-evidence.txt`.
+The trace-only
+StringBuilder frame difference remains the historical javac versus JDK 25
+invokedynamic string-concatenation artifact in unchanged native Util code.
+
+Legacy `Main.setup` resets the runtime module manager, registers language,
+common/model and application, then `registerInMetamodel` follows dependencies
+and skips platform modules. An explicit-classpath equivalent needs a local,
+validated identity-to-path graph, actual dependency edges, one shared runtime
+classloader, and `Metamodel.loadModule(name,version,ArtifactResult,loader)`.
+Registration supplies module availability, archive/package inventory and the
+classloader; it does not download anything. The test-only adapter's empty Java
+dependency lists are insufficient for a general launcher. Ceylon edges come
+from descriptors; Java edges/identities must be explicit inputs. Missing required
+inputs fail; absent optional inputs stay absent. Class directories need a local
+inventory adapter as well as JAR support. Conflicting identities must be rejected.
+
+STATUS.md keeps the design options: an opt-in CLI launcher or a reusable explicit
+embedding API (with optional later CLI integration). JDK 25 runtime package
+mapping needs a separate compatible common/model adaptation before this jvm group
+can provide useful results. No registration implementation, property spoofing,
+runtime JAR change, repository lookup or resolver was added.
+
+### ErasureCasting and Bug1154 differential compilation
+
+The candidate is correct in both cases. Its generated useful generic declarations
+match the original `.src` expectations: nested Callable return and
+FirstArgs/SecondArgs bounds for `ec_callableWithBonds`, and
+`Rest extends Sequential<? extends Element>` for Bug1154. They remain compile-only
+corpus cases; no runtime difference is claimed.
+
+These are **not a pinned-binary shortcut** in Fenix. Stock javac's public model
+finds two incompatible inherited instantiations of `Ranged` through the pinned
+Sequential hierarchy:
+
+- `Ranged<Integer,Element,Sequential<? extends Element>>`
+- `Ranged<Integer,Element,List<? extends Element>>`
+
+The structural `JavaGenericLowering.conflicting` check therefore erases the
+helper signature against the pin. Its `$call$()` result becomes Object, producing
+the Callable assignment error. The same conflict erases Bug1154's Sequential
+bound, which then cannot satisfy Tuple's parameterized Rest bound. The legacy
+fork bypassed these Java compatibility checks. The candidate's adapted ancestry
+has no such conflict and keeps the original parameterized declarations.
+
+Evidence is reproduced with `build/task14/GenericAncestry.java` and its
+`{pinned,candidate}-generic-conflicts.txt` outputs: pinned Sequential has the
+conflict above (Empty has three Ranged paths); candidate has none. The previous
+full corpus snapshots contain both generated signatures and diagnostics under
+`jvm/build/{corpus,corpus-comparison}/cases/.../stage-0/generated-java`.
+The original ErasureCasting.src and Bug1154.src are independent expected-output
+evidence for the candidate's generic signatures.
+
+### Verification and retained consumer baseline
+
+The fresh follow-up language build still has **zero model differences**:
+5,898 declarations / 61,252 properties on each side, 81 existing explicit unknown
+properties each. The headline **name-matched JarAbi is 983**; raw 1,925 includes
+local/anonymous class renaming and stays available as diagnostic accounting.
+
+The earlier complete consumer comparison remains 1,840/2,050 pinned versus
+1,842/2,050 candidate corpus passes, 1,821/1,823 compiled, 234 runs each,
+all 1,837 locked cases green; SDK 7/7 and CLI 125/125 on both. This follow-up
+reruns the requested pinned checks sequentially; current results/times are in
+STATUS.md. Its first full corpus run caught two regressions: visiting the whole
+constructor restored the outer throw mask (CtorThrow), and a temporary eager
+missing-type diagnostic rejected a speculative package-primary type (Bug1824).
+Constructor-block analysis now retains its result with bare returns allowed,
+and the speculative sentinel behavior is preserved. Both locked cases pass the
+focused and full reruns; the initial failing report remains in
+`build/task14/followup-corpus-before-fixes.*`. Candidate corpus/CLI are not silently reported as rerun. The final pinned
+corpus is **1,845/2,050** (+5), **1,827 compiled / 236 ran**, all **1,837 locked**
+green, **205** remaining failures; **11m58.223s** wall / **11m57.155s** runner.
+Five formerly failing cases now pass: OprOptim, Bug261, Bug2348, Bug5866 and
+Bug6358. CtorReturn was already an expectation pass and now also compiles.
+No must-pass expectation was relaxed. Final pinned `test` reports **841** tests, zero
+failed/skipped (**521 JVM + 142 CLI rerun; 178 frontend up-to-date**),
+**6m10.797s**. It was followed sequentially by the full corpus above and
+`:cli:cliPrograms`: **125/125**, **4m59.376s** wall / **4m58.271s** runner.
+These are the final green runs after the two regressions were fixed.
+
+Reproduce the full comparison with `:jvm:languageJar :jvm:compareModel
+:jvm:auditLanguageAbi :jvm:languageSuite --offline`, supplying the explicit
+before/after model paths and report paths. `-PlanguageSuite.groups=...` supports
+focused debugging; the final comparison omits it and covers every original group.
+Suite reports: `jvm/build/language-suite/{results.tsv,outcome-differences.tsv,
+differences.tsv}` and per-group diagnostics/run logs. Follow-up JAR/model/ABI,
+compiler iterations and final checks/times: `build/task14/followup-*`.
