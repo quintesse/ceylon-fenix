@@ -16,11 +16,6 @@ import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 
 /** Authenticated classfile metadata and snapshot of a supported language runtime. */
 final class LanguageRuntime {
-    static final String UPSTREAM_LANGUAGE_SHA = "7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250";
-    static final String UPSTREAM_COMMON_SHA = "8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4";
-    static final String UPSTREAM_MODEL_SHA = "a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab";
-    private static final int UPSTREAM_ARCHIVE_SIZE = 1_879_329;
-
     private final byte[] archive;
     private final Set<String> classEntries;
     Map<String, byte[]> modelClasses() throws IOException {
@@ -42,11 +37,6 @@ final class LanguageRuntime {
             var path = supplied.toRealPath();
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                 throw invalid(supplied, "expected a regular .jar");
-            if (Files.size(path) == UPSTREAM_ARCHIVE_SIZE) try (var stream = Files.newInputStream(path)) {
-                var bytes = stream.readNBytes(UPSTREAM_ARCHIVE_SIZE + 1);
-                if (digest(bytes).equals(UPSTREAM_LANGUAGE_SHA))
-                    return prepareUpstream(bytes, dependencies, supplied);
-            }
             byte[] built = Files.readAllBytes(path);
             if (verifyBuiltInventory(built)) return prepareUpstream(built, dependencies, supplied);
             // Optional explicit comparison baseline.
@@ -96,15 +86,13 @@ final class LanguageRuntime {
         OutputPublication.packageClasses(entries, jar);
     }
 
-    // Whole-archive pins for the reviewed upstream bootstrap build at 060c4faecb.
+    // Support inputs remain explicit; no bootstrap binary is required.
     private static LanguageRuntime prepareUpstream(byte[] archive,
             PreparedJavaDependencies dependencies, Path supplied) throws IOException {
-        var expected = new HashSet<>(Set.of(UPSTREAM_COMMON_SHA, UPSTREAM_MODEL_SHA));
-        for (var dependency : dependencies.classPath())
-            if (Files.isRegularFile(dependency))
-                expected.remove(digest(Files.readAllBytes(dependency)));
-        if (!expected.isEmpty())
-            throw invalid(supplied, "upstream bootstrap requires its matching common and model JARs as explicit Java dependencies");
+        var required = new HashSet<>(Set.of("org.eclipse.ceylon.common.Backend", "org.eclipse.ceylon.model.loader.AbstractModelLoader"));
+        required.removeAll(dependencies.binaryNames());
+        if (!required.isEmpty())
+            throw invalid(supplied, "runtime requires common and model JARs as explicit Java dependencies");
         var owners = new HashSet<String>();
         // Index the same bytes that were verified, independent of subsequent path changes.
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {

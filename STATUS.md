@@ -6,9 +6,8 @@ Updated: 2026-12-06 · Branch: `main`
 
 Task 14 is complete: both language JARs have identical suite outcomes
 (4,588 assertions / 0 failures, 19/19 JUnit tests; blocked groups remain blocked).
-Task 15a is complete: consumer tasks build/stage the Fenix language runtime.
-Next: build common/model from source, then local getter/setter discovery,
-proposals and documentation.
+Task 15a/b are complete: consumers build/stage all three runtime JARs from
+Fenix sources. Next: local getter/setter discovery, proposals and documentation.
 
 ## Numbers
 
@@ -87,6 +86,8 @@ Evidence and commands: docs/design/language-bootstrap.md. Latest suite reports:
 `build/task14`.
 
 ## Recent
+
+- 2026-12-06: Task 15b builds common/model from copied sources; no pinned default inputs remain. JDK packages/exports use system descriptors at runtime and public javac model at compile time. Support build 7s; launch tests 50s; platform tests/JVM probe 37s. JVM now exposes bug200 ArrayList assertion (not a pass).
 
 - 2026-12-06: Task 15a switches consumer defaults and language suite to built language; focused launch/ABI/CLI tests green (39s, bootstrap 28.246s); common/model remain pinned until step b.
 

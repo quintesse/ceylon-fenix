@@ -1,6 +1,5 @@
 package org.eclipse.ceylon.compiler.typechecker.semantic;
 
-import java.lang.module.ModuleFinder;
 import java.util.*;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.typechecker.analyzer.*;
@@ -29,8 +28,8 @@ final class SourceModules {
                 String canonical = JdkModules.canonicalName(ModelUtil.formatPath(name), version);
                 // One running-JDK model backs every supported historical JDK import.
                 // The descriptor AST retains its original version for emitted metadata.
-                if (JdkModules.supportedVersion(version) && ModuleFinder.ofSystem().find(canonical).isPresent())
-                    version = Integer.toString(Runtime.version().feature());
+                if (JdkModules.supportedVersion(version) && JdkModules.platform().containsKey(canonical))
+                    version = "25";
                 return super.getOrCreateModule(List.of(canonical.split("\\.")), version);
             }
             @Override protected Module createModule(List<String> name, String version) {
@@ -83,15 +82,22 @@ final class SourceModules {
 
     void validateImports() {
         // The running JDK is an explicit platform input, never a repository artifact.
-        var platform = ModuleFinder.ofSystem();
+        var platform = JdkModules.platform();
         for (var entry : links.dependencies().entrySet()) {
             var dependency = entry.getKey();
             Module target = dependency.getModule();
-            if (JdkModules.supportedVersion(target.getVersion()) && platform.find(target.getNameAsString()).isPresent()) {
+            if (JdkModules.supportedVersion(target.getVersion()) && platform.containsKey(target.getNameAsString())) {
                 target.setAvailable(true); target.setNativeBackends(Backend.Java.asSet());
             }
             if (!target.isAvailable() && ModelUtil.isForBackend(dependency.getNativeBackends(), Backend.Java))
-                for (var node : entry.getValue()) node.addError("unavailable module: " + target.getNameAsString(), 7000);
+                for (var node : entry.getValue()) {
+                    // Fenix: a removed platform alias is not silently resolved remotely.
+                    String requested = node.getImportPath() == null ? target.getNameAsString()
+                            : ModelUtil.formatPath(node.getImportPath().getIdentifiers().stream().map(id -> id.getText()).toList());
+                    boolean removedAlias = !JdkModules.canonicalName(requested, target.getVersion()).equals(requested);
+                    node.addError((removedAlias ? "module not available in this JDK: " : "unavailable module: ")
+                            + target.getNameAsString(), 7000);
+                }
         }
     }
 }
