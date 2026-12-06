@@ -1874,3 +1874,18 @@ structure/StructureTests/testKlsSerializableCycle
 interop/InteropTests/testIopArrays
 interop/InteropTests/testIopArraysNoOpt
 interop/InteropTests/testIopFields
+
+# Task 16 passing cases locked after review.
+annotations/AnnotationsTests/testLocalClass
+annotations/AnnotationsTests/testUnionTypeInfo
+expression/ExpressionTests/testErsErasureCasting
+expression/ExpressionTests/testOprOptim
+issues/IssuesTests_0000_0499/testBug261
+issues/IssuesTests_1000_1499/testBug1154
+issues/IssuesTests_1500_1999/testBug1589
+issues/IssuesTests_2000_2499/testBug2056
+issues/IssuesTests_2000_2499/testBug2348
+issues/IssuesTests_5500_5999/testBug5866
+issues/IssuesTests_6000_6499/testBug6358
+issues/IssuesTests_7000_7499/bug7090
+structure/StructureTests/testKlsInlineObject
