@@ -17,10 +17,12 @@ class ModelAbiTest {
             return result;
         }
     }
-    @Test void pinnedAgainstItselfHasZeroDifferencesWithoutSourceLanguageModels() throws Exception {
+    @Test void builtRuntimeAgainstItselfHasZeroDifferencesWithoutSourceLanguageModels() throws Exception {
         var before = load(RuntimeTestInputs.language());
         assertTrue(before.owners().size() > 5000);
-        assertEquals(936, before.coverage().size());
+        try (var jar = new JarFile(RuntimeTestInputs.language().toFile())) {
+            assertEquals(jar.stream().filter(e -> e.getName().endsWith(".class")).count(), before.coverage().size());
+        }
         assertTrue(before.properties().keySet().stream().anyMatch(k -> k.endsWith("non-erased-bounds")));
         assertTrue(ModelAbi.compare(before, load(RuntimeTestInputs.language())).isEmpty());
     }

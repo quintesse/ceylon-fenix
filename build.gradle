@@ -35,11 +35,13 @@ subprojects {
 configure([project(':jvm'), project(':cli')]) {
     tasks.withType(Test).configureEach {
         dependsOn ':jvm:runtime'
+        inputs.dir(rootProject.file('jvm/build/runtime/lib'))
         environment 'FENIX_RUNTIME_LIB', rootProject.file('jvm/build/runtime/lib').absolutePath
     }
     tasks.withType(JavaExec).configureEach {
         if (name in ['languageSuite', 'sdkModules', 'corpus']) {
             dependsOn ':jvm:runtime'
+            inputs.dir(rootProject.file('jvm/build/runtime/lib'))
             environment 'FENIX_RUNTIME_LIB', rootProject.file('jvm/build/runtime/lib').absolutePath
         }
     }

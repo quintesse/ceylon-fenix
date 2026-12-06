@@ -82,5 +82,6 @@ tasks.register('cliPrograms', JavaExec) {
 tasks.named('prepareCompiler') { dependsOn ':jvm:runtime' }
 tasks.named('cliPrograms') {
     dependsOn ':jvm:runtime'
+    inputs.dir(rootProject.file('jvm/build/runtime/lib'))
     environment 'FENIX_RUNTIME_LIB', rootProject.file('jvm/build/runtime/lib').absolutePath
 }

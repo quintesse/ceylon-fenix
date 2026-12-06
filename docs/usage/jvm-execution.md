@@ -3,7 +3,7 @@
 Ceylon Fenix compiles explicit Ceylon source batches to readable Java, then uses
 JDK 25's stock Java compiler in process to produce ordinary class directories or
 JARs. The backend ports the historical Ceylon JVM code generator and links its
-calling convention against the pinned 1.3.4 runtime. Applications need those
+1.3.4 calling convention against the source-built runtime. Applications need those
 runtime JARs when they run; the compiler itself is not a runtime dependency.
 
 ## Runtime inputs
@@ -14,21 +14,18 @@ The commands below are verified with PowerShell on Windows, from the project
 root. On Unix use `./gradlew` and `:` between classpath entries; that platform
 has not been verified here.
 
-Supply the three exact bootstrap archives. Set `FENIX_BOOTSTRAP_LIB` to their
-directory, or use the Windows cache directory shown below. The compiler verifies
-the language archive and its matching common/model inputs by SHA-256. A freshly
-rebuilt archive with different metadata does not satisfy the pins.
-
-| Archive | SHA-256 |
-| --- | --- |
-| `ceylon.language-1.3.4-SNAPSHOT.jar` | `7d9a2696b289ff7879a5d179691a4f695c0ab65288e653a759af7152dc813250` |
-| `org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar` | `8565409901a5be7cf1bd8f47bf368ba380287b25b09070e830dd128a86aea9a4` |
-| `org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar` | `a14332e745cfe1b655f1e9c366fea8a7cea750e380093b0848b3d2785e564aab` |
+`:cli:prepareCompiler` builds the compiler and all three runtime JARs from
+Fenix's copied sources. Runtime outputs are under `jvm/build/runtime/lib`:
+`ceylon.language-1.3.4-SNAPSHOT.jar`, `org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar`
+and `org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar`. The dedicated `:jvm:runtime`
+task builds only the compiler prerequisites and runtime. `assemble` also builds it.
+The language archive carries an output SHA-256 inventory to detect accidental
+entry substitution; this is an integrity check, not an external authenticity pin.
+No historical binary or `FENIX_BOOTSTRAP_LIB` cache is used in the default build.
 
 ```powershell
 .\gradlew.bat :cli:prepareCompiler --offline
-$lib = $env:FENIX_BOOTSTRAP_LIB
-if (!$lib) { $lib = Join-Path $env:LOCALAPPDATA 'ceylon-fenix/bootstrap/060c4faecb/lib' }
+$lib = (Resolve-Path 'jvm/build/runtime/lib').Path
 $language = Join-Path $lib 'ceylon.language-1.3.4-SNAPSHOT.jar'
 $common = Join-Path $lib 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
 $model = Join-Path $lib 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
@@ -160,7 +157,7 @@ Build the copied 1.3.4 SDK sources as ordinary local JARs:
 This compiles `ceylon.collection`, `ceylon.buffer`, `ceylon.file`, `ceylon.io`,
 `ceylon.math`, `ceylon.numeric` and `ceylon.interop.java`, in dependency order.
 The sources are under `jvm/src/test/resources/sdk-source`; normal builds never
-read an SDK checkout. The task uses the pinned runtime and the running JDK,
+read an SDK checkout. The task uses the source-built runtime and javac’s JDK 25 platform model,
 including stock javac for interop.java's Java helpers. It runs no SDK test suites.
 
 Outputs are `jvm/build/sdk/<module>/<module>.jar`. Pass the required JARs and

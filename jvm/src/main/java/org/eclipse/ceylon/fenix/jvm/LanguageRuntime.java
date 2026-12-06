@@ -14,7 +14,7 @@ import java.util.TreeMap;
 import org.eclipse.ceylon.fenix.interop.DependencyInputException;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 
-/** Authenticated classfile metadata and snapshot of a supported language runtime. */
+/** Integrity-checked classfile metadata and snapshot of a built language runtime. */
 final class LanguageRuntime {
     private final byte[] archive;
     private final Set<String> classEntries;
@@ -38,12 +38,12 @@ final class LanguageRuntime {
             if (!Files.isRegularFile(path) || !path.toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
                 throw invalid(supplied, "expected a regular .jar");
             byte[] built = Files.readAllBytes(path);
-            if (verifyBuiltInventory(built)) return prepareUpstream(built, dependencies, supplied);
+            if (verifyBuiltInventory(built)) return prepareRuntime(built, dependencies, supplied);
             // Optional explicit comparison baseline.
             String comparison = System.getProperty("fenix.language.comparison.sha256");
             if (comparison != null && comparison.matches("[0-9a-f]{64}")) {
                 byte[] bytes = Files.readAllBytes(path);
-                if (digest(bytes).equals(comparison)) return prepareUpstream(bytes, dependencies, supplied);
+                if (digest(bytes).equals(comparison)) return prepareRuntime(bytes, dependencies, supplied);
             }
             throw invalid(supplied, "archive fingerprint mismatch: expected a Fenix-built language JAR");
         } catch (DependencyInputException e) {
@@ -87,7 +87,7 @@ final class LanguageRuntime {
     }
 
     // Support inputs remain explicit; no bootstrap binary is required.
-    private static LanguageRuntime prepareUpstream(byte[] archive,
+    private static LanguageRuntime prepareRuntime(byte[] archive,
             PreparedJavaDependencies dependencies, Path supplied) throws IOException {
         var required = new HashSet<>(Set.of("org.eclipse.ceylon.common.Backend", "org.eclipse.ceylon.model.loader.AbstractModelLoader"));
         required.removeAll(dependencies.binaryNames());

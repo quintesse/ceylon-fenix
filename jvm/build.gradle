@@ -23,6 +23,8 @@ tasks.register('languageSuite', JavaExec) {
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageSuite'
     maxHeapSize = '256m'
     systemProperty 'fenix.languageSuite.javaInputs', layout.buildDirectory.file('language-suite/java-inputs.txt').get().asFile.absolutePath
+    if (providers.gradleProperty('languageSuite.baselineSupport').isPresent())
+        systemProperty 'fenix.languageSuite.baselineSupport', rootProject.file(providers.gradleProperty('languageSuite.baselineSupport').get()).absolutePath
     if (providers.gradleProperty('languageSuite.baseline').isPresent())
         systemProperty 'fenix.languageSuite.baseline', rootProject.file(providers.gradleProperty('languageSuite.baseline').get()).absolutePath
     if (providers.gradleProperty('languageSuite.groups').isPresent())
@@ -246,3 +248,5 @@ tasks.register('runtime', Sync) {
     from(layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar'))
     from(project(':model').layout.buildDirectory.dir('runtime/lib'))
 }
+
+tasks.named('assemble') { dependsOn 'runtime' }

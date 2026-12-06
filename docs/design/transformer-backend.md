@@ -1,7 +1,7 @@
 # Transformer backend: porting `compiler-java` to Java source output
 
 Status: adopted 2026-12-03; Phase 2 completed 2026-12-04; Phase 4 bootstrap
-investigated 2026-12-05. The transformer is the sole JVM backend on `main`.
+completed 2026-12-06. The transformer is the sole JVM backend on `main`.
 
 ## Why
 
@@ -110,24 +110,32 @@ acceptance suite with `:cli:cliPrograms --offline`; failures fail the task.
 
 ## Language bootstrap
 
-Task 12 (2026-12-05): the legacy language build selects **205 Ceylon files**
-(230 minus 25 native swaps) and all **163 runtime Java files**. The 200 currently
-typechecked language sources and eight other bundled Ceylon resources match the
-runtime-source revision `060c4faecbcf0f334565832354683b4bb1d31e2c` byte-for-byte.
+Tasks 12–14 built and compared the language module from **230 original Ceylon
+files** (205 emitted after 25 native swaps) and **163 native Java files**. The
+original `.ceylon` sources and language tests remain byte-identical to revision
+`060c4faecbcf0f334565832354683b4bb1d31e2c`. Task 14 is complete: both language
+JARs gave 4,588 assertions / 0 failures plus 19/19 JUnit tests, with identical
+blocked groups and matching consumer suites.
 
-[Bootstrap inventory and ABI reference](language-bootstrap.md) records the full
-swap list, compiler options, every bootstrap flag branch and its Fenix equivalent,
-and the JDK 25 survey. Task 13 now checks all 230 original language files using
-source/native models and emits the selected 205-file batch with bootstrap
-annotation models. A fresh stock-javac invocation receives generated and native
-Java together, but is blocked on mixed-source generic compatibility. Eight
-Generated imports have been adapted; no reflective-access change has been needed.
-The dedicated build task does not switch ordinary consumers from the pinned JAR.
+Task 15 makes the source-built language/common/model JARs the default. Run
+`:jvm:runtime` or `:cli:prepareCompiler`; all consumer suites build them as
+prerequisites. Outputs are under `jvm/build/runtime/lib`. Common/model use
+separate source sets in `model`, preserving their complete runtime interfaces
+without putting the reflection implementation on the compiler's classpath.
+Runtime JDK facts come from system/boot module descriptors; compiler facts come
+from stock javac's public `javax.lang.model` API for its `--release 25` target.
+Only the legacy pre-9 module aliases remain fixed.
 
-The JDK 25 ClassFile-based `:jvm:compareAbi` tool compares class/member descriptors,
-signatures, flags and Ceylon metadata without loading classes. The pinned language
-JAR versus itself has **936 classes, 37,107 properties per side, zero differences**.
-The reference documents its command, reports, comparison scope and sanity timings.
+Local setter wrappers keep their Java-expressible getter class literal. The
+native runtime model loader recovers the inverse link from the actual nest's
+`@Setter` back-references. The unchanged original local metamodel checks pass.
+The post-javac step still changes only debug/synthetic metadata. Module-import
+carriers and Float.min behavior changes remain proposals in STATUS.md.
+
+[Bootstrap evidence and comparison tools](language-bootstrap.md) record the
+ABI/model inventories and historical measurements. Pinned JARs are used only
+when explicitly selected for a comparison; no build reads the sibling checkout.
+Runtime module registration is follow-up work following [dependencies.md](dependencies.md).
 
 ## Risks
 
@@ -149,18 +157,18 @@ public static void main(String[] args) {
     example.run_.run();
 }
 ```
-Launch `example.run_` with application classes plus the pinned 1.3.4 language,
+Launch `example.run_` with application classes plus the source-built 1.3.4 language,
 common and model JARs on the classpath. No repository or module launcher is needed
 for Task 4's four programs. `HistoricalRuntimeLaunchTest` compiles the hand-written
 `jvm/src/test/resources/runtime-launch/run_.java` with stock in-process javac and
-runs fresh JVMs with exactly that classpath, checking all three SHA-256 pins,
+runs fresh JVMs with exactly that classpath, checking the built archive inventory,
 hello-world output and `process.arguments` (empty and one argument).
 
 Legacy paths below are relative to `../ceylon-eclipse`.
 Evidence: legacy `codegen/ClassTransformer.makeMainForFunction/makeMainMethod`
 (also retained in Fenix, lines 5882–5916) and legacy test
 `misc/helloworld/helloworld.src` emit precisely storeArgs + the entry call.
-Fenix `LanguageRuntime.prepare` authenticates and stages binaries. Generated
+Fenix `LanguageRuntime.prepare` checks output integrity and stages binaries. Generated
 owner calls follow the historical ABI directly; neither step initializes modules.
 Legacy `language/runtime/.../java/Util.java:69,1024` preloads rethrow_ and stores
 args; it does not register modules. TypeDescriptor.klass:1190 constructs descriptors;

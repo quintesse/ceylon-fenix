@@ -5,7 +5,7 @@ import java.nio.file.*;
 import java.util.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 
-/** Explicit bootstrap entry point; never used by ordinary consumers. */
+/** Source bootstrap entry point used by the runtime build. */
 public final class LanguageJar {
     private LanguageJar() {}
 

@@ -78,7 +78,7 @@ public final class CeylonJvmCompiler {
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         sources = bootstrap == null ? CeylonTypechecker.validateSources(sources) : List.copyOf(sources);
         var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
-        if (bootstrap == null && options.languageRuntime() == null) throw new IllegalArgumentException("Supply the pinned language runtime");
+        if (bootstrap == null && options.languageRuntime() == null) throw new IllegalArgumentException("Supply the built language runtime");
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
         var runtime = bootstrap == null ? LanguageRuntime.prepare(options.languageRuntime(), dependencies) : null;

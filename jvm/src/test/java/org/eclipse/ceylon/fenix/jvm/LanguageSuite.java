@@ -16,7 +16,12 @@ public final class LanguageSuite {
     static final Path INPUT=Path.of("src/test/resources/language-suite").toAbsolutePath();
     static final Path OUTPUT=Path.of("build/language-suite").toAbsolutePath();
     static final List<String> GROUPS=List.of("default","javaa","metamodel","annotations","jvm","resmod","serialization","junit");
-    static List<Path> support() { return RuntimeTestInputs.classPath(List.of()).subList(1,3); }
+    static List<Path> support() {
+        String baseline = System.getProperty("fenix.languageSuite.baselineSupport");
+        if (baseline == null) return RuntimeTestInputs.classPath(List.of()).subList(1,3);
+        return List.of(Path.of(baseline, "org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"),
+                Path.of(baseline, "org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));
+    }
     static List<Path> javaInputs() throws Exception {
         return Files.readAllLines(Path.of(System.getProperty("fenix.languageSuite.javaInputs"))).stream().map(Path::of).toList();
     }
@@ -149,6 +154,8 @@ public final class LanguageSuite {
                 var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(),"-Xmx2g",
                         "-Dfenix.languageSuite.javaInputs="+System.getProperty("fenix.languageSuite.javaInputs"),"-cp",System.getProperty("java.class.path"),
                         LanguageSuite.class.getName(),"--worker",variant,group,language.toString()));
+                if (variant.equals("pinned") && System.getProperty("fenix.languageSuite.baselineSupport") != null)
+                    command.add(1, "-Dfenix.languageSuite.baselineSupport=" + System.getProperty("fenix.languageSuite.baselineSupport"));
                 var process=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(root.resolve("compile.log").toFile()).start();
                 if(!process.waitFor(300,TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
                 var result=new Properties();Path file=root.resolve("result.properties");if(Files.exists(file))try(var in=Files.newInputStream(file)){result.load(in);}
@@ -171,5 +178,14 @@ public final class LanguageSuite {
         Files.write(OUTPUT.resolve("outcome-differences.tsv"),outcomeDifferences);
         Files.writeString(OUTPUT.resolve("summary.txt"),"Language suite groups: "+groups.size()+" per runtime; differing outcomes: "+outcomeDifferences.size()+"; differing diagnostics/traces: "+differences.size()+"\n");
         System.out.println("Differing groups: "+differences.size());
+        var failed = new ArrayList<String>();
+        for (String line : rows.subList(1, rows.size())) {
+            String[] fields = line.split("\t", -1);
+            // These groups passed before the switch; blocked groups remain reported,
+            // and may advance to passing without changing a rejection expectation.
+            if (fields[0].equals("fenix") && !Set.of("metamodel", "jvm").contains(fields[1])
+                    && !fields[2].equals("passed")) failed.add(fields[1] + ": " + fields[2]);
+        }
+        if (!failed.isEmpty()) throw new AssertionError("Language suite regressions: " + failed);
     }
 }

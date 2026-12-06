@@ -1,14 +1,13 @@
-# Use the historical JVM language runtime
+# Use the Fenix-built JVM language runtime
 
-Fenix compiles your application and library source code. The resulting classes
-link to the historical Ceylon language, common and model JARs. Provision those
-three pinned local inputs for the compiler options and JVM classpath.
-[Provision and run](jvm-execution.md#runtime-inputs)
+The build compiles the language, common and model sources into three runtime
+JARs. Supply those local outputs explicitly to compiler options and the JVM
+classpath. [Build and run](jvm-execution.md#runtime-inputs)
 
-The historical JARs supply boxed numeric values, numeric protocol defaults,
-Array operations and language errors. Fenix's compiler distribution contains
-the compiler and its source-checking bootstrap. Compiled application and
-source-library JARs contain the caller's code.
+The runtime provides boxed numeric values, numeric protocol defaults, Array
+operations and language errors using the historical 1.3.4 calling convention.
+The compiler distribution contains the compiler and its source-checking
+bootstrap; application and source-library JARs contain the caller's code.
 
 ## Compile independent Callable libraries
 

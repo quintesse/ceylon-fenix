@@ -1,22 +1,67 @@
 # Language bootstrap and ABI comparison
 
-Bootstrap investigation completed 2026-12-05; Task 13 is in progress.
+Tasks 12–14 are complete. Task 15 switches all defaults to the built runtime.
+The checkpoint sections below are historical evidence; current build behavior follows.
 All legacy paths below refer to revision `060c4faecbcf0f334565832354683b4bb1d31e2c`.
 The sibling checkout was inspected manually; no build task reads it.
 
-**Task 13 build entry point.** `:jvm:languageJar --offline` reads the copied
-`jvm/src/language/{src,runtime}` trees and `native-swaps.txt`, with common/model
-from `FENIX_BOOTSTRAP_LIB` (the same default provisioned directory as consumers).
-It checks all 230 original Ceylon declarations, including the native signatures,
-and emits only the 205 selected files. Native support mirrors use public javac
-Elements/Types without pinned language owners. Bootstrap source companions and
-compact annotation models replace binary-consumer shortcuts. Generated and native
-Java enter one fresh in-process stock-javac invocation; the prospective output is
-`jvm/build/language/ceylon.language-1.3.4-SNAPSHOT.jar`. Consumer defaults are unchanged.
-Diagnostics, generated Java and compiler timing are under `jvm/build/language`;
-`javac-counts.tsv` counts errors by diagnostic code and generated/native origin.
-Failed javac staging is retained. The first JAR builds in 24.193 seconds;
-see STATUS.md for the two ABI inventories and remaining differences.
+**Current build entry points (Task 15).** `:jvm:runtime --offline` builds the
+language module from copied `jvm/src/language/{src,runtime}` inputs and common/model
+from `model/src/{common,runtimeModel}`; `:cli:prepareCompiler` and consumer suites
+depend on it. `assemble` produces the runtime too. There are no pinned binary
+inputs. All three default JARs are staged under `jvm/build/runtime/lib`.
+The language task checks 230 original Ceylon files, emits 205 after the original
+25 native swaps, and compiles them with all 163 native Java files in one fresh
+in-process stock javac invocation. Native mirrors use public Elements/Types.
+Diagnostics, generated Java, input counts and build timing remain under
+`jvm/build/language`; its JAR has an internal SHA-256 output inventory, checked
+before consumer compilation. Common/model are ordinary stock-javac Java builds.
+
+Runtime support retains the complete legacy reflection/model interfaces in its
+own source set, separate from the compiler's adapted core. The two unused fork
+classfile dependencies are removed/replaced: `ClassFileUtil` is not imported;
+`Java9ModuleReader` reads public `ModuleDescriptor`s. Runtime `JDKUtils` gets
+actual packages and exports from system/boot-layer descriptors, distinguishes
+exports from all packages, and reports the numeric current JDK version. It loads
+no package-list resource. Compile-time `JdkModules.platform()` reads packages and
+exports via `javax.lang.model` from a stock javac task with the same `--release 25`
+target, and feeds the compiler's module graph, JdkProvider and reserved packages.
+The 12 pre-9 aliases remain; an absent target produces `module not available in
+this JDK`, while an explicitly supplied available module can satisfy it.
+Adaptations are marked `// Fenix:` and enumerated in IMPORTS.md.
+
+The local getter omits the Java-illegal forward setter class literal. Its setter
+retains `@Setter(getterClass=...)`; native RuntimeModelLoader matches that exact
+class against the getter's Java nest members to supply the inverse link to the
+reflection model. No binary-name inference or post-javac repair. The original
+`metamodel/locals.ceylon` is a compile/run regression test and passes unchanged.
+The full metamodel group still stops at the independent bug711 generic projection.
+The JDK inventory fix removes the JVM group's UnaryOperator resolution blocker;
+it now reports the original bug200 JavaList/ArrayList reification assertion.
+Neither group is included in passing assertion totals.
+
+Runtime metamodel registration remains follow-up work under
+[dependencies.md](dependencies.md); the suite-only adapter stays test-only.
+Tests needing automatic registration remain blocked. Carrier/Float.min behavior
+proposals are under Open decisions in STATUS.md, with no implementation change.
+
+Optional baseline tooling: supply `-PlanguageSuite.baseline=<language.jar>` and,
+for a complete historical runtime, `-PlanguageSuite.baselineSupport=<directory>`.
+Default language-suite execution is only the Fenix-built variant. ABI/model tools
+require explicit before/after inputs, use built common/model support, and can
+still inspect the historical binaries. Historical pin fingerprints and Task 14
+comparisons below remain evidence, never runtime defaults.
+
+Task 15 final sequential checks (2026-12-06): test **843/0** (JVM 522 rerun,
+frontend 179 and CLI 142 unchanged after their green built-runtime run); corpus
+**1,850/2,050**, **1,831 compiled / 236 ran**, all **1,837 locked**, **5 new passes /
+0 regressions**; CLI **125/125**; language **4,588/0 + 19/19 JUnit**, with bug711
+and bug200 still excluded; SDK **7/7** forced source builds. Command wall times:
+**8m04.127s**, **14m22.186s** (runner **13m12.413s**, over ten minutes),
+**5m14.578s**, **1m22.191s**, **1m09.678s** respectively. Logs and timings are
+under `build/task15`, with final reports in the usual corpus/CLI/language/SDK build
+outputs. The first test run failed only an obsolete 936-class inventory assertion;
+the guard now measures coverage against the selected JAR's actual class entries.
 
 **Native erasure proof.** Only `ClassInitializerConstructor.getType()` requires
 a native generic adaptation after the generated ancestry is normalized. Its
@@ -100,7 +145,7 @@ logic is unchanged; the diagnostic session selects its existing binary mode.
 .\gradlew.bat :jvm:compareModel "-Pmodel.before=C:/path/pinned.jar" "-Pmodel.after=C:/path/candidate.jar" '-Pmodel.output=build/model-abi' --offline
 ```
 
-Common/model inputs come from `FENIX_BOOTSTRAP_LIB`, as for `languageJar`. Reports
+Common/model inputs now come from the source build, as for `languageJar`. Reports
 contain per-declaration types, ancestry, parameters (including function-valued
 parameters), getters/setters, type-parameter variance/bounds/defaults and Java
 `hasNonErasedBounds`. Overload sets, physical small-parameter distinctions and
