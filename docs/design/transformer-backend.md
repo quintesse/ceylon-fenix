@@ -130,7 +130,7 @@ Local setter wrappers keep their Java-expressible getter class literal. The
 native runtime model loader recovers the inverse link from the actual nest's
 `@Setter` back-references. The unchanged original local metamodel checks pass.
 The post-javac step still changes only debug/synthetic metadata. Module-import
-carriers and Float.min behavior changes remain proposals in STATUS.md.
+carriers use Java-legal names with matching built-runtime lookup; the approved Float.min follow-up is tracked in STATUS.md.
 
 [Bootstrap evidence and comparison tools](language-bootstrap.md) record the
 ABI/model inventories and historical measurements. Pinned JARs are used only
@@ -429,17 +429,16 @@ are not combined or filtered by these views.
 `source-context.tsv` records companion sources used by package annotations and
 the legacy harness's overridden source roots, with their original test locations.
 
-Approved Task 9 carrier policy (2026-12-05): `CeylonTransformer` omits module-import
-annotation carrier fields whose historical names are not legal Java identifiers,
-including names containing `:` or `-`. The legacy `ImportImpl` returns no
-annotations when the field is absent, so unannotated imports keep their behavior.
-Module dependency names, versions and import flags remain in the module metadata;
-legal carrier fields and their annotations remain unchanged. No post-javac field
-renaming or other correctness-dependent ClassFile processing is used.
-
-**Known limitation:** annotations on imports with omitted carriers are not visible
-through the metamodel. Revisit this in Phase 4, when the runtime is compiled from
-source and its import-annotation lookup can use a Java-legal mangled field name.
+Approved Task 15 follow-up (2026-12-07): module-import annotation carriers use
+`ModuleUtil.importAnnotationFieldName` in both compiler and built runtime. Dotted
+names without literal dollars retain the historical dot-to-dollar spelling;
+punctuation, literal dollars and single-segment names use `$fenix$import$` plus
+four hexadecimal digits per original UTF-16 code unit. Escaping literal dollars
+also escapes reserved-prefix-shaped identities and prevents collisions with dotted
+names. `ImportImpl` prefers the encoded name, with historical-name fallback for
+old binaries. Dependency metadata is unchanged. The metamodel tests exercise both
+class directories and separately compiled libraries. Stock javac alone produces
+working carriers; no correctness-dependent classfile processing is needed.
 
 ## Stock Java source normalization
 

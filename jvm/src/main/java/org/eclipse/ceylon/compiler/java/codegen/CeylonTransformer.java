@@ -681,16 +681,9 @@ public class CeylonTransformer extends AbstractTransformer {
             }
             String quotedName;
             if (imported.getName() != null) {
-                quotedName = imported.getName().replace('.', '$');
+                quotedName = org.eclipse.ceylon.common.ModuleUtil.importAnnotationFieldName(imported.getName());
             } else {
                 throw new BugException(imported, "unhandled module import");
-            }
-            // Fenix: JVM import-carrier names may contain ':' or '-'. Keep the
-            // output plain Java by omitting those carriers, including annotated
-            // imports (their metamodel annotations are a documented limitation).
-            if (!javax.lang.model.SourceVersion.isIdentifier(quotedName)
-                    || javax.lang.model.SourceVersion.isKeyword(quotedName)) {
-                continue;
             }
             List<JCAnnotation> importAnnotations = expressionGen().transformAnnotations(OutputElement.FIELD, imported);
             JCModifiers mods = make().Modifiers(Flags.PUBLIC | Flags.STATIC | Flags.FINAL, importAnnotations);

@@ -1,6 +1,6 @@
 # Status
 
-Updated: 2026-12-06 · Branch: `main`
+Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
@@ -50,17 +50,6 @@ Runtime metamodel registration is follow-up work; see
 registration of modules present on the module path/classpath and the embedding API.
 Tests needing registration remain blocked. No registration implementation in Task 15.
 
-**Proposed module-import annotation carriers (approval required).**
-`CeylonTransformer.transformModuleDescriptor` currently omits fields whose names
-contain `:`/`-`; native `ImportImpl.getField()` only replaces `.` with `$`.
-Propose a shared, injective Java-legal encoding for those identities (reserved
-`$fenix$import$` prefix plus fixed-width hexadecimal UTF-16, escaping existing
-prefix-shaped names too), with runtime lookup trying the legacy field first and
-then the encoded field. Keep import identity/version/dependency metadata unchanged.
-This would make previously missing annotations observable. Not implemented;
-confirm before changing runtime behavior. Test names with punctuation, literal
-`$`, encoding-prefix collisions and separately compiled modules when approved.
-
 **Proposed Float.min correction (approval required).** Native `Float.min` uses
 `Math.min` for arrays/lists but `Math.max` for the general-Iterable accumulation.
 For a non-List stream of `3.0, 1.0, 2.0`, it returns `3.0`; propose changing that
@@ -74,6 +63,12 @@ Approved metadata-first erasure remains in force; never synthesize a payload
 from UnknownType. First-class generic function/type-constructor extension in
 three original checkNotJvm tests remains deferred and does not block this work.
 
+## Decisions
+
+- Approved import annotation carriers use a shared Java-legal encoding; runtime lookup
+  prefers it and falls back to historical names. Punctuation, dollar and reserved-prefix
+  collision checks and separate-library ImportImpl annotation checks pass (3 tests, 9s).
+
 ## Known limitations
 
 - Full metamodel suite remains compilation-blocked on bug711 generic projection.
@@ -82,8 +77,7 @@ three original checkNotJvm tests remains deferred and does not block this work.
 - Automatic runtime module registration remains follow-up work. Reflection-heavy
   ordinary programs and SDK tests requiring registration remain blocked; the
   language-suite registration adapter is test-only.
-- Illegal Java module-import annotation carriers remain omitted; Float.min's
-  general-Iterable branch retains historical Math.max behavior pending approval.
+- Float.min's general-Iterable branch retains historical Math.max behavior pending the approved fix.
 - SDK scope remains collection, buffer, file, io, math, numeric, interop.java;
   the SDK's own tests, remaining modules and old unavailable prerequisites are
   outside these seven builds. Generic type-constructor extension remains deferred.
@@ -100,6 +94,8 @@ Consumers use `jvm/build/runtime/lib`; default builds read neither pinned binari
 nor the sibling checkout.
 
 ## Recent
+
+- 2026-12-07: Restored module-import annotations with Java-legal fields and matching built-runtime lookup; focused carrier tests pass.
 
 - 2026-12-06: Task 16 complete: metadata-derived artifact aliases and direct-import/re-export visibility; all five checks ran sequentially, corpus unchanged with no regressions; current goal Task 17.
 - 2026-12-06: Task 15 complete: language/common/model defaults source-built; actual JDK inventories; local getter/setter discovery works without classfile repair. Corpus 1,850/2,050, all 1,837 locked; runtime behavior proposals remain above.
