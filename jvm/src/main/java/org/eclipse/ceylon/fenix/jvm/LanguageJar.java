@@ -63,6 +63,7 @@ public final class LanguageJar {
                 }
             });
             if (!result.successful()) throw new IOException("Language bootstrap failed; see " + output.resolve("diagnostics.txt"));
+            LanguageRuntime.recordBuiltInventory(jar);
             System.out.println("Language JAR: " + jar);
         } finally {
             long millis = (System.nanoTime() - start) / 1_000_000;

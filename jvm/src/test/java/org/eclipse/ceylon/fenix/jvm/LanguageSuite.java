@@ -138,8 +138,8 @@ public final class LanguageSuite {
         Files.createDirectories(OUTPUT);var rows=new ArrayList<String>();rows.add("runtime\tgroup\tstatus\tassertions\tfailures\tJUnit-tests\tmilliseconds");
         var differences=new ArrayList<String>();var baseline=new HashMap<String,String>();
         var outcomeDifferences=new ArrayList<String>();var baselineOutcomes=new HashMap<String,String>();
-        for(String variant:List.of("pinned","fenix")) {
-            Path language=variant.equals("pinned")?RuntimeTestInputs.language():Path.of("build/language/ceylon.language-1.3.4-SNAPSHOT.jar").toAbsolutePath();
+        for(String variant:System.getProperty("fenix.languageSuite.baseline") == null ? List.of("fenix") : List.of("pinned","fenix")) {
+            Path language=variant.equals("pinned")?Path.of(System.getProperty("fenix.languageSuite.baseline")):RuntimeTestInputs.language();
             Files.writeString(OUTPUT.resolve(variant+"-input.txt"),language+"\nsha256="+LanguageRuntime.digest(Files.readAllBytes(language))+"\n");
             for(String group:groups) {
                 var root=OUTPUT.resolve(variant).resolve(group).normalize();
@@ -156,12 +156,12 @@ public final class LanguageSuite {
                         result.getProperty("failures","not-run"),result.getProperty("tests","-"));
                 rows.add(variant+"\t"+outcome+"\t"+result.getProperty("milliseconds","-"));System.out.println(variant+" "+outcome);
                 if(variant.equals("pinned"))baselineOutcomes.put(group,outcome);
-                else if(!Objects.equals(baselineOutcomes.get(group),outcome))outcomeDifferences.add(baselineOutcomes.get(group)+"\t"+outcome);
+                else if(baselineOutcomes.containsKey(group)&&!Objects.equals(baselineOutcomes.get(group),outcome))outcomeDifferences.add(baselineOutcomes.get(group)+"\t"+outcome);
                 String detail=outcome+"\n";
                 for(String log:List.of("diagnostics.txt","failure.txt","javac.txt","run.log"))if(Files.exists(root.resolve(log)))
                     detail+=log+"\n"+Files.readString(root.resolve(log)).replace(OUTPUT.resolve(variant).toString(),"<runtime-output>")
                             .replaceAll("\\.fenix-transformer-[0-9]+",".fenix-transformer-ID")+"\n";
-                if(variant.equals("pinned"))baseline.put(group,detail);else if(!Objects.equals(baseline.get(group),detail)) {
+                if(variant.equals("pinned"))baseline.put(group,detail);else if(baseline.containsKey(group)&&!Objects.equals(baseline.get(group),detail)) {
                     differences.add(group+"\tpinned/"+group+"\tfenix/"+group);Files.writeString(OUTPUT.resolve(group+"-difference.txt"),"PINNED\n"+baseline.get(group)+"\nFENIX\n"+detail);
                 } else Files.deleteIfExists(OUTPUT.resolve(group+"-difference.txt"));
                 Files.write(OUTPUT.resolve("results.tsv"),rows);

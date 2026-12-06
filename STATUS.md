@@ -4,10 +4,11 @@ Updated: 2026-12-06 · Branch: `main`
 
 ## Current goal
 
-Task 14 follow-up stops at the local getter/setter metadata decision below.
-Default and serialization now execute; all seven baseline failures are fixed.
-The whole-suite comparison remains incomplete: metamodel compilation and the
-jvm runtime group are blocked. Keep pinned defaults; Task 15 is not authorized.
+Task 14 is complete: both language JARs have identical suite outcomes
+(4,588 assertions / 0 failures, 19/19 JUnit tests; blocked groups remain blocked).
+Task 15a is complete: consumer tasks build/stage the Fenix language runtime.
+Next: build common/model from source, then local getter/setter discovery,
+proposals and documentation.
 
 ## Numbers
 
@@ -47,45 +48,15 @@ jvm runtime group are blocked. Keep pinned defaults; Task 15 is not authorized.
 
 ## Open decisions
 
-**Local getter/setter metamodel links: approval boundary.** After fixing the
-invariant-intersection receiver, metamodel reaches javac: three local getter
-annotations forward-reference their setters (`Locals_OuterLocalClass` once,
-`locals_metamodelEquality_` twice). Each pair has mutual class-valued links:
-`@Attribute(setterClass=Setter.class)` / `@Setter(getterClass=Getter.class)`.
-Reordering cannot express both links in one Java local scope. Dropping either
-would change the pinned metamodel's variable/setter discovery. Under AGENTS.md
-and transformer-backend.md "Keep the post-javac step optional", choose:
+Runtime metamodel registration is follow-up work; see
+[dependencies.md](docs/design/dependencies.md) for self-describing modules,
+registration of modules present on the module path/classpath and the embedding API.
+Tests needing registration remain blocked. No registration implementation in Task 15.
 
-- Permit a narrowly scoped post-javac annotation-link repair, preserving the
-  existing legacy local class layout. The generated Java could compile with
-  the forward link withheld, then receive that link after javac. Metamodel
-  correctness would depend on that step; no such repair is implemented.
-- Keep source-only correctness and investigate a generated local holder whose
-  member getter/setter classes may mutually refer. This needs a proven capture
-  and LocalDeclarations-path adaptation compatible with the pinned metamodel;
-  it is not established by the current port. No source/runtime API change is
-  authorized. Metamodel also retains a separate generic projection error in
-  method-local bug711 (two specialized InterfaceA subinterfaces).
-
-**Runtime metamodel / explicit classpath (design only).** Ordinary mains do not
-register modules. Legacy Main.setup resets the runtime module manager, registers
-language/common/model/application, then traverses dependency identities. The
-minimal replacement is a validated local module-identity → JAR/directory graph,
-Ceylon edges from descriptors and explicit Java identities/edges, one shared
-runtime loader, a local ArtifactResult/inventory adapter, and calls to
-Metamodel.loadModule. Reject conflicting identities/missing required inputs;
-leave absent optional inputs absent. No repository, resolver or remote lookup.
-Options: (1) opt-in CLI metamodel launcher, (2) reusable explicit embedding API
-with optional CLI integration later. Choose the surface and initialization/reset
-ownership before implementation. The existing suite-only adapter stays unchanged.
-
-Registration alone does **not** solve the current jvm blocker: a probe of the
-pinned model on JDK **25.0.4.1** reports **JDKUtils.jdk=JDK7**, no module mapping
-for `java.util.function`, although UnaryOperator exists. Its package inventory
-cannot resolve modern ArrayList APIs while formatting bug200's failed type
-assertion. A separate compatible JDK 25 runtime/common/model mapping adaptation
-is needed; keep the affected group blocked. No module registration, runtime
-adaptation or java.version spoofing was implemented.
+Approved Task 15 decisions: no post-javac local annotation repair; emit only the
+Java-expressible link and make a small native metamodel adaptation, or retain a
+known limitation. Build common/model from source; JDK facts come from the JDK,
+with only legacy pre-9 aliases retained (dependencies.md).
 
 Approved metadata-first erasure remains in force; never synthesize a payload
 from UnknownType. First-class generic function/type-constructor extension in
@@ -116,6 +87,10 @@ Evidence and commands: docs/design/language-bootstrap.md. Latest suite reports:
 `build/task14`.
 
 ## Recent
+
+- 2026-12-06: Task 15a switches consumer defaults and language suite to built language; focused launch/ABI/CLI tests green (39s, bootstrap 28.246s); common/model remain pinned until step b.
+
+- 2026-12-06: Task 14 marked complete by user; Task 15 authorized with source-built common/model and source-only local getter/setter links.
 
 - 2026-12-06: Task 14 follow-up: default/serialization execute, 4,588/0 and 19/19 each; seven Fenix metadata failures fixed; name-matched ABI 983/model 0; test 841, corpus 1,845/2,050 (all 1,837 locked), CLI 125/125 green; stopped at cyclic local getter/setter annotation decision.
 - 2026-12-06: Task 14 baseline 265/7 each; callable/module metadata restored; full comparative corpus/SDK/CLI green.

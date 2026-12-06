@@ -13,9 +13,8 @@ import org.junit.jupiter.api.io.TempDir;
 class JarAbiTest {
     @TempDir Path temp;
 
-    @Test void pinnedRuntimeAgainstItselfHasNoDifferences() throws Exception {
+    @Test void builtRuntimeAgainstItselfHasNoDifferences() throws Exception {
         var path = RuntimeTestInputs.language();
-        assertEquals(LanguageRuntime.UPSTREAM_LANGUAGE_SHA, LanguageRuntime.digest(Files.readAllBytes(path)));
         var before = JarAbi.inventory(path);
         assertTrue(before.keySet().stream().anyMatch(k -> k.startsWith("class ceylon/language/String.class")));
         assertTrue(before.keySet().stream().anyMatch(k -> k.contains("\tmetadata-visible")));

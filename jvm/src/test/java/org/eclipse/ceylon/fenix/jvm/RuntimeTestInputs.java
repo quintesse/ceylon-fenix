@@ -78,14 +78,12 @@ final class RuntimeTestInputs {
     }
 
     private static List<Path> runtimeJars() {
-        var configured = System.getenv("FENIX_BOOTSTRAP_LIB");
-        var localData = System.getenv("LOCALAPPDATA");
-        var directory = configured != null && !configured.isBlank() ? Path.of(configured)
-                : localData == null ? null : Path.of(localData, "ceylon-fenix", "bootstrap", "060c4faecb", "lib");
+        var configured = System.getenv("FENIX_RUNTIME_LIB");
+        var directory = configured == null ? Path.of("build/runtime/lib") : Path.of(configured);
         var names = List.of("ceylon.language-1.3.4-SNAPSHOT.jar", "org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar",
                 "org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
         if (directory == null || names.stream().anyMatch(name -> !Files.isRegularFile(directory.resolve(name)))) {
-            throw new IllegalStateException("Provision the pinned upstream JARs and set FENIX_BOOTSTRAP_LIB. "
+            throw new IllegalStateException("Build the runtime with :jvm:runtime. "
                     + "See docs/usage/jvm-execution.md.");
         }
         var result = new ArrayList<>(names.stream().map(name -> directory.resolve(name).toAbsolutePath().normalize()).toList());

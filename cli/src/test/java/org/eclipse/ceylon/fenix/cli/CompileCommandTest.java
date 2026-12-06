@@ -120,11 +120,6 @@ class CompileCommandTest {
                 .redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
         for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
-        if (tool.equals("java") && !builder.environment().containsKey("FENIX_BOOTSTRAP_LIB")
-                && System.getenv("LOCALAPPDATA") != null) {
-            builder.environment().put("FENIX_BOOTSTRAP_LIB",
-                    Path.of(System.getenv("LOCALAPPDATA"), "ceylon-fenix", "bootstrap", "060c4faecb", "lib").toString());
-        }
         var p = builder.start();
         if (!p.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
         return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
@@ -258,12 +253,8 @@ class CompileCommandTest {
     }
 
     private static Path upstreamBootstrap() throws IOException {
-        var configured = System.getenv("FENIX_BOOTSTRAP_LIB");
-        var localData = System.getenv("LOCALAPPDATA");
-        var directory = configured != null && !configured.isBlank() ? Path.of(configured)
-                : localData == null ? null : Path.of(localData, "ceylon-fenix", "bootstrap", "060c4faecb", "lib");
-        assertTrue(directory != null && Files.isDirectory(directory),
-                "Provision the pinned upstream JARs and set FENIX_BOOTSTRAP_LIB to their directory. See docs/usage/jvm-execution.md.");
+        var directory = Path.of(System.getenv("FENIX_RUNTIME_LIB"));
+        assertTrue(Files.isDirectory(directory), "Build the runtime with :jvm:runtime.");
         return directory.toRealPath();
     }
 
