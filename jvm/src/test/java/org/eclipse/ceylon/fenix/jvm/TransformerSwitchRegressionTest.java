@@ -15,6 +15,54 @@ class TransformerSwitchRegressionTest {
     @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     private int sequence;
 
+    @Test void invariantIntersectionReceiverUsesAKnownCheckedComponent() throws Exception {
+        run("""
+                class Box<T>(shared String text) {}
+                void inspect<T>(Box<T>&Box<String> box) { print(box.text); }
+                shared void run() { inspect<String>(Box<String>("value")); }
+                """, "value\n");
+    }
+
+    @Test void constructorReturnScopesAndBoxedValueMembersKeepTheirCallingConvention() throws Exception {
+        run("""
+                class Sample {
+                    shared Integer answer();
+                    shared Integer count;
+                    shared new (Boolean early) {
+                        Integer never() { while (true) {} }
+                        answer = () { return 5; };
+                        if (early) { count=1; return; }
+                        count=2;
+                    }
+                }
+                class Following {
+                    shared new () {}
+                    shared new fail() { throw Exception("expected"); }
+                    print("after");
+                }
+                shared void run() {
+                    value early=Sample(true);
+                    value late=Sample(false);
+                    print(early.answer()); print(early.count); print(late.count);
+                    print([for (word in {"hi"}) for (c in word) c.uppercased]);
+                    Following();
+                    try { Following.fail(); } catch (Exception e) { print(e.message); }
+                }
+                """, "5\n1\n2\n[H, I]\nafter\nexpected\n");
+    }
+
+    @Test void covariantTupleRestKeepsTheFinishedSentinelCheck() throws Exception {
+        run("""
+                shared void run() {
+                    try {
+                        value a=[finished,finished,finished];
+                        value [b,*c]=a;
+                        print(c.size);
+                    } catch (AssertionError e) { print(e.message); }
+                }
+                """, "length of c is less than minimum length of its static type Finished[2]\n");
+    }
+
     private void run(String source, String expected, Path... dependencies) throws Exception {
         Path output = temp.resolve("app" + sequence++);
         var result = CeylonJvmCompiler.compile(List.of(new SourceUnit("test.ceylon", "", source)),

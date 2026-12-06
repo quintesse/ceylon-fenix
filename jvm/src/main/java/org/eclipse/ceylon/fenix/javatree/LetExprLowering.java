@@ -27,6 +27,7 @@ public final class LetExprLowering {
     private final java.util.Set<JCIdent> cellArguments = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final java.util.Set<String> reserved;
     private ListBuffer<JCStatement> declarationPrefix;
+    private java.util.Set<String> localTypes = new java.util.HashSet<>();
 
     private LetExprLowering(JCClassDecl owner, java.util.Set<String> reserved) { this.owner = owner; this.reserved = reserved; }
     public static void lower(JCClassDecl declaration) { new LetExprLowering(declaration, new java.util.HashSet<>()).run(); }
@@ -70,13 +71,17 @@ public final class LetExprLowering {
     }
 
     private JCBlock block(JCBlock block, Map<String, JCExpression> outer) {
+        var previousTypes = localTypes;
+        localTypes = new java.util.HashSet<>(localTypes);
         var environment = new LinkedHashMap<>(outer);
         var statements = new ListBuffer<JCStatement>();
         for (var statement : block.stats) {
+            if (statement instanceof JCClassDecl local) localTypes.add(local.name.toString());
             statements.appendList(statement(statement, environment));
             if (statement instanceof JCVariableDecl variable) environment.put(variable.name.toString(), variable.vartype);
         }
         block.stats = statements.toList();
+        localTypes = previousTypes;
         return block;
     }
 
@@ -432,6 +437,15 @@ public final class LetExprLowering {
             params.append(make.VarDef(make.Modifiers(Flags.PARAMETER), names.fromString(name), type, null));
             args.append(argument);
         }
+        boolean[] needsLocalScope = {false};
+        java.util.function.Consumer<JCTree> checkLocal = node -> {
+            if (node instanceof JCIdent id && localTypes.contains(id.name.toString())) needsLocalScope[0] = true;
+        };
+        scan(let, checkLocal);
+        scan(resultType, checkLocal);
+        for (var parameter : params) scan(parameter.vartype, checkLocal);
+        var localPrefix = declarationPrefix;
+        boolean lexical = needsLocalScope[0] && localPrefix != null;
         Name name;
         do { name = names.fromString("$fenix$let$" + sequence++); } while (hasMember(name));
         var body = make.at(let.pos).Block(0, let.defs.append(make.Return((JCExpression) let.expr)));
@@ -444,9 +458,30 @@ public final class LetExprLowering {
         // and replacement call belong to the LetExpr, not its last definition.
         var method = make.at(let.pos).MethodDef(make.Modifiers(Flags.PRIVATE | Flags.SYNTHETIC | (staticContext ? Flags.STATIC : 0)), name,
                 resultType, methodParameters, params.toList(), methodThrown, body, null);
+        if (lexical) {
+            // A member helper cannot name method-local classes. A declaration-only
+            // local helper preserves their lexical identity; evaluation and explicit
+            // capture arguments stay at the original expression site.
+            Name helperName = freshBinding();
+            method.mods.flags &= ~Flags.STATIC;
+            method.typarams = List.nil(); // The enclosing method's parameters remain in scope.
+            if (!staticContext) method.body = (JCBlock) qualifyEnclosingThis(method.body);
+            var helper = make.ClassDef(make.Modifiers(Flags.FINAL), helperName, List.nil(), null, List.nil(), List.of(method));
+            localPrefix.append(helper);
+            JCExpression receiver = make.NewClass(null, List.nil(), make.Ident(helperName), List.nil(), null);
+            return make.at(let.pos).Apply(List.nil(), make.Select(receiver, name), args.toList());
+        }
         helpers.add(method);
         JCExpression receiver = staticContext ? make.Ident(owner.name) : make.Ident(names.fromString("this"));
         return make.Apply(List.nil(), make.Select(receiver, name), args.toList());
+    }
+
+    private JCTree qualifyEnclosingThis(JCTree tree) {
+        if (tree instanceof JCClassDecl) return tree;
+        if (tree instanceof JCIdent id && (id.name.contentEquals("this") || id.name.contentEquals("super")))
+            return make.Select(make.Ident(owner.name), id.name);
+        children(tree, this::qualifyEnclosingThis);
+        return tree;
     }
 
     private List<JCStatement> parameterCells(List<JCVariableDecl> parameters, java.util.Set<String> active) {

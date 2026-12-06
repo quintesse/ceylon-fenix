@@ -135,6 +135,31 @@ class LetExprLoweringTest {
         assertEquals(6, run(block(var("first", shared), var("second", shared), m.Return(m.Binary(PLUS, id("first"), id("second"))))));
     }
 
+    @Test void conditionalHelpersKeepLocalClassIdentityAndCapturedState() throws Exception {
+        var local = m.ClassDef(m.Modifiers(0), names.fromString("Local"), List.nil(), null, List.nil(),
+                List.of(method(0, "read", integer(), List.nil(), block(m.Return(id("value"))))));
+        var creation = m.NewClass(null, List.nil(), id("Local"), List.nil(), null);
+        var value = m.VarDef(m.Modifiers(FINAL), names.fromString("value"), integer(), m.Literal(7));
+        var expression = m.LetExpr(List.of(m.VarDef(m.Modifiers(0), names.fromString("v"), id("Local"), creation)),
+                m.Apply(List.nil(), m.Select(id("v"), names.fromString("read")), List.nil())).withResultType(integer());
+        assertEquals(7, run(block(value, local, m.Return(m.Conditional(m.Literal(true), expression, m.Literal(0))))));
+    }
+
+    @Test void lexicalHelpersKeepEnclosingThisAndGenericMethodIdentity() throws Exception {
+        var local = m.ClassDef(m.Modifiers(0), names.fromString("Local"), List.nil(), null, List.nil(),
+                List.of(method(0, "read", id("T"), List.nil(), block(m.Return(id("value"))))));
+        var creation = m.NewClass(null, List.nil(), id("Local"), List.nil(), null);
+        var expression = m.LetExpr(List.of(m.VarDef(m.Modifiers(0), names.fromString("v"), id("Local"), creation)),
+                m.Apply(List.nil(), m.Select(id("v"), names.fromString("read")), List.nil())).withResultType(id("T"));
+        var parameter = m.VarDef(m.Modifiers(PARAMETER | FINAL), names.fromString("value"), id("T"), null);
+        var read = method(0, "read", id("T"), List.of(parameter), block(local,
+                m.Return(m.Conditional(m.Select(id("this"), names.fromString("flag")), expression, id("value")))));
+        read.typarams = List.of(m.TypeParameter(names.fromString("T"), List.nil()));
+        var flag = m.VarDef(m.Modifiers(0), names.fromString("flag"), m.TypeIdent(TypeTag.BOOLEAN), m.Literal(true));
+        assertEquals("ok", run(block(m.Return(m.Apply(List.nil(), m.Select(
+                m.NewClass(null, List.nil(), id("Program"), List.nil(), null), names.fromString("read")), List.of(m.Literal("ok"))))), flag, read));
+    }
+
     private Object run(JCBlock body, JCTree... extra) throws Exception {
         var members = new ListBuffer<JCTree>().append(method(PUBLIC | STATIC, "run", m.qualified("java.lang.Object"), List.nil(), body))
                 .appendList(List.from(extra));

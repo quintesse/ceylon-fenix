@@ -431,6 +431,7 @@ final class JavaGenericLowering implements AutoCloseable {
         if (rawDepth > 0 && tree instanceof JCReturn returned && returned.expr != null
                 && returnType != null && !(returnType instanceof JCPrimitiveTypeTree))
             returned.expr = new TreeMaker().TypeCast(TreeCopier.copy(returnType), returned.expr);
+        if (tree instanceof JCMethodInvocation invocation) adaptExplicitArguments(invocation);
         rawDepth = previousDepth; returnType = previousReturn;
         if (tree instanceof JCClassDecl || tree instanceof JCMethodDecl || tree instanceof JCBlock) variables = previousVariables;
         currentOwner = previousOwner;
@@ -457,7 +458,46 @@ final class JavaGenericLowering implements AutoCloseable {
         return found;
     }
 
+    // Checked Ceylon covariance may be wider than a Java utility's invariant
+    // parameter. Adapt only a uniquely resolved, explicitly instantiated call
+    // whose erased argument already satisfies the nominal parameter.
+    private void adaptExplicitArguments(JCMethodInvocation invocation) {
+        if (invocation.typeargs == null || invocation.typeargs.isEmpty()
+                || !(invocation.meth instanceof JCFieldAccess access)) return;
+        if (nominalName(access.selected) == null) return;
+        var owner = declaration(access.selected);
+        if (owner == null) return;
+        var candidates = elements.getAllMembers(owner).stream()
+                .filter(member -> member instanceof ExecutableElement method
+                        && method.getSimpleName().contentEquals(access.name.toString())
+                        && method.getParameters().size() == invocation.args.size()
+                        && method.getTypeParameters().size() == invocation.typeargs.size())
+                .map(member -> (ExecutableElement)member).toList();
+        if (candidates.size() != 1) return;
+        var method = candidates.getFirst();
+        var substitutions = new HashMap<Element, TypeMirror>();
+        int i = 0;
+        for (var argument : invocation.typeargs) {
+            var actual = mirror(argument, false);
+            if (actual == null) return;
+            substitutions.put(method.getTypeParameters().get(i++), actual);
+        }
+        var args = new ListBuffer<JCExpression>();
+        i = 0;
+        for (var argument : invocation.args) {
+            var actual = expressionType(argument);
+            var formal = substitute(method.getParameters().get(i++).asType(), substitutions);
+            if (actual != null && formal instanceof DeclaredType && !types.isAssignable(actual, formal)
+                    && types.isAssignable(types.erasure(actual), types.erasure(formal)))
+                argument = new TreeMaker().TypeCast(syntax(formal), argument);
+            args.append(argument);
+        }
+        invocation.args = args.toList();
+    }
+
     private TypeMirror expressionType(JCExpression expression) {
+        if (expression instanceof LetExpr let) return let.resultType() != null
+                ? mirror(let.resultType(), true) : expressionType((JCExpression)let.expr);
         if (expression instanceof JCIdent id) {
             if (id.name.contentEquals("this")) return currentOwner == null ? null : currentOwner.asType();
             return mirror(variables.get(id.name.toString()), true);

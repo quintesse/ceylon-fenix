@@ -23,6 +23,8 @@ tasks.register('languageSuite', JavaExec) {
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageSuite'
     maxHeapSize = '256m'
     systemProperty 'fenix.languageSuite.javaInputs', layout.buildDirectory.file('language-suite/java-inputs.txt').get().asFile.absolutePath
+    if (providers.gradleProperty('languageSuite.groups').isPresent())
+        systemProperty 'fenix.languageSuite.groups', providers.gradleProperty('languageSuite.groups').get()
 }
 
 // Dedicated bootstrap output. Consumer tasks retain the authenticated pinned JAR.

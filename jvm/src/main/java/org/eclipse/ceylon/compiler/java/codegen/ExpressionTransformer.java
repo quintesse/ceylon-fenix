@@ -5414,6 +5414,16 @@ public class ExpressionTransformer extends AbstractTransformer {
                 return null;
             
             Type type = expr.getTarget().getQualifyingType();
+            // Fenix: invariant instantiations in a checked intersection can have
+            // no principal instantiation (C<T>&C<String> gives C<unknown>). Java
+            // needs only one of the checked components to select the member.
+            // Preserve the model and never invent an argument for UnknownType.
+            if (type != null && type.containsUnknowns() && primary.getTypeModel().isIntersection()) {
+                for (Type component : primary.getTypeModel().getSatisfiedTypes()) {
+                    Type receiver = component.getSupertype(type.getDeclaration());
+                    if (receiver != null && !receiver.containsUnknowns()) { type = receiver; break; }
+                }
+            }
             boolean safeMemberOp = expr.getMemberOperator() instanceof Tree.SafeMemberOp;
             if(safeMemberOp && !isOptional(type)){
                 Type optionalType = typeFact().getOptionalType(type);

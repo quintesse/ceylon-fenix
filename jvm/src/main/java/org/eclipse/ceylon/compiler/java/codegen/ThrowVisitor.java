@@ -22,7 +22,6 @@ package org.eclipse.ceylon.compiler.java.codegen;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAlwaysSatisfied;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isAtLeastOne;
 import static org.eclipse.ceylon.compiler.typechecker.analyzer.AnalyzerUtil.isNeverSatisfied;
-import static org.eclipse.ceylon.compiler.typechecker.tree.TreeUtil.name;
 
 import java.util.List;
 
@@ -46,7 +45,9 @@ public class ThrowVisitor extends Visitor {
     
     private int definitelyReturns = 0;
     private boolean definitelyBreaksOrContinues = false;
-    private boolean canReturn = false;
+    // Fenix: this visitor starts at a constructor block; bare returns are legal.
+    // Visiting the constructor itself would restore its outer throw-result mask.
+    private boolean canReturn = true;
     private boolean canExecute = true;
     private Boolean possiblyBreaks = null;
     private boolean unreachabilityReported = false;
@@ -143,7 +144,6 @@ public class ThrowVisitor extends Visitor {
         boolean c = beginReturnScope(true);
         int d = beginDefiniteReturnScope();
         super.visit(that);
-        checkDefiniteReturn(that, name(that.getIdentifier()));
         endDefiniteReturnScope(d);
         endReturnScope(c);
     }
@@ -154,7 +154,6 @@ public class ThrowVisitor extends Visitor {
             boolean c = beginReturnScope(true);
             int d = beginDefiniteReturnScope();
             super.visit(that);
-            checkDefiniteReturn(that, name(that.getIdentifier()));
             endDefiniteReturnScope(d);
             endReturnScope(c);
         }
@@ -163,18 +162,9 @@ public class ThrowVisitor extends Visitor {
         }
     }
 
-    private void checkDefiniteReturn(Node that, String name) {
-        if (definitelyReturns != 0) {
-            if (name==null) {
-                name = "anonymous function";
-            }
-            else {
-                name = "'" + name + "'";
-            }
-            that.addError("does not definitely return: " + 
-                    name + " has branches which do not end in a return statement");
-        }
-    }
+    // Fenix: the frontend has already validated definite returns. This visitor
+    // tracks the throw/return bitmask only; it cannot recheck definite return
+    // from that mask (an infinite loop, for example, has neither bit set).
 
 //    @Override
 //    public void visit(Tree.MethodDeclaration that) {
@@ -189,9 +179,6 @@ public class ThrowVisitor extends Visitor {
         boolean c = beginReturnScope(true);
         int d = beginDefiniteReturnScope();
         super.visit(that);
-        if (!that.getDeclarationModel().isDeclaredVoid()) {
-            checkDefiniteReturn(that, name(that.getIdentifier()));
-        }
         endDefiniteReturnScope(d);
         endReturnScope(c);
     }
@@ -202,9 +189,6 @@ public class ThrowVisitor extends Visitor {
             boolean c = beginReturnScope(true);
             int d = beginDefiniteReturnScope();
             super.visit(that);
-            if (!that.getDeclarationModel().isDeclaredVoid()) {
-                checkDefiniteReturn(that, name(that.getIdentifier()));
-            }
             endDefiniteReturnScope(d);
             endReturnScope(c);
         }
@@ -221,9 +205,6 @@ public class ThrowVisitor extends Visitor {
             boolean c = beginReturnScope(true);
             int d = beginDefiniteReturnScope();
             super.visit(that);
-            if (!(that.getDeclarationModel().isDeclaredVoid())) {
-                checkDefiniteReturn(that, null);
-            }
             endDefiniteReturnScope(d);
             endReturnScope(c);
             unpauseLoop(efl);

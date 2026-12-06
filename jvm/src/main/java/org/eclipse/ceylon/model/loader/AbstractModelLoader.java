@@ -5055,7 +5055,7 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         }
     }*/
     
-    private void markUnboxed(TypedDeclaration decl, MethodMirror methodMirror, TypeMirror type) {
+    protected void markUnboxed(TypedDeclaration decl, MethodMirror methodMirror, TypeMirror type) {
         boolean unboxed = false;
         if(type.isPrimitive() 
                 || isPrimitiveArray(type)
@@ -5687,6 +5687,9 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         }
         Package pkg = packages.get(0);
         if(pkg instanceof LazyPackage == false){
+            // Fenix preserves checked language source packages beside binary
+            // packages. Abbreviated metadata types need that source unit too.
+            for (Unit unit : pkg.getUnits()) return unit;
             System.err.println("No lazy package for module "+module.getNameAsString());
             return null;
         }
