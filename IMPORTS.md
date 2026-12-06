@@ -3837,3 +3837,5 @@ binary owner or language source was introduced.
 | `typechecker/src/org/eclipse/ceylon/compiler/typechecker/analyzer/ModuleVisitor.java` | same | Accept unprefixed coordinates without deprecation; treat the legacy `maven:` namespace as a compatibility spelling. |
 
 | `compiler-java/.../codegen/CeylonTransformer.java`, `common/.../ModuleUtil.java`, `language/runtime/.../metamodel/decl/ImportImpl.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Approved Task 15 follow-up: injective Java-legal import annotation fields shared by compiler and source-built runtime, with historical binary lookup fallback. |
+
+| `language/runtime/ceylon/language/Float.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Approved intentional upstream bug fix: general-Iterable minimum accumulates with Math.min, including negative zero. Original Ceylon sources/API preserved. |

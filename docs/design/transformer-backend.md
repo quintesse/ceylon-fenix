@@ -130,7 +130,7 @@ Local setter wrappers keep their Java-expressible getter class literal. The
 native runtime model loader recovers the inverse link from the actual nest's
 `@Setter` back-references. The unchanged original local metamodel checks pass.
 The post-javac step still changes only debug/synthetic metadata. Module-import
-carriers use Java-legal names with matching built-runtime lookup; the approved Float.min follow-up is tracked in STATUS.md.
+carriers use Java-legal names with matching built-runtime lookup; the approved Float.min Iterable correction uses Math.min (intentional historical-runtime deviation).
 
 [Bootstrap evidence and comparison tools](language-bootstrap.md) record the
 ABI/model inventories and historical measurements. Pinned JARs are used only
