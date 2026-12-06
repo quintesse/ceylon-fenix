@@ -65,15 +65,20 @@ public class ImportImpl
     @Nullable
     private Field getField() {
         Class<?> javaClass = Metamodel.getJavaClass(this.module.declaration);
-        String fieldName = getName().replace('.', '$');
-        final Field field;
+        // Fenix: prefer the injective Java-source encoding; retain old binary lookup.
+        String fieldName = org.eclipse.ceylon.common.ModuleUtil.importAnnotationFieldName(getName());
         try {
-            field = javaClass.getField(fieldName);
+            Field field;
+            try {
+                field = javaClass.getField(fieldName);
+            } catch (NoSuchFieldException encodedMissing) {
+                field = javaClass.getField(getName().replace('.', '$'));
+            }
             field.setAccessible(true);
-        } catch (NoSuchFieldException e) {
+            return field;
+        } catch (NoSuchFieldException missing) {
             return null;
         }
-        return field;
     }
 
     @Override

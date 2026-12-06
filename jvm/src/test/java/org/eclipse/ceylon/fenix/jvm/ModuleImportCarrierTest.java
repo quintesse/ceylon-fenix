@@ -16,7 +16,7 @@ class ModuleImportCarrierTest {
     @TempDir Path temp;
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
-    void illegalCarriersAreOmittedWithOrWithoutAnnotations(boolean library) throws Exception {
+    void annotationsSurviveJavaLegalCarriers(boolean library) throws Exception {
         var roots = new ArrayList<Path>();
         var identities = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
         for (String type : List.of("Api", "Plain")) {
@@ -58,9 +58,13 @@ class ModuleImportCarrierTest {
         run(binary, roots, library ? "library" : "classes");
         try (var loader = RuntimeTestInputs.loader(binary, roots.get(0), roots.get(1))) {
             var module = Class.forName("app.$module_", true, loader);
-            // Guard the precise source-legality bug and the approved metamodel limitation.
+            // Guard the precise Java-source legality bug.
             assertFalse(Arrays.stream(module.getFields()).anyMatch(f -> f.getName().equals("example:api-api") || f.getName().equals("example:plain-api")));
             assertTrue(Arrays.stream(module.getField("java$base").getAnnotations()).anyMatch(a -> a.toString().contains("visible import doc")));
+            assertTrue(Arrays.stream(module.getField(org.eclipse.ceylon.common.ModuleUtil.importAnnotationFieldName("example:api-api")).getAnnotations())
+                    .anyMatch(a -> a.toString().contains("hidden import doc")));
+            assertImportMetamodel(loader, binary, "example:api-api", "hidden import doc");
+            assertImportMetamodel(loader, binary, "java.base", "visible import doc");
             var metadata = Arrays.stream(module.getAnnotations()).filter(a -> a.annotationType().getName().endsWith(".metadata.Module")).findFirst().orElseThrow();
             var imported = new HashSet<String>();
             for (Object dependency : (Object[]) metadata.annotationType().getMethod("dependencies").invoke(metadata))
@@ -81,6 +85,48 @@ class ModuleImportCarrierTest {
             run(classes, roots, "stock");
         }
     }
+    private static void assertImportMetamodel(ClassLoader loader, Path binary, String name, String doc) throws Exception {
+        var artifact = loader.loadClass("org.eclipse.ceylon.model.cmr.ArtifactResult");
+        Object input = java.lang.reflect.Proxy.newProxyInstance(loader, new Class<?>[]{artifact}, (proxy, method, args) -> switch(method.getName()) {
+            case "name" -> "app"; case "version" -> "1"; case "artifact" -> binary.toFile();
+            case "dependencies", "getExclusions" -> List.of(); case "optional", "exported" -> false;
+            case "type", "moduleScope", "visibilityType" -> method.getReturnType().getEnumConstants()[0];
+            case "hashCode" -> System.identityHashCode(proxy); case "equals" -> proxy == args[0];
+            default -> null;
+        });
+        var metamodel = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel");
+        metamodel.getMethod("loadModule", String.class, String.class, artifact, ClassLoader.class)
+                .invoke(null, "app", "1", input, loader);
+        Object manager = metamodel.getMethod("getModuleManager").invoke(null);
+        Object modules = manager.getClass().getMethod("getModules").invoke(manager);
+        var moduleType = loader.loadClass("org.eclipse.ceylon.model.typechecker.model.Module");
+        Object app = ((Set<?>) modules.getClass().getMethod("getListOfModules").invoke(modules)).stream()
+                .filter(m -> { try { return moduleType.getMethod("getNameAsString").invoke(m).equals("app"); }
+                    catch (Exception e) { throw new RuntimeException(e); } }).findFirst().orElseThrow();
+        Object dependency = ((List<?>) moduleType.getMethod("getImports").invoke(app)).stream()
+                .filter(m -> { try { Object target = m.getClass().getMethod("getModule").invoke(m);
+                    return moduleType.getMethod("getNameAsString").invoke(target).equals(name); }
+                    catch(Exception e) { throw new RuntimeException(e); } }).findFirst().orElseThrow();
+        var moduleImpl = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.metamodel.decl.ModuleImpl");
+        Object declaration = moduleImpl.getConstructor(moduleType).newInstance(app);
+        var importImpl = loader.loadClass("org.eclipse.ceylon.compiler.java.runtime.metamodel.decl.ImportImpl");
+        Object imported = importImpl.getConstructor(moduleImpl, loader.loadClass("org.eclipse.ceylon.model.typechecker.model.ModuleImport"))
+                .newInstance(declaration, dependency);
+        var annotations = (Object[]) importImpl.getMethod("$getJavaAnnotations$").invoke(imported);
+        assertTrue(Arrays.stream(annotations).anyMatch(a -> a.toString().contains(doc)), Arrays.toString(annotations));
+        var annotation = (java.lang.annotation.Annotation) Arrays.stream(annotations)
+                .filter(a -> a.toString().contains(doc)).findFirst().orElseThrow();
+        assertEquals(true, importImpl.getMethod("$isAnnotated$", Class.class).invoke(imported, annotation.annotationType()));
+    }
+
+    @org.junit.jupiter.api.Test void encodingSeparatesPunctuationDollarsAndReservedPrefixes() {
+        var names = List.of("a.b", "a$b", "group:artifact", "group:arti-fact", "class", "single",
+                "$fenix$import$0061002e0062", "group:arti_fact");
+        var fields = names.stream().map(org.eclipse.ceylon.common.ModuleUtil::importAnnotationFieldName).toList();
+        assertEquals(names.size(), new HashSet<>(fields).size());
+        assertTrue(fields.stream().allMatch(javax.lang.model.SourceVersion::isIdentifier));
+    }
+
     private void run(Path application, List<Path> dependencies, String label) throws Exception {
         var paths = new ArrayList<>(dependencies); paths.add(application);
         Path log = temp.resolve(label + ".log");

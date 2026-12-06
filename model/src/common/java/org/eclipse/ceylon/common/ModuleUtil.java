@@ -153,6 +153,25 @@ public abstract class ModuleUtil {
     /**
      * Only <code>null</code> or proper Ceylon identifiers are considered valid namespaces
      */
+    /** Fenix: injective Java-source name for module-import annotation carriers. */
+    public static String importAnnotationFieldName(String name) {
+        String legacy = name.replace('.', '$');
+        boolean legal = !legacy.isEmpty() && Character.isJavaIdentifierStart(legacy.codePointAt(0));
+        for (int i = 0; legal && i < legacy.length();) {
+            int cp = legacy.codePointAt(i);
+            legal = Character.isJavaIdentifierPart(cp);
+            i += Character.charCount(cp);
+        }
+        // Encode single-segment names too, avoiding Java keywords and reserved names.
+        if (legal && name.indexOf('$') < 0 && name.indexOf('.') >= 0) return legacy;
+        StringBuilder encoded = new StringBuilder("$fenix$import$");
+        for (int i = 0; i < name.length(); i++) {
+            String hex = Integer.toHexString(name.charAt(i));
+            encoded.append("0000", 0, 4 - hex.length()).append(hex);
+        }
+        return encoded.toString();
+    }
+
     public static boolean validNamespace(String namespace) {
         return namespace == null 
             || moduleIdPattern.matcher(namespace).matches();
