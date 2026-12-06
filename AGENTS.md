@@ -22,14 +22,17 @@ Ask the user before changing any of these.
   port it; do not invent a new per-case lowering. Design:
   [docs/design/transformer-backend.md](docs/design/transformer-backend.md).
 - Generated code targets the historical 1.3.4 JVM calling convention and links
-  against the three pinned runtime JARs (`ceylon.language`, `common`, `model`).
-  Compiling `ceylon.language` from source is a later phase.
+  against the source-built runtime JARs (`ceylon.language`, `common`, `model`).
+  Pinned historical binaries are optional comparison baselines only.
 - Imported code keeps its original package names, copyright and license
   headers (`compiler-java` is GPLv2 with Classpath Exception; the frontend is
   Apache 2.0). Add one line per imported file or file group to `IMPORTS.md`:
   original path, legacy revision, adaptation summary.
 - The Ceylon-facing API and the `.ceylon` sources of `ceylon.language` are
   preserved. Changing them needs explicit user confirmation.
+- Dependencies, Java modules and packaging follow the agreed direction in
+  [docs/design/dependencies.md](docs/design/dependencies.md). Do not make
+  choices that contradict it without asking.
 - `../ceylon-eclipse` is reference material only. The build must not read it.
 
 ## How to work

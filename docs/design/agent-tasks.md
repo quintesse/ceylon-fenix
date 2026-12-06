@@ -340,7 +340,7 @@ marked `// Fenix:` and recorded in IMPORTS.md.
    Fenix choices (e.g. the module-import carrier policy) are listed and justified;
    everything else is a bug to fix.
 
-## Task 14: Run the language test suite
+## Task 14: Run the language test suite (complete 2026-12-06)
 
 1. Copy the language's own test suite (`language/test`, plus `test-jvm` where it
    applies; it uses its own `check` helpers, not `ceylon.test`) into the Fenix
@@ -352,13 +352,13 @@ marked `// Fenix:` and recorded in IMPORTS.md.
 3. Run the corpus, CLI programs and SDK modules against the Fenix-built JAR as
    well, without switching the default yet, and report the comparison.
 
-## Task 15: Switch to the Fenix-built language module
+## Task 15: Switch to the Fenix-built language module (complete 2026-12-06)
 
 1. Make the Fenix-built `ceylon.language` JAR the default runtime for compiling
    and running programs, the corpus, the CLI programs and the SDK modules.
-2. Decide with the user what happens to the pinned `common` and `model` JARs:
-   Fenix already contains the `model` sources and parts of `common`, so these
-   could be built from source too.
+2. Approved 2026-12-06: build `common` and `model` from Fenix sources too. Use
+   the JDK itself for module/package/export data (dependencies.md); no pinned
+   binary remains in a default path.
 3. Revisit the known limitations that depended on the binary runtime: the
    module-import annotation carriers (Java-legal mangled lookup in the runtime's
    `ImportImpl`) and the `Float.min` behavior of the historical runtime. Changing

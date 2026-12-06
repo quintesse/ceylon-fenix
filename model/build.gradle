@@ -22,3 +22,5 @@ tasks.register('runtimeSupport', Sync) {
     into layout.buildDirectory.dir('runtime/lib')
     from tasks.named('commonJar'), tasks.named('runtimeModelJar')
 }
+
+tasks.named('assemble') { dependsOn 'runtimeSupport' }
