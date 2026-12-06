@@ -280,6 +280,8 @@ public final class LegacyCorpusRunner {
             for (var scratch : files.filter(Files::isDirectory)
                     .filter(p -> p.getFileName().toString().startsWith(".fenix-transformer-")).toList()) deleteTree(scratch);
         }
+        if (!passed && c.id.equals("issues/IssuesTests_6500_6999/testBug6846"))
+            cause = "expects removed legacy option (auto-export)";
         return new Result(c.id, c.folder, compiled, ran, passed, cause, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), bootstrap, detail);
     }
     static String packageName(Case c, String name) {

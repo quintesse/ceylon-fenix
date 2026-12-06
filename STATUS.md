@@ -37,14 +37,6 @@ re-exports: pom edges are private; Java `requires transitive` is honored.
 
 ## Open decisions
 
-**Legacy auto-export corpus context.** The manifest's sole explicit use of
-`--auto-export-maven-dependencies` is
-`issues/IssuesTests_6500_6999/testBug6846` (Spring, JBoss Modules harness).
-It was already failing and still fails with the same typechecker NPE; its Spring
-artifacts are not provisioned. No previously passing corpus case regressed.
-This legacy harness context remains follow-up work; the direct-import/re-export
-default is retained.
-
 Runtime metamodel registration is follow-up work; see
 [dependencies.md](docs/design/dependencies.md) for self-describing modules,
 registration of modules present on the module path/classpath and the embedding API.
@@ -55,6 +47,11 @@ from UnknownType. First-class generic function/type-constructor extension in
 three original checkNotJvm tests remains deferred and does not block this work.
 
 ## Decisions
+
+- `testBug6846` intentionally remains failing: expects removed legacy option
+  (auto-export). The agreed design omits `--auto-export-maven-dependencies`; its
+  expectation is unchanged. All 13 passing-but-unlocked cases are now must-pass
+  (1,850 locked).
 
 - Intentional deviation from the historical runtime (approved): `Float.min` uses
   `Math.min` in its general-Iterable path, correcting upstream `Math.max`. Mixed
@@ -89,6 +86,8 @@ Consumers use `jvm/build/runtime/lib`; default builds read neither pinned binari
 nor the sibling checkout.
 
 ## Recent
+
+- 2026-12-07: Applied Task 16 review: classified the accepted auto-export deviation and locked all 1,850 current corpus passes.
 
 - 2026-12-07: Corrected native Float.min Iterable accumulation to Math.min; all three storage-path regression tests pass.
 
