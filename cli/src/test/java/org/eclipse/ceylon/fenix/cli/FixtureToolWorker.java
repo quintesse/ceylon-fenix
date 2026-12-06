@@ -59,11 +59,11 @@ final class FixtureToolWorker implements AutoCloseable {
     private void start() throws Exception {
         var helperClasses = Path.of(FixtureToolWorker.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         var classPath = compilerLib == null ? helperClasses.toString() : helperClasses + File.pathSeparator + compilerLib + "/*";
-        var java = Path.of(System.getProperty("java.home"), "bin", "java");
-        var command = new java.util.ArrayList<String>(); command.add(java.toString());
+        var javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java");
+        var command = new java.util.ArrayList<String>(); command.add(javaExecutable.toString());
         for (String key : new String[]{"fenix.language.runtime", "fenix.language.comparison.sha256"})
             if (System.getProperty(key) != null) command.add("-D"+key+"="+System.getProperty(key));
-        command.addAll(java.util.List.of("-Duser.home="+workingDirectory,"-cp",classPath,FixtureToolWorker.class.getName()));
+        command.addAll(List.of("-Duser.home="+workingDirectory,"-cp",classPath,FixtureToolWorker.class.getName()));
         var builder = new ProcessBuilder(command)
                 .directory(workingDirectory.toFile())
                 .redirectError(workingDirectory.resolve("worker-stderr.txt").toFile());

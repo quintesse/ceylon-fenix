@@ -379,6 +379,17 @@ class-removed **368**, method-added **727**, method-changed **96**, method-remov
 **230**, no field differences. The earlier helper-based carrier build also had
 1,925 raw / 0 model differences (20.206s); the scope fix changes no ABI counts.
 
+| Raw property category | Approved start | After metadata fixes |
+| --- | ---: | ---: |
+| class-added | 0 | 348 |
+| class-changed | 158 | 156 |
+| class-removed | 65 | 368 |
+| method-added | 520 | 727 |
+| method-changed | 95 | 96 |
+| method-removed | 23 | 230 |
+| field differences | 0 | 0 |
+| **Total** | **861** | **1,925** |
+
 Named carriers change binary names and nearby anonymous numbering. The audit
 retains raw differences and emits `class-matches` evidence alongside them:
 
@@ -391,6 +402,10 @@ retains raw differences and emits `class-matches` evidence alongside them:
 - Current **368** removed properties are all in `class-removed-accounting.tsv`:
   **306 matched**, **20 proven artifacts**, **42 explicitly unexplained**. Matching
   a class does not excuse a differing property; both values remain in the report.
+  The unresolved classes are Collection$impl$1anonymous_0_$1anonymous_5_$3 and
+  its $1 child; Iterable$impl$10$1, $5$1, $6$1$1 and $8$1; List$impl$3$1
+  (all in ceylon.language, six properties each). Their remaining differences stay bugs to
+  investigate; no artifact exclusion is claimed for them.
 - **150** unique local classes match, **61 renamed**. The stricter diagnostic
   name-aligned comparison has **983** properties: class-added 48, class-changed
   207, class-removed 68, method-added 532, method-changed 93, method-removed 35.
@@ -482,3 +497,65 @@ with `:jvm:corpus` or `:cli:cliPrograms` for explicit candidate-runtime runs.
 These use separate `sdk-comparison`, `corpus-comparison` and
 `cli-programs-comparison` reports; pinned task defaults and must-pass
 expectations remain intact.
+
+Two differential compiler/Java API cases are retained for investigation:
+
+- `expression/ExpressionTests/testErsErasureCasting`: pinned javac rejects an
+  Object result where Callable is required; candidate compilation passes. The
+  generated `ec_callableWithBonds` helper is raw against the pin and retains its
+  Result/FirstArgs/SecondArgs parameters and nested Callable return against the
+  candidate.
+- `issues/IssuesTests_1000_1499/testBug1154`: pinned javac rejects Rest as outside
+  Tuple's bound; candidate compilation passes. The generated bound is raw
+  Sequential against the pin and Sequential<? extends Element> against the
+  candidate.
+
+The snapshots in each report's `stage-0/generated-java` expose the differences.
+`JavaGenericLowering` erases a generic method when a bound owner is conflicting,
+and erases a type application when its bound is conflicting/invalid. The
+candidate's adapted ancestry permits useful generic declarations here. These
+are compile-only manifest cases, not differing runtime results. They stay
+listed as differential Java API/compiler quality items; no upstream-bug or
+artifact exclusion is claimed. Ceylon-model equality remains zero.
+
+### Final consumer measurements
+
+| Measurement | Pinned | Fenix-built |
+| --- | --- | --- |
+| Corpus pass / total | 1,840 / 2,050 | 1,842 / 2,050 |
+| Corpus compiled / ran | 1,821 / 234 | 1,823 / 234 |
+| Locked corpus expectations | All 1,837 pass | All 1,837 pass |
+| Corpus runner time | 13m14.939s | 10m57.563s |
+| Corpus wall time | 14m20.851s, includes SDK rebuild | 10m58.596s, SDK up-to-date |
+| Selected SDK modules compiled | 7 / 7 | 7 / 7 |
+| SDK summed worker compilation | 64.494s | 55.816s |
+| CLI programs | 125 / 125 | 125 / 125 |
+| CLI runner time | 4m52.509s | 5m09.671s |
+| CLI wall time | 4m53.758s | 5m11.809s |
+
+The outcome/cause comparison covers every one of the 2,050 corpus records and
+has exactly the two compile-only differences listed above, no runtime outcome
+changes or locked regressions. The shared scope improvement also makes Bug2056
+and KlsInlineObject pass against both JARs (pinned total 1,838 → 1,840). No corpus
+or CLI oracle/expectation was changed. Remaining corpus failures are 210 pinned
+and 208 candidate; these are measured gaps, not green cases.
+All 125 CLI outcome/cause records match, as do all seven SDK compile outcomes.
+
+Final `test --offline` is green: **836 reported tests**, zero failed/skipped,
+**6m18.665s**; 516 JVM and 142 CLI tests reran, 178 unchanged frontend tests were
+up-to-date. It precedes the final pinned corpus and CLI validations sequentially.
+Both final validations are green, including every locked corpus case and all
+125 CLI programs. The earlier Bug6840 regression was fixed before these runs;
+its failure and correction remain recorded above rather than discarded.
+The final language-suite workers total **42.853s pinned / 42.369s candidate**;
+the complete JAR build, model/ABI comparison and language-suite command took
+**1m56.883s**, including a **20.679s** language build. Its Ceylon model is still
+zero differences, raw ABI 1,925, name-aligned diagnostic 983. Input snapshots
+remain byte-identical; no additional native or Ceylon source adaptation was made.
+
+Reproduce the two runtime measurements with the commands above. The full final
+normal checks are `test --offline`, `:jvm:corpus --offline`, then
+`:cli:cliPrograms --offline`. Logs, times, every corpus/CLI/SDK differential row
+and final model/ABI reports are under `build/task14`; per-runtime suite reports
+are under `jvm/build/language-suite`. The selected Fenix-built JAR SHA-256 is
+`33b3d43ca549ed0a4c26efba55c1b4dbfa0f09b503bc439328e4e3cea1774a9e`.
