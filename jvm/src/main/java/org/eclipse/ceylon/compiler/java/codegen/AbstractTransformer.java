@@ -3012,7 +3012,7 @@ public abstract class AbstractTransformer implements Transformation {
 
     // Fenix: JDK module identity comes from the running JDK, without a repository provider.
     private String getImportVersionFromDescriptor(ModuleDescriptor moduleDescriptor, ModuleImport moduleImport, Module importedModule) {
-        if (java.lang.module.ModuleFinder.ofSystem().find(importedModule.getNameAsString()).isPresent()) {
+        if (org.eclipse.ceylon.model.typechecker.util.JdkModules.platform().containsKey(importedModule.getNameAsString())) {
             for(Tree.ImportModule imported : moduleDescriptor.getImportModuleList().getImportModules()){
                 String name = imported.getName();
                 if (name != null 

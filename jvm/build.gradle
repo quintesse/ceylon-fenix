@@ -33,12 +33,16 @@ tasks.register('languageSuite', JavaExec) {
 tasks.register('languageJar', JavaExec) {
     group = 'build'
     description = 'Build ceylon.language from the copied original Ceylon and native Java sources.'
-    dependsOn classes
+    dependsOn classes, ':model:runtimeSupport'
+    inputs.dir('src/language')
+    inputs.files(sourceSets.main.runtimeClasspath)
+    inputs.files(project(':model').layout.buildDirectory.dir('runtime/lib'))
+    outputs.dir(layout.buildDirectory.dir('language'))
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageJar'
     maxHeapSize = '2g'
     doFirst {
-        def support = System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib"
+        def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile.absolutePath
         args = [file('src/language').absolutePath, layout.buildDirectory.dir('language').get().asFile.absolutePath, support]
     }
 }
@@ -46,7 +50,7 @@ tasks.register('languageJar', JavaExec) {
 tasks.register('compareAbi', JavaExec) {
     group = 'verification'
     description = 'Compare explicit JAR ABI inventories with the JDK 25 ClassFile API.'
-    dependsOn classes
+    dependsOn classes, ':model:runtimeSupport'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbi'
     doFirst {
@@ -61,14 +65,14 @@ tasks.register('compareAbi', JavaExec) {
 tasks.register('compareModel', JavaExec) {
     group = 'verification'
     description = 'Compare Ceylon declarations loaded from two explicit language JARs.'
-    dependsOn classes
+    dependsOn classes, ':model:runtimeSupport'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
     maxHeapSize = '2g'
     doFirst {
         if (!providers.gradleProperty('model.before').isPresent() || !providers.gradleProperty('model.after').isPresent())
             throw new GradleException('Supply -Pmodel.before=<jar> and -Pmodel.after=<jar>.')
-        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile
         args = [rootProject.file(providers.gradleProperty('model.before').get()).absolutePath,
                 rootProject.file(providers.gradleProperty('model.after').get()).absolutePath,
                 new File(support, 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar').absolutePath,
@@ -80,12 +84,12 @@ tasks.register('compareModel', JavaExec) {
 tasks.register('modelMemberMetadata', JavaExec) {
     group = 'verification'
     description = 'Export a native member TypeInfo payload from an explicit pinned Ceylon model.'
-    dependsOn classes
+    dependsOn classes, ':model:runtimeSupport'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
     maxHeapSize = '2g'
     doFirst {
-        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
+        def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile
         args = ['--member-metadata', rootProject.file(providers.gradleProperty('model.jar').get()).absolutePath,
                 new File(support, 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar').absolutePath,
                 new File(support, 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar').absolutePath,
@@ -97,12 +101,13 @@ tasks.register('modelMemberMetadata', JavaExec) {
 tasks.register('auditLanguageAbi', JavaExec) {
     group = 'verification'
     description = 'Classify language ABI differences with bytecode evidence and regenerate the erasure inventory.'
-    dependsOn classes
+    dependsOn classes, ':model:runtimeSupport'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbiAudit'
     doFirst {
-        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
-        args = [new File(support, 'ceylon.language-1.3.4-SNAPSHOT.jar').absolutePath,
+        def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile
+        if (!providers.gradleProperty('abi.before').isPresent()) throw new GradleException('Supply -Pabi.before=<comparison baseline jar>.')
+        args = [rootProject.file(providers.gradleProperty('abi.before').get()).absolutePath,
                 layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar').get().asFile.absolutePath,
                 file('src/language/java-erasure-sites.tsv').absolutePath,
                 rootProject.file(providers.gradleProperty('abi.output').getOrElse('build/task13/abi-audit')).absolutePath]
@@ -239,8 +244,5 @@ tasks.register('runtime', Sync) {
     dependsOn 'languageJar'
     into layout.buildDirectory.dir('runtime/lib')
     from(layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar'))
-    from(provider {
-        def support = file(System.getenv('FENIX_BOOTSTRAP_LIB') ?: "${System.getenv('LOCALAPPDATA')}/ceylon-fenix/bootstrap/060c4faecb/lib")
-        ['org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar', 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'].collect { new File(support, it) }
-    })
+    from(project(':model').layout.buildDirectory.dir('runtime/lib'))
 }

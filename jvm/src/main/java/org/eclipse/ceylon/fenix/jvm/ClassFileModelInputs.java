@@ -145,8 +145,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         String moduleName = result.getNameAsString();
         if (jdkProvider.isJDKModule(moduleName) && JdkModules.supportedVersion(version)) {
             result.setJava(true); result.setNativeBackends(Backend.Java.asSet()); result.setAvailable(true);
-            var descriptor = ModuleFinder.ofSystem().find(moduleName).orElseThrow().descriptor();
-            result.setExportedJavaPackages(descriptor.exports().stream().filter(e -> !e.isQualified()).map(e -> e.source()).toList());
+            result.setExportedJavaPackages(List.copyOf(jdkProvider.getJDKExports(moduleName)));
         }
         result.setPackagePathsProvider(() -> packageOwners.entrySet().stream().filter(e -> e.getValue() == result)
                 .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));

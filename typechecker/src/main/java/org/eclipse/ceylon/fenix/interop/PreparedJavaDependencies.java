@@ -145,7 +145,7 @@ public final class PreparedJavaDependencies {
             if (!path.equals(internal + ".class")) throw error(origin, "Class internal name/path mismatch: " + internal);
             String name = internal.replace('/', '.'); String pkg = packageName(name);
             var reserved = new HashSet<String>();
-            ModuleFinder.ofSystem().findAll().forEach(m -> reserved.addAll(m.descriptor().packages()));
+            org.eclipse.ceylon.model.typechecker.util.JdkModules.platform().values().forEach(m -> reserved.addAll(m.packages()));
             if (pkg.equals("java") || pkg.startsWith("java.") || reserved.contains(pkg)
                     || pkg.equals("ceylon.language") || pkg.startsWith("ceylon.language."))
                 throw error(origin, "Reserved binary package: " + pkg);

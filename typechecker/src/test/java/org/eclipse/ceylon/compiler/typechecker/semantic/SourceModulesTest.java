@@ -25,4 +25,13 @@ class SourceModulesTest {
         assertFalse(absentVersion.successful());
         assertTrue(absentVersion.diagnostics().stream().anyMatch(d -> d.message().equals("unavailable module: lib")), absentVersion.diagnostics().toString());
     }
+    @Test void jdkImportsUseTargetPlatformAndExplainRemovedAliases() {
+        var good = CeylonTypechecker.check(List.of(new SourceUnit("app/module.ceylon", "app",
+                "module app \"1\" { import javax.xml \"7\"; import java.base \"25\"; }")));
+        assertTrue(good.successful(), good.diagnostics().toString());
+        var missing = CeylonTypechecker.check(List.of(new SourceUnit("app/module.ceylon", "app",
+                "module app \"1\" { import javax.jaxws \"7\"; }")));
+        assertTrue(missing.diagnostics().stream().anyMatch(d -> d.message().equals(
+                "module not available in this JDK: java.xml.ws")), missing.diagnostics().toString());
+    }
 }

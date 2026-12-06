@@ -1,1 +1,24 @@
-// Isolated real model core; JDK dependencies only.
+// The compiler core stays isolated; runtime support retains the complete legacy
+// reflection/model interfaces in its own source set, without compiler dependencies.
+sourceSets {
+    common
+    runtimeModel {
+        compileClasspath = sourceSets.common.output
+        runtimeClasspath = output + compileClasspath
+    }
+}
+tasks.register('commonJar', Jar) {
+    archiveFileName = 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+    from sourceSets.common.output
+    from(rootProject.file('licenses')) { into 'META-INF/licenses' }
+}
+tasks.register('runtimeModelJar', Jar) {
+    archiveFileName = 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
+    from sourceSets.runtimeModel.output
+    from(rootProject.file('licenses')) { into 'META-INF/licenses' }
+}
+tasks.register('runtimeSupport', Sync) {
+    dependsOn 'commonJar', 'runtimeModelJar'
+    into layout.buildDirectory.dir('runtime/lib')
+    from tasks.named('commonJar'), tasks.named('runtimeModelJar')
+}
