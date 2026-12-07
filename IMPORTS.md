@@ -3856,3 +3856,11 @@ binary owner or language source was introduced.
 | `ceylon-sdk/source/ceylon/test/**` (55 Ceylon files) | `e19b70e4d747426d7c657440f657937fc362dc73` | Copied under SDK source fixtures. Only module.ceylon and Runner.ceylon adapted: omit obsolete JBoss/runtime dependencies and use the registered local graph for tested-module lookup. Original package/license headers retained. |
 | `ceylon-sdk/test-source/test/ceylon/collection/**` (18 Ceylon files) | `e19b70e4d747426d7c657440f657937fc362dc73` | Byte-identical fixtures under `sdk-tests`; separate Fenix-owned entry calls createTestRunner on the original test module. |
 | `language/runtime/.../runtime/model/RuntimeModuleManager.java` (artifact imports) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Link JPMS full-build JDK dependency versions to the running JDK's existing numeric feature-version models, including explicit/static graph registration. |
+
+## Command framework (Task 19)
+
+| Original path / group | Revision | Adaptation |
+| --- | --- | --- |
+| `cli/src/org/eclipse/ceylon/common/tool/**`, `cli/src/org/eclipse/ceylon/common/tools/{CeylonTool,CeylonToolLoader,CommandLine,Usage}.java`, `cli/src/org/eclipse/ceylon/common/tools/help/**`, resources/services | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Port annotation models, parsers, binding, subtools, help documentation/visitors and usage diagnostics. Remove CMR/JBoss module loading, repository-based `.plugin` tools, implicit PATH discovery and distribution downloading; use explicit classpath services. Retain Apache headers/packages. `CeylonDocToolTool` is not exposed/imported. |
+| `cli/test/src/org/eclipse/ceylon/common/tool/**`, example service resource | same | Retain historical parser/binding/subtool/help-model assertions under JUnit Vintage; omit the old suite aggregator. |
+| `cli/bin/{ceylon,ceylon.bat}` | same | Retain local-home/Java selection and argument forwarding; replace downloading bootstrap with direct classpath main, remove registry lookup and delayed expansion on Windows. |

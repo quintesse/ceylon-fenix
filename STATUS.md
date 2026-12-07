@@ -4,10 +4,10 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Corpus runtime reduction complete: full corpus below ten minutes, with every
-outcome, first cause and generated Java source unchanged, including a shuffled
-run. Consolidation and Task 18 are approved. Task 19 is deferred; no implementation
-was started.
+Task 19 in progress: legacy tool framework and local launcher ported; compile,
+run, describe, embedding API, distribution and samples follow. Runtime reduction
+is approved; no further review round. If corpus exceeds ~12 minutes again,
+model reuse is the documented next option to investigate.
 
 ## Numbers
 
@@ -150,7 +150,7 @@ Run `:jvm:sdkCollectionSuite --offline`; logs: `jvm/build/sdk-collection-suite`.
 
 ## Open decisions
 
-None raised by runtime reduction. Future plugin/publishing decisions remain in
+None. Future plugin/publishing decisions remain in
 [dependencies.md](docs/design/dependencies.md).
 
 ## Known limitations
@@ -180,6 +180,8 @@ builds read neither pinned binaries nor sibling checkouts. Usage/API:
 [jvm-execution.md](docs/usage/jvm-execution.md).
 
 ## Recent
+
+- 2026-12-07: Task 19 framework port builds; historical parser/binding/subtool tests pass. Removed CMR/plugin repository loading and distribution downloading; local scripts invoke classpath services.
 
 - 2026-12-07: Corpus reduced to 8m26s; bounded GC/JIT pools and longer worker lifetime, complete/shuffled 7,706-source equality, all acceptance checks green; Task 19 deferred.
 - 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; Task 19 subsequently deferred for runtime reduction.
