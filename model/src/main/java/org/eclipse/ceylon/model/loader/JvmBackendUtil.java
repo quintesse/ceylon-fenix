@@ -7,19 +7,59 @@
  *
  * SPDX-License-Identifier: Apache-2.0 
  ********************************************************************************/
-// Fenix: use qualified metadata names without a classfile loader.
 package org.eclipse.ceylon.model.loader;
 
+import static org.eclipse.ceylon.model.loader.AbstractModelLoader.CEYLON_CEYLON_ANNOTATION;
+import static org.eclipse.ceylon.model.loader.AbstractModelLoader.CEYLON_NAME_ANNOTATION;
 import static org.eclipse.ceylon.model.loader.NamingBase.stripLeadingDollar;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.getClassOrInterfaceContainer;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.getSignature;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.isEnumeratedConstructorInLocalVariable;
 import static org.eclipse.ceylon.model.typechecker.model.ModelUtil.isVariadic;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import org.eclipse.ceylon.common.BooleanUtil;
+import org.eclipse.ceylon.common.IOUtil;
+import org.eclipse.ceylon.common.ModuleSpec;
+import org.eclipse.ceylon.common.ModuleUtil;
+import org.eclipse.ceylon.model.cmr.ArtifactResult;
+import org.eclipse.ceylon.model.cmr.ArtifactResultType;
+import org.eclipse.ceylon.model.cmr.Exclusion;
+import org.eclipse.ceylon.model.cmr.ModuleScope;
+import org.eclipse.ceylon.model.cmr.PathFilter;
+import org.eclipse.ceylon.model.cmr.Repository;
+import org.eclipse.ceylon.model.cmr.RepositoryException;
+import org.eclipse.ceylon.model.cmr.VisibilityType;
 import org.eclipse.ceylon.model.loader.mirror.AnnotatedMirror;
 import org.eclipse.ceylon.model.loader.mirror.AnnotationMirror;
 import org.eclipse.ceylon.model.loader.mirror.ClassMirror;
@@ -66,7 +106,7 @@ public class JvmBackendUtil {
 
     public static String getMirrorName(AnnotatedMirror mirror) {
         String name;
-        AnnotationMirror annot = mirror.getAnnotation("org.eclipse.ceylon.compiler.java.metadata.Name");
+        AnnotationMirror annot = mirror.getAnnotation(CEYLON_NAME_ANNOTATION);
         if (annot != null) {
             name = (String)annot.getValue();
         } else {
@@ -75,7 +115,7 @@ public class JvmBackendUtil {
             if (mirror instanceof ClassMirror
                     && isInitialLowerCase(name)
                     && name.endsWith("_")
-                    && mirror.getAnnotation("org.eclipse.ceylon.compiler.java.metadata.Ceylon") != null) {
+                    && mirror.getAnnotation(CEYLON_CEYLON_ANNOTATION) != null) {
                 name = name.substring(0, name.length()-1);
             }
         }
@@ -379,4 +419,504 @@ public class JvmBackendUtil {
         return "java.lang::CharArray".equals(getArrayName(decl));
     }
     
+    public static SortedSet<String> listPackages(File jar, PathFilter pathFilter) throws IOException {
+        SortedSet<String> packages = new TreeSet<String>();
+        // jarless modules don't have packages
+        if(ModuleUtil.isMavenJarlessModule(jar))
+            return packages;
+        try(ZipFile zf = new ZipFile(jar)){
+            Enumeration<? extends ZipEntry> entries = zf.entries();
+            while(entries.hasMoreElements()){
+                ZipEntry entry = entries.nextElement();
+                if(entry.isDirectory())
+                    continue;
+                String pkg = getPackageForPath(entry.getName(), pathFilter);
+                if(pkg != null)
+                    packages.add(pkg);
+            }
+        }
+        return packages;
+    }
+
+    private static String getPackageForPath(String path, PathFilter pathFilter) {
+        if(definesPackage(path)){
+            int sep = path.lastIndexOf('/');
+            if(sep != -1)
+                path = path.substring(0, sep);
+            else
+                path = "";// default package
+            String pkg = path;
+            // make sure we unquote any package part
+            pkg = pkg.replace("$", "");
+            String pathQuery;
+            if(path.isEmpty())
+                pathQuery = pkg;
+            else
+                pathQuery = pkg+"/";
+            if(pathFilter == null || pathFilter.accept(pathQuery)){
+                pkg = pkg.replace('/', '.');
+                return pkg;
+            }
+        }
+        return null;
+    }
+    
+    public static boolean definesPackage(String path) {
+        return path.toLowerCase().endsWith(".class")
+            // skip Java 9 module descriptors
+            && !path.equals("module-info.class");
+    }
+
+    public static void writeStaticMetamodel(File outputFolder, List<ArtifactResult> entries, JdkProvider jdkProvider, String metaInfEntry) throws IOException {
+        File meta = new File(outputFolder, metaInfEntry + "/ceylon");
+        meta.mkdirs();
+        File metamodel = new File(meta, "metamodel");
+        try(FileWriter ret = new FileWriter(metamodel)){
+            writeStaticMetamodel(ret, entries, jdkProvider, Collections.<String>emptySet());
+        }
+    }
+
+    public static void writeStaticMetamodel(File outputFolder, List<ArtifactResult> entries, JdkProvider jdkProvider) throws IOException {
+        writeStaticMetamodel(outputFolder, entries, jdkProvider, "META-INF");
+        
+    }
+
+    public static void writeStaticMetamodel(ZipOutputStream outputZip, Set<String> added, 
+            List<ArtifactResult> entries, JdkProvider jdkProvider,
+            Set<String> providedModules) throws IOException {
+        if(added.add("META-INF/")){
+            ZipEntry entry = new ZipEntry("META-INF/");
+            outputZip.putNextEntry(entry);
+        }
+        if(added.add("META-INF/ceylon/")){
+            ZipEntry entry = new ZipEntry("META-INF/ceylon/");
+            outputZip.putNextEntry(entry);
+        }
+        outputZip.putNextEntry(new ZipEntry("META-INF/ceylon/metamodel"));
+        Writer ret = new OutputStreamWriter(outputZip);
+
+        writeStaticMetamodel(ret, entries, jdkProvider, providedModules);
+    }
+
+    private static void writeStaticMetamodel(Writer ret, List<ArtifactResult> entries, JdkProvider jdkProvider, Set<String> providedModules) throws IOException {
+        if(jdkProvider.isAlternateJdk()){
+            for (String jdkModule : jdkProvider.getJDKModuleNames()) {
+                ret.write("="+jdkModule+"/"+jdkProvider.getJDKVersion()+"\n");
+                for (String pkg : jdkProvider.getJDKPackages(jdkModule)) {
+                    ret.write("@"+pkg+"\n");
+                }
+            }
+        }
+
+        for(ArtifactResult entry : entries){
+            writeStaticMetamodel(ret, entry, jdkProvider, providedModules);
+        }
+        ret.flush();
+    }
+
+    private static void writeStaticMetamodel(Writer metamodelOs, ArtifactResult entry, JdkProvider jdkProvider, Set<String> providedModules) throws IOException {
+        if(entry.version() != null)
+            metamodelOs.write("="+entry.name()+"/"+entry.version()+"\n");
+        else // default module
+            metamodelOs.write("="+entry.name()+"\n");
+        // skip dependencies of provided modules as they're not trusted
+        if(!providedModules.contains(entry.name())){
+            for (ArtifactResult dep : entry.dependencies()) {
+                if(dep.exported())
+                    metamodelOs.write("+");
+                if(dep.optional())
+                    metamodelOs.write("?");
+                metamodelOs.write(dep.name()+"/"+dep.version()+"\n");
+            }
+        }
+        listPackages(metamodelOs, entry.name(), entry.artifact(), jdkProvider);
+    }
+
+    private static void listPackages(Writer metamodelOs, String name, File artifact, JdkProvider jdkProvider) throws ZipException, IOException {
+        List<String> jdkPackageList = null;
+        if(name.equals(jdkProvider.getJdkContainerModuleName())){
+            jdkPackageList = jdkProvider.getJDKPackageList();
+        }
+        Set<String> packages = JvmBackendUtil.listPackages(artifact, null);
+        for (String pkg : packages) {
+            if(jdkPackageList != null && jdkPackageList.contains(pkg))
+                continue;
+            metamodelOs.write("@"+pkg+"\n");
+        }
+    }
+
+    public static void loadStaticMetamodel(InputStream is, List<String> dexEntries, StaticMetamodelLoader staticMetamodelLoader) {
+        try(BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
+            String line;
+            ModuleSpec module = null;
+            SortedSet<String> packages = new TreeSet<>();
+            List<ArtifactResult> imports = new LinkedList<ArtifactResult>();
+            while((line = reader.readLine()) != null){
+                if(line.startsWith("=")){
+                    if(module != null)
+                        finishLoadingModule(module, packages, imports, dexEntries, staticMetamodelLoader);
+                    module = ModuleSpec.parse(line.substring(1));
+                    packages.clear();
+                    imports.clear();
+                    continue;
+                }
+                boolean _optional = false;
+                boolean _shared = false;
+                if(line.startsWith("?")){
+                    _optional = true;
+                    line = line.substring(1);
+                }
+                if(line.startsWith("+")){
+                    _shared = true;
+                    line = line.substring(1);
+                }
+                // SERIOUSLY!!
+                final boolean optional = _optional;
+                final boolean shared = _shared;
+                if(line.startsWith("@")){
+                    packages.add(line.substring(1));
+                    continue;
+                }
+                // it's an import
+                ModuleSpec importSpec = ModuleSpec.parse(line);
+                final String namespace = ModuleUtil.getNamespaceFromUri(importSpec.getName());
+                final String name = ModuleUtil.getModuleNameFromUri(importSpec.getName());
+                final String version = importSpec.getVersion();
+                imports.add(new ArtifactResult(){
+                    @Override
+                    public String namespace() {
+                        return namespace;
+                    }
+
+                    @Override
+                    public String name() {
+                        return name;
+                    }
+
+                    @Override
+                    public String version() {
+                        return version;
+                    }
+
+                    @Override
+                    public boolean optional() {
+                        return optional;
+                    }
+
+                    @Override
+                    public boolean exported() {
+                        return shared;
+                    }
+
+                    @Override
+                    public ArtifactResultType type() {
+                        // Is this important?
+                        return ArtifactResultType.OTHER;
+                    }
+
+                    @Override
+                    public VisibilityType visibilityType() {
+                        return VisibilityType.STRICT;
+                    }
+
+                    @Override
+                    public File artifact() throws RepositoryException {
+                        return null;
+                    }
+
+                    @Override
+                    public PathFilter filter() {
+                        return null;
+                    }
+
+                    @Override
+                    public List<ArtifactResult> dependencies() throws RepositoryException {
+                        return null;
+                    }
+
+                    @Override
+                    public String artifactId() {
+                        return ModuleUtil.getMavenArtifactIdIfMavenModule(name);
+                    }
+                    
+                    @Override
+                    public String groupId() {
+                        return ModuleUtil.getMavenGroupIdIfMavenModule(name);
+                    }
+                    
+                    @Override
+                    public String classifier() {
+                        return ModuleUtil.getMavenClassifierIfMavenModule(name);
+                    }
+                    
+                    @Override
+                    public String repositoryDisplayString() {
+                        return "Android dependency";
+                    }
+
+                    @Override
+                    public Repository repository() {
+                        return null;
+                    }
+
+                    @Override
+                    public ModuleScope moduleScope() {
+                        return ModuleScope.COMPILE;
+                    }
+
+                    @Override
+                    public List<Exclusion> getExclusions() {
+                        return null;
+                    }
+                    
+                });
+            }
+            if(module != null)
+                finishLoadingModule(module, packages, imports, dexEntries, staticMetamodelLoader);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static void finishLoadingModule(ModuleSpec module, 
+            SortedSet<String> packages, 
+            List<ArtifactResult> dependencies, 
+            final List<String> dexEntries, 
+            StaticMetamodelLoader staticMetamodelLoader) {
+        final SortedSet<String> packagesCopy = new TreeSet<>(packages);
+        final List<ArtifactResult> dependenciesCopy = new ArrayList<>(dependencies);
+        
+        final String namespace = ModuleUtil.getNamespaceFromUri(module.getName());
+        final String name = ModuleUtil.getModuleNameFromUri(module.getName());
+        final String version = module.getVersion();
+        ArtifactResult artifact = new ContentAwareArtifactResult() {
+            
+            @Override
+            public VisibilityType visibilityType() {
+                return VisibilityType.STRICT;
+            }
+            
+            @Override
+            public String version() {
+                return version;
+            }
+            
+            @Override
+            public ArtifactResultType type() {
+                return ArtifactResultType.OTHER;
+            }
+            
+            @Override
+            public String repositoryDisplayString() {
+                return "Android repo";
+            }
+            
+            @Override
+            public Repository repository() {
+                return null;
+            }
+            
+            @Override
+            public String namespace() {
+                return namespace;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+            
+            @Override
+            public String artifactId() {
+                return ModuleUtil.getMavenArtifactIdIfMavenModule(name);
+            }
+            
+            @Override
+            public String groupId() {
+                return ModuleUtil.getMavenGroupIdIfMavenModule(name);
+            }
+            
+            @Override
+            public String classifier() {
+                return ModuleUtil.getMavenClassifierIfMavenModule(name);
+            }
+            
+            @Override
+            public boolean exported() {
+                return false;
+            }
+
+            @Override
+            public boolean optional () {
+                return false;
+            }
+            
+            @Override
+            public PathFilter filter() {
+                return null;
+            }
+            
+            @Override
+            public List<ArtifactResult> dependencies() throws RepositoryException {
+                return dependenciesCopy;
+            }
+            
+            @Override
+            public File artifact() throws RepositoryException {
+                return null;
+            }
+            
+            @Override
+            public Collection<String> getPackages() {
+                return packagesCopy;
+            }
+            
+            @Override
+            public List<String> getFileNames(String path) {
+                return getAndroidFileNames(path);
+            }
+            
+            private List<String> getAndroidFileNames(String path) {
+                path = path+"/";
+                List<String> ret = new LinkedList<>();
+                for(String entry : dexEntries){
+                    if(entry.startsWith(path)){
+                        String part = entry.substring(path.length());
+                        // no folders and no subfolders
+                        if(!part.isEmpty() && part.indexOf('/') == -1)
+                            ret.add(entry);
+                    }
+                }
+                return ret;
+            }
+
+            @Override
+            public Collection<String> getEntries() {
+                return getAndroidEntries();
+            }
+            
+            private Collection<String> getAndroidEntries() {
+                List<String> ret = new LinkedList<>();
+                for(String entry : dexEntries){
+                    for (String pkg : packagesCopy) {
+                        String path = pkg.replace('.', '/')+"/";
+                        if(entry.startsWith(path)){
+                            ret.add(entry);
+                            break;
+                        }
+                    }
+                }
+                return ret;
+            }
+
+            @Override
+            public byte[] getContents(String path) {
+                // this is used by the metamodel module resource system
+                try{
+                    return IOUtil.readStream(getClass().getClassLoader().getResourceAsStream(path));
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+            
+            @Override
+            public URI getContentUri(String path) {
+                try {
+                    return getClass().getClassLoader().getResource(path).toURI();
+                } catch (URISyntaxException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+            
+            @Override
+            public String toString() {
+                return "StaticMetamodelArtifact for module "+name+"/"+version;
+            }
+
+            @Override
+            public ModuleScope moduleScope() {
+                return ModuleScope.COMPILE;
+            }
+
+            @Override
+            public List<Exclusion> getExclusions() {
+                return null;
+            }
+        };
+        staticMetamodelLoader.loadModule(module.getName(), module.getVersion(), artifact);
+    }
+
+    public static boolean isStaticMetamodel(java.lang.Class<?> fromClass) {
+        URL res = fromClass.getResource("/META-INF/ceylon/metamodel");
+        if (res == null) {
+            res = fromClass.getResource("/ANDROID-META-INF/ceylon/metamodel");
+        }
+        return res != null;
+    }
+
+    public static InputStream getStaticMetamodelInputStream(java.lang.Class<?> fromClass) {
+        InputStream stream = fromClass.getResourceAsStream("/META-INF/ceylon/metamodel");
+        if (stream == null) {
+            stream = fromClass.getResourceAsStream("/ANDROID-META-INF/ceylon/metamodel");
+        }
+        return stream;
+    }
+
+    public static List<String> getCurrentJarEntries() {
+        URL url = JvmBackendUtil.class.getProtectionDomain().getCodeSource().getLocation();
+        Set<String> entries = new HashSet<>();
+        if(url.getProtocol().equals("vfs")){
+            // It looks very much like we're on WildFly, so use JBoss VFS to get all our war's lib files
+            // This will miss provided modules, but the static metamodel should be able to handle that
+            try {
+                java.lang.Class<?> virtualFileClass = java.lang.Class.forName("org.jboss.vfs.VirtualFile");
+                java.lang.Class<?> vfsClass = java.lang.Class.forName("org.jboss.vfs.VFS");
+                Method getChild = vfsClass.getMethod("getChild", URL.class);
+                // Fix any improper spaces in the path part
+                // See https://github.com/ceylon/ceylon-sdk/issues/629
+                URL properURL = new URL(url.getProtocol(), url.getHost(), url.getPort(), url.getPath().replace(" ", "%20"));
+                Object thisJar = getChild.invoke(null, properURL);
+                Method getParent = virtualFileClass.getMethod("getParent");
+                Object libDir = getParent.invoke(thisJar);
+                if(libDir != null){
+                    // Should be the lib/ folder
+                    Method getChildren = virtualFileClass.getMethod("getChildren");
+                    Method openStream = virtualFileClass.getMethod("openStream");
+                    Method getName = virtualFileClass.getMethod("getName");
+                    @SuppressWarnings("unchecked")
+                    List<Object> children = (List<Object>) getChildren.invoke(libDir);
+                    for(Object child : children){
+                        String name = (String) getName.invoke(child);
+                        if(name.toLowerCase().endsWith(".jar")){
+                            InputStream stream = (InputStream) openStream.invoke(child);
+                            scanZipFile(stream, entries);
+                        }
+                    }
+                }
+            } catch (ClassNotFoundException | NoSuchMethodException | SecurityException | IllegalAccessException | IllegalArgumentException | InvocationTargetException | MalformedURLException e) {
+                throw new RuntimeException("Failed to read current fat jar list of entries", e);
+            }
+        }else{
+            try {
+                scanZipFile(url.openStream(), entries);
+            } catch (IOException e) {
+                throw new RuntimeException("Failed to read current fat jar list of entries", e);
+            }
+        }
+        return new ArrayList<>(entries);
+    }
+    
+    private static void scanZipFile(InputStream is, Set<String> entries){
+        // on JBoss VFS, the stream is already a ZipInputStream in the case of jars
+        ZipInputStream zipFile1 = is instanceof ZipInputStream ? (ZipInputStream)is : new ZipInputStream(is);
+        try(ZipInputStream zipFile = zipFile1){
+            ZipEntry entry;
+            while((entry = zipFile.getNextEntry()) != null){
+                if(!entry.isDirectory())
+                    entries.add(entry.getName());
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read current fat jar list of entries", e);
+        }
+    }
 }

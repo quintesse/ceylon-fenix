@@ -96,7 +96,7 @@ class JarAbiTest {
                 public @interface Probe {
                     String text() default "";
                     Nested nested() default @Nested("default");
-                    Class<?>[] types() default {};
+                    java.lang.Class<?>[] types() default {};
                     Choice choice() default Choice.ONE;
                     enum Choice { ONE, TWO }
                     @interface Nested { String value(); }
