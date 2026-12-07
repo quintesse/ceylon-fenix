@@ -65,7 +65,9 @@ Ask the user before changing any of these.
   deleted, not kept red.
 - During edits, run focused tests, for example
   `.\gradlew.bat :jvm:test --tests '*SomeTest' --offline`. Before merging,
-  run `.\gradlew.bat test --offline` and `.\gradlew.bat :jvm:corpus --offline`.
+  run `.\gradlew.bat test --offline`, `.\gradlew.bat :jvm:corpus --offline`,
+  `.\gradlew.bat :cli:cliPrograms --offline` and
+  `.\gradlew.bat :cli:distributionTests --offline` sequentially.
   Normal `test` runs a small corpus smoke sample; `:jvm:corpus` runs all cases
   and fails on any must-pass regression. There is no timing
   budget; if the full suite exceeds about 10 minutes, note it in `STATUS.md`.

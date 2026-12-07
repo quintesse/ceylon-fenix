@@ -6,6 +6,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.Tag("distribution")
 class DocDistributionTest {
     @TempDir Path temp;
     @Test void documentsDefaultModuleWithoutADescriptor() throws Exception {
