@@ -112,6 +112,7 @@ distributions {
             from(rootProject.file('licenses')) { into 'licenses' }
             from(rootProject.file('examples/samples')) { into 'samples' }
             from('templates') { into 'templates' }
+            from('contrib') { into 'contrib' }
             from(rootProject.file('docs/usage/ceylon-command.md')) { into 'doc' }
         }
     }

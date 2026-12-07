@@ -203,3 +203,20 @@ Ant and Eclipse project generation are omitted.
 Java interop retains the original SDK import at the installed runtime version;
 supply the source-built `ceylon.interop.java` and `ceylon.collection` JARs
 explicitly to `compile` and `run` with `--module-path`.
+
+## Bash completion
+
+Source the installed `contrib/ceylon-completion.bash` from `.bashrc` (optionally
+pass the path to your `ceylon` command as its first argument). It calls:
+
+```text
+ceylon bash-completion --cword=1 -- ceylon fat
+fat-jar
+```
+
+This plumbing command suggests visible tool names, long options and local
+File/enum option values. Pass `COMP_CWORD` and every `COMP_WORDS` element,
+including empty strings, after `--`. Suggestions are one per line; a unique
+suggestion gets a trailing space. The Bash adapter preserves spaces and empty
+arguments. Windows distribution tests verify the suggestion engine; execution
+of the Bash adapter on POSIX remains unverified.
