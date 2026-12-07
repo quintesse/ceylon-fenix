@@ -17,7 +17,10 @@ checking **53.3%**, backend preparation **8.5%**, javac **6.5%**, postprocessing
 **0.06%** of summed case work. Earlier ~74% language share was not reproduced.
 37-case sample: **35.110s** runner. Detail and reproduction:
 [transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07);
-reports `build/corpus-runtime`. Worker tuning/isolation checks are in progress.
+reports `build/corpus-runtime`. JVM thread/GC tuning: **9m14.972s** runner /
+**9m49.545s** command, same counts and **zero differences** across all 2,050
+outcomes/first causes and 6,470 generated Java files. Longer worker lifetime and
+the final sequential suite checks are next.
 
 | Check | Shared-model consolidation | Task 18 |
 | --- | --- | --- |
@@ -182,7 +185,7 @@ default builds read neither pinned binaries nor sibling checkouts.
 
 ## Recent
 
-- 2026-12-07: Profiled the full corpus and two representative samples; baseline matches all 2,050 outcomes/causes and 6,470 Java outputs; worker tuning full-run proof pending, Task 19 deferred.
+- 2026-12-07: Profiled corpus and bounded full-corpus worker JVM parallelism; 9m15s runner, 2,050 outcomes/causes and 6,470 Java files identical; longer-lifetime trial/final checks pending, Task 19 deferred.
 - 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; current goal Task 19.
 - 2026-12-07: Consolidated model/common sources in a separate commit; all 11 reconciliations recorded above, model comparison unchanged, all five checks green.
 - 2026-12-07: Task 17 self-describing modular output approved; Task 15/16 follow-ups complete.

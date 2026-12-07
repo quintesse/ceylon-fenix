@@ -639,3 +639,10 @@ controls JVM ergonomics, not OS affinity. The pool, heap limit and 64-case recyc
 limit remain as before. No javac/file-manager reuse or semantic-model cache was
 adopted. This optimization is confined to the full corpus task; normal test,
 CLI, language and SDK compiler JVM settings retain their existing behavior.
+
+Full JVM-setting proof with the original 64-case limit: **554.972 s runner /
+589.545 s command**, versus the fresh baseline's 646.274 / approximately 729 s.
+All 1,865 passes, 1,835 compiled cases and 236 executions are retained. The
+comparison reports **zero differences** in all 2,050 outcomes/first causes and
+6,470 Java files (`optimized-isolation.txt`). Language bootstrap remains the
+largest phase, 2,330.160 / 4,287.318 summed execute seconds (**54.35%**).

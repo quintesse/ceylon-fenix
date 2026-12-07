@@ -196,6 +196,8 @@ tasks.register('corpus', JavaExec) {
     systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
     systemProperty 'fenix.corpus.inputs', corpusInputManifest.get().asFile.absolutePath
     systemProperty 'fenix.corpus.sdkInputs', layout.buildDirectory.file('sdk/inputs.tsv').get().asFile.absolutePath
+    // Each worker is a sequential compiler. Avoid host-sized GC/JIT pools in every JVM.
+    systemProperty 'fenix.corpus.workerJvmArgs', '-XX:ActiveProcessorCount=2 -XX:+UseParallelGC'
     if (providers.gradleProperty('corpus.reportOnly').map { it.toBoolean() }.getOrElse(false)) args '--report'
     ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile', 'cpuProfile', 'selection', 'output', 'shuffle', 'workerJvmArgs', 'workerCases'].each { key ->
         if (providers.gradleProperty("corpus.${key}").isPresent())
