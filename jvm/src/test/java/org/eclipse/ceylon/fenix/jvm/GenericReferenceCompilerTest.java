@@ -28,6 +28,28 @@ class GenericReferenceCompilerTest {
         objects = new ReferenceObjectCompilerTest(); objects.temp = temp; objects.setup();
     }
 
+    @Test void erasedSpanResultRetainsItsCheckedBindingType() throws Exception {
+        objects.execute("""
+            Boolean tagged(String filter, {String*} tags) => filter[1...] in tags;
+            shared void run() {
+                print(tagged("!x", {"x", "y"}));
+                print(tagged("!z", {"x", "y"}));
+            }
+            """, "true\nfalse\n");
+    }
+
+    @Test void localFunctionJavaKeywordWorksAsAReferenceAndDirectCall() throws Exception {
+        objects.execute("""
+            shared void run() {
+                function short(String? s) => (s?.size else 0) < 3;
+                value predicate = short;
+                print(predicate("a"));
+                print(predicate("abcd"));
+                print(short(null));
+            }
+            """, "true\nfalse\ntrue\n");
+    }
+
     @Test void originalOrdinalAndEnumerableDefaultsExecute() throws Exception {
         objects.execute("""
             class Step(shared Integer n) satisfies Ordinal<Step> {

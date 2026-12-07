@@ -111,7 +111,8 @@ public final class LanguageSuite {
                 Files.move(packaged,application,StandardCopyOption.REPLACE_EXISTING);
                 runInputs.add(application);runInputs.add(helpers);
                 if(group.equals("javaa"))runInputs.addAll(javaInputs());
-                command.addAll(List.of("-Dfenix.suite.language="+language,"-Dfenix.suite.application="+application,"-Dfenix.suite.group="+group));
+                if (variant.equals("pinned")) command.addAll(List.of("-Dfenix.suite.pinned=true",
+                        "-Dfenix.suite.language="+language,"-Dfenix.suite.application="+application,"-Dfenix.suite.group="+group));
                 entries.add(group.equals("default")?"runAndAssert":group.equals("javaa")?"javaa.run":group+".runAndAssert");
             }
             runInputs.addAll(runtime(language));command.addAll(List.of("-cp",cp(runInputs),LanguageSuiteInvocation.class.getName()));command.addAll(entries);
@@ -181,10 +182,8 @@ public final class LanguageSuite {
         var failed = new ArrayList<String>();
         for (String line : rows.subList(1, rows.size())) {
             String[] fields = line.split("\t", -1);
-            // These groups passed before the switch; blocked groups remain reported,
-            // and may advance to passing without changing a rejection expectation.
-            if (fields[0].equals("fenix") && !Set.of("metamodel", "jvm").contains(fields[1])
-                    && !fields[2].equals("passed")) failed.add(fields[1] + ": " + fields[2]);
+            // Every selected Fenix group is an acceptance requirement.
+            if (fields[0].equals("fenix") && !fields[2].equals("passed")) failed.add(fields[1] + ": " + fields[2]);
         }
         if (!failed.isEmpty()) throw new AssertionError("Language suite regressions: " + failed);
     }

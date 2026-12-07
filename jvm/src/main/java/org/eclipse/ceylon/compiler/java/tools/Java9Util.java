@@ -59,6 +59,10 @@ public final class Java9Util {
                     .append(" to ceylon.language, org.eclipse.ceylon.model;\n");
             else text.append("    opens ").append(pkg).append(" to org.eclipse.ceylon.model;\n");
         }
+        MetaInfServices.services(module).forEach((service, implementations) -> {
+            text.append("    uses ").append(service).append(";\n");
+            text.append("    provides ").append(service).append(" with ").append(String.join(", ", implementations)).append(";\n");
+        });
         return text.append("}\n").toString();
     }
 }

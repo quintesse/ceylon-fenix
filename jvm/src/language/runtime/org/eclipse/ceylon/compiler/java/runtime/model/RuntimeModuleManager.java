@@ -19,6 +19,7 @@ import org.eclipse.ceylon.common.AndroidUtil;
 import org.eclipse.ceylon.common.Backend;
 import org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel;
 import org.eclipse.ceylon.model.cmr.ArtifactResult;
+import org.eclipse.ceylon.model.cmr.JDKUtils;
 import org.eclipse.ceylon.model.cmr.RuntimeResolver;
 import org.eclipse.ceylon.model.loader.AbstractModelLoader;
 import org.eclipse.ceylon.model.loader.JvmBackendUtil;
@@ -142,9 +143,11 @@ public class RuntimeModuleManager extends ReflectionModuleManager implements Sta
     
     private void loadModuleImportsFromArtifact(Module module, ArtifactResult artifact) {
         for (ArtifactResult dep : artifact.dependencies()) {
-            Module dependency = 
-                    getOrCreateModule(splitModuleName(dep.name()), 
-                            dep.version());
+            // Fenix: JPMS compiledVersion is a full JDK build version; the
+            // running JDK's preloaded Ceylon module uses its feature version.
+            String version = JDKUtils.isJDKModule(dep.name()) || JDKUtils.isOracleJDKModule(dep.name())
+                    ? JDKUtils.jdk.version : dep.version();
+            Module dependency = getOrCreateModule(splitModuleName(dep.name()), version);
 
             ModuleImport depImport = 
                     findImport(module, dependency);

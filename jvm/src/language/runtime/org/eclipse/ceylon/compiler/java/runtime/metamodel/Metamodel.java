@@ -141,6 +141,10 @@ import ceylon.language.meta.model.ValueModel;
 public class Metamodel {
 
     private static RuntimeModuleManager moduleManager;
+    // Fenix: explicit embedding setup may win before the first model query.
+    private static volatile boolean discoveryPending;
+    private static Thread discovering;
+    private static volatile RuntimeException discoveryFailure;
     
     // FIXME: this will need better thinking in terms of memory usage
     private static Map<java.lang.Class<?>, ceylon.language.meta.declaration.NestableDeclaration> classToDeclaration
@@ -170,23 +174,78 @@ public class Metamodel {
     
     static{
         resetModuleManager();
+        discoveryPending = true;
+    }
+
+    private static RuntimeModuleManager manager() {
+        if (discoveryPending) synchronized (moduleManager.getModelLoader().getLock()) {
+            if (discoveryPending && discovering != Thread.currentThread()) {
+                discovering = Thread.currentThread();
+                try {
+                    registerModuleGraph(org.eclipse.ceylon.model.loader.RuntimeModuleGraph.discover(Metamodel.class.getClassLoader()));
+                } catch (java.io.IOException | RuntimeException failure) {
+                    discoveryFailure = new IllegalStateException("Cannot discover local runtime modules", failure);
+                } finally {
+                    discoveryPending = false;
+                    discovering = null;
+                }
+            }
+        }
+        if (discoveryFailure != null) throw discoveryFailure;
+        return moduleManager;
+    }
+
+    /**
+     * Fenix embedding API. Establish every identity, inventory and loader before
+     * loading the language and dependency metadata, as legacy Main.setup did.
+     * Hosts may resetModuleManager() and then install their own complete graph;
+     * discovery uses this same API and performs no repository resolution.
+     */
+    public static void registerModuleGraph(java.util.Collection<org.eclipse.ceylon.model.loader.RuntimeModuleGraph.Registration> graph) {
+        synchronized (moduleManager.getModelLoader().getLock()) {
+            if (discovering == null) discoveryPending = false;
+            var versions = new java.util.HashMap<String, String>();
+            for (var registration : graph) {
+                var artifact = registration.artifact();
+                if (versions.containsKey(artifact.name()) && !java.util.Objects.equals(versions.get(artifact.name()), artifact.version()))
+                    throw new IllegalArgumentException("Multiple runtime versions of module " + artifact.name());
+                versions.put(artifact.name(), artifact.version());
+            }
+            for (var registration : graph) {
+                var artifact = registration.artifact();
+                var module = moduleManager.getOrCreateModule(ModuleManager.splitModuleName(artifact.name()), artifact.version());
+                for (var identity : registration.identities())
+                    moduleManager.registerArtifactIdentity(identity.name(), identity.version(), module);
+                moduleManager.getModelLoader().addModuleToClassPath(module, artifact);
+                moduleManager.getModelLoader().addModuleClassLoader(module, registration.classLoader());
+            }
+            // Language package descriptors must precede application completion.
+            var ordered = new java.util.ArrayList<>(graph);
+            ordered.sort(java.util.Comparator.comparingInt(r -> r.artifact().name().equals("ceylon.language") ? 0 : 1));
+            for (var registration : ordered) {
+                var artifact = registration.artifact();
+                loadModule(artifact.name(), artifact.version(), artifact, registration.classLoader());
+            }
+        }
     }
 
     public static boolean loadModule(String name, String version, ArtifactResult result, ClassLoader classLoader){
-        boolean hasLoaded = moduleManager.loadModule(name, version, result, classLoader);
-        // notify any thread waiting for this monitor
-        Object lock = getLock();
-        synchronized(lock){
+        Object lock = moduleManager.getModelLoader().getLock();
+        synchronized (lock) {
+            if (discovering == null) discoveryPending = false;
+            boolean hasLoaded = moduleManager.loadModule(name, version, result, classLoader);
             lock.notifyAll();
+            return hasLoaded;
         }
-        return hasLoaded;
     }
-    
+
     public static void resetModuleManager() {
         resetModuleManager(null);
     }
     
     public static void resetModuleManager(RuntimeResolver runtimeResolver) {
+        discoveryPending = false;
+        discoveryFailure = null;
         moduleManager = new RuntimeModuleManager(runtimeResolver);
         moduleManager.initCoreModules(new Modules());
         moduleManager.prepareForTypeChecking();
@@ -199,11 +258,11 @@ public class Metamodel {
     
     // This is only used in tests
     public static RuntimeModuleManager getModuleManager(){
-        return moduleManager;
+        return manager();
     }
 
     public static Object getLock(){
-        return moduleManager.getModelLoader().getLock();
+        return manager().getModelLoader().getLock();
     }
     
     public static TypeDescriptor getTypeDescriptor(Object instance) {
@@ -217,7 +276,7 @@ public class Metamodel {
     
     public static TypeDescriptor getIteratedTypeDescriptor(TypeDescriptor td) {
         return getTypeDescriptorForProducedType(
-                moduleManager.getModelLoader().getUnit().getIteratedType(
+                manager().getModelLoader().getUnit().getIteratedType(
                         getProducedType(td)));
     }
     
@@ -366,7 +425,7 @@ public class Metamodel {
         synchronized(getLock()){
             producedType = typeDescriptorToProducedType.get(reifiedType);
             if(producedType == null){
-                producedType = reifiedType.toType(moduleManager);
+                producedType = reifiedType.toType(manager());
                 typeDescriptorToProducedType.put(reifiedType, producedType);
             }
         }
@@ -751,12 +810,12 @@ public class Metamodel {
 
     private static ReflectionClass classMirror(org.eclipse.ceylon.model.typechecker.model.Module module,
             String className) {
-        return (ReflectionClass)moduleManager.getModelLoader().lookupClassMirror(module, className);
+        return (ReflectionClass)manager().getModelLoader().lookupClassMirror(module, className);
     }
     
     public static java.lang.Class<?> getJavaClass(org.eclipse.ceylon.model.typechecker.model.Package pkg) {
         String className = ((LazyPackage) pkg).getNameAsString()+ "." + NamingBase.PACKAGE_DESCRIPTOR_CLASS_NAME;
-        ReflectionClass classMirror = (ReflectionClass)moduleManager.getModelLoader().lookupClassMirror(pkg.getModule(), className);
+        ReflectionClass classMirror = (ReflectionClass)manager().getModelLoader().lookupClassMirror(pkg.getModule(), className);
         return classMirror != null ? classMirror.klass : null;
     }
     
@@ -1077,7 +1136,7 @@ public class Metamodel {
         if(pt instanceof IntersectionTypeImpl<?>)
             return ((IntersectionTypeImpl<?>)pt).model;
         if(pt instanceof ceylon.language.meta.model.nothingType_)
-            return new NothingType(moduleManager.getModelLoader().getUnit()).getType();
+            return new NothingType(manager().getModelLoader().getUnit()).getType();
             
         throw Metamodel.newModelError("Unsupported applied produced type: " + pt);
     }
@@ -1287,7 +1346,7 @@ public class Metamodel {
     
     public static Sequential<? extends ceylon.language.meta.declaration.Module> getModuleList() {
         // FIXME: this probably needs synchronisation to avoid new modules loaded during traversal
-        Set<org.eclipse.ceylon.model.typechecker.model.Module> modules = moduleManager.getModules().getListOfModules();
+        Set<org.eclipse.ceylon.model.typechecker.model.Module> modules = manager().getModules().getListOfModules();
         org.eclipse.ceylon.model.typechecker.model.Module[] view = new org.eclipse.ceylon.model.typechecker.model.Module[modules.size()];
         modules.toArray(view);
         ceylon.language.meta.declaration.Module[] array = new ceylon.language.meta.declaration.Module[view.length];
@@ -1308,10 +1367,10 @@ public class Metamodel {
      */
     public static ceylon.language.meta.declaration.Module findLoadedModule(String name, String version) {
         // FIXME: this probably needs synchronisation to avoid new modules loaded during traversal
-        org.eclipse.ceylon.model.typechecker.model.Module module = moduleManager.findLoadedModule(name, version);
-        if(module == null && !moduleManager.isManualMetamodelSetup()){
-            org.eclipse.ceylon.model.typechecker.model.Module newModule = moduleManager.getOrCreateModule(ModuleManager.splitModuleName(name), version);
-            moduleManager.getModelLoader().lazyLoadModule(newModule);
+        org.eclipse.ceylon.model.typechecker.model.Module module = manager().findLoadedModule(name, version);
+        if(module == null && !manager().isManualMetamodelSetup()){
+            org.eclipse.ceylon.model.typechecker.model.Module newModule = manager().getOrCreateModule(ModuleManager.splitModuleName(name), version);
+            manager().getModelLoader().lazyLoadModule(newModule);
             if(newModule.isAvailable())
                 module = newModule;
         }
@@ -1323,7 +1382,7 @@ public class Metamodel {
      * Used by c.l.meta.modules.find, which accepts null
      */
     public static Module getDefaultModule() {
-        org.eclipse.ceylon.model.typechecker.model.Module module = moduleManager.getModules().getDefaultModule();
+        org.eclipse.ceylon.model.typechecker.model.Module module = manager().getModules().getDefaultModule();
         // consider it optional to get null rather than exception
         return module != null ? getOrCreateMetamodel(null, module, null, true) : null;
     }
@@ -1376,10 +1435,10 @@ public class Metamodel {
             if (result == null) {
                 // FIXME: is this really enough?
                 String typeName = klass.getName();
-                org.eclipse.ceylon.model.typechecker.model.Module module = moduleManager.findModuleForClass(klass);
+                org.eclipse.ceylon.model.typechecker.model.Module module = manager().findModuleForClass(klass);
                 org.eclipse.ceylon.model.typechecker.model.TypeDeclaration decl = 
                         (org.eclipse.ceylon.model.typechecker.model.TypeDeclaration) 
-                            moduleManager.getModelLoader().getDeclaration(module, typeName, DeclarationType.TYPE);
+                            manager().getModelLoader().getDeclaration(module, typeName, DeclarationType.TYPE);
                 result = (ceylon.language.meta.declaration.NestableDeclaration) getOrCreateMetamodel(decl);
                 classToDeclaration.put(klass, result);
             }
@@ -1704,7 +1763,7 @@ public class Metamodel {
             ceylon.language.meta.model.Type<? extends Object> typeY) {
         Type x = Metamodel.getModel(typeX);
         Type y = Metamodel.getModel(typeY);
-        Type unionType = org.eclipse.ceylon.model.typechecker.model.ModelUtil.unionType(x, y, moduleManager.getModelLoader().getUnit());
+        Type unionType = org.eclipse.ceylon.model.typechecker.model.ModelUtil.unionType(x, y, manager().getModelLoader().getUnit());
         return getAppliedMetamodel(unionType);
     }
     
@@ -1713,7 +1772,7 @@ public class Metamodel {
             ceylon.language.meta.model.Type<? extends Object> typeY) {
         Type x = Metamodel.getModel(typeX);
         Type y = Metamodel.getModel(typeY);
-        Type intersectionType = org.eclipse.ceylon.model.typechecker.model.ModelUtil.intersectionType(x, y, moduleManager.getModelLoader().getUnit());
+        Type intersectionType = org.eclipse.ceylon.model.typechecker.model.ModelUtil.intersectionType(x, y, manager().getModelLoader().getUnit());
         return getAppliedMetamodel(intersectionType);
     }
 
@@ -1957,7 +2016,7 @@ public class Metamodel {
                 spec = name;
             else
                 spec = name + "/" + version;
-            if(moduleManager.getModelLoader().isDynamicMetamodel())
+            if(manager().getModelLoader().isDynamicMetamodel())
                 return getOrCreateMetamodel(getModuleManager().getModules().getDefaultModule());
             throw new ceylon.language.AssertionError("Module "+spec+" is not available");
         }

@@ -1178,7 +1178,10 @@ public class Naming extends NamingBase implements LocalId {
         if ((namingOptions & NA_WRAPPER) != 0) {
             builder.select(getQuotedClassName(decl, namingOptions & (NA_GETTER | NA_SETTER)));
         } else if ((namingOptions & NA_WRAPPER_UNQUOTED) != 0) {
-            builder.select(getRealName(decl, namingOptions & (NA_GETTER | NA_SETTER | NA_WRAPPER_UNQUOTED)));
+            String instance = getRealName(decl, namingOptions & (NA_GETTER | NA_SETTER | NA_WRAPPER_UNQUOTED));
+            // Fenix: "unquoted" selects the instance, but Java source still
+            // requires keyword escaping, just like its local declaration.
+            builder.select(Decl.isLocal(decl) && decl instanceof Function ? quoteIfJavaKeyword(instance) : instance);
         } else if ((namingOptions & NA_Q_LOCAL_INSTANCE) != 0) {
             if (Decl.isBoxedVariable(decl)) {
                 builder.select(getVariableBoxName(decl));
@@ -1362,7 +1365,8 @@ public class Naming extends NamingBase implements LocalId {
         return makeUnquotedIdent(getQuotedClassName(decl, 0));
     }
     Name getSyntheticInstanceName(Declaration decl) {
-        return names.fromString(decl.getName());
+        // Fenix: match the local-instance receiver's Java keyword escaping.
+        return names.fromString(quoteIfJavaKeyword(decl.getName()));
     }
     
     /**
