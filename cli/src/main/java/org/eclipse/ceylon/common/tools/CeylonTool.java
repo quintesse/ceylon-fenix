@@ -229,7 +229,20 @@ public class CeylonTool implements Tool {
     
     //@Argument(argumentName="command-arguments", multiplicity="*", order=2)
     public void setCommandArguments(List<String> commandArgs) {
-        this.toolArgs = commandArgs;
+        // Fenix: javac's conventional two-letter alias is normalized before the legacy parser.
+        List<String> normalized = new ArrayList<>(commandArgs);
+        if ("compile".equals(toolName) || "run".equals(toolName)) {
+            for (int i = 0; i < normalized.size(); i++) {
+                String arg = normalized.get(i);
+                if (arg.equals("--")) break;
+                if ("run".equals(toolName) && !arg.startsWith("-")) break;
+                if (arg.equals("-cp")) normalized.set(i, "--classpath");
+                // Skip an option's operand so it cannot be confused with the run module.
+                if (arg.equals("-cp") || arg.equals("--classpath") || arg.equals("-p")
+                        || arg.equals("--module-path") || arg.equals("--run") || arg.equals("--cwd")) i++;
+            }
+        }
+        this.toolArgs = normalized;
     }
     
     @Argument(argumentName="tool-arguments", multiplicity="*")
