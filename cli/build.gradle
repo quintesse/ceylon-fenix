@@ -98,7 +98,11 @@ distributions {
     main {
         distributionBaseName = 'ceylon-fenix'
         contents {
-            from('bin') { into 'bin'; filePermissions { unix('rwxr-xr-x') } }
+            from('bin') {
+                include 'ceylon', 'ceylon.bat'
+                into 'bin'
+                filePermissions { unix('rwxr-xr-x') }
+            }
             from(tasks.named('jar')) { into 'lib' }
             from(configurations.runtimeClasspath) {
                 into 'lib'

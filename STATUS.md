@@ -4,50 +4,73 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 19 implemented: tool framework, compile/run/describe commands, embedding API,
-zip/tar distribution and four unchanged legacy sample source trees. Focused
-framework/API/distribution tests pass; sequential acceptance validation follows.
-Runtime reduction is approved, with no second review round; model reuse remains
-the next option if corpus exceeds ~12 minutes again.
+Task 20: port the remaining useful tools (`doc`, `fat-jar`, `new`, shell
+completion and version editing). Task 19 is complete. Runtime reduction is
+approved with no second review round; model reuse remains the next option if
+full corpus runs exceed roughly 12 minutes again.
 
 ## Numbers
 
-| Check | Task 18 reference | Runtime reduction |
+| Check | Task 19 result | Command wall |
 | --- | --- | --- |
-| `test` | 864; 9m20.488s | **864**, zero failures/errors/skips; **8m33.681s** |
-| Full corpus | 1,865/2,050; 15m36.298s | **1,865/2,050**, all **1,865 locked**; **8m26.089s** |
-| CLI programs | 125/125; 6m12.633s | **125/125**; **5m01.640s** |
-| Language assertions | 4,593/0; 2m10.285s | **4,593/0**; **1m16.035s** |
-| Language Java suite | 19/19 | **19/19**, javaa/serialization passed |
-| SDK modules | 7/7; forced rebuild 1m15.015s | **7/7**; forced rebuild **1m02.051s** |
-| SDK collection tests | 364/364 each path; 27.919s | **364/364 each path**; **21.786s** |
+| `test` | **913**, zero failures/errors/skips | **6m46.440s** |
+| `:jvm:corpus` | **1,865/2,050**, all **1,865 locked** | **10m50.740s** |
+| `:cli:cliPrograms` | **125/125** | **5m39.621s** |
+| `:jvm:languageSuite` | **4,593 assertions / 0 failures**, all eight groups; **19/19 Java tests** | **1m32.485s** |
+| `:jvm:sdkModules --rerun` | **7/7**, forced rebuild | **1m10.226s** |
+| `:jvm:sdkCollectionSuite` | **364/364 independently on each JVM path** | **26.123s** |
 
-- Wall times include prerequisites; the reference is the preceding Task 18 run.
-  Only full-corpus worker settings changed. Other-suite time differences are not
-  attributed to these optimizations. All six tasks ran sequentially, offline.
-- Tests: **181 frontend / 541 JVM / 142 CLI**, zero failures/errors/skips. After
-  extending source capture, `test` passed again in **7m55.471s**, rerunning all
-  541 JVM tests and reusing green frontend/CLI results.
-- Corpus: **1,835 compiled / 236 ran / 185 remaining failures**, **0 changed
-  outcomes**. Final shuffled runner **8m25.048s**, seed **20261207**. Each of the
-  two optimizations and the shuffle has a full equality proof: **2,050 outcomes /
-  first causes and 7,706 Java files (6,470 owners + 1,236 JPMS descriptors)**,
-  **zero differences**. Failed javac stages retain their descriptors too.
-- Profile: complete stock baseline runner **10m28.358s**; language checking
-  **53.2%**, preparation **8.3%**, javac **6.4%**, classfile postprocessing **0.06%**
-  of summed case work. Earlier ~74% language share was not reproduced. Samples:
-  **37 / 240 cases**. Same-profile full runners: **10m28.358s → 9m11.539s →
-  7m50.159s** (JVM parallelism, then 64→512 worker lifetime; **25.18%** total).
-  Fresh language checking remains largest (**54.8%** after tuning). ASTs, checked
-  graphs, javac tasks and file managers remain fresh. No model reuse was adopted.
-- All eight language groups pass: default **4,323**, annotations **250**, resmod
-  **15**, JVM **4** assertions; metamodel **118/118** tests and its aggregate
-  assertion. No fresh pinned suite rerun.
+- All six commands ran sequentially, offline. `test` executed **191 CLI tests**
+  and reused green **181 frontend / 541 JVM** results. The 49 additions are
+  **36 historical framework / 4 embedding API / 9 distribution** tests.
+- Corpus: **1,835 compiled / 236 ran / 185 remaining failures**, unchanged.
+  This command exceeded ten minutes (previous reduction acceptance: 8m26.089s),
+  but stayed below the roughly 12-minute model-reuse trigger. No model reuse
+  or JVM/corpus setting change was made for Task 19.
+- Initial full `test` failed on 20 stale six-JAR setup assertions; removed those
+  inventory assertions and reran all affected behavior checks, then full `test`
+  green. A final packaging fix excludes ignored IDE output from `bin`; all nine
+  unpacked-distribution tests passed again with the cleaned archives (**59s**
+  Gradle command including zip/tar/install tasks).
+- No fresh pinned language run. Metamodel and JVM groups pass; the existing
+  118-test metamodel group and all other language groups remain unchanged.
 
-Detail, methodology and reproduction:
-[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07).
-Reports: `build/corpus-runtime`, especially `proof-{jvm,warm}-isolation.txt`,
-`proof-shuffle-isolation.txt`, `complete-proof-timings.tsv` and `final-timings.tsv`.
+Approved profiling/equality evidence remains in
+[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07):
+2,050 identical outcome/first-cause vectors and 7,706 Java sources, including
+JPMS descriptors and a shuffled run. Task 19 changes no backend/runtime code.
+
+## Task 19: command, embedding and distribution
+
+- Ported **73 of 86** legacy CLI Java files: annotation models, parsers,
+  binding/subtools, service loading, help visitors and usage diagnostics.
+  Omitted repository resolvers/wrappers, CMR/JBoss loading, `.plugin`/implicit
+  PATH discovery and unrequested config/tool-doc commands; removed repository
+  flags and distribution downloading. Original packages/headers and provenance
+  are retained. Historical parser/binding/subtool tests run with JUnit Vintage.
+- `ceylon compile` uses the public tool-provider API, with source roots,
+  encoding, explicit classpath/module-path inputs and flat module JAR output.
+  `run` starts a stock JVM on the module path by default, with classpath mode,
+  entry selection, ordinary arguments/streams/exit codes and automatic runtime.
+  `describe` parses descriptors without typechecking/resolution, as text/JSON.
+- Public `CeylonToolProvider`, `Compiler`, `CompilerOptions` and
+  `CompilationListener` retain their historical package; repository options and
+  runners are omitted. `ModuleDescriptors.read/scan` exposes immutable descriptor
+  data for build tools. All inputs are local and invocation-owned.
+- `:cli:distribution` produces zip/tar; `:cli:installDist` stages `bin/`, eight
+  JARs in `lib/`, samples, documentation and licenses. Final archives have equal
+  file hashes, the current compiler/runtime bytes and a 0755 POSIX launcher.
+  The installed compiler is used by ordinary CLI acceptance compilations;
+  specialized Java library clients and pinned-comparison paths retain their
+  lower-level harnesses and output oracles.
+- All **12 source files** in the four original samples are byte-identical:
+  helloworld, interop-java, with-module (explicit source-built collection JAR)
+  and no-module. All compile/run through the unpacked distribution. The plugin
+  sample and obsolete Ant builds are omitted. Sources include no generated files.
+
+Usage, examples, layout and API:
+[ceylon-command.md](docs/usage/ceylon-command.md). README quick start uses `ceylon`;
+source-launch scripts remain developer tools.
 
 ## Model source consolidation
 
@@ -164,27 +187,26 @@ None. Future plugin/publishing decisions remain in
   modules/suites and obsolete unavailable prerequisites remain outside this scope.
 - Runtime discovery supports the boot layer and one version per module; additional
   module layers and multi-version isolation remain deferred.
+- Installed command execution is verified on Windows/JDK 25; POSIX execution is
+  unverified (tar executable permissions checked). Java helper sources compile
+  before Ceylon; mutual Java/Ceylon source references are not supported by this
+  adapter. Avoid installation directory components ending in `!` (JDK JAR URLs).
 
 ## Reports and next checks
 
-The sequential acceptance block passed `test`, `:jvm:corpus`, `:cli:cliPrograms`,
-`:jvm:languageSuite`, forced `:jvm:sdkModules`, then `:jvm:sdkCollectionSuite`, all
-with `--offline`. Descriptor-aware equality repeats then passed for stock,
-JVM-tuned and longer-lived workers; affected tests and the shuffled corpus passed
-again. Comparison includes every emitted owner and JPMS source, even on failure.
-
-Current evidence: `build/corpus-runtime`; suite reports:
+Final sequential logs/timings and full test counts: `build/task19`. Clean archive
+proof and the final nine-test report are `distribution-proof.json` and
+`distribution-tests.xml` there. Full suite reports remain under
 `jvm/build/{corpus,language-suite,sdk,sdk-collection-suite}` and
-`cli/build/cli-programs`. Earlier approved consolidation/Task 18 evidence remains
-in `build/{consolidation,task18}`. Consumers use `jvm/build/runtime/lib`; default
-builds read neither pinned binaries nor sibling checkouts. Usage/API:
-[jvm-execution.md](docs/usage/jvm-execution.md).
+`cli/build/cli-programs`. Earlier approved runtime/consolidation evidence remains
+in `build/{corpus-runtime,consolidation,task18}`. Consumers use source-built
+`jvm/build/runtime/lib`; normal builds read neither pinned binaries nor siblings.
+No Task 20 implementation has started.
 
 ## Recent
 
-- 2026-12-07: Task 19 implementation committed in coherent steps; focused framework/API/distribution tests and all four original samples green; full sequential acceptance checks pending.
-
-- 2026-12-07: Corpus reduced to 8m26s; bounded GC/JIT pools and longer worker lifetime, complete/shuffled 7,706-source equality, all acceptance checks green; Task 19 deferred.
-- 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; Task 19 subsequently deferred for runtime reduction.
+- 2026-12-07: Task 19 complete in coherent commits: command framework, three subcommands, embedding API, distribution, four original samples; all six sequential checks green; final archive cleanup and distribution tests green. Next: Task 20.
+- 2026-12-07: Runtime reduction approved, no second round; retain model reuse as next option if corpus exceeds roughly 12 minutes. Task 19 corpus took 10m50.740s with unchanged outcomes/settings.
+- 2026-12-07: Task 18 complete: local runtime discovery/embedding, metamodel/JVM language groups, corpus +13/zero regressions, collection 364/364 on both paths.
 - 2026-12-07: Consolidated model/common sources in a separate commit; all 11 reconciliations recorded above, model comparison unchanged, all five checks green.
 - 2026-12-07: Task 17 self-describing modular output approved; Task 15/16 follow-ups complete.

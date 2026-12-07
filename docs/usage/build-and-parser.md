@@ -1,5 +1,8 @@
 # Building and parsing
 
+For installed compilation, execution and module description, use the
+[ceylon command](ceylon-command.md). This guide covers developer parsing tools.
+
 Run every command from the **ceylon-fenix project root**, not this directory.
 [Quick start](../../README.md) · [Typechecking](typechecking.md) · [Status](../../STATUS.md)
 
@@ -14,7 +17,7 @@ java --class-path "cli/build/parser/lib/*" cli/parse.java examples/hello.ceylon
 
 On Unix use `./gradlew` for Gradle; the Java command is identical. Unix execution has not been tested here. Gradle 9.2.1 is pinned with the official distribution SHA-256. Maven Central provisions pinned ANTLR 3.5.2 and JUnit 5.14.1 dependencies during build setup. After provisioning, `--offline` works for Gradle. Parser execution needs only local staged JARs, the script, JDK 25, and a UTF-8 file.
 
-`prepareParser` synchronizes exactly five JARs into `cli/build/parser/lib`: CLI, JVM backend, frontend, model, and `antlr-runtime`. It removes obsolete staged artifacts. Generator tooling and ST4 remain build dependencies. To relocate the CLI, copy that `lib` directory and the desired source launchers (`cli/parse.java`, `cli/typecheck.java`, `cli/compile.java`); use the copied `lib/*` as the classpath. No Ceylon distribution or user repository is needed.
+`prepareParser` synchronizes the developer compiler JARs into `cli/build/parser/lib`: CLI, JVM backend, frontend, common, model, ANTLR runtime and the Markdown help formatter. It removes obsolete staged artifacts. Generator tooling and ST4 remain build dependencies. To relocate the CLI, copy that `lib` directory and the desired source launchers (`cli/parse.java`, `cli/typecheck.java`, `cli/compile.java`); use the copied `lib/*` as the classpath. No Ceylon distribution or user repository is needed.
 
 The parser CLI accepts one file (any suffix), optionally preceded by `--ast`, or standalone `--help`. Exit codes: **0** accepted syntax/help, **1** syntax or lexer errors, **2** usage/input errors (including invalid UTF-8), **3** internal failure with exception details. Warnings go to stderr and permit success. Diagnostics are `path:line:column: error|warning: message`; positions are 1-based UTF-16 code units, with `?` for unknown positions. Terminal control characters are escaped.
 
