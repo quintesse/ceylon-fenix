@@ -165,3 +165,20 @@ and `--ignore-broken-link` to suppress the corresponding documentation warnings.
 add `--bootstrap-ceylon --java-source jvm/src/language/runtime` and use
 `--source jvm/src/language/src`. This supplies the same native implementation
 models used by the language build; it does not compile or alter those sources.
+
+## Executable fat JARs
+
+```text
+ceylon fat-jar --module-path modules --out application.jar example/1.0
+java -jar application.jar argument
+```
+
+The first module supplies `run()`; `--run greet` or `--run package::greet`
+selects another entry. With no paths the tool uses the local `modules`
+directory. Supply all dependencies with `--classpath`/`-cp` or
+`--module-path`/`-p`; all supplied artifacts and the three runtime JARs are
+included. The default name is `<module>-<version>.jar` (`default.jar` for
+the default module). The result runs on the classpath, with automatic
+metamodel discovery. Service files are merged; signatures and Java module
+descriptors are removed. Conflicting classes, duplicate module identities,
+missing required dependencies and missing entry classes are errors.
