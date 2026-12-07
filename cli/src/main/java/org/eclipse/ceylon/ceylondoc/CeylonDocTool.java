@@ -284,7 +284,7 @@ public class CeylonDocTool extends LocalInputsTool {
         String moduleRepoUrl = linkParts[1];
 
         if (!LinkRenderer.isHttpProtocol(moduleRepoUrl) && !LinkRenderer.isFileProtocol(moduleRepoUrl)) {
-            File moduleRepoFile = new File(moduleRepoUrl);
+            File moduleRepoFile = applyCwd(new File(moduleRepoUrl));
             if (moduleRepoFile.exists() && moduleRepoFile.isDirectory()) {
                 moduleRepoUrl = moduleRepoFile.toURI().toString();
             } else {
@@ -318,9 +318,16 @@ public class CeylonDocTool extends LocalInputsTool {
         var roots = sourceFolders.stream().map(f -> applyCwd(f).toPath().toAbsolutePath().normalize()).toList();
         var descriptions = ModuleDescriptors.scan(roots, charset);
         var selected = new java.util.LinkedHashSet<String>();
-        if (moduleSpecs.isEmpty() || moduleSpecs.contains("*")) descriptions.forEach(d -> selected.add(d.name()));
+        if (moduleSpecs.isEmpty() || moduleSpecs.contains("*")) {
+            descriptions.forEach(d -> selected.add(d.name()));
+            selected.add("default");
+        }
         else for (String spec : moduleSpecs) {
             String[] parts = spec.split("/", 2);
+            if (parts[0].equals("default")) {
+                if (parts.length == 2 && !parts[1].equals("unversioned")) throw new IllegalArgumentException("Source version differs: " + spec);
+                selected.add("default"); continue;
+            }
             var d = descriptions.stream().filter(x -> x.name().equals(parts[0])).findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("No source module: " + spec));
             if (parts.length == 2 && !parts[1].equals(d.version())) throw new IllegalArgumentException("Source version differs: " + spec);
@@ -332,10 +339,11 @@ public class CeylonDocTool extends LocalInputsTool {
             for (Path file : files.filter(f -> f.toString().endsWith(".ceylon")).sorted().toList()) {
                 var owner = descriptions.stream().filter(d -> file.startsWith(d.descriptor().getParent()))
                         .max(java.util.Comparator.comparingInt(d -> d.descriptor().getParent().getNameCount()));
-                if (owner.isPresent() && selected.contains(owner.get().name()))
+                if (selected.contains(owner.map(ModuleDescriptors.Description::name).orElse("default")))
                     sources.add(new SourceUnit(file.toString(), root.relativize(file.getParent()).toString().replace(File.separatorChar, '.'), Files.readString(file, charset)));
             }
         }
+        if (sources.isEmpty()) throw new IllegalArgumentException("No Ceylon sources selected");
         var runtime = RuntimeLayout.read(null);
         var deps = new ArrayList<Path>(runtime.support()); deps.addAll(paths(classPaths)); deps.addAll(RuntimeLayout.moduleInputs(paths(modulePaths)));
         var nativeFiles = new ArrayList<Path>();
