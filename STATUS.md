@@ -4,8 +4,8 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 20: finish `new`, shell completion and version editing;
-`doc` and `fat-jar` are ported with green distribution tests. Task 19 review approved. Runtime reduction is
+Task 20: finish shell completion and version editing;
+`doc`, `fat-jar` and `new` have green distribution tests. Task 19 review approved. Runtime reduction is
 approved with no second review round; model reuse remains the next option if
 full corpus runs exceed roughly 12 minutes again.
 
@@ -213,6 +213,7 @@ language model setup failures were corrected; final generation had no failures.
 
 ## Recent
 
+- 2026-12-07: Task 20 `new` ports all eight scaffolding classes and four legacy source templates; all four generated projects compile/run via distribution (25s check), preserve user edits on collisions, and cover escaped keyword/underscore module names.
 - 2026-12-07: Task 20 `fat-jar` distribution tests pass (2 tests, 17s command): ordinary java -jar, two modules, function/type metamodel, arguments/alternate entry, default module and merged service providers; missing inputs/versions diagnosed.
 - 2026-12-07: Task 19 approved; expanded mixed-source/POSIX limitations. Task 20 `doc` ports all legacy renderers/assets; distribution annotation/link/search/source test and language + seven SDK documentation acceptance pass.
 - 2026-12-07: Task 19 complete in coherent commits: command framework, three subcommands, embedding API, distribution, four original samples; all six sequential checks green; final archive cleanup and distribution tests green. Next: Task 20.
