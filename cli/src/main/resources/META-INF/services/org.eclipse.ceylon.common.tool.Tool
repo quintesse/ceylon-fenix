@@ -3,3 +3,4 @@ org.eclipse.ceylon.fenix.cli.CeylonCompileTool
 org.eclipse.ceylon.fenix.cli.CeylonRunTool
 org.eclipse.ceylon.fenix.cli.CeylonDescribeTool
 org.eclipse.ceylon.ceylondoc.CeylonDocTool
+org.eclipse.ceylon.tools.fatjar.CeylonFatJarTool

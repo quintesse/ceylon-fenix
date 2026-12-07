@@ -231,7 +231,7 @@ public class CeylonTool implements Tool {
     public void setCommandArguments(List<String> commandArgs) {
         // Fenix: javac's conventional two-letter alias is normalized before the legacy parser.
         List<String> normalized = new ArrayList<>(commandArgs);
-        if ("compile".equals(toolName) || "run".equals(toolName)) {
+        if ("compile".equals(toolName) || "run".equals(toolName) || "doc".equals(toolName) || "fat-jar".equals(toolName)) {
             for (int i = 0; i < normalized.size(); i++) {
                 String arg = normalized.get(i);
                 if (arg.equals("--")) break;
