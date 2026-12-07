@@ -13,6 +13,7 @@ class BashCompletionDistributionTest {
         assertTrue(Files.isRegularFile(home.resolve("contrib/ceylon-completion.bash")));
         assertEquals("fat-jar \n", complete(home, "1", "ceylon", "fat"));
         assertEquals("--module-path\\= \n", complete(home, "2", "ceylon", "compile", "--module-p"));
+        assertEquals("--confirm=none \n", complete(home, "2", "ceylon", "version", "--confirm=n"));
         String tools = complete(home, "1", "ceylon", "");
         assertTrue(tools.contains("doc\n")); assertTrue(tools.contains("new\n")); assertFalse(tools.contains("bash-completion"));
         Files.createDirectories(temp.resolve("output folders/nested dir"));

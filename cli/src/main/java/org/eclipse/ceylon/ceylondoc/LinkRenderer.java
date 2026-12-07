@@ -616,9 +616,11 @@ public class LinkRenderer {
     private String getUrl(Object to, String anchor) {
         String url;
 
-        List<Function> methods = new ArrayList<Function>();
-        while(to instanceof Function){
-            Function method = (Function) to;
+        // Constructor parameters live on their class page, with the same
+        // constructor-name prefix used by writeParameterLinksIfRequired.
+        List<Declaration> methods = new ArrayList<Declaration>();
+        while(to instanceof Function || to instanceof org.eclipse.ceylon.model.typechecker.model.Constructor){
+            Declaration method = (Declaration) to;
             methods.add(method);
             to = method.getContainer();
         }
@@ -637,7 +639,7 @@ public class LinkRenderer {
             StringBuilder fragment = new StringBuilder();
             if(!methods.isEmpty()) {
                 Collections.reverse(methods);
-                for(Function method : methods) {
+                for(Declaration method : methods) {
                     fragment.append(method.getName());
                     fragment.append("-");
                 }
@@ -785,7 +787,7 @@ public class LinkRenderer {
     }
 
     public static boolean isFileProtocol(String url) {
-        return url.startsWith("file://");
+        return url.startsWith("file:");
     }
 
     private boolean checkHttpUrlExist(String moduleUrl) {
@@ -796,7 +798,7 @@ public class LinkRenderer {
     private boolean checkFileUrlExist(String moduleUrl) {
         Boolean result = ceylonDocTool.getModuleUrlAvailabilityCache().get(moduleUrl);
         if( result == null ) {
-            File moduleDocDir = new File(moduleUrl.substring("file://".length()));
+            File moduleDocDir = new File(java.net.URI.create(moduleUrl));
             if (moduleDocDir.isDirectory() && moduleDocDir.exists()) {
                 result = Boolean.TRUE;
             } else {
