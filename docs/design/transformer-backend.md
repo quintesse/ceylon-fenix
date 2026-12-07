@@ -611,7 +611,8 @@ reorders cases before dispatch. `run.properties` records settings for new runs.
 `:jvm:compareCorpus --offline -Pcorpus.before=<directory>
 -Pcorpus.after=<directory> -Pcorpus.comparison=<report>` compares complete manifest
 ID sets, each compiled/ran/passed outcome and first cause, and SHA-256 of every
-observer-retained generated Java file at its relative stage/owner path. It fails
+observer-retained generated Java file at its relative stage/owner path, including
+JPMS descriptors retained before success publication or failure cleanup. It fails
 on any difference and writes the Java inventory next to the report. Comparison
 paths are relative to the repository root. Timing, JFR and staging paths do not
 participate in equality. Evidence is under `build/corpus-runtime`.
@@ -635,8 +636,8 @@ selection, allowing each worker to warm across more cases. Eight workers with a
 reported processor count of two and Parallel GC are the selected full-run
 configuration. Stock workers selected **15 JIT compiler threads / 23 parallel GC
 threads each**; a two-processor JVM selects two of each. The processor setting
-controls JVM ergonomics, not OS affinity. The pool, heap limit and 64-case recycle
-limit remain as before. No javac/file-manager reuse or semantic-model cache was
+controls JVM ergonomics, not OS affinity. During these JVM-setting trials, the
+pool, heap limit and 64-case recycle limit remained as before. No javac/file-manager reuse or semantic-model cache was
 adopted. This optimization is confined to the full corpus task; normal test,
 CLI, language and SDK compiler JVM settings retain their existing behavior.
 
@@ -644,5 +645,77 @@ Full JVM-setting proof with the original 64-case limit: **554.972 s runner /
 589.545 s command**, versus the fresh baseline's 646.274 / approximately 729 s.
 All 1,865 passes, 1,835 compiled cases and 236 executions are retained. The
 comparison reports **zero differences** in all 2,050 outcomes/first causes and
-6,470 Java files (`optimized-isolation.txt`). Language bootstrap remains the
+6,470 owner Java files (`optimized-isolation.txt`). Language bootstrap remains the
 largest phase, 2,330.160 / 4,287.318 summed execute seconds (**54.35%**).
+
+The separate worker-lifetime optimization raises the full task's bound from
+**64 to 512 cases**. Each stage still calls the same fresh language loader and
+creates its own checked graph, ASTs, transformer context and javac sessions.
+Only process lifetime changes, amortizing JIT warm-up and immutable JDK inventory
+initialization; the worker heap stays bounded at 768 MiB. The normal test smoke
+worker retains its existing 64-case policy and stock JVM settings.
+
+With phase profiling still enabled, the 512-case run measured **468.440 s runner /
+477.908 s command**, versus 554.972 s runner with the 64-case limit (**15.59%**
+additional reduction; **27.52%** below the fresh stock baseline). All 2,050
+outcomes/first causes and 6,470 owner Java files are identical to the
+64-case run (`warm-isolation.txt`). Language checking remains **1,985.048 /
+3,636.580 summed execute seconds (54.59%)**. Its fresh rechecking is the largest
+remaining cost for a possible second round; semantic-model sharing has not been
+adopted. Complete equality runs additionally retain `module-info.java`, including
+failed javac stages; their results below supersede the owner-only comparisons.
+
+### Complete isolation and acceptance evidence
+
+All three descriptor-aware ordered runs retain **6,470 owner sources + 1,236
+JPMS descriptors = 7,706 Java files**, including descriptors from failed javac
+stages. The complete comparison checks all **2,050** outcome/first-cause vectors
+and every source byte by SHA-256. The JVM-setting comparison, worker-lifetime
+comparison and final shuffled comparison each report **zero differences**.
+
+| Complete run | Runner | Command wall | Profile | Worker policy |
+| --- | ---: | ---: | --- | --- |
+| Stock baseline | 628.358 s | 693.109 s | on | 8 workers, stock GC/JIT, 64 cases |
+| JVM parallelism | 551.539 s | 561.041 s | on | 8 workers, CPU count 2 / Parallel GC, 64 cases |
+| Longer lifetime | 470.159 s | 479.416 s | on | same JVM settings, 512 cases |
+| Final shuffle | 505.048 s | 506.089 s | off | same 512-case policy, seed 20261207 |
+
+The same-profile runner reductions are **12.23%**, then **14.76%**, or **25.18%**
+combined. Command times include prerequisites (the new baseline rebuilt SDK
+inputs); the runner is the controlled comparison. The final normal command is
+**8m26.089s**, below the ten-minute target. Case-order/host variation means the
+shuffled, unprofiled run need not be faster than the ordered profiled run.
+
+The complete stock profile assigns **53.23%** to language checking, **8.34%** to
+backend preparation, **6.43%** to javac, and **0.06%** to classfile processing.
+After both changes, language checking is still **2,000.956 / 3,651.029 summed
+execute seconds (54.81%)**, the largest remaining cost. Runtime JAR input work
+is 178.956 s; dependency preparation 162.036 s; javac 229.513 s; preparation
+297.083 s; Java normalization/printing/projection 154.456 s. Full nested phase
+tables and per-case nanosecond timings are in the build reports.
+
+All requested acceptance tasks passed sequentially, offline. The before column
+is the recorded Task 18 acceptance, not a simultaneous benchmark. JVM settings
+outside the full corpus task were unchanged; other-suite time differences are
+not attributed to this optimization.
+
+| Check | Task 18 wall | Current wall | Result |
+| --- | ---: | ---: | --- |
+| test | 560.488 s | 513.681 s | 864, zero failures/errors/skips |
+| corpus | 936.298 s | 506.089 s | 1,865/2,050; 1,835 compiled / 236 ran; all 1,865 locks retained |
+| CLI programs | 372.633 s | 301.640 s | 125/125 |
+| language suite | 130.285 s | 76.035 s | 4,593 assertions / 0 failures; 118 metamodel tests; 19 Java tests; all eight groups pass |
+| SDK forced builds | 75.015 s | 62.051 s | 7/7 |
+| SDK collection | 27.919 s | 21.786 s | 364/364 independently on classpath and module path |
+
+After descriptor capture was extended, the affected `test` task passed again in
+**475.471 s**, rerunning all **541 JVM tests** and reusing the green **181 frontend /
+142 CLI** results. The final shuffled corpus and its complete equality check
+followed sequentially. There were no remaining failed verification commands.
+
+Reports under `build/corpus-runtime`: `proof-{baseline,jvm,warm}/summary.md`,
+`proof-{jvm,warm}-isolation.txt`, `proof-shuffle-isolation.txt` and their complete
+Java SHA-256 inventories; `complete-proof-timings.tsv`, `final-timings.tsv`,
+`complete-{test,corpus}.log`, and `final-{cli-programs,language-suite,sdk,sdk-collection}.log`.
+The earlier phase samples and JFR execution-sample analysis remain beside them.
+Task 19 was not started.
