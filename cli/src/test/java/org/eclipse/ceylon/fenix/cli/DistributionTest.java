@@ -58,6 +58,7 @@ class DistributionTest {
         command(temp, "compile", "-cp", library.toString(), "app");
         assertEquals("42\n", command(temp, "run", "-p", "modules" + File.pathSeparator + library, "app").out());
         assertEquals("42\n", command(temp, "run", "--classpath-mode", "-cp", "modules/app.jar" + File.pathSeparator + library, "app").out());
+        assertEquals("42\n", command(temp, "run", "-cp", "modules/app.jar" + File.pathSeparator + library, "app").out());
         command(temp, "compile", "-p", library.toString(), "app");
     }
     @Test void twoModulesBatchAndSeparateCompilationWithMetamodel() throws Exception {
@@ -106,6 +107,8 @@ class DistributionTest {
         assertEquals(help, command(temp, "@args.txt").out());
         var invalid = DistributionProcess.run(home, temp, true, List.of("compile", "--rep", "somewhere"));
         assertEquals(2, invalid.exit()); assertTrue(invalid.err().contains("--rep"));
+        var invalidRun = DistributionProcess.run(home, temp, true, List.of("run", "--rep", "somewhere", "app"));
+        assertEquals(2, invalidRun.exit()); assertTrue(invalidRun.err().contains("--rep"));
         assertEquals(3, DistributionProcess.run(home, temp, true, List.of("compiel")).exit());
     }
     @ParameterizedTest @ValueSource(strings={"helloworld", "interop-java", "with-module", "no-module"})

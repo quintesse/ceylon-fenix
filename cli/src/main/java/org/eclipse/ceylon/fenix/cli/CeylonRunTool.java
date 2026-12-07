@@ -25,7 +25,8 @@ public final class CeylonRunTool extends LocalInputsTool {
     public void setRun(String value) { function = value; }
     @Argument(argumentName="module", multiplicity="1")
     public void setModule(String value) { module = value; }
-    @Rest public void setArguments(List<String> value) { arguments = value; }
+    @Argument(argumentName="arguments", multiplicity="*", order=1)
+    public void setArguments(List<String> value) { arguments = value; }
     @Override public void run() throws Exception {
         String[] parts = module.split("/", -1);
         if (parts.length > 2 || parts[0].isBlank() || parts.length == 2 && parts[1].isBlank())
@@ -39,6 +40,11 @@ public final class CeylonRunTool extends LocalInputsTool {
         Path target = null; String javaModule = null;
         for (Path input : all) {
             var facts = LocalArtifactMetadata.read(input, null);
+            // Match the compiler's metadata-based path classification. Even an input
+            // supplied with -cp may have a named/automatic identity required by JPMS.
+            if (!classpathMode && !name.equals("default") && facts.descriptor() != null) {
+                mp.add(input); cp.remove(input);
+            }
             boolean match = facts.ceylonModules().stream().anyMatch(i -> i.name().equals(name) && (version == null || version.equals(i.version())));
             if (name.equals("default")) match = facts.ceylonModules().isEmpty() && hasDefaultEntry(input, function);
             if (match) {

@@ -69,8 +69,10 @@ ceylon run -p build/modules default
 
 The version suffix is optional; when present it must match the local artifact.
 One version per module is supported. The default local module path is `modules`.
-Run uses JPMS by default; `--classpath-mode` places all application inputs on
-the classpath. The `default` module uses the classpath automatically because it
+Run uses JPMS by default. Inputs with Java module identities join the module
+path, matching compilation; directories without descriptors stay on the
+classpath. `--classpath-mode` places all application inputs on the classpath.
+The `default` module uses the classpath automatically because it
 has no JPMS identity. A shared top-level function with no required parameters
 can be an entry. `--run` accepts a function in the module's root package or a
 qualified `package::function` (the default is `run`).
