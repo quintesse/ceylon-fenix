@@ -19,6 +19,7 @@ import org.eclipse.ceylon.common.tool.*;
 import org.eclipse.ceylon.compiler.java.runtime.tools.RuntimeLayout;
 import org.eclipse.ceylon.fenix.cli.LocalInputsTool;
 import org.eclipse.ceylon.model.loader.LocalArtifactMetadata;
+import org.eclipse.ceylon.model.loader.RuntimeModuleGraph;
 
 @Summary("Generates a self-contained executable JAR from local modules")
 @Description("Merges the supplied module, explicit local dependencies and the installed runtime. "
@@ -88,11 +89,14 @@ public class CeylonFatJarTool extends LocalInputsTool {
             throw new ToolUsageError("Output overlaps an input: " + output);
 
         // Fenix: retain the legacy manifest/entry merge, remove JPMS descriptors,
-        // merge service providers and let the runtime discover all module_ metadata.
+        // merge service providers and preserve the original runtime discovery graph.
         var content = new TreeMap<String, byte[]>();
         var services = new TreeMap<String, LinkedHashSet<String>>();
         boolean multiRelease = false;
         for (Path input : artifacts.keySet()) {
+            var descriptor = artifacts.get(input).descriptor();
+            if (descriptor != null) descriptor.provides().forEach(provided ->
+                    services.computeIfAbsent("META-INF/services/" + provided.service(), key -> new LinkedHashSet<>()).addAll(provided.providers()));
             if (Files.isDirectory(input)) {
                 try (var files = Files.walk(input)) {
                     for (Path file : files.filter(Files::isRegularFile).sorted().toList())
@@ -106,6 +110,7 @@ public class CeylonFatJarTool extends LocalInputsTool {
         }
         if (!content.containsKey(main.replace('.', '/') + ".class")) throw new ToolUsageError("Missing run class: " + main);
         for (var service : services.entrySet()) content.put(service.getKey(), (String.join("\n", service.getValue()) + "\n").getBytes(StandardCharsets.UTF_8));
+        content.put(RuntimeModuleGraph.ARCHIVE_INDEX, RuntimeModuleGraph.archiveIndex(artifacts.keySet(), content.keySet()));
         Manifest manifest = new Manifest();
         var attributes = manifest.getMainAttributes();
         attributes.putValue("Manifest-Version", "1.0"); attributes.putValue("Main-Class", main);
@@ -144,6 +149,7 @@ public class CeylonFatJarTool extends LocalInputsTool {
     private static boolean skipEntry(String name) {
         String upper = name.toUpperCase(Locale.ROOT);
         return upper.equals("META-INF/MANIFEST.MF") || upper.equals("META-INF/INDEX.LIST") || upper.equals("META-INF/MAPPING.TXT")
+                || name.equals(RuntimeModuleGraph.ARCHIVE_INDEX) || name.equals("META-INF/ceylon/metamodel")
                 || name.equals("module-info.class") || name.startsWith("META-INF/versions/") && name.endsWith("/module-info.class")
                 || upper.startsWith("META-INF/") && (upper.endsWith(".DSA") || upper.endsWith(".RSA") || upper.endsWith(".SF") || upper.endsWith(".EC"));
     }
