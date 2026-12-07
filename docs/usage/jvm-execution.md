@@ -6,7 +6,17 @@ JARs. The backend ports the historical Ceylon JVM code generator and links its
 1.3.4 calling convention against the source-built runtime. Applications need those
 runtime JARs when they run; the compiler itself is not a runtime dependency.
 
-## Runtime inputs
+## Installed command
+
+Use the [ceylon command](ceylon-command.md) to compile module JARs, run them
+with the shipped runtime, and describe source descriptors. That guide covers
+the distribution, explicit inputs, original samples and the public
+`CeylonToolProvider` embedding API. The remaining sections document the
+lower-level compiler API and developer source-launch tools, which also expose
+class directories and generated Java for debugging. Their fresh-output and
+explicit-runtime options apply to those developer APIs.
+
+## Developer runtime inputs
 
 Use a full JDK 25, with `JAVA_HOME` and `PATH` selecting it. The Gradle wrapper
 pins Gradle 9.2.1. Build dependencies must already be provisioned for `--offline`.
