@@ -307,6 +307,16 @@ public class CeylonTool implements Tool {
                     if (helpIndex == -1) {
                         helpIndex = rest.indexOf("-h");
                     }
+                    // Fenix: run owns only the prefix before its module operand.
+                    // Later --help/-h switches belong to the application.
+                    if (arg.equals("run") && helpIndex != -1) {
+                        for (int j = 1; j < rest.size(); j++) {
+                            String option = rest.get(j);
+                            if (!option.startsWith("-")) { if (helpIndex > j) helpIndex = -1; break; }
+                            if (option.equals("-cp") || option.equals("--classpath") || option.equals("-p")
+                                    || option.equals("--module-path") || option.equals("--run") || option.equals("--cwd")) j++;
+                        }
+                    }
                     if (helpIndex != -1) {
                         int doubleDashIndex = rest.indexOf("--");
                         if (doubleDashIndex == -1 || (helpIndex < doubleDashIndex)) {

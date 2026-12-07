@@ -27,7 +27,7 @@ with-module:
 ```
 
 On Windows separate the two paths in the last command with `;`. The last sample
-prints 22 alphabetically ordered groups of words from its original Lorem ipsum
+prints 21 alphabetically ordered groups of words from its original Lorem ipsum
 text. Its descriptor imports `ceylon.collection/1.3.4-SNAPSHOT`. Build that input
 in the Fenix checkout with `:jvm:sdkModules --offline`; the JAR is
 `jvm/build/sdk/ceylon.collection/ceylon.collection.jar`. Supply it explicitly;

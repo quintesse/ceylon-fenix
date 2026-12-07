@@ -8,4 +8,10 @@ while [ -h "$PRG" ]; do
 done
 CEYLON_HOME="$(CDPATH= cd -- "$(dirname -- "$PRG")/.." && pwd)" || exit 1
 if [ -n "$JAVA_HOME" ]; then JAVA="$JAVA_HOME/bin/java"; else JAVA=java; fi
+for arg; do
+    case "$arg" in
+        --java=*) JAVA_OPTS="$JAVA_OPTS ${arg#--java=}";;
+        [!-]*) break;;
+    esac
+done
 exec "$JAVA" $JAVA_OPTS "-Dceylon.home=$CEYLON_HOME" "-Dceylon.runtime.lib=$CEYLON_HOME/lib" -cp "$CEYLON_HOME/lib/*" org.eclipse.ceylon.common.tools.CeylonTool "$@"
