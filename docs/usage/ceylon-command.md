@@ -220,3 +220,26 @@ including empty strings, after `--`. Suggestions are one per line; a unique
 suggestion gets a trailing space. The Bash adapter preserves spaces and empty
 arguments. Windows distribution tests verify the suggestion engine; execution
 of the Bash adapter on POSIX remains unverified.
+
+## Project module versions
+
+```text
+ceylon version
+ceylon version --dependencies example.library
+ceylon version --set 2.0 --confirm=none example.library
+```
+
+With no operands, show or update every module under `source`. Module names
+select specific descriptors. `--dependencies` also lists project modules
+that import the selection. `--set` updates selected versions and all imports
+of those modules elsewhere in the source roots, matching either the Ceylon
+name or the module's Maven coordinates. `--no-update-dependencies` limits
+the change to selected module declarations. External imports stay unchanged.
+
+Use repeatable `--source`/`--src` roots and `--encoding` (default UTF-8).
+The legacy default is interactive confirmation for each update;
+`--confirm=dependencies` confirms import edits only and `--confirm=none`
+allows noninteractive edits. Comments, whitespace, line endings and encoding
+are preserved. All descriptors are validated before the first write, and each
+edited descriptor is replaced atomically. No typechecking or dependency
+lookup is needed.
