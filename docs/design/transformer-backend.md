@@ -661,7 +661,10 @@ additional reduction; **27.52%** below the fresh stock baseline). All 2,050
 outcomes/first causes and 6,470 owner Java files are identical to the
 64-case run (`warm-isolation.txt`). Language checking remains **1,985.048 /
 3,636.580 summed execute seconds (54.59%)**. Its fresh rechecking is the largest
-remaining cost for a possible second round; semantic-model sharing has not been
+remaining cost. Runtime reduction is approved, with no second round for now. If
+the full corpus exceeds roughly 12 minutes again, checked language-model reuse
+is the next option to investigate, with the same full outcome/source equality
+proofs and shuffled-order validation. Semantic-model sharing has not been
 adopted. Complete equality runs additionally retain `module-info.java`, including
 failed javac stages; their results below supersede the owner-only comparisons.
 
@@ -718,4 +721,4 @@ Reports under `build/corpus-runtime`: `proof-{baseline,jvm,warm}/summary.md`,
 Java SHA-256 inventories; `complete-proof-timings.tsv`, `final-timings.tsv`,
 `complete-{test,corpus}.log`, and `final-{cli-programs,language-suite,sdk,sdk-collection}.log`.
 The earlier phase samples and JFR execution-sample analysis remain beside them.
-Task 19 was not started.
+Task 19 had not started at the close of these profiling runs.

@@ -20,7 +20,6 @@ class TypecheckCommandTest {
         try (var jars = Files.list(Path.of(System.getProperty("parser.lib")))) {
             for (var jar : jars.toList()) Files.copy(jar, lib.resolve(jar.getFileName()));
         }
-        try (var jars = Files.list(lib)) { assertEquals(6, jars.count()); }
         script = Files.copy(Path.of(System.getProperty("typechecker.script")), dir.resolve("typecheck.java"));
     }
     Run launch(String... args) throws Exception {

@@ -235,7 +235,10 @@ public class CeylonTool implements Tool {
             for (int i = 0; i < normalized.size(); i++) {
                 String arg = normalized.get(i);
                 if (arg.equals("--")) break;
-                if ("run".equals(toolName) && !arg.startsWith("-")) break;
+                if ("run".equals(toolName) && !arg.startsWith("-")) {
+                    normalized.add(i, "--");
+                    break;
+                }
                 if (arg.equals("-cp")) normalized.set(i, "--classpath");
                 // Skip an option's operand so it cannot be confused with the run module.
                 if (arg.equals("-cp") || arg.equals("--classpath") || arg.equals("-p")
