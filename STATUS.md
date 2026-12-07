@@ -4,12 +4,20 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 19: the `ceylon` command and distribution, per
-[agent-tasks.md](docs/design/agent-tasks.md). Task 18 is complete, including the
-ceylon.test/collection stretch goal. Model/common consolidation was committed
-separately before Task 18. No Task 19 implementation is included.
+Reduce corpus runtime below about ten minutes, with unchanged outcomes, first
+causes and generated Java, including a shuffled full run. Profile before tuning;
+retain fresh models unless reuse has an isolation proof. Consolidation and Task
+18 are approved. Task 19 is deferred; no implementation is included.
 
 ## Numbers
+
+Runtime reduction baseline: fresh profiled corpus **1,865/2,050**, unchanged;
+runner **10m46.274s**, command **12m09s** including rebuild prerequisites. Language
+checking **53.3%**, backend preparation **8.5%**, javac **6.5%**, postprocessing
+**0.06%** of summed case work. Earlier ~74% language share was not reproduced.
+37-case sample: **35.110s** runner. Detail and reproduction:
+[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07);
+reports `build/corpus-runtime`. Worker tuning/isolation checks are in progress.
 
 | Check | Shared-model consolidation | Task 18 |
 | --- | --- | --- |
@@ -174,6 +182,7 @@ default builds read neither pinned binaries nor sibling checkouts.
 
 ## Recent
 
+- 2026-12-07: Profiled the full corpus and two representative samples; baseline matches all 2,050 outcomes/causes and 6,470 Java outputs; worker tuning full-run proof pending, Task 19 deferred.
 - 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; current goal Task 19.
 - 2026-12-07: Consolidated model/common sources in a separate commit; all 11 reconciliations recorded above, model comparison unchanged, all five checks green.
 - 2026-12-07: Task 17 self-describing modular output approved; Task 15/16 follow-ups complete.

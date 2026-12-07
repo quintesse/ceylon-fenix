@@ -77,12 +77,19 @@ public final class CeylonJvmCompiler {
         if (Files.exists(output, LinkOption.NOFOLLOW_LINKS)) throw new FileAlreadyExistsException(output.toString());
         if (output.getParent() == null) throw new IllegalArgumentException("Output must have a parent directory");
         sources = bootstrap == null ? CeylonTypechecker.validateSources(sources) : List.copyOf(sources);
-        var dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        PreparedJavaDependencies dependencies;
+        try (var phase = CompilerPhase.start("inputs.dependencies")) {
+            dependencies = PreparedJavaDependencies.prepare(options.javaDependencies(), sources);
+        }
         if (bootstrap == null && options.languageRuntime() == null) throw new IllegalArgumentException("Supply the built language runtime");
         for (var dependency : dependencies.classPath())
             if (output.startsWith(dependency)) throw new IOException("Output overlaps an explicit dependency: " + dependency);
-        var runtime = bootstrap == null ? LanguageRuntime.prepare(options.languageRuntime(), dependencies) : null;
-        Map<String, byte[]> runtimeClasses = runtime == null ? Map.of() : runtime.modelClasses();
+        LanguageRuntime runtime;
+        Map<String, byte[]> runtimeClasses;
+        try (var phase = CompilerPhase.start("inputs.runtime")) {
+            runtime = bootstrap == null ? LanguageRuntime.prepare(options.languageRuntime(), dependencies) : null;
+            runtimeClasses = runtime == null ? Map.of() : runtime.modelClasses();
+        }
         try (var natives = bootstrap == null ? null : new JavaSourceMirrors(bootstrap.nativeSources(), dependencies.classPath(), bootstrap.nativeOwners());
              var binaryModels = new ClassFileModelInputs(dependencies, runtimeClasses,
                 bootstrap == null ? null : bootstrap.nativeOwners(), natives)) {
@@ -141,6 +148,7 @@ public final class CeylonJvmCompiler {
         var sourceNames = new HashMap<String, String>();
         var transformer = CeylonTransformer.getInstance(context);
         try (var phase = CompilerPhase.start("codegen.prepare")) { prepare(checked, transformer, runtime, binaryModels, bootstrap); }
+        try (var phase = CompilerPhase.start("codegen.transform")) {
         for (var unit : checked.units()) {
             if (bootstrap != null && bootstrap.swappedSources().contains(unit.sourceName())) continue;
             var input = sources.stream().filter(source -> source.sourceName().equals(unit.sourceName())).findFirst().orElseThrow();
@@ -185,6 +193,7 @@ public final class CeylonJvmCompiler {
                 sourceNames.put(name, unit.sourceName().replace('\\', '/').replaceAll("^.*/", ""));
             }
         }
+        }
         if (!CeylonLog.instance(context).errors().isEmpty())
             throw new IllegalStateException("Codegen diagnostics: " + CeylonLog.instance(context).errors());
         var generated = new LinkedHashMap<String, String>();
@@ -194,7 +203,8 @@ public final class CeylonJvmCompiler {
         if (bootstrap != null) owners.addAll(bootstrap.nativeOwners());
         var references = new HashSet<String>();
         var packages = new HashSet<String>();
-        try (var generics = new JavaGenericLowering(dependencies.classPath(), runtimeClasses, declarations,
+        try (var javaPhase = CompilerPhase.start("codegen.java");
+             var generics = new JavaGenericLowering(dependencies.classPath(), runtimeClasses, declarations,
                 bootstrap == null ? List.of() : bootstrap.nativeSources())) {
             for (var entry : declarations.entrySet()) {
                 var declaration = entry.getValue();
@@ -235,6 +245,7 @@ public final class CeylonJvmCompiler {
         try {
             var javaSources = new ArrayList<Path>();
             var sourceOwners = new LinkedHashMap<Path, org.eclipse.ceylon.model.typechecker.model.Module>();
+            try (var phase = CompilerPhase.start("io.staging")) {
             for (var entry : generated.entrySet()) {
                 // Library owners may differ only by case (e.g. parseUri/parseURI).
                 // Keep source units separate even on a case-insensitive filesystem.
@@ -244,6 +255,7 @@ public final class CeylonJvmCompiler {
                 Files.writeString(source, entry.getValue());
                 javaSources.add(source);
                 sourceOwners.put(source, declarationModules.get(entry.getKey()));
+            }
             }
             var classes = Files.createDirectory(stage.resolve("classes"));
             var classPath = new ArrayList<>(dependencies.classPath());
@@ -269,8 +281,10 @@ public final class CeylonJvmCompiler {
             }
             var nativeUnits = bootstrap == null ? Set.<String>of() : bootstrap.nativeOwners().stream()
                     .map(name -> name.replace('.', '/') + ".java").collect(java.util.stream.Collectors.toSet());
-            libraryClasses.replaceAll((name, bytes) -> name.endsWith(".class") && !compiledOutput.suppliedClasses().contains(name)
-                    ? CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits) : bytes);
+            try (var phase = CompilerPhase.start("classfile.postprocess")) {
+                libraryClasses.replaceAll((name, bytes) -> name.endsWith(".class") && !compiledOutput.suppliedClasses().contains(name)
+                        ? CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits) : bytes);
+            }
             // Publish individual named module JARs for a batch, and retain the
             // flat classpath view used by the source-batch/legacy measurement API.
             var moduleJars = new ArrayList<Path>();

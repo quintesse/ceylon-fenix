@@ -541,3 +541,101 @@ target inside optimized range loops. Primitive anonymous-class captures exceedin
 the classfile constructor limit are grouped into immutable arrays. Oversized
 String constants are assembled from modified-UTF-8-sized chunks. Invalid Ceylon
 literals return located codegen diagnostics rather than internal exceptions.
+
+## Corpus runtime profiling (2026-12-07)
+
+Task 19 is outside this work. The baseline uses fresh checked language graphs and
+ASTs for every compilation stage, eight workers, 768 MiB worker heaps and a
+64-case worker lifetime. On this 16-core/32-thread Ryzen 5950X (Temurin
+25.0.4.1), the fresh full profile passed **1,865/2,050**, with **1,835 compiled /
+236 run**: runner **646.274 s**, command **729 s**, including runtime/SDK rebuilds.
+The preceding Task 18 acceptance measured 861.371 s runner / 936.298 s command;
+use the fresh measurement for the optimization comparison, not that older wall time.
+
+The representative selection takes the first, middle and last case of each
+folder (37 distinct cases; compile, expected-error, execution and staged cases).
+It measured 35.110 s runner, 33/37 passes, with 34 compiled / 8 run. These are
+unchanged manifest expectations; the four failures remain failures.
+
+The opt-in JFR `CompilerPhase` events now cover dependency/runtime input loading,
+backend preparation, transformation, Java normalization/emission, javac,
+classfile postprocessing and staging/publication I/O. `case.execute` encloses
+normal case work and `runtime.process` includes runtime JVM startup/waiting.
+Nanosecond totals are saved per case in `timings.tsv`; recordings remain beside
+them. `worker-overhead-ms.txt` measures dispatch, startup after spawn and polling
+outside `execute`; the very short ProcessBuilder spawn call is outside that timer.
+The result duration additionally includes JFR start/stop, report I/O and cleanup.
+These are wall durations summed across concurrent workers, not CPU seconds.
+
+| Non-overlapping phase | Full summed seconds | % of case.execute |
+| --- | ---: | ---: |
+| Language bootstrap/check | 2,659.510 | 53.31 |
+| User frontend (frontend.total minus bootstrap.total) | 147.485 | 2.96 |
+| Backend preparation | 423.528 | 8.49 |
+| Ceylon-to-Java tree transformation | 23.309 | 0.47 |
+| Java normalization/printing/model projection | 249.230 | 5.00 |
+| javac (also Java fixtures) | 323.162 | 6.48 |
+| Dependency preparation | 244.694 | 4.90 |
+| Language JAR read/authentication/inflation | 208.875 | 4.19 |
+| Classfile debug/synthetic postprocessing | 3.062 | 0.06 |
+| Runtime processes | 133.211 | 2.67 |
+| Source staging and publication | 22.186 | 0.44 |
+| Other (including dependency rechecks, harness input/output and cleanup) | 550.654 | 11.04 |
+| Total case.execute | 4,988.906 | 100 |
+
+Additional, nested bootstrap costs: analysis 2,414.973 s, parsing 113.163 s,
+resource reading/authentication 82.985 s. The representative language share is
+51.85%; the earlier approximately 74% measurement was not reproduced in this
+fresh baseline. Summed JFR/report/cleanup overhead is 90.120 s, and dispatch /
+startup-after-spawn / polling adds 54.128 s. Low-level OS file/cache/antivirus time
+is not separately inferred from these wall timers.
+
+Direct sharing remains unsafe: `prepareCodegen()` sets companion flags;
+`prepareLanguageBoxing()` and `prepareLanguageAbi()` mutate boxing, erasure,
+untrusted-result and annotation state. Language packages also acquire binary
+owners, and source models/Types/Units have mutable lazy caches. A safe copy must
+include these identities and AST-backed verified capabilities, not just Module
+or its packages. No checked graph, AST, javac task or file manager is reused by
+this work. JDK module/package/export facts are already immutable process caches;
+dependency validation still repeatedly constructs their package-name union.
+
+Reproduce the phase profile using `:jvm:corpus --offline -Pcorpus.profile=true`;
+add `-Pcorpus.cpuProfile=true` for 10 ms JFR execution samples. Select cases with
+`-Pcorpus.selection=<file>` and use a separate `-Pcorpus.output=<directory>` for
+each run (these paths are relative to the jvm project). Worker JVM arguments,
+worker count and recycle limit are independently configurable with
+`corpus.workerJvmArgs`, `corpus.workers` and `corpus.workerCases`. A blank
+workerJvmArgs value selects stock JVM defaults. `corpus.shuffle=<long seed>`
+reorders cases before dispatch. `run.properties` records settings for new runs.
+
+`:jvm:compareCorpus --offline -Pcorpus.before=<directory>
+-Pcorpus.after=<directory> -Pcorpus.comparison=<report>` compares complete manifest
+ID sets, each compiled/ran/passed outcome and first cause, and SHA-256 of every
+observer-retained generated Java file at its relative stage/owner path. It fails
+on any difference and writes the Java inventory next to the report. Comparison
+paths are relative to the repository root. Timing, JFR and staging paths do not
+participate in equality. Evidence is under `build/corpus-runtime`.
+
+Worker experiments (runner seconds, phase profiling enabled; the 37-case reruns
+also collect execution samples):
+
+| Worker JVM / pool | 37 cases | 240 cases |
+| --- | ---: | ---: |
+| Stock ergonomics / 8 | 34.379 | not rerun |
+| ActiveProcessorCount=2, G1 / 8 | 23.797 | 80.195 |
+| ActiveProcessorCount=2, Serial / 8 | 23.418 | not rerun |
+| ActiveProcessorCount=2, Parallel / 8 | 22.355 | 77.570 |
+| ActiveProcessorCount=2, Serial / 12 | 25.021 | not rerun |
+| ActiveProcessorCount=2, Serial / 16 | 29.288 | not rerun |
+| ActiveProcessorCount=2, Parallel / 12 | not rerun | 81.366 |
+| ActiveProcessorCount=2, Parallel / 16 | not rerun | 82.977 |
+
+The 240-case selection combines every tenth manifest entry with the 37-case
+selection, allowing each worker to warm across more cases. Eight workers with a
+reported processor count of two and Parallel GC are the selected full-run
+configuration. Stock workers selected **15 JIT compiler threads / 23 parallel GC
+threads each**; a two-processor JVM selects two of each. The processor setting
+controls JVM ergonomics, not OS affinity. The pool, heap limit and 64-case recycle
+limit remain as before. No javac/file-manager reuse or semantic-model cache was
+adopted. This optimization is confined to the full corpus task; normal test,
+CLI, language and SDK compiler JVM settings retain their existing behavior.

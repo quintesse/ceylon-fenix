@@ -197,9 +197,25 @@ tasks.register('corpus', JavaExec) {
     systemProperty 'fenix.corpus.inputs', corpusInputManifest.get().asFile.absolutePath
     systemProperty 'fenix.corpus.sdkInputs', layout.buildDirectory.file('sdk/inputs.tsv').get().asFile.absolutePath
     if (providers.gradleProperty('corpus.reportOnly').map { it.toBoolean() }.getOrElse(false)) args '--report'
-    ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile', 'selection', 'output'].each { key ->
+    ['workers', 'timeoutSeconds', 'folder', 'limit', 'profile', 'cpuProfile', 'selection', 'output', 'shuffle', 'workerJvmArgs', 'workerCases'].each { key ->
         if (providers.gradleProperty("corpus.${key}").isPresent())
             systemProperty "fenix.corpus.${key}", providers.gradleProperty("corpus.${key}").get()
+    }
+}
+
+tasks.register('compareCorpus', JavaExec) {
+    group = 'verification'
+    description = 'Compare complete corpus outcomes, first causes and exact generated Java hashes.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.CorpusComparison'
+    maxHeapSize = '256m'
+    doFirst {
+        args = ['before', 'after', 'comparison'].collect { key ->
+            if (!providers.gradleProperty("corpus.${key}").isPresent())
+                throw new GradleException("Supply -Pcorpus.${key}=<path>.")
+            rootProject.file(providers.gradleProperty("corpus.${key}").get()).absolutePath
+        }
     }
 }
 
