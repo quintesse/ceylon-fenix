@@ -13,6 +13,7 @@ import jdk.jfr.consumer.RecordingFile;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
+import org.eclipse.ceylon.fenix.profile.CompilerPhase;
 
 /** Opt-in corpus measurement. Workers never share ASTs or checked language models. */
 public final class LegacyCorpusRunner {
@@ -154,9 +155,13 @@ public final class LegacyCorpusRunner {
         Observation observation = new Observation(dir);
         Recording recording = null;
         if (profile) {
-            recording = new Recording(); recording.enable("org.eclipse.ceylon.fenix.CompilerPhase").withThreshold(Duration.ZERO); recording.start();
+            recording = new Recording();
+            recording.enable("org.eclipse.ceylon.fenix.CompilerPhase").withThreshold(Duration.ZERO);
+            if (Boolean.getBoolean("fenix.corpus.cpuProfile"))
+                recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
+            recording.start();
         }
-        try {
+        try (var phase = CompilerPhase.start("case.execute")) {
             var inputs = LegacyCorpusInputs.configured().forCase(c);
             var previousClasses = new ArrayList<Path>();
             var previousModules = new HashMap<Path, JavaDependencyInputs.ModuleIdentity>();
@@ -232,6 +237,7 @@ public final class LegacyCorpusRunner {
                             concat(runtimeDeps.classPath().stream().map(Path::toString).toList(), List.of(
                                     Path.of(LegacyCorpusInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString())))));
                     command.add(LegacyCorpusInvocation.class.getName()); command.add(entry); command.add(resultFile.toString());
+                    try (var runtimePhase = CompilerPhase.start("runtime.process")) {
                     Process p = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
                     try {
                         if (!p.waitFor(TIMEOUT, TimeUnit.SECONDS)) throw new TimeoutException("Runtime timed out");
@@ -251,6 +257,7 @@ public final class LegacyCorpusRunner {
                             cause = "wrong output: stdout"; detail = text; break;
                         }
                     } finally { kill(p); }
+                    }
                 }
                 if (!cause.isEmpty()) break;
             }
@@ -270,8 +277,10 @@ public final class LegacyCorpusRunner {
                         && e.getString("phase").equals("bootstrap.total")).mapToLong(e -> e.getDuration().toMillis()).sum();
                 var phases = new TreeMap<String, Long>();
                 events.stream().filter(e -> e.getEventType().getName().equals("org.eclipse.ceylon.fenix.CompilerPhase"))
-                        .forEach(e -> phases.merge(e.getString("phase"), e.getDuration().toMillis(), Long::sum));
-                Files.writeString(dir.resolve("timings.txt"), phases.toString());
+                        .forEach(e -> phases.merge(e.getString("phase"), e.getDuration().toNanos(), Long::sum));
+                var timings = new StringBuilder("phase\tnanoseconds\n");
+                phases.forEach((name, nanos) -> timings.append(name).append('\t').append(nanos).append('\n'));
+                Files.writeString(dir.resolve("timings.tsv"), timings);
             }
         }
         Files.writeString(dir.resolve("failure.txt"), detail);
@@ -345,8 +354,12 @@ public final class LegacyCorpusRunner {
             this.index = index; this.profile = profile; this.root = root; this.timeoutSeconds = timeoutSeconds;
         }
         ArrayList<String> command() {
-            var command = javaCommand(); command.add("-cp"); command.add(classPath());
+            var command = javaCommand();
+            String jvmArgs = System.getProperty("fenix.corpus.workerJvmArgs", "").strip();
+            if (!jvmArgs.isEmpty()) command.addAll(List.of(jvmArgs.split("\\s+")));
+            command.add("-cp"); command.add(classPath());
             command.add("-Dfenix.corpus.timeoutSeconds=" + timeoutSeconds);
+            command.add("-Dfenix.corpus.cpuProfile=" + Boolean.getBoolean("fenix.corpus.cpuProfile"));
             if (System.getProperty("fenix.corpus.inputs") != null)
                 command.add("-Dfenix.corpus.inputs=" + System.getProperty("fenix.corpus.inputs"));
             if (System.getProperty("fenix.corpus.sdkInputs") != null)
@@ -356,7 +369,7 @@ public final class LegacyCorpusRunner {
             return command;
         }
         Result run(Case c) throws Exception {
-            if (process == null || !process.isAlive() || count >= 64) {
+            if (process == null || !process.isAlive() || count >= Integer.getInteger("fenix.corpus.workerCases", 64)) {
                 close(); count = 0;
                 Files.createDirectories(root);
                 process = new ProcessBuilder(command()).redirectErrorStream(true)
@@ -370,7 +383,12 @@ public final class LegacyCorpusRunner {
             long start = System.nanoTime(); input.write(c.id); input.newLine(); input.flush(); count++;
             while (!Files.exists(result) && process.isAlive()
                     && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(timeoutSeconds)) Thread.sleep(25);
-            if (Files.exists(result)) return Result.read(result);
+            if (Files.exists(result)) {
+                Result completed = Result.read(result);
+                if (profile) Files.writeString(dir.resolve("worker-overhead-ms.txt"),
+                        Long.toString(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) - completed.millis));
+                return completed;
+            }
             boolean timeout = process.isAlive(); int exit = timeout ? -1 : process.exitValue(); close();
             Result r = new Result(c.id, c.folder, false, false, false,
                     timeout ? "timeout: case" : "worker crash: exit " + exit,
@@ -422,6 +440,28 @@ public final class LegacyCorpusRunner {
         return "| " + name + " | " + rs.size() + " | " + rs.stream().filter(Result::compiled).count() + " | "
                 + rs.stream().filter(Result::ran).count() + " | " + rs.stream().filter(Result::passed).count() + " |\n";
     }
+
+    static String phaseReport(List<Result> results) throws IOException {
+        var totals = new TreeMap<String, Long>();
+        long overhead = 0;
+        for (var result : results) {
+            Path dir = OUTPUT.resolve("cases/" + result.id);
+            Path timings = dir.resolve("timings.tsv");
+            if (!Files.isRegularFile(timings)) continue;
+            var lines = Files.readAllLines(timings);
+            for (String line : lines.subList(1, lines.size())) {
+                var fields = line.split("\t");
+                totals.merge(fields[0], Long.parseLong(fields[1]), Long::sum);
+            }
+            Path worker = dir.resolve("worker-overhead-ms.txt");
+            if (Files.isRegularFile(worker)) overhead += Long.parseLong(Files.readString(worker));
+        }
+        var out = new StringBuilder("\n## Phase profile\n\nSummed worker time, not wall time. Parent phases include their children; do not add overlapping rows.\n\n| Phase | Seconds |\n| --- | ---: |\n");
+        totals.forEach((phase, nanos) -> out.append("| ").append(phase).append(" | ")
+                .append(String.format(Locale.ROOT, "%.3f", nanos / 1e9)).append(" |\n"));
+        return out.append("\nWorker dispatch/polling and JVM startup after spawn: ").append(overhead)
+                .append(" ms (summed). Per-case duration also includes JFR start/stop/report I/O and cleanup.\n").toString();
+    }
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("--worker")) { worker(Boolean.parseBoolean(args[1]), Path.of(args[2])); return; }
         if (args.length > 0 && args[0].equals("--report")) { refreshReport(); return; }
@@ -435,11 +475,23 @@ public final class LegacyCorpusRunner {
         List<Case> all = cases();
         if (ids != null && !all.stream().map(Case::id).toList().containsAll(ids))
             throw new IllegalArgumentException("Unknown corpus selection IDs");
-        List<Case> selected = all.stream().filter(c -> folder.isEmpty() || Arrays.asList(folder.split(",")).contains(c.folder))
-                .filter(c -> ids == null || ids.contains(c.id)).limit(limit).toList();
+        List<Case> selected = new ArrayList<>(all.stream().filter(c -> folder.isEmpty() || Arrays.asList(folder.split(",")).contains(c.folder))
+                .filter(c -> ids == null || ids.contains(c.id)).limit(limit).toList());
+        if (System.getProperty("fenix.corpus.shuffle") != null)
+            Collections.shuffle(selected, new Random(Long.parseLong(System.getProperty("fenix.corpus.shuffle"))));
         if (selected.isEmpty()) throw new IllegalArgumentException("No corpus cases selected");
         int workers = Math.max(1, Integer.getInteger("fenix.corpus.workers", Math.min(8, Runtime.getRuntime().availableProcessors())));
         Files.createDirectories(OUTPUT);
+        var configuration = new Properties();
+        configuration.setProperty("workers", Integer.toString(workers));
+        configuration.setProperty("workerJvmArgs", System.getProperty("fenix.corpus.workerJvmArgs", ""));
+        configuration.setProperty("workerCases", System.getProperty("fenix.corpus.workerCases", "64"));
+        configuration.setProperty("shuffle", System.getProperty("fenix.corpus.shuffle", "manifest order"));
+        configuration.setProperty("profile", Boolean.toString(profile));
+        configuration.setProperty("java.version", System.getProperty("java.version"));
+        try (var out = Files.newOutputStream(OUTPUT.resolve("run.properties"))) {
+            configuration.store(out, "Corpus execution settings");
+        }
         var next = new AtomicInteger(); var done = new AtomicInteger();
         var results = new ConcurrentLinkedQueue<Result>();
         try (var pool = Executors.newFixedThreadPool(workers)) {
@@ -479,6 +531,7 @@ public final class LegacyCorpusRunner {
                 .append(byId.get(r.id).origin).append('\t').append(byId.get(r.id).notes).append('\n');
         Files.writeString(OUTPUT.resolve("results.tsv"), tsv);
         String summary = report(sorted, runtime, workers, profile);
+        if (profile) summary += phaseReport(sorted);
         Files.writeString(OUTPUT.resolve("summary.md"), summary); System.out.print(summary);
         Set<String> required = mustPass();
         var failures = sorted.stream().filter(r -> required.contains(r.id) && !r.passed).map(Result::id).toList();
