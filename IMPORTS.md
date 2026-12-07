@@ -3845,3 +3845,14 @@ binary owner or language source was introduced.
 | `model/src/org/eclipse/ceylon/model/loader/**`, `common/src/org/eclipse/ceylon/common/{BooleanUtil,JVMModuleUtil,Nullable}.java` (existing compiler-side imports) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Move all compiler loader/mirror/model sources and common helpers from jvm to model without changing packages/headers, removing project split packages. Both binary loader variants now preserve group/artifact metadata. |
 
 | `common/src/org/eclipse/ceylon/common/ModuleUtil.java` (`getMavenCoordinates`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Add the original default-coordinate helper to the compiler's reduced common source set for Task 17 pom generation. |
+
+## Runtime discovery and SDK test support (Task 18)
+
+| Original path / group | Revision | Adaptation |
+| --- | --- | --- |
+| `java-main/src/org/eclipse/ceylon/compiler/java/runtime/Main.java` (`ClassPath`, `setup`, `registerInMetamodel`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Local graph/inventory and language-first registration adapted to `RuntimeModuleGraph` and `Metamodel.registerModuleGraph`; boot descriptors/classpath metadata replace repository/JBoss loading. Artifact identity/pom parsing is shared with the compiler. |
+| `compiler-java/.../tools/{JarOutputRepositoryManager,MetaInfServices}.java` (service publication) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Preserve checked module service declarations, provider-name conversion and UTF-8 service files in complete-batch output; merge aggregate service entries and emit JPMS uses/provides. Runtime ModuleImpl declares its dynamic JPMS service use/read. |
+| `compiler-java/.../codegen/Naming.java` (local function instances) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Use existing Java keyword quoting for both synthetic local function instance declarations and wrapper-instance receivers; class/method metadata spellings stay unchanged. |
+| `ceylon-sdk/source/ceylon/test/**` (55 Ceylon files) | `e19b70e4d747426d7c657440f657937fc362dc73` | Copied under SDK source fixtures. Only module.ceylon and Runner.ceylon adapted: omit obsolete JBoss/runtime dependencies and use the registered local graph for tested-module lookup. Original package/license headers retained. |
+| `ceylon-sdk/test-source/test/ceylon/collection/**` (18 Ceylon files) | `e19b70e4d747426d7c657440f657937fc362dc73` | Byte-identical fixtures under `sdk-tests`; separate Fenix-owned entry calls createTestRunner on the original test module. |
+| `language/runtime/.../runtime/model/RuntimeModuleManager.java` (artifact imports) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Link JPMS full-build JDK dependency versions to the running JDK's existing numeric feature-version models, including explicit/static graph registration. |

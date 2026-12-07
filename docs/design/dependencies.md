@@ -2,8 +2,8 @@
 
 Status: agreed direction (2026-12-06). Task 15 implements the JDK module/package
 inventories; Task 16 implements artifact identity matching and transitive visibility.
-Task 17 implements pom/module descriptors and modular javac output. Runtime
-registration remains Task 18. Packaging work
+Task 17 implements pom/module descriptors and modular javac output. Task 18
+implements runtime graph discovery and explicit embedding registration. Packaging work
 (Gradle/Maven plugins, module output, runtime registration) starts from this
 document after Phase 4. Until then, do not make choices that contradict it
 without asking the user.
@@ -108,6 +108,29 @@ not resolve parents, dependency management or remote metadata.
    Registration happens at startup or lazily on first metamodel use. An
    embedding API (explicit registration of a module graph) remains available
    for hosts that need control.
+
+## Runtime registration (Task 18)
+
+Discovery is lazy on the first metamodel model query. It passes a local graph to
+`Metamodel.registerModuleGraph`; hosts may invoke that API first to suppress
+implicit discovery. The historical single-module `Metamodel.loadModule` and
+explicit reset remain available. Reset does not restart discovery.
+
+- Module path: resolved boot-layer module descriptors supply locations and
+  loaders; their Ceylon metadata supplies Ceylon identities/dependencies.
+- Classpath: JAR/directory `module_` classfile annotations supply Ceylon module
+  graphs. Unclaimed Ceylon declarations form the default module. Java inputs use
+  the same local artifact metadata reader as the compiler. Local manifest paths
+  and URL-classloader inputs are included without network access.
+- Registration first establishes every alias, inventory and classloader, then
+  completes metadata with language package descriptors first. This handles
+  dependency cycles during reflection without classloader/repository discovery.
+- Service annotations produce legacy service files plus JPMS uses/provides; the
+  runtime declares its dynamic JPMS read/use before standard ServiceLoader use.
+
+`RuntimeModuleGraph.read(paths, loader)` prepares an explicit graph without
+changing the metamodel; its registration records also accept host artifacts.
+One version per module remains the contract; new module layers are not scanned.
 
 ## Maven coordinates
 

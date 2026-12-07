@@ -17,7 +17,7 @@ public final class LanguageSuiteInvocation {
             }
             return;
         }
-        registerModules();
+        if (Boolean.getBoolean("fenix.suite.pinned")) registerPinnedModules();
         String entry=args[0], pkg=entry.contains(".")?entry.substring(0,entry.lastIndexOf('.')+1):"";
         String name=entry.substring(entry.lastIndexOf('.')+1);
         try { Class.forName(entry+"_").getMethod(name).invoke(null); }
@@ -27,7 +27,7 @@ public final class LanguageSuiteInvocation {
             catch(ReflectiveOperationException ignored) { }
         }
     }
-    private static void registerModules() throws Exception {
+    private static void registerPinnedModules() throws Exception {
         var artifact=Class.forName("org.eclipse.ceylon.model.cmr.ArtifactResult");
         var metamodel=Class.forName("org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel");
         var load=metamodel.getMethod("loadModule",String.class,String.class,artifact,ClassLoader.class);

@@ -268,6 +268,9 @@ public class ModuleImpl implements ceylon.language.meta.declaration.Module,
         if (classLoader==null) {
             return (Iterable<? extends Service, ? extends Object>) empty_.get_();
         }
+        // Fenix: the service type belongs to a discovered application module,
+        // so the generic runtime consumer declares its dynamic JPMS use/read.
+        ModuleImpl.class.getModule().addReads(klass.getModule()).addUses(klass);
         ServiceLoader<Service> moduleServices = ServiceLoader.<Service>load(klass, classLoader);
         ServiceLoader<Service> extensionServices = ServiceLoader.loadInstalled(klass);
         ceylon.language.Iterable<? extends Service,? extends Object> services = new It(moduleServices).<Service,Object>chain($reified$Service, Null.$TypeDescriptor$, new It(extensionServices));

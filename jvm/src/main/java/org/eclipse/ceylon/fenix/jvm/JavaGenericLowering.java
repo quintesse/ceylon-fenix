@@ -23,6 +23,9 @@ final class JavaGenericLowering implements AutoCloseable {
     private final Map<String, TypeMirror> localTypes = new LinkedHashMap<>();
     private final java.util.List<? extends TypeParameterElement> placeholders;
     private final Map<JCClassDecl, String> sourceNames = new LinkedHashMap<>();
+    private final Map<String, TypeElement> projectedElements = new HashMap<>();
+    private final Map<Element, String> projectedNames = new IdentityHashMap<>();
+    private final Map<URI, java.util.List<JCClassDecl>> projectionOrder = new HashMap<>();
     private final Map<String, java.util.List<JCMethodDecl>> sourceMethods = new LinkedHashMap<>();
     private final Set<String> rawSources = new HashSet<>();
     private final Set<JCClassDecl> adapted = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -78,10 +81,7 @@ final class JavaGenericLowering implements AutoCloseable {
         var headers = projectionSources(sources, nativeSources, anchor);
         var task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
                 java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null, headers);
-        task.parse();
-        task.analyze();
-        elements = task.getElements();
-        types = task.getTypes();
+        attribute(task);
         boolean improved = omitConflictingRedundantInterfaces();
         improved |= projectBoundVariance();
         if (improved) {
@@ -91,7 +91,7 @@ final class JavaGenericLowering implements AutoCloseable {
             task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
                     java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null,
                     projectionSources(sources, nativeSources, anchor));
-            task.parse(); task.analyze(); elements = task.getElements(); types = task.getTypes();
+            attribute(task);
         }
         // A Ceylon bottom-type refinement can erase to Object inside a generic
         // return (or to Empty outside it). Keep the original metadata and erase
@@ -100,11 +100,11 @@ final class JavaGenericLowering implements AutoCloseable {
             task = (JavacTask) compiler.getTask(new StringWriter(), inputs, null,
                     java.util.List.of("--release", "25", "-proc:none", "-implicit:none"), null,
                     projectionSources(sources, nativeSources, anchor));
-            task.parse(); task.analyze(); elements = task.getElements(); types = task.getTypes();
+            attribute(task);
         }
-        placeholders = elements.getTypeElement("FenixGenericAnchor").getTypeParameters();
+        placeholders = typeElement("FenixGenericAnchor").getTypeParameters();
         for (String name : sourceNames.values()) {
-            TypeElement owner = elements.getTypeElement(name);
+            TypeElement owner = typeElement(name);
             if (owner != null && (conflicting(owner) || types.directSupertypes(owner.asType()).stream()
                     .anyMatch(t -> t instanceof DeclaredType declared && invalidBounds(declared)))) {
                 rawSources.add(name);
@@ -116,27 +116,30 @@ final class JavaGenericLowering implements AutoCloseable {
             // A nongeneric source superclass cannot be made raw at its use site;
             // normalize its own parameterized ancestry as part of the same graph.
             for (String name : java.util.List.copyOf(rawSources)) {
-                var owner = elements.getTypeElement(name);
+                var owner = typeElement(name);
                 if (owner == null) continue;
                 for (var parent : types.directSupertypes(owner.asType()))
                     if (parent instanceof DeclaredType declared && declared.asElement() instanceof TypeElement type
-                            && type.getTypeParameters().isEmpty() && sourceNames.containsValue(type.getQualifiedName().toString()))
-                        changed |= rawSources.add(type.getQualifiedName().toString());
+                            && type.getTypeParameters().isEmpty() && sourceNames.containsValue(sourceName(type)))
+                        changed |= rawSources.add(sourceName(type));
             }
             for (String name : sourceNames.values()) {
-                var owner = elements.getTypeElement(name);
+                var owner = typeElement(name);
                 if (owner != null && !rawSources.contains(name) && types.directSupertypes(owner.asType()).stream()
                         .anyMatch(t -> t instanceof DeclaredType declared && declared.asElement() instanceof TypeElement parent
-                                && rawSources.contains(parent.getQualifiedName().toString()))) changed |= rawSources.add(name);
+                                && rawSources.contains(sourceName(parent)))) changed |= rawSources.add(name);
             }
         } while (changed);
         // Adapt the whole batch before any unit is printed: a descendant may need
         // the erased subsignature of an inherited final source method.
         for (var entry : sourceNames.entrySet()) if (rawSources.contains(entry.getValue())) {
-            currentOwner = elements.getTypeElement(entry.getValue());
+            currentOwner = typeElement(entry.getValue());
             typeParameters = new LinkedHashMap<>();
-            for (Element scope = currentOwner; scope instanceof TypeElement type; scope = type.getEnclosingElement())
-                for (var parameter : type.getTypeParameters()) typeParameters.putIfAbsent(parameter.getSimpleName().toString(), parameter.asType());
+            for (Element scope = currentOwner; scope != null; scope = scope.getEnclosingElement()) {
+                var parameters = scope instanceof TypeElement type ? type.getTypeParameters()
+                        : scope instanceof ExecutableElement method ? method.getTypeParameters() : java.util.List.<TypeParameterElement>of();
+                for (var parameter : parameters) typeParameters.putIfAbsent(parameter.getSimpleName().toString(), parameter.asType());
+            }
             adaptSource(entry.getKey(), currentOwner); adapted.add(entry.getKey());
         }
         currentOwner = null; typeParameters = new LinkedHashMap<>();
@@ -144,24 +147,56 @@ final class JavaGenericLowering implements AutoCloseable {
 
     private ArrayList<JavaFileObject> projectionSources(Map<String, JCClassDecl> sources,
             java.util.List<Path> nativeSources, JavaFileObject anchor) {
-        sourceNames.clear(); sourceMethods.clear();
+        sourceNames.clear(); sourceMethods.clear(); projectionOrder.clear();
         var headers = new ArrayList<JavaFileObject>(); headers.add(anchor);
         files.getJavaFileObjectsFromPaths(nativeSources).forEach(headers::add);
         for (var entry : sources.entrySet()) {
             String name = entry.getKey(); int dot = name.lastIndexOf('.');
+            int previous = sourceNames.size();
             String text = (dot < 0 ? "" : "package " + name.substring(0, dot) + ";\n")
                     + new JavaPrinter().print(header(entry.getValue(), name));
-            headers.add(new SimpleJavaFileObject(URI.create("string:///" + name.replace('.', '/') + ".java"), JavaFileObject.Kind.SOURCE) {
+            URI uri = URI.create("string:///" + name.replace('.', '/') + ".java");
+            projectionOrder.put(uri, sourceNames.keySet().stream().skip(previous).toList());
+            headers.add(new SimpleJavaFileObject(uri, JavaFileObject.Kind.SOURCE) {
                 @Override public CharSequence getCharContent(boolean ignore) { return text; }
             });
         }
         return headers;
     }
 
+    private void attribute(JavacTask task) throws IOException {
+        var units = task.parse();
+        task.analyze(); elements = task.getElements(); types = task.getTypes();
+        projectedElements.clear(); projectedNames.clear();
+        var trees = com.sun.source.util.Trees.instance(task);
+        for (var unit : units) {
+            var order = projectionOrder.get(unit.getSourceFile().toUri());
+            if (order == null) continue;
+            new com.sun.source.util.TreePathScanner<Void, Void>() {
+                int index;
+                @Override public Void visitClass(com.sun.source.tree.ClassTree node, Void ignored) {
+                    var source = order.get(index++);
+                    if (trees.getElement(getCurrentPath()) instanceof TypeElement type) {
+                        String name = sourceNames.get(source);
+                        projectedElements.put(name, type); projectedNames.put(type, name);
+                    }
+                    return super.visitClass(node, ignored);
+                }
+            }.scan(unit, null);
+        }
+    }
+    private TypeElement typeElement(String name) {
+        var projected = projectedElements.get(name);
+        return projected != null ? projected : elements.getTypeElement(name);
+    }
+    private String sourceName(TypeElement type) {
+        return projectedNames.getOrDefault(type, type.getQualifiedName().toString());
+    }
+
     private boolean omitConflictingRedundantInterfaces() {
         boolean changed = false;
         for (var entry : sourceNames.entrySet()) {
-            var source = entry.getKey(); var owner = elements.getTypeElement(entry.getValue());
+            var source = entry.getKey(); var owner = typeElement(entry.getValue());
             if (owner == null || owner.getInterfaces().size() != source.implementing.size()
                     || source.mods.annotations.stream().noneMatch(a -> new JavaPrinter().print(a.annotationType)
                         .equals("org.eclipse.ceylon.compiler.java.metadata.SatisfiedTypes"))) continue;
@@ -197,7 +232,7 @@ final class JavaGenericLowering implements AutoCloseable {
     private boolean projectBoundVariance() {
         var required = new HashSet<String>();
         for (String name : sourceNames.values()) {
-            var owner = elements.getTypeElement(name);
+            var owner = typeElement(name);
             if (owner == null) continue;
             for (var parent : types.directSupertypes(owner.asType()))
                 if (parent instanceof DeclaredType declared && invalidBounds(declared))
@@ -213,12 +248,12 @@ final class JavaGenericLowering implements AutoCloseable {
     private boolean projectInheritedReturns() {
         boolean changed = false;
         for (var entry : sourceNames.entrySet()) {
-            var owner = elements.getTypeElement(entry.getValue());
+            var owner = typeElement(entry.getValue());
             if (owner == null) continue;
             var ordinals = new HashMap<String, Integer>();
             for (var element : owner.getEnclosedElements()) {
                 if (!(element instanceof ExecutableElement method) || element.getKind() != ElementKind.METHOD
-                        || method.getModifiers().contains(Modifier.STATIC)) continue;
+                        || method.getModifiers().contains(Modifier.STATIC) || method.getModifiers().contains(Modifier.PRIVATE)) continue;
                 String key = entry.getValue() + "." + method.getSimpleName();
                 var methods = sourceMethods.get(key);
                 int ordinal = ordinals.merge(key, 1, Integer::sum) - 1;
@@ -234,7 +269,7 @@ final class JavaGenericLowering implements AutoCloseable {
                     parents.addAll(types.directSupertypes(parent));
                     for (var member : declared.asElement().getEnclosedElements()) {
                         if (!(member instanceof ExecutableElement requirement) || member.getKind() != ElementKind.METHOD
-                                || requirement.getModifiers().contains(Modifier.STATIC)
+                                || requirement.getModifiers().contains(Modifier.STATIC) || requirement.getModifiers().contains(Modifier.PRIVATE)
                                 || !requirement.getSimpleName().equals(method.getSimpleName())) continue;
                         var signature = (ExecutableType) types.asMemberOf(declared, requirement);
                         if (types.isSubsignature(own, signature)) inherited.add(signature);
@@ -266,7 +301,7 @@ final class JavaGenericLowering implements AutoCloseable {
     private boolean projectBoundVariance(JCExpression bound) {
         if (!(bound instanceof JCTypeApply application)) return false;
         String name = nominalName(application.clazz);
-        var owner = name == null ? null : elements.getTypeElement(name);
+        var owner = name == null ? null : typeElement(name);
         if (owner == null) return false;
         var variance = new ArrayList<String>();
         for (var annotation : owner.getAnnotationMirrors()) {
@@ -311,19 +346,26 @@ final class JavaGenericLowering implements AutoCloseable {
         var members = new ListBuffer<JCTree>();
         for (var member : source.defs) {
             if (member instanceof JCClassDecl nested && !nested.name.toString().isEmpty()) members.append(header(nested, name + "." + nested.name));
-            else if (member instanceof JCMethodDecl method && !method.name.contentEquals("<init>")
-                    && (method.mods.flags & Flags.PRIVATE) == 0) {
-                sourceMethods.computeIfAbsent(name + "." + method.name, ignored -> new ArrayList<>()).add(method);
+            else if (member instanceof JCMethodDecl method) {
+                var locals = new ListBuffer<JCStatement>();
+                localHeaders(method.body, name, locals);
+                if ((method.name.contentEquals("<init>") || (method.mods.flags & Flags.PRIVATE) != 0) && locals.isEmpty()) continue;
+                if ((method.mods.flags & Flags.PRIVATE) == 0)
+                    sourceMethods.computeIfAbsent(name + "." + method.name, ignored -> new ArrayList<>()).add(method);
                 JCMethodDecl signature = TreeCopier.copy(method);
+                if (method.name.contentEquals("<init>")) {
+                    signature.name = syntaxNames.fromString("$fenix$constructor$" + members.size());
+                    signature.restype = new TreeMaker().TypeIdent(TypeTag.VOID);
+                }
                 signature.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
-                signature.mods.flags = signature.mods.flags & (Flags.PUBLIC | Flags.PROTECTED | Flags.STATIC | Flags.FINAL);
+                signature.mods.flags = signature.mods.flags & (Flags.PUBLIC | Flags.PRIVATE | Flags.PROTECTED | Flags.STATIC | Flags.FINAL);
                 if (method.body == null) {
                     signature.mods.flags |= Flags.ABSTRACT; signature.body = null;
                 } else {
                     var make = new TreeMaker();
-                    signature.body = make.Block(0, org.eclipse.ceylon.fenix.javatree.List.of(make.Throw(
-                            make.NewClass(null, org.eclipse.ceylon.fenix.javatree.List.nil(), make.qualified("java.lang.RuntimeException"),
-                                    org.eclipse.ceylon.fenix.javatree.List.nil(), null))));
+                    locals.append(make.Throw(make.NewClass(null, org.eclipse.ceylon.fenix.javatree.List.nil(),
+                            make.qualified("java.lang.RuntimeException"), org.eclipse.ceylon.fenix.javatree.List.nil(), null)));
+                    signature.body = make.Block(0, locals.toList());
                 }
                 for (var parameter : signature.params) parameter.mods.annotations = org.eclipse.ceylon.fenix.javatree.List.nil();
                 members.append(signature);
@@ -332,13 +374,36 @@ final class JavaGenericLowering implements AutoCloseable {
         copy.defs = members.toList(); return copy;
     }
 
+    // Include local nominal ancestry in the same javac projection as named
+    // classes. Bodies stay absent; lexical blocks preserve local-name scopes.
+    private void localHeaders(JCTree tree, String owner, ListBuffer<JCStatement> output) {
+        if (tree == null) return;
+        if (tree instanceof JCClassDecl local) {
+            if (!local.name.toString().isEmpty())
+                output.append(header(local, owner + ".$local$" + sourceNames.size() + "." + local.name));
+            return;
+        }
+        if (tree instanceof JCBlock block) {
+            var statements = new ListBuffer<JCStatement>();
+            for (var statement : block.stats) localHeaders(statement, owner, statements);
+            if (!statements.isEmpty()) output.append(new TreeMaker().Block(0, statements.toList()));
+            return;
+        }
+        for (Field field : tree.getClass().getFields()) try {
+            Object value = field.get(tree);
+            if (value instanceof JCTree child) localHeaders(child, owner, output);
+            else if (value instanceof org.eclipse.ceylon.fenix.javatree.List<?> list)
+                for (Object item : list) if (item instanceof JCTree child) localHeaders(child, owner, output);
+        } catch (IllegalAccessException failure) { throw new IllegalStateException(failure); }
+    }
+
     void lower(JCClassDecl declaration) { rewrite(declaration, false); }
     boolean isTypeOwner(String name) { return declaration(new TreeMaker().qualified(name)) != null; }
     Set<String> enclosingTypeOwners(String name) {
         var result = new LinkedHashSet<String>();
         var owner = declaration(new TreeMaker().qualified(name));
         for (Element scope = owner == null ? null : owner.getEnclosingElement(); scope instanceof TypeElement type;
-                scope = type.getEnclosingElement()) result.add(type.getQualifiedName().toString());
+                scope = type.getEnclosingElement()) if (!type.getQualifiedName().toString().isEmpty()) result.add(type.getQualifiedName().toString());
         return result;
     }
 
@@ -350,7 +415,7 @@ final class JavaGenericLowering implements AutoCloseable {
         var previousOwner = currentOwner;
         var previousTypeParameters = typeParameters;
         if (tree instanceof JCClassDecl source) {
-            currentOwner = sourceNames.containsKey(source) ? elements.getTypeElement(sourceNames.get(source)) : null;
+            currentOwner = sourceNames.containsKey(source) ? typeElement(sourceNames.get(source)) : null;
             variables = new LinkedHashMap<>(variables);
             typeParameters = new LinkedHashMap<>(typeParameters);
             if (currentOwner != null) for (var parameter : currentOwner.getTypeParameters())
@@ -358,7 +423,7 @@ final class JavaGenericLowering implements AutoCloseable {
             for (var member : source.defs) if (member instanceof JCVariableDecl field) variables.put(field.name.toString(), field.vartype);
         }
         if (tree instanceof JCClassDecl source && rawSources.contains(sourceNames.get(source))) {
-            if (adapted.add(source)) adaptSource(source, elements.getTypeElement(sourceNames.get(source)));
+            if (adapted.add(source)) adaptSource(source, typeElement(sourceNames.get(source)));
             rawDepth++;
         }
         if (tree instanceof JCMethodDecl method) {
@@ -427,6 +492,17 @@ final class JavaGenericLowering implements AutoCloseable {
                     if (trees) field.set(tree, rewritten.toList());
                 }
             } catch (IllegalAccessException exception) { throw new IllegalStateException(exception); }
+        }
+        // A checked binding can be narrower than a raw receiver's Object
+        // result (including LetExpr temporaries used by membership tests).
+        if (tree instanceof JCVariableDecl variable && variable.init != null
+                && !(variable.vartype instanceof JCPrimitiveTypeTree)) {
+            var actual = expressionType(variable.init);
+            var expected = mirror(variable.vartype, true);
+            if (actual != null && expected != null
+                    && types.isSameType(types.erasure(actual), typeElement("java.lang.Object").asType())
+                    && !types.isAssignable(actual, expected))
+                variable.init = new TreeMaker().TypeCast(TreeCopier.copy(variable.vartype), variable.init);
         }
         if (rawDepth > 0 && tree instanceof JCReturn returned && returned.expr != null
                 && returnType != null && !(returnType instanceof JCPrimitiveTypeTree))
@@ -538,7 +614,7 @@ final class JavaGenericLowering implements AutoCloseable {
         if (type.getKind().isPrimitive() || type.getKind() == TypeKind.VOID)
             return make.TypeIdent(TypeTag.valueOf(type.getKind().name()));
         if (type instanceof WildcardType wildcard) return syntax(wildcard.getExtendsBound() == null
-                ? elements.getTypeElement("java.lang.Object").asType() : wildcard.getExtendsBound());
+                ? typeElement("java.lang.Object").asType() : wildcard.getExtendsBound());
         if (type instanceof TypeVariable variable) return syntax(variable.getUpperBound());
         if (type instanceof ArrayType array) return make.TypeArray(syntax(array.getComponentType()));
         if (type instanceof DeclaredType declared) {
@@ -779,7 +855,7 @@ final class JavaGenericLowering implements AutoCloseable {
     private TypeElement declaration(JCTree syntax) {
         String name = nominalName(syntax);
         if (name == null) name = new JavaPrinter().print(syntax);
-        if (!declarations.containsKey(name)) declarations.put(name, elements.getTypeElement(name));
+        if (!declarations.containsKey(name)) declarations.put(name, typeElement(name));
         return declarations.get(name);
     }
 

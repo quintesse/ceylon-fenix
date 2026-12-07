@@ -6,6 +6,7 @@ import java.util.*;
 import javax.tools.*;
 import org.eclipse.ceylon.compiler.java.tools.Java9Util;
 import org.eclipse.ceylon.compiler.java.tools.MavenPomUtil;
+import org.eclipse.ceylon.compiler.java.tools.MetaInfServices;
 import org.eclipse.ceylon.fenix.interop.PreparedJavaDependencies;
 import org.eclipse.ceylon.model.typechecker.model.Module;
 
@@ -88,13 +89,17 @@ final class NamedModuleCompilation {
                     }
                 }
             }
+            entries.putAll(MetaInfServices.entries(module));
             if (!module.isDefaultModule()) entries.putAll(MavenPomUtil.entries(module));
             if (!module.isDefaultModule()) {
                 Path jar = stage.resolve("compiled-" + batch + ".jar");
                 OutputPublication.packageClasses(entries, jar);
                 staged.put(jar, name); completed.put(name, entries);
             }
-            for (var entry : entries.entrySet()) if (!entry.getKey().equals("module-info.class")) flat.put(entry.getKey(), entry.getValue());
+            for (var entry : entries.entrySet()) if (!entry.getKey().equals("module-info.class")) {
+                if (entry.getKey().startsWith("META-INF/services/")) flat.merge(entry.getKey(), entry.getValue(), MetaInfServices::merge);
+                else flat.put(entry.getKey(), entry.getValue());
+            }
             batch++;
         }
         if (completed.size() == 1 && sources.values().stream().noneMatch(Module::isDefaultModule))

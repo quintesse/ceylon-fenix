@@ -1,5 +1,6 @@
 module org.eclipse.ceylon.model {
     requires transitive org.eclipse.ceylon.common;
+    requires java.xml;
     requires static java.compiler;
     requires static jdk.compiler;
     exports org.eclipse.ceylon.compiler.java.metadata;

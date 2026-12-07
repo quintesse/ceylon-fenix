@@ -250,3 +250,13 @@ tasks.register('runtime', Sync) {
 }
 
 tasks.named('assemble') { dependsOn 'runtime' }
+
+// Optional Task 18 stretch: original SDK tests, with no legacy module launcher.
+tasks.register('sdkCollectionSuite', JavaExec) {
+    group = 'verification'
+    description = 'Build ceylon.test and run the copied collection tests on both Java paths.'
+    dependsOn testClasses, 'sdkModules'
+    classpath = files(sourceSets.test.output.classesDirs, sourceSets.main.runtimeClasspath, configurations.testRuntimeClasspath)
+    mainClass = 'org.eclipse.ceylon.fenix.jvm.SdkCollectionSuite'
+    maxHeapSize = '2g'
+}

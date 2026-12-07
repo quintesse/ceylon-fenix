@@ -146,8 +146,34 @@ wins. Poms include JVM dependencies and optional flags, omit JDK/internal checke
 inputs, and preserve the implicit language dependency.
 
 User packages open reflectively to the language metamodel and reflection model.
-Automatic module registration is Task 18; the Task 17 metamodel probes use explicit
-test registration. No launcher or automatic discovery is introduced here.
+The first metamodel query discovers and registers the local module graph; these
+plain Java launches need no registration code or launcher. On the module path,
+discovery uses resolved boot-layer descriptors and Ceylon metadata. On the
+classpath it finds `module_` metadata in JARs and class directories. Java
+artifacts use the same descriptor, Maven and automatic-module identities as the
+compiler. Local manifest `Class-Path` entries are honored; nothing is fetched.
+Anonymous Ceylon classes share the historical default module.
+
+Hosts can install a graph before the first query to take explicit control:
+
+```java
+import org.eclipse.ceylon.model.loader.RuntimeModuleGraph;
+import org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel;
+
+var graph = RuntimeModuleGraph.read(localPaths, applicationClassLoader);
+Metamodel.registerModuleGraph(graph);
+```
+
+The graph can also contain host-created `RuntimeModuleGraph.Registration`
+records with artifact inventories, dependencies, aliases and classloaders.
+`Metamodel.loadModule` remains the lower-level single-module API. A deliberate
+`Metamodel.resetModuleManager()` clears existing models before a host replaces
+the graph. Explicit setup suppresses automatic discovery. Separate module layers
+and multiple versions remain deferred.
+
+Ceylon `service` declarations publish standard `META-INF/services` resources
+and JPMS `uses`/`provides` directives. The metamodel uses ordinary Java service
+loading and retains Ceylon's reified type filtering.
 
 ## Java dependencies and execution behavior
 
@@ -209,6 +235,17 @@ case-distinct public owners such as file's `parseUri` and `parseURI` even on
 Windows. Generated Java remains plain Java; the optional ClassFile transform
 still changes only debug information. The seven SDK acceptance programs run
 on both paths (and as manifest-linked executable JARs).
+
+The optional SDK test acceptance task also source-builds `ceylon.test` and runs
+collection's original 364 tests on both classpath and module path:
+
+```powershell
+.\gradlew.bat :jvm:sdkCollectionSuite --offline
+```
+
+Its copied `ceylon.test` drops the obsolete JBoss/runtime loader dependencies;
+tested modules come from the registered local graph. Results and logs are under
+`jvm/build/sdk-collection-suite`.
 
 ## Diagnostics and API
 

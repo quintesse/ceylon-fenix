@@ -1893,3 +1893,18 @@ structure/StructureTests/testKlsInlineObject
 # Task 17 self-describing module output and import metadata.
 input/issues/bug65xx/bug6592/bug6592.ceylon
 reporting/ReportingTests/testOptionSuppressionUnusedImport
+
+# Task 18 automatic metamodel registration and SDK/language-suite compiler fixes.
+issues/IssuesTests_1000_1499/testBug1152
+issues/IssuesTests_1500_1999/testBug1509
+issues/IssuesTests_1500_1999/testBug1638
+issues/IssuesTests_1500_1999/testBug1723
+issues/IssuesTests_1500_1999/testBug1955
+issues/IssuesTests_2000_2499/testBug2388
+issues/IssuesTests_6000_6499/testBug6207
+issues/IssuesTests_6500_6999/testBug6769
+metamodel/MetamodelTests/testBug6255
+metamodel/MetamodelTests/testBug6871
+metamodel/MetamodelTests/testBugCL629
+metamodelDefaultModule/MetamodelDefaultModuleTests/testBugCL257
+quoting/QuotingTests/testKeywordInCallable
