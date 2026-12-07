@@ -4,55 +4,49 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Reduce corpus runtime below about ten minutes, with unchanged outcomes, first
-causes and generated Java, including a shuffled full run. Profile before tuning;
-retain fresh models unless reuse has an isolation proof. Consolidation and Task
-18 are approved. Task 19 is deferred; no implementation is included.
+Corpus runtime reduction complete: full corpus below ten minutes, with every
+outcome, first cause and generated Java source unchanged, including a shuffled
+run. Consolidation and Task 18 are approved. Task 19 is deferred; no implementation
+was started.
 
 ## Numbers
 
-Runtime reduction baseline: fresh profiled corpus **1,865/2,050**, unchanged;
-runner **10m46.274s**, command **12m09s** including rebuild prerequisites. Language
-checking **53.3%**, backend preparation **8.5%**, javac **6.5%**, postprocessing
-**0.06%** of summed case work. Earlier ~74% language share was not reproduced.
-37-case sample: **35.110s** runner. Detail and reproduction:
-[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07);
-reports `build/corpus-runtime`. JVM thread/GC tuning: **9m14.972s** runner /
-**9m49.545s** command, same counts and **zero differences** across all 2,050
-outcomes/first causes and 6,470 generated Java files. Longer worker lifetime and
-the final sequential suite checks are next.
-
-| Check | Shared-model consolidation | Task 18 |
+| Check | Task 18 reference | Runtime reduction |
 | --- | --- | --- |
-| `test` | 859, 0 failures/skips; 7m28.438s | **864**, 0 failures/skips; **9m20.488s** |
-| Full corpus | 1,852/2,050; 1,852 locked; 14m35.788s | **1,865/2,050**, all **1,865 locked**; **15m36.298s** |
-| CLI programs | 125/125; 6m12.074s | **125/125**; **6m12.633s** |
-| Language assertions | 4,588/0; 1m34.781s | **4,593/0**; **2m10.285s** |
-| Language Java suite | 19/19; javaa/serialization passed | **19/19**; javaa/serialization passed |
-| SDK modules | 7/7; forced rebuild 1m14.094s | **7/7**; forced rebuild **1m15.015s** |
-| SDK collection tests | Not attempted | **364/364 on each path**; **27.919s** |
+| `test` | 864; 9m20.488s | **864**, zero failures/errors/skips; **8m33.681s** |
+| Full corpus | 1,865/2,050; 15m36.298s | **1,865/2,050**, all **1,865 locked**; **8m26.089s** |
+| CLI programs | 125/125; 6m12.633s | **125/125**; **5m01.640s** |
+| Language assertions | 4,593/0; 2m10.285s | **4,593/0**; **1m16.035s** |
+| Language Java suite | 19/19 | **19/19**, javaa/serialization passed |
+| SDK modules | 7/7; forced rebuild 1m15.015s | **7/7**; forced rebuild **1m02.051s** |
+| SDK collection tests | 364/364 each path; 27.919s | **364/364 each path**; **21.786s** |
 
-- Test totals: **181 frontend / 541 JVM / 142 CLI**, zero failures/errors/skips.
-  The final test command reran JVM/CLI and reused the preceding green frontend
-  results. An earlier full run took 10m7.898s; final timings above are wall times.
-- Corpus: **1,835 compiled / 236 ran**, **185 remaining failures**, **13 new passes /
-  0 regressions**. Runner **14m21.371s**; wall includes the SDK prerequisite.
-  The full corpus exceeds ten minutes. Saved-result enforcement of all 1,865
-  locks passed separately (**1.417s**), without rerunning cases.
-- All eight language groups now pass. Default **4,323**, annotations **250**,
-  resmod **15**, formerly blocked JVM **4** assertions; metamodel **118/118**
-  tests and its aggregate assertion. All have zero failures. Serialization,
-  Java interop and **19 Java tests** pass. No fresh pinned suite rerun.
-- Consolidation comparison against a fresh pre-consolidation build: **0
-  differences**, **5,900 declarations / 61,276 properties**, 81 existing unknowns
-  each. Pinned 1.3.4 has **24 pre-existing** differences: JPMS descriptor (8
-  properties), Task 15 runtime-loader override (16).
-- Task 18 comparison: **5,900 → 5,905 declarations**, **61,276 → 61,302 properties**;
-  all existing properties unchanged, 81 unknowns each. The raw comparison exits
-  1 for **26 additive Java implementation properties** (the embedding method and
-  private discovery state in `Metamodel`); an explicit compatibility check verified
-  those are the only additions. No Ceylon language API change. Reports:
-  `build/task18/model/{summary.txt,differences.tsv,compatibility.txt}` (**4.195s**).
+- Wall times include prerequisites; the reference is the preceding Task 18 run.
+  Only full-corpus worker settings changed. Other-suite time differences are not
+  attributed to these optimizations. All six tasks ran sequentially, offline.
+- Tests: **181 frontend / 541 JVM / 142 CLI**, zero failures/errors/skips. After
+  extending source capture, `test` passed again in **7m55.471s**, rerunning all
+  541 JVM tests and reusing green frontend/CLI results.
+- Corpus: **1,835 compiled / 236 ran / 185 remaining failures**, **0 changed
+  outcomes**. Final shuffled runner **8m25.048s**, seed **20261207**. Each of the
+  two optimizations and the shuffle has a full equality proof: **2,050 outcomes /
+  first causes and 7,706 Java files (6,470 owners + 1,236 JPMS descriptors)**,
+  **zero differences**. Failed javac stages retain their descriptors too.
+- Profile: complete stock baseline runner **10m28.358s**; language checking
+  **53.2%**, preparation **8.3%**, javac **6.4%**, classfile postprocessing **0.06%**
+  of summed case work. Earlier ~74% language share was not reproduced. Samples:
+  **37 / 240 cases**. Same-profile full runners: **10m28.358s → 9m11.539s →
+  7m50.159s** (JVM parallelism, then 64→512 worker lifetime; **25.18%** total).
+  Fresh language checking remains largest (**54.8%** after tuning). ASTs, checked
+  graphs, javac tasks and file managers remain fresh. No model reuse was adopted.
+- All eight language groups pass: default **4,323**, annotations **250**, resmod
+  **15**, JVM **4** assertions; metamodel **118/118** tests and its aggregate
+  assertion. No fresh pinned suite rerun.
+
+Detail, methodology and reproduction:
+[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07).
+Reports: `build/corpus-runtime`, especially `proof-{jvm,warm}-isolation.txt`,
+`proof-shuffle-isolation.txt`, `complete-proof-timings.tsv` and `final-timings.tsv`.
 
 ## Model source consolidation
 
@@ -156,8 +150,8 @@ Run `:jvm:sdkCollectionSuite --offline`; logs: `jvm/build/sdk-collection-suite`.
 
 ## Open decisions
 
-None raised by consolidation or Task 18. Future plugin/publishing decisions
-remain in [dependencies.md](docs/design/dependencies.md).
+None raised by runtime reduction. Future plugin/publishing decisions remain in
+[dependencies.md](docs/design/dependencies.md).
 
 ## Known limitations
 
@@ -172,20 +166,22 @@ remain in [dependencies.md](docs/design/dependencies.md).
 
 ## Reports and next checks
 
-Final checks ran sequentially, with `--offline`: `test`, `:jvm:corpus`,
-`:cli:cliPrograms`, `:jvm:languageSuite`, `:jvm:sdkModules --rerun`, then
-`:jvm:sdkCollectionSuite`. All six passed. Corpus-lock validation and the model
-comparison followed sequentially; its intentional additive result is explained above.
-Logs/timings and corpus delta: `build/task18`; consolidation evidence and original
-corpus snapshot: `build/consolidation`. Reports: `jvm/build/{corpus,language-suite,sdk,
-sdk-collection-suite}` and `cli/build/cli-programs`. Dependencies/discovery design:
-[dependencies.md](docs/design/dependencies.md); usage/API:
-[jvm-execution.md](docs/usage/jvm-execution.md). Consumers use `jvm/build/runtime/lib`;
-default builds read neither pinned binaries nor sibling checkouts.
+The sequential acceptance block passed `test`, `:jvm:corpus`, `:cli:cliPrograms`,
+`:jvm:languageSuite`, forced `:jvm:sdkModules`, then `:jvm:sdkCollectionSuite`, all
+with `--offline`. Descriptor-aware equality repeats then passed for stock,
+JVM-tuned and longer-lived workers; affected tests and the shuffled corpus passed
+again. Comparison includes every emitted owner and JPMS source, even on failure.
+
+Current evidence: `build/corpus-runtime`; suite reports:
+`jvm/build/{corpus,language-suite,sdk,sdk-collection-suite}` and
+`cli/build/cli-programs`. Earlier approved consolidation/Task 18 evidence remains
+in `build/{consolidation,task18}`. Consumers use `jvm/build/runtime/lib`; default
+builds read neither pinned binaries nor sibling checkouts. Usage/API:
+[jvm-execution.md](docs/usage/jvm-execution.md).
 
 ## Recent
 
-- 2026-12-07: Profiled corpus and bounded full-corpus worker JVM parallelism; 9m15s runner, 2,050 outcomes/causes and 6,470 Java files identical; longer-lifetime trial/final checks pending, Task 19 deferred.
-- 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; current goal Task 19.
+- 2026-12-07: Corpus reduced to 8m26s; bounded GC/JIT pools and longer worker lifetime, complete/shuffled 7,706-source equality, all acceptance checks green; Task 19 deferred.
+- 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; Task 19 subsequently deferred for runtime reduction.
 - 2026-12-07: Consolidated model/common sources in a separate commit; all 11 reconciliations recorded above, model comparison unchanged, all five checks green.
 - 2026-12-07: Task 17 self-describing modular output approved; Task 15/16 follow-ups complete.
