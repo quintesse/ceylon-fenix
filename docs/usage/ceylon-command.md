@@ -8,7 +8,7 @@ must be provisioned once before an offline distribution build:
 ```
 
 Archives are `cli/build/distributions/ceylon-fenix-0.1.0.zip` and `.tar`.
-Unpack either anywhere, including a directory containing spaces, and add its
+Unpack either into a local directory (spaces are supported), and add its
 `bin` directory to `PATH`. `ceylon.bat` is the Windows launcher; `ceylon` is
 the POSIX launcher. `:cli:installDist` installs the same tree under
 `cli/build/install/ceylon-fenix`. The layout is:
@@ -22,7 +22,9 @@ ceylon-fenix-0.1.0/
   licenses/
 ```
 
-Keep the tree together when relocating it. Compilation automatically supplies
+Avoid installation directory components ending in `!`: the JDK JAR URL loader
+interprets `!/` as an archive boundary. Keep the tree together when relocating
+it. Compilation automatically supplies
 the source-built language, common and model JARs. Running supplies only those
 runtime JARs, plus the paths you give it. The command performs no repository
 lookup or download. `--rep`, `--offline`, distribution bootstrap downloading,
