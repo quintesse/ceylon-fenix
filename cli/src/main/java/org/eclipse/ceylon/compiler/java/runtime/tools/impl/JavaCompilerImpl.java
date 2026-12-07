@@ -87,6 +87,14 @@ public final class JavaCompilerImpl implements Compiler {
             for (File path : options.getModulePath()) modulePath.add(resolve(cwd, path).toRealPath());
             dependencies.addAll(RuntimeLayout.moduleInputs(modulePath));
             dependencies.remove(runtime.language());
+            var sourceModules = new HashSet<String>();
+            chosen.forEach(i -> sourceModules.add(i.owner()));
+            // A rebuild may use its output directory as the dependency path. Source modules
+            // replace their prior artifacts; other artifacts remain explicit inputs.
+            for (Path dependency : List.copyOf(dependencies)) {
+                var facts = org.eclipse.ceylon.model.loader.LocalArtifactMetadata.read(dependency, null);
+                if (facts.ceylonModules().stream().anyMatch(i -> sourceModules.contains(i.name()))) dependencies.remove(dependency);
+            }
             var helperDirectories = compileJava(chosen, work, dependencies, runtime, encoding, listener);
             if (helperDirectories == null) return false;
             dependencies.addAll(helperDirectories.values());

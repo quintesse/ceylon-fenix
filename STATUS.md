@@ -4,10 +4,11 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 19 in progress: legacy tool framework and local launcher ported; compile,
-run, describe, embedding API, distribution and samples follow. Runtime reduction
-is approved; no further review round. If corpus exceeds ~12 minutes again,
-model reuse is the documented next option to investigate.
+Task 19 implemented: tool framework, compile/run/describe commands, embedding API,
+zip/tar distribution and four unchanged legacy sample source trees. Focused
+framework/API/distribution tests pass; sequential acceptance validation follows.
+Runtime reduction is approved, with no second review round; model reuse remains
+the next option if corpus exceeds ~12 minutes again.
 
 ## Numbers
 
@@ -181,7 +182,7 @@ builds read neither pinned binaries nor sibling checkouts. Usage/API:
 
 ## Recent
 
-- 2026-12-07: Task 19 framework port builds; historical parser/binding/subtool tests pass. Removed CMR/plugin repository loading and distribution downloading; local scripts invoke classpath services.
+- 2026-12-07: Task 19 implementation committed in coherent steps; focused framework/API/distribution tests and all four original samples green; full sequential acceptance checks pending.
 
 - 2026-12-07: Corpus reduced to 8m26s; bounded GC/JIT pools and longer worker lifetime, complete/shuffled 7,706-source equality, all acceptance checks green; Task 19 deferred.
 - 2026-12-07: Task 18 complete: lazy local discovery and explicit graph embedding; metamodel/JVM language groups green, corpus +13/zero regressions, collection 364/364 on both paths; Task 19 subsequently deferred for runtime reduction.

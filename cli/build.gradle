@@ -118,3 +118,14 @@ distributions {
     }
 }
 tasks.register('distribution') { group = 'distribution'; dependsOn 'distZip', 'distTar' }
+
+tasks.named('test') {
+    dependsOn 'distZip', ':jvm:sdkModules'
+    systemProperty 'ceylon.distribution.zip', tasks.named('distZip').get().archiveFile.get().asFile.absolutePath
+    systemProperty 'ceylon.sample.collection', rootProject.file('jvm/build/sdk/ceylon.collection/ceylon.collection.jar').absolutePath
+}
+
+tasks.named('cliPrograms') {
+    dependsOn 'installDist'
+    systemProperty 'fenix.cliPrograms.distribution', layout.buildDirectory.dir('install/ceylon-fenix').get().asFile.absolutePath
+}

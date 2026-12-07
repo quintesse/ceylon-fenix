@@ -164,6 +164,10 @@ public final class CliPrograms {
             if (libraryCheck) {
                 result = new JvmCompileResult(true, List.of(), program.entry.substring(5), artifacts);
                 compiled = true;
+            } else if (System.getProperty("fenix.cliPrograms.distribution") != null && System.getProperty("fenix.language.runtime") == null) {
+                result = compileDistribution(program, stage, output, directory, artifacts);
+                compiled = result.successful();
+                if (!compiled) cause = Files.readString(directory.resolve("diagnostics.txt"));
             } else {
                 var inputs = sources(program);
                 Path sourceRoot = Files.createDirectory(stage.resolve("sources"));
@@ -287,9 +291,46 @@ public final class CliPrograms {
         }
     }
 
+    // Normal acceptance programs compile using only the installed distribution. Preserve the
+    // specialized library/comparison and plain-java launch oracles below that command boundary.
+    private static JvmCompileResult compileDistribution(Program program, Path stage, Path output,
+            Path directory, List<Path> artifacts) throws Exception {
+        Path sourceRoot = Files.createDirectory(stage.resolve("sources"));
+        for (var source : sources(program)) {
+            String pkg = program.root.equals("-") ? "" : source.packageName();
+            String filename = Path.of(source.sourceName()).getFileName().toString();
+            Path file = sourceRoot.resolve(pkg.replace('.', '/')).resolve(filename);
+            Files.createDirectories(file.getParent()); Files.writeString(file, source.source());
+        }
+        Path jars = stage.resolve("module-jars");
+        var arguments = new ArrayList<String>(List.of("compile", "--source", sourceRoot.toString(), "--out", jars.toString()));
+        for (Path artifact : artifacts) arguments.addAll(List.of("--classpath", artifact.toString()));
+        var invocation = DistributionProcess.run(Path.of(System.getProperty("fenix.cliPrograms.distribution")), directory, false, arguments);
+        Files.writeString(directory.resolve("diagnostics.txt"), invocation.err());
+        Files.writeString(directory.resolve("compiler.out"), invocation.out());
+        String[] parts = program.entry.split("::", -1);
+        String main = (parts.length == 1 ? "" : org.eclipse.ceylon.common.JVMModuleUtil.quoteJavaKeywords(parts[0]) + ".")
+                + parts[parts.length - 1] + "_";
+        if (invocation.exit() != 0) return new JvmCompileResult(false, List.of(), main, List.of());
+        Path classes = Files.createDirectories(output.resolve("classes"));
+        try (var files = Files.list(jars)) {
+            var libraries = files.filter(p -> p.toString().endsWith(".jar")).sorted().toList();
+            for (Path library : libraries) try (var jar = new java.util.jar.JarFile(library.toFile())) {
+                for (var entry : jar.stream().filter(e -> !e.isDirectory()).toList()) {
+                    if (libraries.size() > 1 && entry.getName().equals("module-info.class")) continue;
+                    Path target = classes.resolve(entry.getName()).normalize();
+                    if (!target.startsWith(classes)) throw new IOException("Invalid distribution output entry");
+                    Files.createDirectories(target.getParent());
+                    try (var stream = jar.getInputStream(entry)) { Files.copy(stream, target); }
+                }
+            }
+        }
+        return new JvmCompileResult(true, List.of(), main, List.of(classes));
+    }
+
     private static ArrayList<String> javaCommand() {
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
-        for (String key : List.of("fenix.language.runtime", "fenix.language.comparison.sha256", "fenix.cliPrograms.output"))
+        for (String key : List.of("fenix.language.runtime", "fenix.language.comparison.sha256", "fenix.cliPrograms.output", "fenix.cliPrograms.distribution"))
             if (System.getProperty(key) != null) command.add("-D"+key+"="+System.getProperty(key));
         return command;
     }

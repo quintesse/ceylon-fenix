@@ -16,7 +16,7 @@ public record RuntimeLayout(Path language, List<Path> support) {
         String configured = System.getProperty("ceylon.runtime.lib");
         if (supplied == null && configured == null) {
             String home = System.getProperty("ceylon.home");
-            if (home != null) configured = Path.of(home, "lib", "runtime").toString();
+            if (home != null) configured = Path.of(home, "lib").toString();
         }
         if (supplied == null && configured == null)
             throw new IOException("Supply CompilerOptions.runtimeDirectory or install the ceylon distribution");
