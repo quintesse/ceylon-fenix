@@ -15,6 +15,11 @@ class DistributionTest {
     Path home;
     @BeforeEach void unpack() throws Exception {
         home = DistributionProcess.unpack(Path.of(System.getProperty("ceylon.distribution.zip")), temp.resolve("installed ceylon"));
+        // Guard against accidentally shipping ignored IDE class output from cli/bin.
+        try (var files = Files.walk(home.resolve("bin"))) {
+            assertEquals(Set.of("ceylon", "ceylon.bat"), files.filter(Files::isRegularFile)
+                    .map(p -> home.resolve("bin").relativize(p).toString()).collect(java.util.stream.Collectors.toSet()));
+        }
     }
     private Path source(Path project, String name, String content) throws IOException {
         Path path = project.resolve("source/" + name); Files.createDirectories(path.getParent()); return Files.writeString(path, content);
