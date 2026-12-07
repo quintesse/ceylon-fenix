@@ -133,3 +133,5 @@ tasks.named('cliPrograms') {
     dependsOn 'installDist'
     systemProperty 'fenix.cliPrograms.distribution', layout.buildDirectory.dir('install/ceylon-fenix').get().asFile.absolutePath
 }
+
+dependencies { implementation 'com.github.rjeschke:txtmark:0.13' }
