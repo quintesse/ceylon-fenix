@@ -175,6 +175,11 @@ Task 17 implementation:
   The language module reads/re-exports common and model; common reads/re-exports
   `java.logging`. Java compiler annotation support is a static language dependency.
 
+The compiler and runtime share one compiled `org.eclipse.ceylon.model` source
+set and one common JAR. `org.eclipse.ceylon.model.loader.*` is JVM-specific;
+when a second backend (JS) arrives it could move into a separate `model-jvm`
+module. There is no split now.
+
 ## JDK modules
 
 - Module and package lists come from the JDK itself, never from hard-coded

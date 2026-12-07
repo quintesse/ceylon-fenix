@@ -615,6 +615,60 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
     
 
 
+    /** Local artifact hook used by reflection loaders; compiler loaders supply their own inputs. */
+    public void addModuleToClassPath(Module module, org.eclipse.ceylon.model.cmr.ArtifactResult artifact) {
+        throw new UnsupportedOperationException("This loader does not accept runtime artifacts");
+    }
+
+    public void loadStandardModules(){
+        // set up the type factory
+        Timer nested = timer.nestedTimer();
+        nested.startTask("load ceylon.language");
+        Module languageModule = loadLanguageModuleAndPackage();
+        
+        nested.endTask();
+        
+        nested.startTask("load JDK");
+        // make sure the jdk modules are loaded
+        jdkProvider = new JdkProvider();
+        loadJDKModules();
+        Module jdkModule = findOrCreateModule(JAVA_BASE_MODULE_NAME, jdkProvider.getJDKVersion());
+        nested.endTask();
+        
+        /*
+         * We start by loading java.lang and ceylon.language because we will need them no matter what.
+         */
+        nested.startTask("load standard packages");
+        loadPackage(jdkModule, "java.lang", false);
+        loadPackage(languageModule, "org.eclipse.ceylon.compiler.java.metadata", false);
+        loadPackage(languageModule, "org.eclipse.ceylon.compiler.java.language", false);
+        nested.endTask();
+    }
+    
+    protected Module loadLanguageModuleAndPackage() {
+        Module languageModule = findOrCreateModule(CEYLON_LANGUAGE, null);
+        addModuleToClassPath(languageModule, null);
+        Package languagePackage = findOrCreatePackage(languageModule, CEYLON_LANGUAGE);
+        typeFactory.setPackage(languagePackage);
+        
+        // make sure the language module has its real dependencies added, because we need them in the classpath
+        // otherwise we will get errors on the Util and Metamodel calls we insert
+        // WARNING! Make sure this list is always the same as the one in /ceylon-runtime/dist/repo/ceylon/language/_version_/module.xml
+        // Note that we lie about the module exports: we pretend they're not imported at compile-time
+        // while they are at run-time (in the module.xml file), so that users don't get these imports
+        // visible in all their modules.
+        languageModule.addImport(new ModuleImport(null, findOrCreateModule("org.eclipse.ceylon.common", Versions.CEYLON_VERSION_NUMBER), false, false, Backend.Java));
+        languageModule.addImport(new ModuleImport(null, findOrCreateModule("org.eclipse.ceylon.model", Versions.CEYLON_VERSION_NUMBER), false, false, Backend.Java));
+        
+        return languageModule;
+    }
+    
+    protected void loadJDKModules() {
+        String version = jdkProvider.getJDKVersion();
+        for(String jdkModule : jdkProvider.getJDKModuleNames())
+            findOrCreateModule(jdkModule, version);
+    }
+
     /**
      * This is meant to be called if your subclass doesn't call loadStandardModules for whatever reason
      */

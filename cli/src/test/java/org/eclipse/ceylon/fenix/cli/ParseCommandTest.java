@@ -21,7 +21,7 @@ class ParseCommandTest {
         }
         script = Files.copy(Path.of(System.getProperty("parser.script")), dir.resolve("parse.java"));
         try (var inventory = Files.list(lib)) {
-        assertEquals(Set.of("cli-0.1.0.jar", "jvm-0.1.0.jar", "typechecker-0.1.0.jar", "model-0.1.0.jar", "antlr-runtime-3.5.2.jar"),
+        assertEquals(Set.of("cli-0.1.0.jar", "jvm-0.1.0.jar", "typechecker-0.1.0.jar", "model-0.1.0.jar", "antlr-runtime-3.5.2.jar", "org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"),
                 inventory.map(p -> p.getFileName().toString()).collect(java.util.stream.Collectors.toSet()));
         }
     }

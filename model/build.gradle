@@ -1,12 +1,5 @@
-// The compiler core stays isolated; runtime support retains the complete legacy
-// reflection/model interfaces in its own source set, without compiler dependencies.
-sourceSets {
-    common
-    runtimeModel {
-        compileClasspath = sourceSets.common.output
-        runtimeClasspath = output + compileClasspath
-    }
-}
+// One compiled model is shared by the compiler and runtime; common is a separate module.
+sourceSets { common }
 tasks.register('commonJar', Jar) {
     archiveFileName = 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
     from sourceSets.common.output
@@ -14,7 +7,7 @@ tasks.register('commonJar', Jar) {
 }
 tasks.register('runtimeModelJar', Jar) {
     archiveFileName = 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar'
-    from sourceSets.runtimeModel.output
+    from sourceSets.main.output
     from(rootProject.file('licenses')) { into 'META-INF/licenses' }
 }
 tasks.register('runtimeSupport', Sync) {
@@ -26,6 +19,9 @@ tasks.register('runtimeSupport', Sync) {
 tasks.named('assemble') { dependsOn 'runtimeSupport' }
 
 // Runtime module versions are artifact facts used by both javac and the metamodel.
-['compileCommonJava', 'compileRuntimeModelJava'].each { name ->
+['compileCommonJava', 'compileJava'].each { name ->
     tasks.named(name) { options.compilerArgs += ['--module-version', '1.3.4-SNAPSHOT'] }
 }
+
+// Publish the same common classes to compiler consumers and runtime staging.
+dependencies { api files(tasks.named('commonJar')) }

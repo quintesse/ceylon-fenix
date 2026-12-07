@@ -7,7 +7,7 @@ The sibling checkout was inspected manually; no build task reads it.
 
 **Current build entry points (Task 15).** `:jvm:runtime --offline` builds the
 language module from copied `jvm/src/language/{src,runtime}` inputs and common/model
-from `model/src/{common,runtimeModel}`; `:cli:prepareCompiler` and consumer suites
+from `model/src/{common,main}`; `:cli:prepareCompiler` and consumer suites
 depend on it. `assemble` produces the runtime too. There are no pinned binary
 inputs. All three default JARs are staged under `jvm/build/runtime/lib`.
 The language task checks 230 original Ceylon files, emits 205 after the original

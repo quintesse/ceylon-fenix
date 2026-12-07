@@ -170,6 +170,32 @@ public abstract class LazyModule extends Module {
 
 
 
+    public void loadPackageList(org.eclipse.ceylon.model.cmr.ArtifactResult artifact) {
+        if (artifact instanceof org.eclipse.ceylon.model.loader.ContentAwareArtifactResult) {
+            for (String entry : ((org.eclipse.ceylon.model.loader.ContentAwareArtifactResult) artifact).getPackages()) {
+                String pkg = entry.replace('.', '/');
+                // make sure we unquote any package part
+                pkg = pkg.replace("$", "");
+                String pathQuery;
+                if(entry.isEmpty())
+                    pathQuery = pkg;
+                else
+                    pathQuery = pkg+"/";
+                if(artifact.filter() == null || artifact.filter().accept(pathQuery))
+                    jarPackages.add(entry);
+            }
+        } else {
+            File file = artifact.artifact();
+            if (file != null) {
+                try {
+                    jarPackages.addAll(JvmBackendUtil.listPackages(file, artifact.filter()));
+                } catch (IOException e) {
+                    throw new RuntimeException("Error accessing artifact: " + artifact.artifact(), e);
+                }
+            }
+        }
+    }
+
     public boolean containsPackage(String pkgName){
         if(!isJava){
             List<Package> superPackages = super.getPackages();

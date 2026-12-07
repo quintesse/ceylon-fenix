@@ -5,11 +5,12 @@
 | Original path / group | Legacy revision | Adaptation |
 | --- | --- | --- |
 | `common/src/**` (complete Java sources/resources) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copied to `model/src/common`; dedicated source set produces the runtime common JAR without a pinned binary. Original packages, headers and resources unchanged. |
-| `model/src/**/*.java` (except unused fork-dependent `loader/ClassFileUtil.java`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copied to `model/src/runtimeModel`; dedicated source set preserves the complete runtime reflection/model contracts separately from the compiler's reduced/adapted core. No package-list resources, repository implementation or forked javac. |
+| `model/src/**/*.java` (except unused fork-dependent `loader/ClassFileUtil.java`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Copied to `model/src/main`; one shared source set reconciles runtime reflection/model contracts with the compiler adaptations. No package-list resources, repository implementation or forked javac. |
 | `model/src/org/eclipse/ceylon/model/cmr/JDKUtils.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` runtime versions are numeric; packages/exports come from `ModuleFinder.ofSystem()` / boot-layer `ModuleDescriptor`s. Retain only the 12 historical pre-9 aliases; remove package-list loading. |
 | `model/src/org/eclipse/ceylon/model/loader/Java9ModuleReader.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` public `ModuleDescriptor.read` replaces forked classfile APIs for explicit JAR descriptors. |
 | `model/src/org/eclipse/ceylon/model/loader/model/LazyModuleManager.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | `// Fenix:` share only packages exported without qualification by the actual system descriptor. |
 | `model/src/org/eclipse/ceylon/model/typechecker/util/JdkModules.java` (existing alias adaptation), `compiler-java/.../codegen/AbstractTransformer.java` and Fenix JDK bridges | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Compile-time module/package/export inventory comes from the public `javax.lang.model` API of the same stock javac target (`--release 25`); no running-JVM inventory or fixed package/module list. Missing alias targets give a specific diagnostic unless an explicit artifact supplies the module. |
+| `model/src/org/eclipse/ceylon/model/{loader/**,typechecker/**}` and `common/src/**` (consolidation) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Compiler/runtime share `model/src/main/java`; common helpers share `model/src/common/java`. Retain runtime local artifact/package support, compiler metadata fixes and aliases; target-JDK and running-JVM inventories share one provider class. |
 
 ## Language bootstrap (Task 13)
 
