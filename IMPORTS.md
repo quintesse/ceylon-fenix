@@ -3839,3 +3839,8 @@ binary owner or language source was introduced.
 | `compiler-java/.../codegen/CeylonTransformer.java`, `common/.../ModuleUtil.java`, `language/runtime/.../metamodel/decl/ImportImpl.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Approved Task 15 follow-up: injective Java-legal import annotation fields shared by compiler and source-built runtime, with historical binary lookup fallback. |
 
 | `language/runtime/ceylon/language/Float.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Approved intentional upstream bug fix: general-Iterable minimum accumulates with Math.min, including negative zero. Original Ceylon sources/API preserved. |
+
+| `compiler-java/src/org/eclipse/ceylon/compiler/java/tools/{MavenPomUtil,Java9Util}.java` | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Task 17: port pom/coordinate and Java module mapping to deterministic in-memory metadata and stock javac module-info source; retain group-only full-name artifactIds, include language/optional dependencies and qualified reflection opens. |
+| `model/src/org/eclipse/ceylon/model/loader/**`, `common/src/org/eclipse/ceylon/common/{BooleanUtil,JVMModuleUtil,Nullable}.java` (existing compiler-side imports) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Move all compiler loader/mirror/model sources and common helpers from jvm to model without changing packages/headers, removing project split packages. Both binary loader variants now preserve group/artifact metadata. |
+
+| `common/src/org/eclipse/ceylon/common/ModuleUtil.java` (`getMavenCoordinates`) | `060c4faecbcf0f334565832354683b4bb1d31e2c` | Add the original default-coordinate helper to the compiler's reduced common source set for Task 17 pom generation. |

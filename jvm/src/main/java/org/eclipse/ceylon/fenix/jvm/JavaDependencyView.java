@@ -18,17 +18,20 @@ final class JavaDependencyView extends ForwardingJavaFileManager<StandardJavaFil
         }
         hidden.removeAll(references);
     }
+    private static boolean binaryLocation(Location location) {
+        return location == StandardLocation.CLASS_PATH || location.getName().startsWith("MODULE_PATH[");
+    }
     @Override public Iterable<JavaFileObject> list(Location location, String pkg,
             Set<JavaFileObject.Kind> kinds, boolean recurse) throws IOException {
         var files = super.list(location, pkg, kinds, recurse);
-        if (location != StandardLocation.CLASS_PATH) return files;
+        if (!binaryLocation(location)) return files;
         var visible = new ArrayList<JavaFileObject>();
         for (var file : files) if (!hidden.contains(super.inferBinaryName(location, file))) visible.add(file);
         return visible;
     }
     @Override public JavaFileObject getJavaFileForInput(Location location, String name,
             JavaFileObject.Kind kind) throws IOException {
-        return location == StandardLocation.CLASS_PATH && hidden.contains(name) ? null
+        return binaryLocation(location) && hidden.contains(name) ? null
                 : super.getJavaFileForInput(location, name, kind);
     }
 }

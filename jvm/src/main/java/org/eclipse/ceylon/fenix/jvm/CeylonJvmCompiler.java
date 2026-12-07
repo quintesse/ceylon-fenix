@@ -136,6 +136,7 @@ public final class CeylonJvmCompiler {
         context.put(TypeFactory.class, factory);
 
         var declarations = new LinkedHashMap<String, JCClassDecl>();
+        var declarationModules = new HashMap<String, org.eclipse.ceylon.model.typechecker.model.Module>();
         var sourceLines = new HashMap<String, Position.LineMap>();
         var sourceNames = new HashMap<String, String>();
         var transformer = CeylonTransformer.getInstance(context);
@@ -151,6 +152,23 @@ public final class CeylonJvmCompiler {
             char[] text = input.source().toCharArray();
             var lineMap = Position.makeLineMap(text, text.length, false);
             transformer.setMap(lineMap);
+            for (var descriptor : unit.compilationUnit().getModuleDescriptors()) {
+                for (var imported : descriptor.getImportModuleList().getImportModules()) {
+                    boolean artifactAlias = false;
+                    for (var artifact : dependencies.artifacts().values()) {
+                        if (artifact.ceylonModules().size() <= 1 && !artifact.identities().isEmpty()
+                                && artifact.identities().stream().anyMatch(i -> i.name().equals(imported.getName()))) {
+                            imported.setName(artifact.identities().getFirst().name());
+                            artifactAlias = true;
+                            break;
+                        }
+                    }
+                    if (!artifactAlias && imported.getVersion() != null) {
+                        String version = imported.getVersion().getText().replace("\"", "");
+                        imported.setName(org.eclipse.ceylon.model.typechecker.util.JdkModules.canonicalName(imported.getName(), version));
+                    }
+                }
+            }
             var trees = transformer.transformAfterTypeChecking(unit.compilationUnit());
             var codegenDiagnostics = codegenDiagnostics(unit, seenMessages);
             sourceDiagnostics.addAll(codegenDiagnostics);
@@ -162,6 +180,7 @@ public final class CeylonJvmCompiler {
                     throw new UnsupportedOperationException("Fenix: top-level output is not a class: " + tree.getClass());
                 String name = (javaPackage.isEmpty() ? "" : javaPackage + ".") + declaration.name;
                 if (declarations.put(name, declaration) != null) throw new IllegalStateException("Duplicate generated class: " + name);
+                declarationModules.put(name, unit.compilationUnit().getUnit().getPackage().getModule());
                 sourceLines.put(name, lineMap);
                 sourceNames.put(name, unit.sourceName().replace('\\', '/').replaceAll("^.*/", ""));
             }
@@ -215,6 +234,7 @@ public final class CeylonJvmCompiler {
         boolean retained = false;
         try {
             var javaSources = new ArrayList<Path>();
+            var sourceOwners = new LinkedHashMap<Path, org.eclipse.ceylon.model.typechecker.model.Module>();
             for (var entry : generated.entrySet()) {
                 // Library owners may differ only by case (e.g. parseUri/parseURI).
                 // Keep source units separate even on a case-insensitive filesystem.
@@ -223,22 +243,25 @@ public final class CeylonJvmCompiler {
                 Files.createDirectories(source.getParent());
                 Files.writeString(source, entry.getValue());
                 javaSources.add(source);
+                sourceOwners.put(source, declarationModules.get(entry.getKey()));
             }
             var classes = Files.createDirectory(stage.resolve("classes"));
             var classPath = new ArrayList<>(dependencies.classPath());
             var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
             if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
-            if (bootstrap != null) javaSources.addAll(bootstrap.nativeSources());
+            if (bootstrap != null) for (Path source : bootstrap.nativeSources())
+                sourceOwners.put(source, modules.getLanguageModule());
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
-            boolean compiled;
-            var libraryClasses = library ? new TreeMap<String, byte[]>() : null;
+            NamedModuleCompilation.Output compiledOutput;
             try {
-                compiled = IsolatedJavac.compile(javaSources, classes, classPath, diagnostics, writer,
-                        manager -> new JavaDependencyView(manager, references, packages), libraryClasses, bootstrap == null ? 100 : 10000);
+                compiledOutput = NamedModuleCompilation.compile(stage, sourceOwners, classPath, dependencies,
+                        runtimeSnapshot, references, packages, diagnostics, writer);
             } finally {
                 observer.javac(diagnostics.getDiagnostics());
             }
+            boolean compiled = compiledOutput != null;
+            var libraryClasses = compiled ? compiledOutput.flat() : null;
             if (!compiled) {
                 retained = true;
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
@@ -246,15 +269,44 @@ public final class CeylonJvmCompiler {
             }
             var nativeUnits = bootstrap == null ? Set.<String>of() : bootstrap.nativeOwners().stream()
                     .map(name -> name.replace('.', '/') + ".java").collect(java.util.stream.Collectors.toSet());
-            if (library) libraryClasses.replaceAll((name, bytes) -> CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits));
-            else CeylonDebugInfo.rewrite(classes, debugSources);
+            libraryClasses.replaceAll((name, bytes) -> name.endsWith(".class") && !compiledOutput.suppliedClasses().contains(name)
+                    ? CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits) : bytes);
+            // Publish individual named module JARs for a batch, and retain the
+            // flat classpath view used by the source-batch/legacy measurement API.
+            var moduleJars = new ArrayList<Path>();
+            if (!compiledOutput.modules().isEmpty() && !libraryClasses.containsKey("module-info.class")) {
+                Path moduleDirectory = Files.createDirectory(stage.resolve("modules"));
+                for (var entry : compiledOutput.modules().entrySet()) {
+                    var bytes = new TreeMap<>(entry.getValue());
+                    bytes.replaceAll((name, value) -> name.endsWith(".class") && !compiledOutput.suppliedClasses().contains(name)
+                            ? CeylonDebugInfo.rewrite(value, debugSources, nativeUnits) : value);
+                    Path jar = moduleDirectory.resolve(entry.getKey() + ".jar");
+                    OutputPublication.packageClasses(bytes, jar); moduleJars.add(jar);
+                }
+            }
             if (runtimeSnapshot != null) Files.delete(runtimeSnapshot);
             dependencies.recheck();
             if (library) {
                 Path jar = stage.resolve("library.jar");
                 OutputPublication.packageClasses(libraryClasses, jar);
-                new OutputPublication().publish(jar, output);
-                return new JvmCompileResult(true, sorted(sourceDiagnostics), null, java.util.List.of(output));
+                var artifacts = new ArrayList<Path>(); artifacts.add(output);
+                Path companion = output.resolveSibling(output.getFileName() + ".modules");
+                if (!moduleJars.isEmpty()) {
+                    if (Files.exists(companion)) throw new FileAlreadyExistsException(companion.toString());
+                    new OutputPublication().publish(stage.resolve("modules"), companion);
+                    for (Path moduleJar : moduleJars) artifacts.add(companion.resolve(moduleJar.getFileName()));
+                }
+                try { new OutputPublication().publish(jar, output); }
+                catch (IOException failure) {
+                    if (!moduleJars.isEmpty()) try (var files = Files.walk(companion)) {
+                        for (var file : files.sorted(Comparator.reverseOrder()).toList()) Files.delete(file);
+                    }
+                    throw failure;
+                }
+                return new JvmCompileResult(true, sorted(sourceDiagnostics), null, artifacts);
+            }
+            for (var entry : libraryClasses.entrySet()) {
+                Path file = classes.resolve(entry.getKey()); Files.createDirectories(file.getParent()); Files.write(file, entry.getValue());
             }
             try (var phase = CompilerPhase.start("publication")) { new OutputPublication().publish(stage, output); }
             try (var files = Files.walk(output)) {

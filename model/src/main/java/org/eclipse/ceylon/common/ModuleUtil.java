@@ -53,6 +53,38 @@ public class ModuleUtil {
         return encoded.toString();
     }
 
+    public static String[] getMavenCoordinates(String moduleName){
+        String groupId;
+        String artifactId;
+        String classifier;
+        int lastColon = moduleName.lastIndexOf(":");
+        if (lastColon == -1) {
+            int lastDot = moduleName.lastIndexOf(".");
+            if (lastDot == -1) {
+                groupId = artifactId = moduleName;
+            }
+            else {
+                groupId = moduleName.substring(0, lastDot);
+                artifactId = moduleName.substring(lastDot+1);
+            }
+            classifier = null;
+        }
+        else {
+            int secondLastColon = moduleName.substring(0, lastColon).lastIndexOf(":");
+            if (secondLastColon == -1) {
+                groupId = moduleName.substring(0, lastColon);
+                artifactId = moduleName.substring(lastColon+1);
+                classifier = null;
+            }
+            else {
+                groupId = moduleName.substring(0, secondLastColon);
+                artifactId = moduleName.substring(secondLastColon+1, lastColon);
+                classifier = moduleName.substring(lastColon);
+            }
+        }
+        return new String[]{groupId, artifactId, classifier};
+    }
+
     public static boolean validNamespace(String namespace) {
         return namespace == null 
             || moduleIdPattern.matcher(namespace).matches();

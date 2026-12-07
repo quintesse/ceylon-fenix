@@ -157,7 +157,10 @@ class ArtifactDependenciesTest {
     private Path repack(Path original, String name, String automatic, Map<String, String> metadata) throws IOException {
         Path classes = Files.createDirectories(temp.resolve("unpack" + sequence++));
         try (var input = new JarFile(original.toFile())) {
-            for (var entry : input.stream().filter(e -> !e.isDirectory() && !e.getName().equals("META-INF/MANIFEST.MF")).toList()) {
+            // The fixture advertises an automatic-module identity; an explicit
+            // descriptor would take precedence over Automatic-Module-Name.
+            for (var entry : input.stream().filter(e -> !e.isDirectory() && !e.getName().equals("META-INF/MANIFEST.MF")
+                    && (automatic == null || !e.getName().equals("module-info.class"))).toList()) {
                 Path file = classes.resolve(entry.getName()); Files.createDirectories(file.getParent());
                 try (var stream = input.getInputStream(entry)) { Files.copy(stream, file); }
             }

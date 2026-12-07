@@ -130,12 +130,30 @@ Local setter wrappers keep their Java-expressible getter class literal. The
 native runtime model loader recovers the inverse link from the actual nest's
 `@Setter` back-references. The unchanged original local metamodel checks pass.
 The post-javac step still changes only debug/synthetic metadata. Module-import
-carriers use Java-legal names with matching built-runtime lookup; the approved Float.min Iterable correction uses Math.min (intentional historical-runtime deviation).
+carriers use Java-legal names with matching built-runtime lookup. The approved
+Float.min Iterable correction uses Math.min (intentional historical-runtime deviation).
 
 [Bootstrap evidence and comparison tools](language-bootstrap.md) record the
 ABI/model inventories and historical measurements. Pinned JARs are used only
 when explicitly selected for a comparison; no build reads the sibling checkout.
 Runtime module registration is follow-up work following [dependencies.md](dependencies.md).
+
+## Self-describing output
+
+Task 17 ports `MavenPomUtil` and the `Java9Util` module mapping. Declared modules
+carry deterministic Maven metadata and a javac-compiled `module-info.class`.
+`NamedModuleCompilation` orders source modules by dependencies, compiling each
+with stock javac's module path and version support. Ceylon imports become Java
+requires directives using artifact descriptors' real module names; shared and
+optional map to transitive and static. Shared packages are exported and all user
+packages have qualified opens to `ceylon.language` and `org.eclipse.ceylon.model`.
+Same-module Java helper directories are patch inputs. Default source batches
+remain unnamed; multi-module batches publish individual named JARs alongside
+the classpath aggregate. All three source-built runtime JARs are named modules.
+Compiler loader/common sources now belong to `model`, removing the project split
+packages without renaming imported types. No classfile repair is required for
+module correctness. See [dependencies.md](dependencies.md) for coordinate rules
+and [jvm-execution.md](../usage/jvm-execution.md) for launch commands.
 
 ## Risks
 
@@ -424,8 +442,10 @@ Expectations in `cases.tsv` are unchanged.
 Incremental stages retain their separate original outputs. Explicit input views
 omit older duplicate classfiles when later stages replace them, matching the
 legacy harness's incremental module publication (including module descriptors).
-Earlier declarations that were not replaced remain available. Supplied API JARs
-are not combined or filtered by these views.
+Earlier declarations that were not replaced remain available. Successive outputs
+of one named module are merged into one cumulative classpath view, including Maven
+identity metadata; partial JPMS descriptors are omitted from this replay view.
+Supplied API JARs are not combined or filtered by these views.
 `source-context.tsv` records companion sources used by package annotations and
 the legacy harness's overridden source roots, with their original test locations.
 
@@ -435,8 +455,10 @@ names without literal dollars retain the historical dot-to-dollar spelling;
 punctuation, literal dollars and single-segment names use `$fenix$import$` plus
 four hexadecimal digits per original UTF-16 code unit. Escaping literal dollars
 also escapes reserved-prefix-shaped identities and prevents collisions with dotted
-names. `ImportImpl` prefers the encoded name, with historical-name fallback for
-old binaries. Dependency metadata is unchanged. The metamodel tests exercise both
+names. Carrier identities match the published canonical import names, including
+artifact and JDK aliases; aliases share the frontend's first ModuleImport annotation
+list. `ImportImpl` prefers the encoded name, with historical-name fallback for old
+binaries. Dependency metadata is unchanged. The metamodel tests exercise both
 class directories and separately compiled libraries. Stock javac alone produces
 working carriers; no correctness-dependent classfile processing is needed.
 

@@ -202,13 +202,20 @@ public final class CliPrograms {
                 if (jar != null) packageApplication(output.resolve("classes"), jar, result.mainClass(),
                         replay ? List.of() : artifacts);
                 int index = 0;
-                executions: for (Path application : libraryCheck ? List.of(output.resolve("classes")) : List.of(output.resolve("classes"), jar)) {
+                executions: for (String launch : libraryCheck ? List.of("classes") : program.id.startsWith("sdk-")
+                        ? List.of("classes", "jar", "module") : List.of("classes", "jar")) {
+                Path application = launch.equals("classes") ? output.resolve("classes") : jar;
                 for (var run : program.runs) {
                     var command = javaCommand();
                     command.add("-Dfenix.replay.application=" + application);
                     command.add("-Dfenix.replay.main=" + result.mainClass());
                     command.add("-Dfenix.replay.runtime=" + runtimeJars().getFirst());
-                    if (application.equals(jar)) { command.add("-jar"); command.add(jar.toString()); }
+                    if (launch.equals("module")) {
+                        var paths = new ArrayList<Path>(); paths.add(application); paths.addAll(runtimeJars()); paths.addAll(artifacts);
+                        String module = java.lang.module.ModuleFinder.of(application).findAll().iterator().next().descriptor().name();
+                        command.addAll(List.of("-p", String.join(File.pathSeparator, paths.stream().map(Path::toString).toList()),
+                                "-m", module + "/" + result.mainClass()));
+                    } else if (application.equals(jar)) { command.add("-jar"); command.add(jar.toString()); }
                     else {
                         command.add("-cp"); command.add(runtimeClassPath(application)
                                 + (replay || artifacts.isEmpty() ? "" : File.pathSeparator

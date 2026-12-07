@@ -4,94 +4,92 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 17: self-describing output, per [agent-tasks.md](docs/design/agent-tasks.md).
-Task 16 is complete: imports match any available Ceylon, Maven/build-tool or
-Java identity of an explicit artifact; aliases share one model, selected by
-metadata. Legacy `maven:` is ignored. Visibility follows direct imports and
-re-exports: pom edges are private; Java `requires transitive` is honored.
+Task 18: runtime module registration, per [agent-tasks.md](docs/design/agent-tasks.md).
+Task 17 is complete: declared modules carry Maven metadata and JPMS descriptors;
+stock javac compiles named modules in dependency order. Runtime and selected SDK
+JARs, a Java/Ceylon sample and metamodel probes run on both paths. Task 15's two
+approved follow-ups and Task 16 review feedback are complete.
 
 ## Numbers
 
-| Suite | Task 15 | Task 16 final |
+| Suite | Task 16 | Task 17 final |
 | --- | --- | --- |
-| `test` | 843, 0 failures/skips | **851**, 0 failures/skips; **8m21.535s** |
-| Full corpus | 1,850/2,050 | **1,850/2,050**, all **1,837 locked**; **13m17.263s** wall |
-| CLI programs | 125/125 | **125/125**; **5m48.971s** wall / **5m47.726s** runner |
-| Language assertions | 4,588/0 | **4,588/0**; **1m29.727s** wall |
+| `test` | 851, 0 failures/skips | **859**, 0 failures/skips; **8m47.409s** |
+| Full corpus | 1,850/2,050; 1,837 locked | **1,852/2,050**, all **1,852 locked**; **12m59.745s** wall |
+| CLI programs | 125/125 | **125/125**; **5m22.425s** wall |
+| Language assertions | 4,588/0 | **4,588/0**; **1m23.179s** wall |
 | Language Java suite | 19/19; javaa/serialization passed | **19/19**; javaa/serialization passed |
-| SDK modules | 7/7 selected modules | **7/7**, forced rebuild; **1m08.326s** wall |
+| SDK modules | 7/7 | **7/7**, forced rebuild; **1m08.893s** wall |
 
-- Final `test` reran **528 JVM / 142 CLI** tests; **181 frontend** were up-to-date
-  after passing in the initial full run (**9m48.204s**). Final focused dependency,
-  binary-model and corpus-input checks also passed (**1m59s**, including rebuilds).
-  Added six artifact/visibility tests and two metadata-input checks.
-- Corpus: **1,831 compiled / 236 ran**, **200 remaining failures**, **0 new passes /
-  0 regressions**. Expectations were not relaxed. Runner **12m08.657s**, exceeding
-  ten minutes; wall time includes SDK prerequisites.
+- Final `test` reran **536 JVM / 142 CLI** tests; **181 frontend** were up-to-date
+  after their earlier passing full run. Added carrier collision coverage, three
+  Float.min storage-path checks and four modular-output/metamodel/batch checks.
+- Corpus: **1,833 compiled / 236 ran**, **198 remaining failures**, **2 new passes /
+  0 regressions** against Task 16. The 13 formerly unlocked passes and both new
+  passes are locked. New: `input/issues/bug65xx/bug6592/bug6592.ceylon` and
+  `reporting/ReportingTests/testOptionSuppressionUnusedImport`. Expectations stayed
+  unchanged. Runner **12m58.564s**; the full corpus still exceeds ten minutes.
 - Language: all eight groups attempted; default **4,323**, annotations **250**,
-  resmod **15**, all zero failures; worker total **86.673s**. Metamodel still fails
+  resmod **15**, all zero failures; worker total **80.293s**. Metamodel still fails
   on bug711's incompatible InterfaceA ancestry; JVM still fails bug200's reified
   ArrayList assertion. Neither group is counted as a pass. No fresh pinned rerun.
-- Retained Task 14 Ceylon-model baseline (not rerun here): **0 differences**,
+- All seven SDK acceptance programs passed class-directory, executable-JAR and
+  module-path launches. A separately compiled Java/Ceylon sample and explicit
+  metamodel probes passed on classpath and module path, including a non-shared
+  value and annotated Ceylon-coordinate, Java-alias and JDK-alias imports.
+- Retained Task 14 Ceylon-model baseline (not rerun): **0 differences**,
   **5,898 declarations / 61,252 properties**, 81 existing unknowns each.
-
-## Open decisions
-
-Runtime metamodel registration is follow-up work; see
-[dependencies.md](docs/design/dependencies.md) for self-describing modules,
-registration of modules present on the module path/classpath and the embedding API.
-Tests needing registration remain blocked. No registration implementation in Task 15.
-
-Approved metadata-first erasure remains in force; never synthesize a payload
-from UnknownType. First-class generic function/type-constructor extension in
-three original checkNotJvm tests remains deferred and does not block this work.
 
 ## Decisions
 
-- `testBug6846` intentionally remains failing: expects removed legacy option
-  (auto-export). The agreed design omits `--auto-export-maven-dependencies`; its
-  expectation is unchanged. All 13 passing-but-unlocked cases are now must-pass
-  (1,850 locked).
-
 - Intentional deviation from the historical runtime (approved): `Float.min` uses
   `Math.min` in its general-Iterable path, correcting upstream `Math.max`. Mixed
-  zeros select `-0.0` in either order. Array/List/Iterable regression tests cover
-  ordinary minima, empty input, NaN, infinities and signed zeros (3 passed, 11s).
+  zeros select `-0.0` in either order; Array/List/Iterable regressions pass.
+- Approved import annotation carriers use canonical import identities and a shared
+  Java-legal encoding (`$fenix$import$` plus fixed-width UTF-16 hex when needed).
+  Literal dollars/prefix-shaped identities are escaped; lookup prefers the new
+  spelling and falls back to historical fields. The metamodel checks pass.
+- `testBug6846` is an accepted deviation: **expects removed legacy option
+  (auto-export)**. The agreed design omits `--auto-export-maven-dependencies`;
+  its original expectation is unchanged.
+- Maven group-only declarations retain the legacy **full module name** artifactId
+  (e.g. `org.ceylon-lang:ceylon.collection`), preserving published coordinates.
+  With no declared group, use the last-segment default; an explicit artifact wins.
+  Pom paths, properties and dependency coordinates use the same rule.
+- Approved metadata-first erasure remains in force; never synthesize a payload
+  from UnknownType. First-class generic function/type-constructor extension in
+  the three original checkNotJvm tests remains deferred.
 
-- Approved import annotation carriers use a shared Java-legal encoding; runtime lookup
-  prefers it and falls back to historical names. Punctuation, dollar and reserved-prefix
-  collision checks and separate-library ImportImpl annotation checks pass (3 tests, 9s).
+## Open decisions
+
+None raised by Task 17. Future plugin/publishing decisions remain in
+[dependencies.md](docs/design/dependencies.md).
 
 ## Known limitations
 
 - Full metamodel suite remains compilation-blocked on bug711 generic projection.
-  JVM group fails the original bug200 reified ArrayList assertion. Neither group
-  contributes passed assertion counts; these are not claimed upstream bugs.
-- Automatic runtime module registration remains follow-up work. Reflection-heavy
-  ordinary programs and SDK tests requiring registration remain blocked; the
-  language-suite registration adapter is test-only.
+  JVM group fails the original bug200 reified ArrayList assertion. These are not
+  claimed upstream bugs and contribute no passed assertion counts.
+- Automatic runtime registration is Task 18. Task 17 reflection probes and the
+  language-suite adapter register explicitly; ordinary registration-dependent
+  programs and SDK tests remain follow-up work.
 - SDK scope remains collection, buffer, file, io, math, numeric, interop.java;
   the SDK's own tests, remaining modules and old unavailable prerequisites are
-  outside these seven builds. Generic type-constructor extension remains deferred.
+  outside these seven builds. Generic type-constructor extension stays deferred.
 
 ## Reports and next checks
 
-Sequential commands: `test`, `:jvm:corpus`, `:cli:cliPrograms`,
-`:jvm:languageSuite`, `:jvm:sdkModules --rerun`, all with `--offline`.
-Final logs/timings and corpus comparison: `build/task16`; reports:
-`jvm/build/{corpus,language-suite,sdk}` and `cli/build/cli-programs`.
-Identities/visibility: [dependencies.md](docs/design/dependencies.md).
-Bootstrap provenance/baselines: [language-bootstrap.md](docs/design/language-bootstrap.md).
+All final checks ran sequentially, with `--offline`: `test`, `:jvm:corpus`,
+`:cli:cliPrograms`, `:jvm:languageSuite`, `:jvm:sdkModules --rerun`.
+Logs, timings, descriptor/package inventories and corpus comparison: `build/task17`;
+reports: `jvm/build/{corpus,language-suite,sdk}` and `cli/build/cli-programs`.
+Module/coordinate mappings: [dependencies.md](docs/design/dependencies.md).
+Usage: [jvm-execution.md](docs/usage/jvm-execution.md).
 Consumers use `jvm/build/runtime/lib`; default builds read neither pinned binaries
-nor the sibling checkout.
+nor sibling checkouts. Task 17 adds no launcher or automatic discovery.
 
 ## Recent
 
-- 2026-12-07: Applied Task 16 review: classified the accepted auto-export deviation and locked all 1,850 current corpus passes.
-
-- 2026-12-07: Corrected native Float.min Iterable accumulation to Math.min; all three storage-path regression tests pass.
-
-- 2026-12-07: Restored module-import annotations with Java-legal fields and matching built-runtime lookup; focused carrier tests pass.
-
-- 2026-12-06: Task 16 complete: metadata-derived artifact aliases and direct-import/re-export visibility; all five checks ran sequentially, corpus unchanged with no regressions; current goal Task 17.
-- 2026-12-06: Task 15 complete: language/common/model defaults source-built; actual JDK inventories; local getter/setter discovery works without classfile repair. Corpus 1,850/2,050, all 1,837 locked; runtime behavior proposals remain above.
+- 2026-12-07: Task 17 complete: pom/JPMS output, named runtime modules, split-package removal, Java-helper publication and case-preserving module batches; all five checks green; corpus +2 with zero regressions; current goal Task 18.
+- 2026-12-07: Completed approved import-carrier and Float.min follow-ups in separate commits; accepted Task 16 auto-export deviation and locked its 13 existing unlocked passes.
+- 2026-12-06: Task 16 complete: artifact aliases and direct-import/re-export visibility; Task 15 defaults switched to source-built language/common/model.

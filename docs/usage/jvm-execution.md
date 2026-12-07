@@ -65,7 +65,8 @@ Application output contains `classes/` and readable Java under `src/`, with
 separate owners for source declarations. Package the whole class directory.
 The compiler never overwrites an existing destination, including a destination
 created during publication. Choose a new `--out` path for another compilation.
-Dependencies are not copied into application output.
+Application output includes Java helper classfiles patched into the same module.
+Supply external module dependencies when running it.
 
 The classpath launch above works for a regular JAR. To launch with `java -jar`,
 the JAR manifest must also supply a `Class-Path` containing the runtime and any
@@ -113,6 +114,41 @@ values use `ceylon.language.String`, while a required `String` commonly uses
 `java.lang.String`. Generic declarations can have leading reified type-descriptor
 parameters. Inspect public signatures with `javap` when writing a Java observer.
 
+## Self-describing modules
+
+A declared module is compiled by stock javac as a named Java module. Its JAR
+contains `module-info.class`, its Ceylon descriptor and Maven descriptors at
+`META-INF/maven/<group>/<artifact>/{pom.xml,pom.properties}`. Shared packages are
+exported; imports become `requires`, shared imports `requires transitive`, and
+optional imports `requires static`. Java dependencies use their actual Java
+module names. JDK aliases such as `java.jdbc` map to `java.sql`.
+
+The runtime, SDK and application JARs work on either path. For a compiled module
+`demo.app` with main class `demo.app.run_`, package its whole `classes/` directory,
+then run it with all resolved dependencies supplied explicitly:
+
+```powershell
+java -cp "build/demo.app.jar;build/dependency.jar;$runtime" demo.app.run_
+java -p "build/demo.app.jar;build/dependency.jar;$runtime" -m demo.app/demo.app.run_
+```
+
+A library batch containing several declared modules also writes individual JARs
+under `<output.jar>.modules/`; an application batch puts them under `modules/`.
+The compile result lists those artifacts. Supply the individual JARs on the
+module path; the aggregate output remains usable on the classpath. Source batches
+without a module descriptor remain unnamed, including libraries compiled from
+such sources.
+
+Default coordinates split the last segment (`com.example.foo` becomes
+`com.example:foo`). An explicit group with no artifact preserves the historical
+full module artifactId (`org.ceylon-lang:ceylon.collection`); an explicit artifact
+wins. Poms include JVM dependencies and optional flags, omit JDK/internal checker
+inputs, and preserve the implicit language dependency.
+
+User packages open reflectively to the language metamodel and reflection model.
+Automatic module registration is Task 18; the Task 17 metamodel probes use explicit
+test registration. No launcher or automatic discovery is introduced here.
+
 ## Java dependencies and execution behavior
 
 Repeat `--java-dependency` for local class directories and JARs. These inputs are
@@ -126,7 +162,7 @@ The execution suite covers arithmetic and text, nullable and union values,
 classes and interfaces with inheritance and defaults, generic and curried
 callables, bound method references, tuple/sequence operations, comprehensions,
 iteration, native language values, assertions, exceptions and resource cleanup.
-These operations execute against the historical runtime. Iterator creation and
+These operations execute against the source-built runtime. Iterator creation and
 first pull can therefore occur at different times for different runtime views.
 
 Stack traces from compiled Ceylon declarations use the original `.ceylon`
@@ -144,7 +180,7 @@ The full legacy corpus still has unsupported cases. Current compatibility work
 includes remaining Java interop and separate-compilation edges, generic/local
 helpers and runtime metamodel integration. Passing typechecking alone does not
 guarantee successful JVM generation. See [STATUS](../../STATUS.md) for measured
-coverage. The compiler does not yet build `ceylon.language` from source.
+coverage. The runtime is built from the copied original language sources.
 
 ## Selected SDK libraries
 
@@ -162,7 +198,7 @@ including stock javac for interop.java's Java helpers. It runs no SDK test suite
 
 Outputs are `jvm/build/sdk/<module>/<module>.jar`. Pass the required JARs and
 their SDK dependencies through repeated `--java-dependency` arguments, at
-compile time and on the runtime classpath. `jvm/build/sdk/inputs.tsv` records
+compile time and on the runtime classpath or module path. `jvm/build/sdk/inputs.tsv` records
 the exact local files, versions and direct SDK dependencies; the runners add
 their transitive closure explicitly. This is a build fixture manifest. Corpus and CLI acceptance tasks build these
 inputs automatically. Requests for collection 1.3.0 or interop.java 1.2.0 are
@@ -171,7 +207,8 @@ not substituted with these 1.3.4 artifacts.
 Library compilation captures stock javac output directly into the JAR, retaining
 case-distinct public owners such as file's `parseUri` and `parseURI` even on
 Windows. Generated Java remains plain Java; the optional ClassFile transform
-still changes only debug information.
+still changes only debug information. The seven SDK acceptance programs run
+on both paths (and as manifest-linked executable JARs).
 
 ## Diagnostics and API
 

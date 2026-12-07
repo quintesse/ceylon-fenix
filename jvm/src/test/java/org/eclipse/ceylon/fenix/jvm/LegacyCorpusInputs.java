@@ -194,6 +194,40 @@ final class LegacyCorpusInputs {
     }
     /** Legacy incremental module outputs replaced earlier binaries, including descriptors. */
     static JavaDependencyInputs overlay(JavaDependencyInputs inputs, Path directory) throws IOException {
+        // The legacy harness incrementally published a module into one location.
+        // Merge repeated physical outputs first, including their pom identity,
+        // rather than presenting several artifacts with the same coordinates.
+        var groups = new LinkedHashMap<ModuleIdentity, List<Path>>();
+        for (Path root : inputs.classPath()) if (Files.isRegularFile(root.resolve("module-info.class"))) {
+            var descriptor = java.lang.module.ModuleFinder.of(root).findAll().iterator().next().descriptor();
+            var identity = new ModuleIdentity(descriptor.name(), descriptor.rawVersion().orElse("unversioned"));
+            groups.computeIfAbsent(identity, unused -> new ArrayList<>()).add(root);
+        }
+        var replacements = new HashMap<Path, Path>(); var omitted = new HashSet<Path>();
+        int mergedIndex = 0;
+        for (var group : groups.values()) if (group.size() > 1) {
+            Path merged = Files.createDirectories(directory.resolve("merged-" + mergedIndex++));
+            for (Path root : group) try (var files = Files.walk(root)) {
+                for (Path file : files.filter(Files::isRegularFile).toList()) {
+                    Path relative = root.relativize(file);
+                    // A replay's partial descriptor cannot describe the cumulative
+                    // package/export set. This is explicitly a classpath harness view.
+                    if (relative.toString().equals("module-info.class")) continue;
+                    Path target = merged.resolve(relative); Files.createDirectories(target.getParent());
+                    Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            omitted.addAll(group.subList(0, group.size() - 1));
+            replacements.put(group.getLast(), merged);
+        }
+        if (!replacements.isEmpty()) {
+            var mergedRoots = new ArrayList<Path>(); var mergedIdentities = new HashMap<Path, ModuleIdentity>();
+            for (Path root : inputs.classPath()) if (!omitted.contains(root)) {
+                Path replacement = replacements.getOrDefault(root, root); mergedRoots.add(replacement);
+                if (inputs.modules().containsKey(root)) mergedIdentities.put(replacement, inputs.modules().get(root));
+            }
+            inputs = new JavaDependencyInputs(mergedRoots, mergedIdentities);
+        }
         var seen = new HashSet<String>();
         var shadowed = new HashMap<Path, Set<String>>();
         var roots = inputs.classPath();

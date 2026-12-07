@@ -2,7 +2,8 @@
 
 Status: agreed direction (2026-12-06). Task 15 implements the JDK module/package
 inventories; Task 16 implements artifact identity matching and transitive visibility.
-Packaging and runtime registration remain follow-up work. Packaging work
+Task 17 implements pom/module descriptors and modular javac output. Runtime
+registration remains Task 18. Packaging work
 (Gradle/Maven plugins, module output, runtime registration) starts from this
 document after Phase 4. Until then, do not make choices that contradict it
 without asking the user.
@@ -118,9 +119,13 @@ Default, as in legacy Ceylon (`ModuleUtil.getMavenCoordinates`):
 
 A module descriptor may declare its group and artifact explicitly (Ceylon 1.3
 syntax, read by `ModuleVisitor` into `Module.groupId` / `artifactId`); that
-overrides the default. Note: legacy `MavenPomUtil.artifactId` used the full
-module name as artifactId when only a groupId was declared; settle this case
-when porting.
+overrides the default. Task 17 preserves `MavenPomUtil`'s legacy group-only
+rule: when a groupId is declared without an artifactId, the artifactId is the
+**full module name** (for example `org.ceylon-lang:ceylon.collection`). This
+preserves the published language/SDK coordinates. With no declared group,
+`ModuleUtil.getMavenCoordinates` still supplies the last-segment default. The
+same helper selects pom paths, properties and dependency coordinates; binary
+models retain the declared group/artifact metadata too.
 
 ## Ceylon modules as Java modules
 
@@ -138,23 +143,37 @@ Ceylon modules to Java (JPMS) modules. Ceylon 1.3 had a precedent:
 | `shared package p` | `exports p` |
 | JDK module import | `requires` of the real JDK module (aliases below) |
 
-To be designed when implemented:
+Task 17 implementation:
 
 - **Reflection.** The metamodel reflects into user modules, including
-  non-shared declarations: generated descriptors need qualified `opens` to the
-  runtime module(s), or equivalent.
+  non-shared declarations: every emitted user package has qualified `opens` to
+  `ceylon.language` (metamodel access/invocation) and `org.eclipse.ceylon.model`
+  (reflection model/annotation access). A module-path test reads a non-shared
+  value and annotated Ceylon/Java imports. Language implementation packages are
+  exported for the Java calling convention and open to the reflection model.
 - **Plain Java JARs.** A `"g:a"` import of a JAR without Ceylon metadata becomes `requires` of that JAR's
   actual module name (its own `module-info`, `Automatic-Module-Name`, or the
   file-name-derived automatic name), read from the resolved JAR, never guessed.
 - **Classpath mode stays supported.** `module-info.class` is ignored on the
   classpath, so the same JARs work for classpath-only applications and
   frameworks.
-- **Compilation** moves from one flat classpath batch to javac with
-  `module-info` and a module path.
-- **Split packages are illegal in JPMS.** Known case to fix first: imported
-  `org.eclipse.ceylon.model.loader` classes live in the `jvm` project while the
-  `model` project has the same package.
-- **`ceylon.language`, common and model** become named modules too.
+- **Compilation** uses stock in-process javac with `module-info.java`, an explicit
+  module path, source path and `--module-version`, in source-module dependency
+  order. Same-module Java helpers use `--patch-module` and their classfiles are
+  included in the module output, preserving their Java debug metadata. Explicit
+  unnamed inputs remain on the classpath with an explicit read edge.
+  Unnamed/default source batches keep classpath compilation.
+- **Multi-module batches** additionally publish individual named module JARs
+  (`<library.jar>.modules/*.jar` for library batches, `modules/*.jar` for
+  class-directory batches). The original aggregate remains a classpath view;
+  use the individual JARs together on the module path. Anonymous/default source
+  libraries have no declared Maven/JPMS identity.
+- **Split packages are illegal in JPMS.** Compiler loader/mirror/model classes
+  and common helpers moved from `jvm` into `model`, keeping package names and
+  headers. The three runtime JARs have disjoint packages.
+- **`ceylon.language`, common and model** are named modules with artifact versions.
+  The language module reads/re-exports common and model; common reads/re-exports
+  `java.logging`. Java compiler annotation support is a static language dependency.
 
 ## JDK modules
 
@@ -190,8 +209,6 @@ To be designed when implemented:
 
 - Version mismatch between a descriptor and the build tool's resolution:
   error, warning or ignore. To be investigated when the plugins are built.
-- The exact reflection grants (`opens`) the metamodel needs.
-- The legacy artifactId inconsistency noted above.
 - Whether optional imports map to Gradle `compileOnly` or a feature variant.
 - Multiple versions per process (module layers): deferred; one version per
   module for now.

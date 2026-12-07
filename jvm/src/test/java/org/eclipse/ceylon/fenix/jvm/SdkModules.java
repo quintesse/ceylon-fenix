@@ -55,22 +55,7 @@ public final class SdkModules {
                 RuntimeTestInputs.libraryOptions(jar, new JavaDependencyInputs(dependencies, identities)));
         Files.writeString(directory.resolve("diagnostics.txt"), result.diagnostics().toString());
         if (!result.successful()) throw new IOException("SDK Ceylon compilation failed: " + result.diagnostics());
-        if (!javaFiles.isEmpty()) {
-            Path merged = directory.resolve("merged.jar");
-            try (var output = new JarOutputStream(Files.newOutputStream(merged)); var input = new JarFile(jar.toFile());
-                 var walk = Files.walk(helpers)) {
-                for (var entry : input.stream().toList()) {
-                    output.putNextEntry(new JarEntry(entry.getName()));
-                    try (var stream = input.getInputStream(entry)) { stream.transferTo(output); }
-                    output.closeEntry();
-                }
-                for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
-                    output.putNextEntry(new JarEntry(helpers.relativize(file).toString().replace('\\', '/')));
-                    Files.copy(file, output); output.closeEntry();
-                }
-            }
-            Files.move(merged, jar, StandardCopyOption.REPLACE_EXISTING);
-        }
+
     }
 
     public static void main(String[] args) throws Exception {

@@ -1889,3 +1889,7 @@ issues/IssuesTests_5500_5999/testBug5866
 issues/IssuesTests_6000_6499/testBug6358
 issues/IssuesTests_7000_7499/bug7090
 structure/StructureTests/testKlsInlineObject
+
+# Task 17 self-describing module output and import metadata.
+input/issues/bug65xx/bug6592/bug6592.ceylon
+reporting/ReportingTests/testOptionSuppressionUnusedImport
