@@ -1,4 +1,4 @@
-dependencies { implementation project(':typechecker'); implementation project(':jvm') }
+dependencies { implementation project(':typechecker'); implementation project(':jvm'); implementation 'org.tautua.markdownpapers:markdownpapers-core:1.3.4' }
 def stagedLib = layout.buildDirectory.dir('parser/lib')
 def cliJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
 def runtime = configurations.runtimeClasspath
@@ -84,4 +84,10 @@ tasks.named('cliPrograms') {
     dependsOn ':jvm:runtime'
     inputs.dir(rootProject.file('jvm/build/runtime/lib'))
     environment 'FENIX_RUNTIME_LIB', rootProject.file('jvm/build/runtime/lib').absolutePath
+}
+
+// Unchanged historical framework assertions execute alongside Jupiter tests.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testRuntimeOnly 'org.junit.vintage:junit-vintage-engine'
 }
