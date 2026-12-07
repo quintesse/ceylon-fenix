@@ -157,10 +157,14 @@ ceylon doc --source source --out docs --source-code --module-path libraries exam
 
 Output is `docs/example/<version>/module-doc/api/index.html`. Dependencies are
 explicit local JARs, as with `compile`; the installed runtime is automatic.
+With no module operands, document all source modules. `ceylon doc default`
+documents sources without a descriptor under
+`<out>/default/unversioned/module-doc/api/index.html`.
 `--non-shared` includes private API. `--header`, `--footer`, `--link` and
 `--doc` retain their legacy meanings; external documentation links are emitted
 without network probing. Use `--ignore-missing-doc`, `--ignore-missing-throws`
 and `--ignore-broken-link` to suppress the corresponding documentation warnings.
+Local `--link` directories and file URIs support paths containing spaces.
 `--encoding` defaults to UTF-8. For the language module's original source tree,
 add `--bootstrap-ceylon --java-source jvm/src/language/runtime` and use
 `--source jvm/src/language/src`. This supplies the same native implementation
@@ -180,7 +184,10 @@ directory. Supply all dependencies with `--classpath`/`-cp` or
 included. The default name is `<module>-<version>.jar` (`default.jar` for
 the default module). The result runs on the classpath, with automatic
 metamodel discovery. Service files are merged; signatures and Java module
-descriptors are removed. Conflicting classes, duplicate module identities,
+descriptors are removed, with descriptor-only service providers retained.
+An archive-local module graph preserves each dependency's identities, aliases
+and class inventory for metamodel discovery, including plain Java libraries.
+Conflicting classes, duplicate module identities,
 missing required dependencies and missing entry classes are errors.
 
 ## New projects and modules

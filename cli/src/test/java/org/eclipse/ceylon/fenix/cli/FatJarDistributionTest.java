@@ -78,4 +78,49 @@ class FatJarDistributionTest {
             assertEquals("example.Provider1\nexample.Shared\nexample.Provider2\n", providers);
         }
     }
+    @Test void javaDependencyIdentitiesMetamodelAndDescriptorOnlyServicesSurviveMerging() throws Exception {
+        Path javaSource = temp.resolve("java/api/Answer.java"); Files.createDirectories(javaSource.getParent());
+        Files.writeString(javaSource, """
+                package api;
+                public class Answer implements Runnable {
+                    public void run() {}
+                    public static long answer() { return 42; }
+                    public static long services() { return java.util.ServiceLoader.load(Runnable.class).stream().count(); }
+                }
+                """);
+        Path descriptor = temp.resolve("java/module-info.java");
+        Files.writeString(descriptor, "module answer.api { exports api; uses java.lang.Runnable; provides java.lang.Runnable with api.Answer; }");
+        Path classes = Files.createDirectory(temp.resolve("java-classes"));
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null,
+                "--release", "25", "--module-version", "1", "-d", classes.toString(), descriptor.toString(), javaSource.toString()));
+        Path library = temp.resolve("answer.jar");
+        try (var jar = new JarOutputStream(Files.newOutputStream(library))) {
+            try (var files = Files.walk(classes)) {
+                for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                    jar.putNextEntry(new JarEntry(classes.relativize(file).toString().replace('\\', '/')));
+                    jar.write(Files.readAllBytes(file)); jar.closeEntry();
+                }
+            }
+            jar.putNextEntry(new JarEntry("META-INF/maven/fixture/answer/pom.properties"));
+            jar.write("groupId=fixture\nartifactId=answer\nversion=1\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)); jar.closeEntry();
+        }
+        for (String module : List.of("bycoordinates", "byname")) {
+            String imported = module.equals("bycoordinates") ? "\"fixture:answer\"" : "answer.api";
+            source(module + "/module.ceylon", "native(\"jvm\") module " + module + " \"1\" { import " + imported + " \"1\"; }");
+            source(module + "/run.ceylon", """
+                    import api { Answer }
+                    import ceylon.language.meta { modules, type }
+                    shared void run() {
+                        print(Answer.answer()); print(Answer.services());
+                        assert (exists dependency=modules.find("fixture:answer", "1")); print(dependency.name);
+                        print(type(Answer()).declaration.name);
+                    }
+                    """);
+            command("compile", "-p", library.toString(), module);
+            String path = temp.resolve("modules") + File.pathSeparator + library;
+            assertEquals("42\n1\nfixture:answer\nAnswer\n", command("run", "-p", path, module).out());
+            command("fat-jar", "-p", path, "--out", module + ".jar", module);
+            assertEquals("42\n1\nfixture:answer\nAnswer\n", javaJar(module + ".jar"));
+        }
+    }
 }

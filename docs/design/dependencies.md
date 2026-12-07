@@ -132,6 +132,14 @@ explicit reset remain available. Reset does not restart discovery.
 changing the metamodel; its registration records also accept host artifacts.
 One version per module remains the contract; new module layers are not scanned.
 
+Executable fat JARs preserve this graph in
+`META-INF/ceylon/fenix-module-graph.properties`: identities and aliases,
+requirements, and each original artifact's retained entry inventory. Ordinary
+discovery reads it before scanning the combined archive, so Java dependencies
+keep their module identities alongside Ceylon modules. No launcher or repository
+is involved. The merger also maps Java descriptor `provides` entries to merged
+`META-INF/services` files before removing module descriptors.
+
 ## Maven coordinates
 
 Default, as in legacy Ceylon (`ModuleUtil.getMavenCoordinates`):

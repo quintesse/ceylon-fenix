@@ -29,6 +29,8 @@ import org.eclipse.ceylon.model.loader.LocalArtifactMetadata.Requirement;
  */
 public final class RuntimeModuleGraph {
     private RuntimeModuleGraph() {}
+    /** Fenix: ownership/aliases retained when several local artifacts become one JAR. */
+    public static final String ARCHIVE_INDEX = "META-INF/ceylon/fenix-module-graph.properties";
 
     /** A host may supply these directly, including its own content-aware artifacts. */
     public record Registration(ArtifactResult artifact, ClassLoader classLoader, List<Identity> identities) {
@@ -78,6 +80,87 @@ public final class RuntimeModuleGraph {
         return read(inputs);
     }
 
+    /** Snapshot the ordinary discovery graph before an archive merger removes input boundaries. */
+    public static byte[] archiveIndex(Collection<Path> inputs, Set<String> retainedEntries) throws IOException {
+        var graph = read(inputs, null);
+        var properties = new Properties();
+        properties.setProperty("format", "1");
+        properties.setProperty("modules", Integer.toString(graph.size()));
+        for (int i=0; i<graph.size(); i++) {
+            var registration = graph.get(i);
+            var artifact = (ContentAwareArtifactResult) registration.artifact();
+            String prefix = "module." + i + ".";
+            properties.setProperty(prefix + "name", artifact.name());
+            if (artifact.version() != null) properties.setProperty(prefix + "version", artifact.version());
+            var identities = registration.identities();
+            properties.setProperty(prefix + "identities", Integer.toString(identities.size()));
+            for (int j=0; j<identities.size(); j++) {
+                properties.setProperty(prefix + "identity." + j + ".name", identities.get(j).name());
+                if (identities.get(j).version() != null) properties.setProperty(prefix + "identity." + j + ".version", identities.get(j).version());
+            }
+            var imports = artifact.dependencies();
+            properties.setProperty(prefix + "imports", Integer.toString(imports.size()));
+            for (int j=0; j<imports.size(); j++) {
+                var dependency = imports.get(j);
+                String key = prefix + "import." + j + ".";
+                properties.setProperty(key + "name", dependency.name());
+                if (dependency.version() != null) properties.setProperty(key + "version", dependency.version());
+                properties.setProperty(key + "shared", Boolean.toString(dependency.exported()));
+                properties.setProperty(key + "optional", Boolean.toString(dependency.optional()));
+            }
+            var entries = artifact.getEntries().stream().filter(retainedEntries::contains).sorted().toList();
+            properties.setProperty(prefix + "entries", Integer.toString(entries.size()));
+            for (int j=0; j<entries.size(); j++) properties.setProperty(prefix + "entry." + j, entries.get(j));
+        }
+        var bytes = new ByteArrayOutputStream();
+        try (var writer = new OutputStreamWriter(bytes, java.nio.charset.StandardCharsets.UTF_8)) {
+            properties.store(writer, "Fenix local module graph");
+        }
+        return bytes.toByteArray();
+    }
+
+    private static List<Registration> archiveIndex(View archive, ClassLoader loader) throws IOException {
+        var properties = new Properties();
+        try (var reader = new InputStreamReader(new ByteArrayInputStream(archive.bytes(ARCHIVE_INDEX)), java.nio.charset.StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        }
+        if (!"1".equals(properties.getProperty("format"))) throw new IOException("Unsupported archive module graph format: " + archive.path);
+        var result = new ArrayList<Registration>();
+        for (int i=0; i<count(properties, "modules"); i++) {
+            String prefix = "module." + i + ".";
+            var identities = new ArrayList<Identity>();
+            for (int j=0; j<count(properties, prefix + "identities"); j++) {
+                String key = prefix + "identity." + j + ".";
+                identities.add(new Identity(required(properties, key + "name"), properties.getProperty(key + "version")));
+            }
+            var imports = new ArrayList<Requirement>();
+            for (int j=0; j<count(properties, prefix + "imports"); j++) {
+                String key = prefix + "import." + j + ".";
+                imports.add(new Requirement(required(properties, key + "name"), properties.getProperty(key + "version"),
+                        Boolean.parseBoolean(required(properties, key + "shared")), Boolean.parseBoolean(required(properties, key + "optional"))));
+            }
+            var entries = new HashSet<String>();
+            for (int j=0; j<count(properties, prefix + "entries"); j++) entries.add(required(properties, prefix + "entry." + j));
+            if (!archive.entries.containsAll(entries)) throw new IOException("Archive module graph refers to missing entries: " + archive.path);
+            var artifact = new LocalArtifact(required(properties, prefix + "name"), properties.getProperty(prefix + "version"),
+                    List.of(archive.select(entries::contains)), imports);
+            result.add(new Registration(artifact, loader, identities));
+        }
+        return result;
+    }
+    private static String required(Properties properties, String key) throws IOException {
+        String value = properties.getProperty(key);
+        if (value == null) throw new IOException("Missing archive module graph field: " + key);
+        return value;
+    }
+    private static int count(Properties properties, String key) throws IOException {
+        try {
+            int count = Integer.parseInt(required(properties, key));
+            if (count < 0) throw new NumberFormatException();
+            return count;
+        } catch (NumberFormatException invalid) { throw new IOException("Invalid archive module graph count: " + key, invalid); }
+    }
+
     private static List<Registration> read(Map<Path, ClassLoader> paths) throws IOException {
         var registrations = new ArrayList<Registration>();
         var defaults = new ArrayList<View>(); ClassLoader defaultLoader = null;
@@ -85,6 +168,10 @@ public final class RuntimeModuleGraph {
             Path path = input.getKey();
             if (!Files.exists(path)) continue; // Java also ignores absent classpath entries.
             var view = new View(path);
+            if (view.entries.contains(ARCHIVE_INDEX)) {
+                registrations.addAll(archiveIndex(view, input.getValue()));
+                continue;
+            }
             var facts = LocalArtifactMetadata.read(path, null);
             var descriptors = new LinkedHashMap<Identity, Annotation>();
             for (String entry : view.entries) if (entry.endsWith("module_.class")) {
