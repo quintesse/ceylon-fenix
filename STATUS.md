@@ -4,11 +4,10 @@ Updated: 2026-12-08 · Branch: `main`
 
 ## Current goal
 
-Task 20 complete: all five tools are committed and the full sequential checks
-are green. Next planned work is Task 21 (mixed Ceylon/Java sources), then
-Task 22 (POSIX distribution verification); neither has started.
-Task 19 review approved. Runtime reduction remains approved with no second
-review; model reuse is the next option if corpus runs exceed roughly 12 minutes.
+Task 20 review approved. Part 1 distribution-test split complete; Task 21
+(mixed Ceylon/Java sources) is in progress. Task 22 follows.
+Runtime reduction remains approved; model reuse is the next option if corpus
+runs exceed roughly 12 minutes.
 
 ## Numbers
 
@@ -212,6 +211,8 @@ under `pre-java-fix`. Full runner reports remain under
 `cli/build/cli-programs`. Builds read neither pinned binaries nor siblings.
 
 ## Recent
+
+- 2026-12-08: Split the full installed distribution/tool matrix into `:cli:distributionTests`; `test` retains one installed hello smoke. Fresh `test --rerun`: 905 tests green, 8m22s versus Task 20's 11m46s (near the ~8-minute target). Required pre-merge commands updated; full distribution rerun accompanies Task 21.
 
 - 2026-12-08: Task 20 complete: five tools committed separately, docs/default/file links and Java fat-JAR metamodel/SPI follow-ups fixed; all six final sequential checks green; language + eight SDK API docs generated with zero missing local file targets.
 - 2026-12-07: Runtime reduction approved, no second round; retain model reuse as next option if corpus exceeds roughly 12 minutes. Task 19 corpus took 10m50.740s with unchanged outcomes/settings.

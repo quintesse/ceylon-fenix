@@ -126,6 +126,18 @@ distributions {
 tasks.register('distribution') { group = 'distribution'; dependsOn 'distZip', 'distTar' }
 
 tasks.named('test') {
+    useJUnitPlatform { excludeTags 'distribution' }
+    dependsOn 'distZip'
+    systemProperty 'ceylon.distribution.zip', tasks.named('distZip').get().archiveFile.get().asFile.absolutePath
+}
+
+tasks.register('distributionTests', Test) {
+    group = 'verification'
+    description = 'Run installed distribution and tool end-to-end tests.'
+    dependsOn testClasses
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'distribution' }
     dependsOn 'distZip', ':jvm:sdkModules'
     systemProperty 'ceylon.distribution.zip', tasks.named('distZip').get().archiveFile.get().asFile.absolutePath
     systemProperty 'ceylon.sample.collection', rootProject.file('jvm/build/sdk/ceylon.collection/ceylon.collection.jar').absolutePath
