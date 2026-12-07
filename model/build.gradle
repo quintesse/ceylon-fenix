@@ -24,3 +24,8 @@ tasks.register('runtimeSupport', Sync) {
 }
 
 tasks.named('assemble') { dependsOn 'runtimeSupport' }
+
+// Runtime module versions are artifact facts used by both javac and the metamodel.
+['compileCommonJava', 'compileRuntimeModelJava'].each { name ->
+    tasks.named(name) { options.compilerArgs += ['--module-version', '1.3.4-SNAPSHOT'] }
+}

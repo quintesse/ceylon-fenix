@@ -22,7 +22,7 @@ final class LanguageRuntime {
         var result = new TreeMap<String, byte[]>();
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry())
-                if (entry.getName().endsWith(".class"))
+                if (entry.getName().endsWith(".class") && !entry.getName().equals("module-info.class"))
                     result.put(entry.getName().substring(0, entry.getName().length() - 6).replace('/', '.'), zip.readAllBytes());
         }
         return result;
@@ -98,7 +98,7 @@ final class LanguageRuntime {
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(archive))) {
             for (var entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
                 var name = entry.getName();
-                if (!name.endsWith(".class")) continue;
+                if (!name.endsWith(".class") || name.equals("module-info.class")) continue;
                 dependencies.rejectBinaryCollision(binaryName(name),
                         "language runtime binary");
                 owners.add(name);

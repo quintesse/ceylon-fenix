@@ -31,6 +31,7 @@ final class CeylonDebugInfo {
     static byte[] rewrite(byte[] bytes, Map<String, Source> sources, Set<String> nativeUnits) {
         var classFile = ClassFile.of();
         var model = classFile.parse(bytes);
+        if (model.thisClass().asInternalName().equals("module-info")) return bytes;
         String javaFile = model.findAttribute(Attributes.sourceFile()).orElseThrow().sourceFile().stringValue();
         String owner = model.thisClass().asInternalName();
         int slash = owner.lastIndexOf('/');

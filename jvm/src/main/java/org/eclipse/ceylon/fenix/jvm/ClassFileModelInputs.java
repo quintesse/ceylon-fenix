@@ -220,6 +220,16 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             if (entry.getValue().getDirectPackage(entry.getKey()) == null) findOrCreatePackage(entry.getValue(), entry.getKey());
         }
         for (var module : compiledModules) if (!sourceModules.contains(module)) loadCompiledModule(module);
+        if (!bootstrap) {
+            var language = modules.getLanguageModule();
+            var descriptor = mirrors.find("ceylon.language.$module_");
+            if (descriptor != null) {
+                String group = getAnnotationStringValue(descriptor, CEYLON_MODULE_ANNOTATION, "group");
+                String artifact = getAnnotationStringValue(descriptor, CEYLON_MODULE_ANNOTATION, "artifact");
+                if (group != null && !group.isEmpty()) language.setGroupId(group);
+                if (artifact != null && !artifact.isEmpty()) language.setArtifactId(artifact);
+            }
+        }
         for (var module : sourceModules) {
             module.addImport(new ModuleImport(null, classpath, false, false));
             if (module.isDefaultModule()) {

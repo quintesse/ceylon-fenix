@@ -61,13 +61,26 @@ final class IsolatedJavac {
     static boolean compile(List<Path> sources, Path classes, List<Path> classPath,
             DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
             Function<StandardJavaFileManager, JavaFileManager> decorate, Map<String, byte[]> output, int maxErrors) throws IOException {
+        return compile(sources, classes, classPath, List.of(), List.of(), diagnostics, writer, decorate, output, maxErrors);
+    }
+
+    private static Path commonSourceRoot(List<Path> sources) {
+        Path root = sources.getFirst().toAbsolutePath().getParent();
+        for (Path source : sources) while (!source.toAbsolutePath().startsWith(root)) root = root.getParent();
+        return root;
+    }
+
+    static boolean compile(List<Path> sources, Path classes, List<Path> classPath, List<Path> modulePath,
+            List<String> moduleOptions, DiagnosticCollector<JavaFileObject> diagnostics, Writer writer,
+            Function<StandardJavaFileManager, JavaFileManager> decorate, Map<String, byte[]> output, int maxErrors) throws IOException {
         var compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) throw new IllegalStateException("A full JDK 25 with JavaCompiler is required");
         try (var phase = CompilerPhase.start("javac");
              var manager = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8)) {
             manager.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
-            manager.setLocationFromPaths(StandardLocation.MODULE_PATH, List.of());
-            manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, List.of());
+            manager.setLocationFromPaths(StandardLocation.MODULE_PATH, modulePath);
+            manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, moduleOptions.isEmpty() ? List.of()
+                    : List.of(commonSourceRoot(sources)));
             manager.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
             manager.setLocationFromPaths(StandardLocation.CLASS_OUTPUT, List.of(classes));
             JavaFileManager view = decorate.apply(manager);
@@ -89,6 +102,7 @@ final class IsolatedJavac {
                 }
             };
             var options = new ArrayList<>(OPTIONS);
+            options.addAll(moduleOptions);
             options.addAll(List.of("-Xmaxerrs", Integer.toString(maxErrors)));
             return compiler.getTask(writer, view, diagnostics,
                     options, null, manager.getJavaFileObjectsFromPaths(sources)).call();

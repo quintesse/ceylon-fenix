@@ -2451,6 +2451,11 @@ public abstract class AbstractModelLoader implements ModelCompleter, ModelLoader
         int minor = getAnnotationIntegerValue(moduleClass, CEYLON_CEYLON_ANNOTATION, "minor", 0);
         module.setJvmMajor(major);
         module.setJvmMinor(minor);
+        // Fenix: preserve declared publishing coordinates in binary models too.
+        String group = getAnnotationStringValue(moduleClass, CEYLON_MODULE_ANNOTATION, "group");
+        String artifact = getAnnotationStringValue(moduleClass, CEYLON_MODULE_ANNOTATION, "artifact");
+        if (group != null && !group.isEmpty()) module.setGroupId(group);
+        if (artifact != null && !artifact.isEmpty()) module.setArtifactId(artifact);
 
         // no need to load the "nativeBackends" annotation value, it's loaded from annotations
         setAnnotations(module, moduleClass, false);

@@ -675,6 +675,8 @@ public class CeylonTransformer extends AbstractTransformer {
                 .annotations(makeAtModule(module));
         builder.getInitBuilder().modifiers(Flags.PRIVATE);
         builder.annotations(expressionGen().transformAnnotations(OutputElement.TYPE, module));
+        // Aliases share one ModuleImport model (and its first annotation list).
+        var emittedImports = new java.util.HashSet<String>();
         for (Tree.ImportModule imported : module.getImportModuleList().getImportModules()) {
             if (!isForBackend(imported.getAnnotationList(), Backend.Java, imported.getUnit())) {
                 continue;
@@ -685,6 +687,7 @@ public class CeylonTransformer extends AbstractTransformer {
             } else {
                 throw new BugException(imported, "unhandled module import");
             }
+            if (!emittedImports.add(quotedName)) continue;
             List<JCAnnotation> importAnnotations = expressionGen().transformAnnotations(OutputElement.FIELD, imported);
             JCModifiers mods = make().Modifiers(Flags.PUBLIC | Flags.STATIC | Flags.FINAL, importAnnotations);
             Name fieldName = names().fromString(quotedName);
