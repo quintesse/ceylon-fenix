@@ -146,3 +146,22 @@ See `samples/README.md` in the distribution or
 trees are unchanged. `with-module` requires an explicitly supplied source-built
 `ceylon.collection` JAR. The repository-based plugin sample and Ant builds are
 omitted.
+## API documentation
+
+Generate the historical HTML API pages, annotation Markdown, declaration links,
+type hierarchies, search index and optional source pages from local sources:
+
+```text
+ceylon doc --source source --out docs --source-code --module-path libraries example
+```
+
+Output is `docs/example/<version>/module-doc/api/index.html`. Dependencies are
+explicit local JARs, as with `compile`; the installed runtime is automatic.
+`--non-shared` includes private API. `--header`, `--footer`, `--link` and
+`--doc` retain their legacy meanings; external documentation links are emitted
+without network probing. Use `--ignore-missing-doc`, `--ignore-missing-throws`
+and `--ignore-broken-link` to suppress the corresponding documentation warnings.
+`--encoding` defaults to UTF-8. For the language module's original source tree,
+add `--bootstrap-ceylon --java-source jvm/src/language/runtime` and use
+`--source jvm/src/language/src`. This supplies the same native implementation
+models used by the language build; it does not compile or alter those sources.

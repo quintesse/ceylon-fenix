@@ -4,8 +4,8 @@ Updated: 2026-12-07 · Branch: `main`
 
 ## Current goal
 
-Task 20: port the remaining useful tools (`doc`, `fat-jar`, `new`, shell
-completion and version editing). Task 19 is complete. Runtime reduction is
+Task 20: finish `fat-jar`, `new`, shell completion and version editing;
+`doc` is ported and its distribution test passes. Task 19 review approved. Runtime reduction is
 approved with no second review round; model reuse remains the next option if
 full corpus runs exceed roughly 12 minutes again.
 
@@ -188,9 +188,13 @@ None. Future plugin/publishing decisions remain in
 - Runtime discovery supports the boot layer and one version per module; additional
   module layers and multi-version isolation remain deferred.
 - Installed command execution is verified on Windows/JDK 25; POSIX execution is
-  unverified (tar executable permissions checked). Java helper sources compile
-  before Ceylon; mutual Java/Ceylon source references are not supported by this
-  adapter. Avoid installation directory components ending in `!` (JDK JAR URLs).
+  unverified (tar executable permissions checked); Task 22 tracks verification.
+- Mixed Java/Ceylon projects compile
+  Java sources first: Java cannot reference Ceylon source declarations in the
+  same compilation; mutual references fail (legacy supported them). Task 21:
+  expose Java source models through javac public `javax.lang.model` APIs, as for
+  JDK classes, then compile handwritten/generated Java together, as bootstrap does.
+- Avoid installation directory components ending in `!` (JDK JAR URLs).
 
 ## Reports and next checks
 
@@ -201,10 +205,15 @@ proof and the final nine-test report are `distribution-proof.json` and
 `cli/build/cli-programs`. Earlier approved runtime/consolidation evidence remains
 in `build/{corpus-runtime,consolidation,task18}`. Consumers use source-built
 `jvm/build/runtime/lib`; normal builds read neither pinned binaries nor siblings.
-No Task 20 implementation has started.
+Task 20 documentation: `build/task20/doc-language` and `build/task20/doc-sdk`
+contain successful HTML API output for the original language sources and all
+seven SDK modules. Native language models use explicit `--java-source`; SDK
+Java helpers use the compiled module JARs on the explicit module path. Initial
+language model setup failures were corrected; final generation had no failures.
 
 ## Recent
 
+- 2026-12-07: Task 19 approved; expanded mixed-source/POSIX limitations. Task 20 `doc` ports all legacy renderers/assets; distribution annotation/link/search/source test and language + seven SDK documentation acceptance pass.
 - 2026-12-07: Task 19 complete in coherent commits: command framework, three subcommands, embedding API, distribution, four original samples; all six sequential checks green; final archive cleanup and distribution tests green. Next: Task 20.
 - 2026-12-07: Runtime reduction approved, no second round; retain model reuse as next option if corpus exceeds roughly 12 minutes. Task 19 corpus took 10m50.740s with unchanged outcomes/settings.
 - 2026-12-07: Task 18 complete: local runtime discovery/embedding, metamodel/JVM language groups, corpus +13/zero regressions, collection 364/364 on both paths.
