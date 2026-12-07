@@ -142,6 +142,22 @@ public final class LegacyCorpusRunner {
         }
         @Override public void javac(List<javax.tools.Diagnostic<? extends JavaFileObject>> diagnostics) throws IOException {
             phase = "javac";
+            // NamedModuleCompilation emits JPMS sources after the owner observer.
+            // Retain them before failed staging is removed, as well as on success.
+            try (var stages = Files.newDirectoryStream(directory, ".fenix-transformer-*")) {
+                for (Path staging : stages) if (Files.isDirectory(staging)) {
+                    try (var modules = Files.newDirectoryStream(staging, "module-*")) {
+                        for (Path module : modules) {
+                            Path descriptor = module.resolve("module-info.java");
+                            if (!Files.isRegularFile(descriptor)) continue;
+                            Path retained = directory.resolve("generated-java/module-descriptors")
+                                    .resolve(staging.relativize(descriptor));
+                            Files.createDirectories(retained.getParent());
+                            Files.copy(descriptor, retained, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    }
+                }
+            }
             Files.writeString(directory.resolve("javac.txt"), diagnostics.toString());
             diagnostics.stream().filter(d -> d.getKind() == javax.tools.Diagnostic.Kind.ERROR).findFirst()
                     .ifPresent(d -> cause = "javac error: " + d.getCode());
