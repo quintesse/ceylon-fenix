@@ -40,7 +40,10 @@ public final class ModuleDescriptors {
         var ast = root.getModuleDescriptors().getFirst();
         var manager = new ModuleManager();
         var modules = new Modules(); manager.initCoreModules(modules);
-        String name = String.join(".", ast.getImportPath().getIdentifiers().stream().map(Tree.Identifier::getText).toList());
+        String name = String.join(".", ast.getImportPath().getIdentifiers().stream().map(identifier -> {
+            String text = identifier.getText();
+            return text.startsWith("\\i") || text.startsWith("\\I") ? text.substring(2) : text;
+        }).toList());
         var pkg = manager.createPackage(name, modules.getDefaultModule());
         var unit = new Unit(); unit.setFilename("module.ceylon"); unit.setPackage(pkg);
         unit.setSupportedBackends(Backends.ANY); root.setUnit(unit);

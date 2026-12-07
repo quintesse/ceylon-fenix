@@ -182,3 +182,24 @@ the default module). The result runs on the classpath, with automatic
 metamodel discovery. Service files are merged; signatures and Java module
 descriptors are removed. Conflicting classes, duplicate module identities,
 missing required dependencies and missing entry classes are errors.
+
+## New projects and modules
+
+```text
+ceylon new hello-world --module-name example.hello --module-version 1.0 hello
+ceylon --cwd hello compile example.hello
+ceylon --cwd hello run example.hello
+```
+
+The four original templates are `hello-world`, `java-interop`, `simple` and
+`module`. The first three take an optional destination directory and
+`--module-name`/`--module-version` (omitted values prompt as before).
+`ceylon new module example.library 1.0` adds a module to the current project.
+Existing source files are preserved; a collision is an error before copying.
+Ant and Eclipse project generation are omitted.
+
+`hello-world` prints `Hello, World!`; `java-interop` prints `Java Interop Test`.
+`simple` and `module` contain empty `run()` functions and run without output.
+Java interop retains the original SDK import at the installed runtime version;
+supply the source-built `ceylon.interop.java` and `ceylon.collection` JARs
+explicitly to `compile` and `run` with `--module-path`.

@@ -111,6 +111,7 @@ distributions {
             from(rootProject.file('jvm/build/runtime/lib')) { into 'lib' }
             from(rootProject.file('licenses')) { into 'licenses' }
             from(rootProject.file('examples/samples')) { into 'samples' }
+            from('templates') { into 'templates' }
             from(rootProject.file('docs/usage/ceylon-command.md')) { into 'doc' }
         }
     }
@@ -127,6 +128,7 @@ tasks.named('test') {
     dependsOn 'distZip', ':jvm:sdkModules'
     systemProperty 'ceylon.distribution.zip', tasks.named('distZip').get().archiveFile.get().asFile.absolutePath
     systemProperty 'ceylon.sample.collection', rootProject.file('jvm/build/sdk/ceylon.collection/ceylon.collection.jar').absolutePath
+    systemProperty 'ceylon.template.interop', rootProject.file('jvm/build/sdk/ceylon.interop.java/ceylon.interop.java.jar').absolutePath
 }
 
 tasks.named('cliPrograms') {
