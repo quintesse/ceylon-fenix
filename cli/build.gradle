@@ -91,3 +91,30 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
     testRuntimeOnly 'org.junit.vintage:junit-vintage-engine'
 }
+
+// Installed tools run on the classpath. Applications receive only the three runtime modules.
+apply plugin: 'distribution'
+distributions {
+    main {
+        distributionBaseName = 'ceylon-fenix'
+        contents {
+            from('bin') { into 'bin'; filePermissions { unix('rwxr-xr-x') } }
+            from(tasks.named('jar')) { into 'lib' }
+            from(configurations.runtimeClasspath) {
+                into 'lib'
+                exclude 'model-0.1.0.jar', 'org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar'
+            }
+            from(rootProject.file('jvm/build/runtime/lib')) { into 'lib' }
+            from(rootProject.file('licenses')) { into 'licenses' }
+            from(rootProject.file('examples/samples')) { into 'samples' }
+            from(rootProject.file('docs/usage/ceylon-command.md')) { into 'doc' }
+        }
+    }
+}
+['distZip', 'distTar', 'installDist'].each { name ->
+    tasks.named(name) {
+        dependsOn ':jvm:runtime'
+        duplicatesStrategy = DuplicatesStrategy.FAIL
+    }
+}
+tasks.register('distribution') { group = 'distribution'; dependsOn 'distZip', 'distTar' }
