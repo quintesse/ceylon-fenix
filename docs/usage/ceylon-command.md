@@ -28,8 +28,7 @@ it. Compilation automatically supplies
 the source-built language, common and model JARs. Running supplies only those
 runtime JARs, plus the paths you give it. The command performs no repository
 lookup or download. `--rep`, `--offline`, distribution bootstrap downloading,
-CMR/JBoss loading and repository `.plugin` files are absent. Build-tool plugins
-and more subcommands follow separately. `JAVA_OPTS` configures the tool JVM.
+CMR/JBoss loading and repository `.plugin` files are absent. Build-tool plugins are planned separately. `JAVA_OPTS` configures the tool JVM.
 
 ## Compile
 
@@ -141,8 +140,8 @@ removed; only the JVM compiler backend is implemented.
 `ModuleDescriptors.read(path)` and `scan(paths, charset)` return immutable
 `Description`/`Import` records containing the same data as `describe`. They do
 not require a runtime directory. `RuntimeLayout` exposes the installed runtime
-inputs for hosts. The lower-level `CeylonJvmCompiler` and source-launch scripts
-remain available for compiler development and class-directory/debug-source output.
+inputs for hosts. The lower-level `CeylonJvmCompiler` API also supports class-directory and
+generated-Java output; see the API notes below.
 
 ## Original sample projects
 
@@ -151,33 +150,6 @@ See `samples/README.md` in the distribution or
 trees are unchanged. `with-module` requires an explicitly supplied source-built
 `ceylon.collection` JAR. The repository-based plugin sample and Ant builds are
 omitted.
-
-## POSIX distribution verification
-
-On Windows with WSL, select a Linux distribution containing a full JDK 25 or
-newer, Python 3, Bash, GNU tar and `findmnt`:
-
-```powershell
-.\gradlew.bat :cli:posixDistributionTests '-Pposix.distro=Ubuntu-26.04' --offline
-```
-
-Omit `-Pposix.distro` to use WSL's default distribution. On Linux, run
-`./gradlew :cli:posixDistributionTests --offline` with the same prerequisites.
-The task builds the tar and the local SDK dependencies. It skips with a reason
-when Linux/WSL or the required tools are unavailable; command failures after
-the prerequisite check fail the task. It does not install prerequisites.
-
-The harness copies the tar and SDK JARs into a fresh directory under
-`~/build/ceylon-fenix-posix` on the Linux filesystem, rejects Windows mounts,
-and unpacks there with tar. It invokes `bin/ceylon` directly without changing
-permissions or line endings. Coverage includes help, all four original samples
-(compile/run/describe and both JVM paths), all four scaffolding templates,
-API docs, a fat JAR launched with `java -jar` and metamodel use, version edits,
-the shipped Bash adapter, symlink launching, spaces and empty/Unicode arguments.
-
-Per-command output, exit codes and timings are saved in
-`cli/build/distribution-posix-tests/results.json`; the log names the retained
-Linux workspace. Delete old run directories there when no longer needed.
 
 ## API documentation
 
@@ -283,3 +255,99 @@ allows noninteractive edits. Comments, whitespace, line endings and encoding
 are preserved. All descriptors are validated before the first write, and each
 edited descriptor is replaced atomically. No typechecking or dependency
 lookup is needed.
+
+## Java interop and reusable libraries
+
+Local Java JARs and class directories are explicit `-cp` inputs; Java modules
+can be supplied with `-p`. Putting a JAR on the tool JVM's own classpath does not
+make it a program dependency. Imports match Ceylon names, Maven coordinates or
+actual Java module identities. Named modules see direct imports and dependencies
+re-exported through Ceylon `shared` or Java `requires transitive` edges.
+Supplying a transitive JAR does not itself make its packages visible.
+No parent pom, dependency management or remote metadata is resolved.
+
+Compile a library's module and then its client with the library output on `-p`.
+Supply the same dependencies to `run`. Java clients use the historical surface:
+a function `helper::answer()` becomes `helper.answer_.answer()`; optional text
+uses `ceylon.language.String`, while required text commonly uses
+`java.lang.String`. Generic declarations can have leading reified
+TypeDescriptor parameters. Inspect signatures with `javap` when writing Java
+clients. Iterator.next transports boxed values, null data and the canonical
+Finished sentinel through its erased result.
+
+Unannotated Java results can be null. Use an optional Ceylon type and `exists`
+when null is intended; a nominally non-null result can cause a runtime null
+assertion. Ordinary generic calls and explicitly applied references work;
+first-class generic function values are rejected by the inherited JVM frontend.
+Use a monomorphic reference such as `Float.max<Null>`.
+
+## Module metadata and embedding the runtime
+
+Named output JARs carry Ceylon module metadata, Maven pom/properties and a Java
+module descriptor. Shared packages are exported. Imports become `requires`,
+shared imports `requires transitive`, optional imports `requires static`.
+User packages open reflectively to the language metamodel and reflection model.
+Default Maven coordinates split the last segment (`com.example.foo` becomes
+`com.example:foo`). An explicit group without an artifact uses the full module
+name as artifactId; an explicit artifact wins.
+
+Plain Java launches discover local modules lazily on the first metamodel query.
+The module path uses resolved boot-layer descriptors; the classpath scans
+`module_` metadata in JARs/directories. Local manifest paths and URL-classloader
+inputs are supported without downloads. Unclaimed Ceylon declarations share the
+default module. Service declarations publish standard service files and JPMS
+uses/provides; runtime loading retains Ceylon's reified type filtering.
+Hosts may register a graph before the first query:
+
+```java
+var graph = org.eclipse.ceylon.model.loader.RuntimeModuleGraph.read(
+        localPaths, applicationClassLoader);
+org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel.registerModuleGraph(graph);
+```
+
+Host-created Registration records can supply aliases, dependencies, inventories
+and classloaders. Explicit setup suppresses automatic discovery. The lower-level
+Metamodel.loadModule and deliberate resetModuleManager remain available.
+Only the boot layer and one version per module are supported.
+
+## Lower-level compiler and frontend APIs
+
+`CeylonJvmCompiler.compile(List<SourceUnit>, JvmCompileOptions)` publishes a fresh
+application directory with `classes/` and readable Java in `src/`.
+`compileLibrary(List<SourceUnit>, JvmLibraryCompileOptions)` publishes a fresh JAR.
+Options supply explicit dependencies and the language runtime path; application
+options also select EntryPoint. JvmCompileResult reports diagnostics, main class
+and artifacts. Failed source results have no entry or artifacts. Unlike the
+installed command's replaceable module outputs, these APIs require a new target.
+Multi-module batches expose individual module JARs beside the classpath aggregate.
+
+`JavaDependencyInputs(paths, identities)` can associate a local artifact with a
+build-tool ModuleIdentity(name, version), without lookup. Inputs/results are
+snapshots; ASTs/models remain mutable and invocation-owned. There is no concurrent
+API guarantee. Invalid arguments throw IllegalArgumentException, I/O throws
+IOException, and unexpected implementation failures propagate.
+
+For syntax-only work, `CeylonParserFacade.parse(sourceName, source)` or `parse(Path)`
+returns a ParseResult with a recovered AST, diagnostics and successful flag.
+`CeylonTypechecker.check(List<SourceUnit>)` checks explicit package/text inputs.
+TypecheckResult.analysisCompleted distinguishes incomplete analysis from completed
+analysis with errors; successful additionally requires no errors. Damaged bootstrap
+resources throw BootstrapException. All calls create fresh parser/checker state.
+These APIs perform no repository lookup. Human AST/type reports are debugging
+views, not stable serialization formats.
+
+Source diagnostics carry a file, line and column (one-based UTF-16 positions).
+Compilation errors leave prior installed-command outputs intact. Stack traces
+from generated Ceylon owners use original .ceylon basenames/lines, including
+nested functions and extracted helpers. Passing typechecking alone does not
+ensure that every program is supported by JVM generation.
+
+## Selected SDK libraries
+
+The source checkout can build collection, buffer, file, io, math, numeric and
+interop.java with `./gradlew :jvm:sdkModules --offline` (`.\gradlew.bat` on Windows).
+Outputs are `jvm/build/sdk/<module>/<module>.jar`. Supply required JARs and their
+transitive dependencies explicitly to compile/run with `-p` or `-cp`.
+The build reads copied fixtures, not a sibling SDK checkout. Older requested
+versions are not substituted automatically. These are selected module builds;
+other SDK modules and their prerequisites remain outside the verified scope.

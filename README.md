@@ -12,7 +12,7 @@ Run the test suite offline (after dependencies are provisioned):
 .\gradlew.bat test --offline --console=plain
 ~~~
 
-See the [development validation guide](docs/usage/development-feedback.md) for
+See the [development guide](docs/development.md) for
 focused runs and [STATUS.md](STATUS.md) for measured compatibility.
 
 ## Current capabilities
@@ -32,7 +32,7 @@ through the ported historical JVM code generator, readable Java and stock
 Compatibility is measured against the legacy compiler corpus and a CLI execution
 manifest. Some legacy programs still need backend work. The build produces
 `ceylon.language`, common and model from the copied sources, preserving the
-historical 1.3.4 calling convention. See the [JVM execution guide](docs/usage/jvm-execution.md).
+historical 1.3.4 calling convention. See the [command and API guide](docs/usage/ceylon-command.md).
 
 ## Quick start
 
@@ -58,25 +58,23 @@ is named `ceylon`. It includes unchanged hello-world, Java interop, external
 module and default-module samples. See the [command and embedding API guide](docs/usage/ceylon-command.md).
 
 Gradle **9.2.1** is pinned. Offline builds require provisioned build dependencies.
-Windows with JDK 25 is verified; the POSIX launcher and executable tar entry are
-provided, but a full Unix run has not been verified here. The `cli/*.java`
-source-launch scripts remain developer tools.
+Windows/JDK 25 and the tar distribution on Linux/WSL are verified. The command
+uses ordinary local JARs on the classpath or Java module path.
 
-## Detailed documentation
+## Documentation
 
 | Need | Read |
 | --- | --- |
-| Install the command, compile/run/describe and embed the compiler | [ceylon command](docs/usage/ceylon-command.md) |
-| Build, stage or relocate the developer CLI; parse files; inspect syntax | [Building and parsing](docs/usage/build-and-parser.md) |
-| Check explicit source batches; packages, diagnostics, AST/type reports and API | [Typechecking](docs/usage/typechecking.md) |
-| Compile/run/package applications; source objects, loops, output and API | [JVM execution](docs/usage/jvm-execution.md) |
-| Compile a source library JAR and call it from separately compiled Java | [Source libraries](docs/usage/jvm-execution.md#compile-and-use-a-source-library) |
-| Link the source-built runtime and call Ceylon source libraries from Java | [Built JVM runtime](docs/usage/jvm-execution.md#runtime-inputs) |
-| Supply Java dependencies; text effects and nullable reads | [Java interop](docs/usage/java-interop.md) |
-| Current status, goal and open decisions | [STATUS.md](STATUS.md) |
-| JVM backend design (port of the legacy transformers) | [Transformer backend](docs/design/transformer-backend.md) |
-| Project rules and source preservation | [AGENTS.md](AGENTS.md) |
-| Imported source inventory, provenance and adaptations | [IMPORTS.md](IMPORTS.md) |
+| Install, compile, run, Java interop and embedding APIs | [User guide](docs/usage/ceylon-command.md) |
+| Build, focused tests, pre-merge and POSIX checks, comparison tools | [Development](docs/development.md) |
+| Project decisions, source preservation, licensing and test rules | [Contributing](CONTRIBUTING.md) |
+| Current capabilities, measured results and limitations | [Status](STATUS.md) |
+| Future direction and pending decisions | [Roadmap](ROADMAP.md) |
+| Backend architecture | [Transformer design](docs/design/transformer-backend.md) |
+| Language bootstrap and model equivalence | [Bootstrap design](docs/design/language-bootstrap.md) |
+| Dependencies, identities and packaging | [Dependency design](docs/design/dependencies.md) |
+| Imported source groups, licenses and native adaptations | [Provenance](IMPORTS.md) |
+| Agent working instructions | [AGENTS.md](AGENTS.md) |
 
 Generated files, applications, caches and validation logs belong under ignored
-build directories. Read the relevant usage guide for command options and limits.
+build directories. See the user guide for command options and limits.
