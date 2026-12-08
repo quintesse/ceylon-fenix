@@ -54,6 +54,11 @@ Exception; frontend/model/common/language sources retain Apache-2.0 licensing.
 
 ## Tests and changes
 
+For documentation-only changes, including specification sources and publishing
+tasks, run only relevant documentation checks: links, formatting, source/license
+provenance and affected rendering/publishing tasks. Do not run compiler/runtime
+test suites or the full pre-merge matrix for these changes.
+
 Tests check behavior: successful programs compile/run with expected output;
 invalid code yields expected diagnostics. Do not assert rejection of valid code
 or generated names/layouts without a specific regression to protect. Keep all

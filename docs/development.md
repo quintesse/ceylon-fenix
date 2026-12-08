@@ -45,7 +45,9 @@ checks; the compiler/runtime suites below are unnecessary.
 
 ## Pre-merge checks
 
-Run these sequentially, recording actual counts/limitations in [STATUS](../STATUS.md):
+For compiler/runtime changes, run these sequentially, recording actual counts and
+limitations in [STATUS](../STATUS.md). Documentation-only changes require only
+the relevant documentation checks described in [CONTRIBUTING](../CONTRIBUTING.md).
 
 ```bash
 ./gradlew test --offline
@@ -123,9 +125,21 @@ Linux workspace. Delete old run directories there when no longer needed.
 ## Continuous integration and releases
 
 GitHub Actions run on every push and pull request
-(`.github/workflows/ci.yml`), as parallel jobs on GitHub-hosted runners with
-Temurin JDK 25:
+(`.github/workflows/ci.yml`). A `changes` job compares the full pull-request diff
+against its merge base, or all commits in a push against the previous tip.
+Changes limited to `docs/**`, `.md` files, `LICENSE`, `licenses/**` and
+`gradle/specification.gradle` skip the compiler/runtime jobs below. Mixed changes,
+other build/CI files and unavailable comparison history run the full suites.
+The workflow itself still runs, so existing required jobs can report as skipped.
+Routine Markdown-only changes run change detection only; check affected links and
+formatting locally. CI does not currently provide a general Markdown link checker.
 
+- `documentation` on Linux and Windows runs `checkSpecification` only when
+  non-Markdown files under `docs/specification/`, its Gradle publishing script,
+  its license, shared Gradle/wrapper setup, checkout attributes or the CI workflow
+  change. README-only edits, including the specification README, skip this job.
+  Releases and unavailable comparison history still request full validation.
+  Generated HTML is retained as a workflow artifact when the job runs;
 - `test` on Linux and Windows;
 - `corpus` (`:jvm:corpus`; the summary is kept as a workflow artifact);
 - `cli`: `:cli:cliPrograms` on Linux and `:cli:distributionTests` on Linux and
@@ -143,7 +157,9 @@ To release (`.github/workflows/release.yml`):
    `0.1.0-rc1` for a trial release) and commit it.
 2. Tag the commit `v<version>` (for example `v0.1.0`) and push the tag.
 
-The workflow checks that the tag equals `v<version>`, runs the full CI, builds
+The release workflow explicitly sets CI's `force-full` input, so documentation
+path filtering never skips release validation. It checks that the tag equals
+`v<version>`, runs the full CI, builds
 `ceylon-fenix-<version>.zip` and `.tar` with SHA-256 checksums, and creates a
 GitHub release with them. Versions starting with `0.` or containing `-` are
 marked as pre-releases. It can also be started manually from the Actions tab

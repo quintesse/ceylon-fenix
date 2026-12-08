@@ -49,6 +49,8 @@ jobs:
   ci:
     needs: version
     uses: ./.github/workflows/ci.yml
+    with:
+      force-full: true
 
   release:
     needs: [version, ci]

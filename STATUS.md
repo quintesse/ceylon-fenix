@@ -5,6 +5,7 @@ Updated: 2026-12-08 · Branch: main
 ## Current goal
 
 CI checkout, fixture-case and compilation-timeout fixes are validated.
+Documentation-only changes use focused checks locally and in CI.
 Maintain the compiler compatibility baseline; future work comes from [ROADMAP.md](ROADMAP.md).
 
 ## Current state
@@ -39,6 +40,8 @@ Normal tests: 181 frontend / 545 JVM / 182 CLI. Corpus: 1,834 compiled / 232 ran
 182 unsupported cases remain, with all 1,864 locked expectations passing.
 Specification checks: nine chapters, 311 anchors, 691 examples and 12 tables;
 malformed XML/broken references rejected, offline rebuild and source hashes checked.
+CI filtering: workflow lint and 30 change-detection scenarios passed locally;
+CI-filter review used no compiler/runtime suites; no hosted workflow triggered.
 
 Fresh autocrlf=true checkout: 6,076 files matched Git bytes; Linux fixture/streams checks passed.
 Initial language suite hit Windows AccessDenied publishing test output; full rerun passed.
@@ -62,4 +65,5 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 ## Recent
 
 Current checks: build/ci-fix; specification: build/specification-investigation.
+- 2026-12-08: Reviewed and aligned documentation-only validation and CI filtering; clarified local Markdown checks, conditional specification jobs and full release validation.
 - 2026-12-08: Fixed CI source-byte preservation, fixture filename case and CLI compilation timeouts; full matrix and focused Linux checks passed.

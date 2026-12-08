@@ -12,6 +12,10 @@ Future tasks come from the user's prompt or [ROADMAP.md](ROADMAP.md).
 - Prefer request_user_input for necessary clarification/confirmation, with concise
   clickable choices. Silence is never approval. Do not ask for routine decisions
   already authorized by the prompt.
+- For documentation-only changes, including specification sources and publishing
+  tasks, run only relevant documentation checks: links, formatting, source/license
+  provenance and affected rendering/publishing tasks. Do not run compiler/runtime
+  test suites or the full pre-merge matrix for these changes.
 - Commit each coherent step once it builds and relevant tests behave as expected,
   using conventional messages. Do not create review rounds, handoffs, agent history
   or per-step plan/history documents.
