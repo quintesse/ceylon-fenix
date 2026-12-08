@@ -12,7 +12,6 @@ import org.eclipse.ceylon.model.typechecker.model.*;
 /** Fenix: queries checked Ceylon models only; no classfile loading or javac semantic objects. */
 public final class CeylonModelLoader {
     private final Modules modules;
-    private JdkModelProjection projection;
 
     public CeylonModelLoader(Modules modules) { this.modules = java.util.Objects.requireNonNull(modules); }
 
@@ -22,7 +21,6 @@ public final class CeylonModelLoader {
             Modules modules = context.get(Modules.class);
             if (modules == null) throw new IllegalStateException("Fenix: checked Modules must be registered before codegen");
             loader = new CeylonModelLoader(modules);
-            loader.projection = context.get(JdkModelProjection.class);
             context.put(CeylonModelLoader.class, loader);
         }
         return loader;
@@ -36,8 +34,6 @@ public final class CeylonModelLoader {
     }
 
     public Declaration getDeclaration(Module module, String packageName, String qualifiedName, Scope scope) {
-        // Fenix: the optional header projection resolves Java type declarations on demand.
-        if (projection != null && module == projection.module()) return projection.declaration(qualifiedName);
         org.eclipse.ceylon.model.typechecker.model.Package pkg = module == null ? null : module.getPackage(packageName);
         Scope container = pkg;
         Declaration result = null;

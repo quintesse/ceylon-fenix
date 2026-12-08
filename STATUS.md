@@ -55,9 +55,7 @@ copies; model inventory 5,905 declarations / 61,302 properties, 81 explicit unkn
 ## Open decisions
 
 Binary namespace, versioning, Fenix coordinates, Gradle module mapping and resolved
-version mismatch policy remain in ROADMAP.md. Retain the header-only
-JdkModelProjection pending a retirement decision: CeylonModelLoader still references
-that fallback and it has behavior tests. Existing diagnostic codes are preserved.
+version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are preserved.
 
 ## Recent
 

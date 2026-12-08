@@ -32,6 +32,12 @@ owners take precedence over earlier binary owners. Consumer compilation reads
 annotation constructors, erasure flags and companion presence from the actual
 source-built language archive.
 
+JDK declarations use this full model-loading path too. The retired header-only
+JdkModelProjection had no production constructor/Context registration; only its
+three isolated tests instantiated it. Removing it and its optional loader branch
+leaves no alternate header model. The sequential test, corpus, CLI, language and
+SDK checks verify the supported consumer paths without that fallback.
+
 Handwritten Java models come from public javac Elements/Types before Ceylon
 checking. Unresolved Java types naming checked Ceylon declarations resolve to
 those source models; other errors remain diagnostics. Mutual Java/Ceylon
