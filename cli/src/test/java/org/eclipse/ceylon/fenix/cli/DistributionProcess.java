@@ -22,6 +22,9 @@ final class DistributionProcess {
         try (var files = Files.list(directory)) { return files.filter(Files::isDirectory).findFirst().orElseThrow(); }
     }
     static Result run(Path home, Path cwd, boolean script, List<String> arguments) throws Exception {
+        return run(home, cwd, script, arguments, 90);
+    }
+    static Result run(Path home, Path cwd, boolean script, List<String> arguments, long timeoutSeconds) throws Exception {
         var command = new ArrayList<String>();
         boolean windowsScript = script && File.separatorChar == '\\';
         if (script) {
@@ -45,7 +48,7 @@ final class DistributionProcess {
         builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
         var process = builder.start();
         try {
-            if (!process.waitFor(90, TimeUnit.SECONDS)) throw new IOException("Distribution command timed out: " + arguments);
+            if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new IOException("Distribution command timed out: " + arguments);
             return new Result(process.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr).replace("\r\n", "\n"));
         } finally { process.destroyForcibly(); Files.deleteIfExists(stdout); Files.deleteIfExists(stderr); }
     }

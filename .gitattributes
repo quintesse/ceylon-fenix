@@ -1,0 +1,5 @@
+# Imported sources include LF, CRLF and mixed endings authenticated by byte hashes.
+# Preserve repository bytes on every platform, including autocrlf-enabled checkouts.
+* -text
+# CRLF endings are intentional; retain Git's other default whitespace checks.
+* whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

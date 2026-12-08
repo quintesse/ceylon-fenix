@@ -12,7 +12,7 @@ class LocalGetterSetterTest {
     @TempDir Path temp;
 
     @Test void originalLocalMetamodelChecksUseOnlyTheJavaExpressibleLink() throws Exception {
-        var original = Path.of("src/test/resources/language-suite/test/metamodel/locals.ceylon");
+        var original = Path.of("src/test/resources/language-suite/test/metamodel/Locals.ceylon");
         var library = temp.resolve("locals.jar");
         var result = CeylonJvmCompiler.compileLibrary(List.of(
                 new SourceUnit("locals.ceylon", "metamodel", Files.readString(original)),

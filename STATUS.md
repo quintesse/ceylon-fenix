@@ -4,46 +4,45 @@ Updated: 2026-12-08 · Branch: main
 
 ## Current goal
 
-Original specification sources restored with modern Gradle HTML publishing.
+CI checkout, fixture-case and compilation-timeout fixes are validated.
 Maintain the compiler compatibility baseline; future work comes from [ROADMAP.md](ROADMAP.md).
 
 ## Current state
 
-Ceylon compiles through the ported legacy transformers, readable Java and stock
-in-process javac on JDK 25. Language/common/model are source-built.
-The language Gradle subproject owns the original Ceylon/native inputs; bootstrap
-and test resources are packaged from it. All 394 canonical inputs and 209 shipped
-bootstrap resources retain their previous bytes. JDK declarations use the full model loader.
+Ceylon uses the ported legacy transformers, readable Java and stock javac on JDK 25.
+Language/common/model are source-built.
+The language subproject owns the original Ceylon/native inputs and exported resources.
+All 394 canonical inputs and 209 bootstrap resources retain their bytes. JDK declarations
+use the full model loader. Git checkouts now preserve original LF, CRLF and mixed endings.
 The command ships compile/run/describe, doc, fat-jar, new, bash-completion and version.
 Mixed Java/Ceylon cycles, explicit local dependencies, Maven/JPMS metadata and
 local metamodel graphs work. Comparison tools and fixture adapters remain test-only.
-Ten unchanged specification XML sources live in docs/specification; Gradle
-specification/checkSpecification publish and check local HTML, examples and notices.
+Ten unchanged specification XML inputs use Gradle HTML publishing and focused checks.
 
 ## Numbers
 
-Compiler baseline below predates the specification work: Windows/Temurin 25.0.4.1;
-POSIX used Ubuntu 26.04/OpenJDK 25 on WSL ext4. Command walls are rounded.
+Sequential offline checks: Windows/Temurin 25.0.4.1; POSIX on Ubuntu 26.04/
+OpenJDK 25 in WSL ext4. Command walls are rounded.
 
 | Check | Result | Command wall |
 | --- | --- | --- |
-| `test` | 908; zero failures/errors/skips | 10m24s |
-| `corpus` | 1,864/2,046; all 1,864 locked | 11m51s |
-| `cliPrograms` | 125/125 | 5m37s |
-| `distributionTests` | 22/22 | 2m18s |
-| `languageSuite` | 4,593 assertions / 0 failures; 19 Java tests | 1m29s |
-| `sdkModules` | 7/7 forced source builds | 1m10s |
-| `sdkCollectionSuite` | 364/364 independently on each JVM path | 0m25s |
+| `test` | 908; zero failures/errors/skips | 11m04s |
+| `corpus` | 1,864/2,046; all 1,864 locked | 11m30s |
+| `cliPrograms` | 125/125 | 6m45s |
+| `distributionTests` | 22/22 | 2m33s |
+| `languageSuite` | 4,593 assertions / 0 failures; 19 Java tests | 1m15s |
+| `sdkModules` | 7/7 forced source builds | 1m00s |
+| `sdkCollectionSuite` | 364/364 independently on each JVM path | 0m22s |
 | `posixDistributionTests` | 47 Linux/WSL ext4 commands | 0m56s |
 
-Normal tests: 181 frontend / 545 JVM / 182 CLI; the only count change is the three
-retired projection tests. All 2,046 corpus compile/run/pass/first-cause outcomes
-match the saved baseline: 1,834 compiled / 232 ran / 182 remaining failures.
+Normal tests: 181 frontend / 545 JVM / 182 CLI. Corpus: 1,834 compiled / 232 ran;
+182 unsupported cases remain, with all 1,864 locked expectations passing.
 Specification checks: nine chapters, 311 anchors, 691 examples and 12 tables;
 malformed XML/broken references rejected, offline rebuild and source hashes checked.
-Compiler test tasks were up to date; an unnecessary corpus run was canceled,
-and remaining compiler/runtime suites were not run for this documentation change.
-Visual preview was blocked by the browser local-file policy.
+
+Fresh autocrlf=true checkout: 6,076 files matched Git bytes; Linux fixture/streams checks passed.
+Initial language suite hit Windows AccessDenied publishing test output; full rerun passed.
+Test and corpus exceeded ten minutes. Logs: build/ci-fix.
 
 ## Known limitations
 
@@ -62,5 +61,5 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 
 ## Recent
 
-Compiler baseline logs: build/cleanup-followups; publishing: build/specification-investigation.
-- 2026-12-08: Imported the unchanged Apache-2.0 specification and added Gradle HTML publishing, focused validation and CI artifacts; compiler baseline retained.
+Current checks: build/ci-fix; specification: build/specification-investigation.
+- 2026-12-08: Fixed CI source-byte preservation, fixture filename case and CLI compilation timeouts; full matrix and focused Linux checks passed.

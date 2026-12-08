@@ -305,7 +305,8 @@ public final class CliPrograms {
         Path jars = stage.resolve("module-jars");
         var arguments = new ArrayList<String>(List.of("compile", "--source", sourceRoot.toString(), "--out", jars.toString()));
         for (Path artifact : artifacts) arguments.addAll(List.of("--classpath", artifact.toString()));
-        var invocation = DistributionProcess.run(Path.of(System.getProperty("fenix.cliPrograms.distribution")), directory, false, arguments);
+        // Cold compiler JVMs need more time on shared CI runners.
+        var invocation = DistributionProcess.run(Path.of(System.getProperty("fenix.cliPrograms.distribution")), directory, false, arguments, 300);
         Files.writeString(directory.resolve("diagnostics.txt"), invocation.err());
         Files.writeString(directory.resolve("compiler.out"), invocation.out());
         String[] parts = program.entry.split("::", -1);
@@ -364,7 +365,7 @@ public final class CliPrograms {
                     command.add(CliPrograms.class.getName()); command.add(program.id); command.add(directory.toString());
                     var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(directory.resolve("worker.log").toFile()).start();
                     try {
-                        if (!process.waitFor(120, TimeUnit.SECONDS)) throw new TimeoutException("Compiler worker timed out");
+                        if (!process.waitFor(600, TimeUnit.SECONDS)) throw new TimeoutException("Compiler worker timed out");
                         if (process.exitValue() != 0) throw new IOException("Worker exited " + process.exitValue());
                     } finally { kill(process); }
                 } catch (Exception failure) {
