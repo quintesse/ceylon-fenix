@@ -7,7 +7,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** M16 production lowering; no handwritten implementation substitutes for execution. */
+/** Source generic callable lowering and execution. */
 class GenericCallableCompilerTest {
     @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     ReferenceObjectCompilerTest objects;

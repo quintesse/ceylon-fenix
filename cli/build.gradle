@@ -21,7 +21,7 @@ tasks.named('test') {
 
 tasks.register('prepareCompiler') { dependsOn stage }
 
-// Complete pinned export for the selected JVM leaves witness. Keep these out of the staged compiler.
+// Complete pinned export for the selected JVM language declarations. Keep these out of the staged compiler.
 tasks.named('processTestResources') {
     from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
         into 'org/eclipse/ceylon/fenix/pinned-language'
@@ -40,7 +40,7 @@ tasks.named('processTestResources') {
     from(rootProject.file('jvm/src/test/resources/programs/practical-numbers')) { into 'programs/practical-numbers' }
 }
 
-// Share M31's accepted oracle between API and isolated product executions.
+// Share numeric protocol fixtures between API and isolated executions.
 tasks.named('processTestResources') {
     from(rootProject.file('jvm/src/test/resources/programs/protocols')) {
         into 'programs/protocols'

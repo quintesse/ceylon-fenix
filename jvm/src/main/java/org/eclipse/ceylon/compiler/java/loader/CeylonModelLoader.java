@@ -36,7 +36,7 @@ public final class CeylonModelLoader {
     }
 
     public Declaration getDeclaration(Module module, String packageName, String qualifiedName, Scope scope) {
-        // Fenix: D2 projects Java type headers on demand; no Java member loader.
+        // Fenix: the optional header projection resolves Java type declarations on demand.
         if (projection != null && module == projection.module()) return projection.declaration(qualifiedName);
         org.eclipse.ceylon.model.typechecker.model.Package pkg = module == null ? null : module.getPackage(packageName);
         Scope container = pkg;

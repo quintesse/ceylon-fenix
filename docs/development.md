@@ -70,7 +70,7 @@ Save a before JAR outside the normal output tree, build the after JAR, then:
 
 Both require explicit inputs. Model comparison uses source-built common/model
 support and writes properties, coverage, errors and explicit unknowns. Exit codes
-are 0 equal, 1 differences, 2 invalid/incomplete traversal. Model equality is
+are 0 equal, 1 differences, 2 incomplete model traversal. Model equality is
 required for erasure changes; see [bootstrap design](design/language-bootstrap.md).
 Java ABI comparison writes before/after inventories and raw differences.
 

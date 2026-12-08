@@ -1,6 +1,6 @@
 # Required corpus cases; :jvm:corpus enforces this compile/run expectation list.
 
-# Task 6: interface source headers
+# interface source headers
 annotations/AnnotationsTests/testInterface
 expression/ExpressionTests/testErsCallableErasure
 expression/ExpressionTests/testQualifiedInstantiationInInterface
@@ -158,7 +158,7 @@ structure/StructureTests3/testMcrInterfaceMemberClassesWithMemberSubclasses
 structure/StructureTests3/testMcrLocalInterfaceFormalMemberClass
 structure/StructureTests3/testMcrSubclassedTwice
 
-# Task 6: discard-structure
+# discard-structure
 structure/ConstructorTests/testCtorBug1981
 structure/ConstructorTests/testCtorBug2187
 structure/ConstructorTests/testCtorCaptureInit
@@ -198,7 +198,7 @@ structure/StructureTests2/testTopToplevelMethodWithDefaultedParams
 structure/StructureTests3/testMcrInterfaceFormalMemberClassDefaultedParameter
 structure/ee/EeTests/testNoFinalMethods
 
-# Task 6: discard-expression
+# discard-expression
 expression/ExpressionTests/testAtrFoo
 expression/ExpressionTests/testInsDefaultedParameterClassInstantiation
 expression/ExpressionTests/testInsDefaultedVariableAttribute
@@ -240,7 +240,7 @@ expression/ExpressionTests2/testInvToplevelMethodWithDefaultedParams
 expression/comprehensions/ComprehensionTests/testComprehensionEmptiness
 expression/ref/StaticRefTests/testRefConstructorRef
 
-# Task 6: recovery-structure
+# recovery-structure
 input/structure/importIt/pkg/C1.ceylon
 input/structure/importIt/pkg/C2.ceylon
 structure/ConstructorTests/testCtorMemberClassOfNestedAnonymousClass
@@ -264,7 +264,7 @@ structure/StructureTests2/testTopToplevelVariableShared
 structure/StructureTests2/testTypBasicTypes
 structure/StructureTests2/testTypBottom
 
-# Task 6: boxing-expression
+# boxing-expression
 expression/ExpressionTests/testAtrToplevelAccess
 expression/ExpressionTests/testAtrToplevelAssign
 expression/ExpressionTests/testBoxStringBoxing
@@ -305,7 +305,7 @@ expression/ref/StaticRefTests/testRefFunctionalParameterRef
 expression/ref/StaticRefTests/testRefMethodRef
 expression/ref/StaticRefTests/testRefValueParameterRef
 
-# Task 6: checked-statement
+# checked-statement
 statement/OptimizationTests/testLopOptimBug2130_Measure
 statement/OptimizationTests/testLopOptimDynamicIterationBench
 statement/OptimizationTests/testLopOptimPrimitiveArrayIteration
@@ -328,7 +328,7 @@ statement/TryCatchTests/testTryThrowMethodResult
 statement/TryCatchTests/testTryThrowNothing
 statement/TryCatchTests/testTryThrowThrowable
 
-# Task 6: namespace-quoting
+# namespace-quoting
 quoting/QuotingTests/testKeywordInClassMethod
 quoting/QuotingTests/testKeywordInClassObject
 quoting/QuotingTests/testKeywordInClassValue
@@ -348,10 +348,10 @@ quoting/QuotingTests/testMangledToplevelAttribute
 quoting/QuotingTests/testMangledToplevelMethod
 quoting/QuotingTests/testTwoKeywordsInPackage
 
-# Task 6: super-statement
+# super-statement
 statement/TryCatchTests/testTryExceptionAttributes
 
-# Task 6: full-verified
+# full-verified
 annotations/AnnotationsTests/testAttribute
 annotations/AnnotationsTests/testClass
 annotations/AnnotationsTests/testDeprecated
@@ -506,7 +506,7 @@ structure/StructureTests2/testTopToplevelObjectWithValueMember
 structure/StructureTests2/testTypUnionSelfType
 structure/ee/EeTests/testJavaBoxes
 
-# Task 6 round 2: escaped keyword package identities
+# escaped keyword package identities
 issues/IssuesTests_0000_0499/testBug311
 statement/StatementTests/testDynBlock
 structure/StaticTests/testStaticAlias
@@ -528,7 +528,7 @@ structure/StructureTests/testAlsMemberTypeAlias
 structure/StructureTests/testAlsTypeAlias
 structure/StructureTests/testAlsTypeAliasWithTypeParameters
 
-# Task 6 round 2: native headers and JVM implementations
+# native headers and JVM implementations
 issues/IssuesTests_1500_1999/testBug1576
 nativecode/NativeTests/testBug5979
 nativecode/NativeTests/testBugSpec1372
@@ -577,7 +577,7 @@ nativecode/NativeTests/testNativeWrongOrder
 nativecode/NativeTests/testObjectNativeMembers
 nativecode/NativeTests/testObjectNativeMembersWithImpl
 
-# Task 6 round 2: source module and package descriptors
+# source module and package descriptors
 annotations/AnnotationsTests/testModule
 input/expression/comprehensions/module.ceylon
 input/expression/operator/module.ceylon
@@ -614,14 +614,14 @@ nativecode/NativeTests/testNativeRefWrong
 structure/StructureTests/testMdlModule
 structure/StructureTests/testPkgPackageMetadata
 
-# Task 6 round 2: source and binary package siblings
+# source and binary package siblings
 interop/InteropTests/testMixedCompilationIndependent
 issues/IssuesTests_0500_0999/testBug975
 issues/IssuesTests_1000_1499/testBug1132
 issues/IssuesTests_1500_1999/testBug1918
 issues/IssuesTests_6500_6999/testBug6970
 
-# Task 6 round 2: legacy compiled models and source precedence
+# legacy compiled models and source precedence
 annotations/AnnotationsTests/test5751
 annotations/AnnotationsTests/testBug2160
 annotations/AnnotationsTests/testSetterTarget
@@ -865,7 +865,7 @@ structure/StructureTests/testKlsIterableSequence
 issues/IssuesTests_1000_1499/testBug1155
 expression/ExpressionTests/testOprSpreadMethodReference
 
-# Task 6 round 4: stock Java generic compatibility
+# stock Java generic compatibility
 issues/IssuesTests_0000_0499/testBug446
 issues/IssuesTests_0000_0499/testBug476
 issues/IssuesTests_0000_0499/testBug477
@@ -897,13 +897,13 @@ issues/IssuesTests_2000_2499/testBug2228
 issues/IssuesTests_2000_2499/testBug2240
 issues/IssuesTests_6000_6499/testBug6450
 
-# Task 6 round 4: checked call results in helper signatures
+# checked call results in helper signatures
 expression/ExpressionTests/testInsGenericClassInstantiation
 expression/ExpressionTests2/testInvGenericMethodInvocation
 expression/ExpressionTests2/testInvGenericMethodInvocationMixed
 structure/StructureTests/testKlsFunctionalParameter
 
-# Task 6 round 4: remaining checked-result and cast recoveries
+# remaining checked-result and cast recoveries
 issues/IssuesTests_0500_0999/testBug708
 issues/IssuesTests_1000_1499/testBug1431
 issues/IssuesTests_2000_2499/testBug2099
@@ -928,7 +928,7 @@ expression/ExpressionTests/testOptmInCharacterSpanCorrect
 expression/ExpressionTests/testOptmInIntegerMeasureCorrect
 expression/ExpressionTests/testOptmInIntegerSpanCorrect
 
-# Through approved Task 9: lock every measured passing case.
+# Lock every measured passing case.
 annotations/AnnotationsTests/testAnonymousAnnotation
 annotations/AnnotationsTests/testBug1277
 annotations/AnnotationsTests/testBug1565
@@ -1871,7 +1871,7 @@ interop/InteropTests/testIopArrays
 interop/InteropTests/testIopArraysNoOpt
 interop/InteropTests/testIopFields
 
-# Task 16 passing cases locked after review.
+# Artifact identities and transitive visibility.
 annotations/AnnotationsTests/testLocalClass
 annotations/AnnotationsTests/testUnionTypeInfo
 expression/ExpressionTests/testErsErasureCasting
@@ -1886,11 +1886,11 @@ issues/IssuesTests_6000_6499/testBug6358
 issues/IssuesTests_7000_7499/bug7090
 structure/StructureTests/testKlsInlineObject
 
-# Task 17 self-describing module output and import metadata.
+# self-describing module output and import metadata.
 input/issues/bug65xx/bug6592/bug6592.ceylon
 reporting/ReportingTests/testOptionSuppressionUnusedImport
 
-# Task 18 automatic metamodel registration and SDK/language-suite compiler fixes.
+# automatic metamodel registration and SDK/language-suite compiler fixes.
 issues/IssuesTests_1000_1499/testBug1152
 issues/IssuesTests_1500_1999/testBug1509
 issues/IssuesTests_1500_1999/testBug1638
@@ -1905,7 +1905,7 @@ metamodel/MetamodelTests/testBugCL629
 metamodelDefaultModule/MetamodelDefaultModuleTests/testBugCL257
 quoting/QuotingTests/testKeywordInCallable
 
-# Task 21: original mixed Ceylon/Java source batches.
+# original mixed Ceylon/Java source batches.
 interop/InteropTests/testIopInterdep
 interop/InteropTests/testMixedCompilationInterdependent
 interop/InteropTests/testMixedCompilationJavaNeedsCeylon

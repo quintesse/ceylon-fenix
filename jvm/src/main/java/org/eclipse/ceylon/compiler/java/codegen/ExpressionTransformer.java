@@ -3423,7 +3423,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             return makeErroneous(term, "compiler bug: " + term.getNodeType() + " is not supported yet");
         }
         // e?.attr++ is probably not legal
-        // a[i]++ is not for M1 but will be:
+        // Future array-element increment form:
         // (let $tmpA = a, $tmpI = i, $tmpV = $tmpA.item($tmpI); $tmpA.setItem($tmpI, $tmpV.getSuccessor()); $tmpV;)
         // a?[i]++ is probably not legal
         // a[i1..i1]++ and a[i1...]++ are probably not legal
@@ -3570,7 +3570,7 @@ public class ExpressionTransformer extends AbstractTransformer {
             return makeErroneous(operator, "compiler bug: " + term.getNodeType() + " is not a supported assign and return operator");
         }
         // OP(e?.attr) is probably not legal
-        // OP(a[i]) is not for M1 but will be:
+        // Future array-element assignment form:
         // (let $tmpA = a, $tmpI = i, $tmpV = OP($tmpA.item($tmpI)); $tmpA.setItem($tmpI, $tmpV); $tmpV;)
         // OP(a?[i]) is probably not legal
         // OP(a[i1..i1]) and OP(a[i1...]) are probably not legal
@@ -6729,8 +6729,8 @@ public class ExpressionTransformer extends AbstractTransformer {
     }
     
     private JCExpression transformAssignmentLhs(final Node op, Tree.Term leftTerm) {
-        // left hand side can be either BaseMemberExpression, QualifiedMemberExpression or array access (M2)
-        // TODO: array access (M2)
+        // left hand side can be either BaseMemberExpression, QualifiedMemberExpression or array access
+        // TODO: array access
         JCExpression lhs = null;
         if(leftTerm instanceof Tree.BaseMemberExpression) {
             if (needDollarThis((Tree.BaseMemberExpression)leftTerm)) {

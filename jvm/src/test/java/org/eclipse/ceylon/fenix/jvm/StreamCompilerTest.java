@@ -230,7 +230,7 @@ class StreamCompilerTest extends StreamCompilerTestSupport {
                 shared actual Iterator<Integer> iterator()=>this;
             }
             shared void run(){print(Values().size);}
-            """)),RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("m32-only")));
+            """)),RuntimeTestInputs.options(new EntryPoint("","run"),temp.resolve("source-iteration")));
         var classes = objects.helper.classes(result);
         var run = objects.helper.runJava("-Xverify:all", "-cp", classes.toString(), result.mainClass());
         assertEquals(0, run.exit(), run.output());

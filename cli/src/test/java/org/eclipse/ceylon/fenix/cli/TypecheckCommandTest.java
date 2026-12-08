@@ -32,7 +32,7 @@ class TypecheckCommandTest {
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
         for (var key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) builder.environment().remove(key);
         var process = builder.start();
-        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Typechecker fixture timed out"); }
+        if (!process.waitFor(Long.getLong("fenix.test.processTimeoutSeconds", 45L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Typechecker fixture timed out"); }
         return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
     }
     // Exercise option/report combinations in-process. Resolve fixture paths explicitly;

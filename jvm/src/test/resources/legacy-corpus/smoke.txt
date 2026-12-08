@@ -1,4 +1,4 @@
-# Stable normal-test sample across folders, plus all Task 4 programs.
+# Stable normal-test sample across legacy corpus folders.
 annotations/AnnotationsTests/testAnonymousAnnotation
 annotations/AnnotationsTests/testAttribute
 expression/ExpressionTests/testAtrAttributeAccess

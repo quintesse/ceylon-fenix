@@ -19,7 +19,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** M13's logical applied types remain distinct from their private erased carriers. */
+/** Logical applied types remain distinct from their private erased carriers. */
 class GenericReferenceCompilerTest {
     @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     ReferenceObjectCompilerTest objects;

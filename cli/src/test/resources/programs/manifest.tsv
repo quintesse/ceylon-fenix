@@ -139,10 +139,10 @@ upstream-character-histogram	upstream-character-histogram/demo/module.ceylon,ups
 upstream-character-count	upstream-character-count/demo/module.ceylon,upstream-character-count/demo/run.ceylon	upstream-character-count	demo::run	\e	0\n	exact		CompileCommandTest.java:320
 upstream-character-fold	upstream-character-fold/demo/module.ceylon,upstream-character-fold/demo/run.ceylon	upstream-character-fold	demo::run	\e	1\n	exact		CompileCommandTest.java:335
 upstream-ballot-tally	upstream-ballot-tally/demo/module.ceylon,upstream-ballot-tally/demo/run.ceylon	upstream-ballot-tally	demo::run	two words|\e|two words|🙂|\e	=2\ntwo words=2\n🙂=1\n	sorted		CompileCommandTest.java:437
-sdk-collection	sdk-collection/sdkcollection/module.ceylon,sdk-collection/sdkcollection/run.ceylon	sdk-collection	sdkcollection::run		collection: 5 / [1, 2, 3]\n	exact	sdk@ceylon.collection	Task 11: Fenix-owned SDK consumer
-sdk-buffer	sdk-buffer/sdkbuffer/module.ceylon,sdk-buffer/sdkbuffer/run.ceylon	sdk-buffer	sdkbuffer::run		buffer: Ceylon λ 🙂\n	exact	sdk@ceylon.buffer	Task 11: Fenix-owned SDK consumer
-sdk-file	sdk-file/sdkfile/module.ceylon,sdk-file/sdkfile/run.ceylon	sdk-file	sdkfile::run		file: alpha / gamma\n	exact	sdk@ceylon.file	Task 11: Fenix-owned SDK consumer
-sdk-io	sdk-io/sdkio/module.ceylon,sdk-io/sdkio/run.ceylon	sdk-io	sdkio::run		io: IO λ 🙂\n	exact	sdk@ceylon.io	Task 11: Fenix-owned SDK consumer
-sdk-math	sdk-math/sdkmath/module.ceylon,sdk-math/sdkmath/run.ceylon	sdk-math	sdkmath::run		math: 1267650600228229401496703205376 / 3.5\n	exact	sdk@ceylon.math	Task 11: Fenix-owned SDK consumer
-sdk-numeric	sdk-numeric/sdknumeric/module.ceylon,sdk-numeric/sdknumeric/run.ceylon	sdk-numeric	sdknumeric::run		numeric: 9 / 24 / 1 / 3\n	exact	sdk@ceylon.numeric	Task 11: Fenix-owned SDK consumer
-sdk-interop-java	sdk-interop-java/sdkinterop/module.ceylon,sdk-interop-java/sdkinterop/run.ceylon	sdk-interop-java	sdkinterop::run		interop: one / two / 2\n	exact	sdk@ceylon.interop.java	Task 11: Fenix-owned SDK consumer
+sdk-collection	sdk-collection/sdkcollection/module.ceylon,sdk-collection/sdkcollection/run.ceylon	sdk-collection	sdkcollection::run		collection: 5 / [1, 2, 3]\n	exact	sdk@ceylon.collection	Fenix-owned SDK consumer
+sdk-buffer	sdk-buffer/sdkbuffer/module.ceylon,sdk-buffer/sdkbuffer/run.ceylon	sdk-buffer	sdkbuffer::run		buffer: Ceylon λ 🙂\n	exact	sdk@ceylon.buffer	Fenix-owned SDK consumer
+sdk-file	sdk-file/sdkfile/module.ceylon,sdk-file/sdkfile/run.ceylon	sdk-file	sdkfile::run		file: alpha / gamma\n	exact	sdk@ceylon.file	Fenix-owned SDK consumer
+sdk-io	sdk-io/sdkio/module.ceylon,sdk-io/sdkio/run.ceylon	sdk-io	sdkio::run		io: IO λ 🙂\n	exact	sdk@ceylon.io	Fenix-owned SDK consumer
+sdk-math	sdk-math/sdkmath/module.ceylon,sdk-math/sdkmath/run.ceylon	sdk-math	sdkmath::run		math: 1267650600228229401496703205376 / 3.5\n	exact	sdk@ceylon.math	Fenix-owned SDK consumer
+sdk-numeric	sdk-numeric/sdknumeric/module.ceylon,sdk-numeric/sdknumeric/run.ceylon	sdk-numeric	sdknumeric::run		numeric: 9 / 24 / 1 / 3\n	exact	sdk@ceylon.numeric	Fenix-owned SDK consumer
+sdk-interop-java	sdk-interop-java/sdkinterop/module.ceylon,sdk-interop-java/sdkinterop/run.ceylon	sdk-interop-java	sdkinterop::run		interop: one / two / 2\n	exact	sdk@ceylon.interop.java	Fenix-owned SDK consumer

@@ -16,7 +16,7 @@ final class OperatingSystemObserver {
         origin(process_.class, runtime);
         origin(ceylon.language.String.class, runtime);
 
-        var keys = List.of("os.name", "os.version", "file.separator", "path.separator", "line.separator", "fenix.m233.property");
+        var keys = List.of("os.name", "os.version", "file.separator", "path.separator", "line.separator", "fenix.system.property");
         var saved = new LinkedHashMap<String, String>();
         for (var key : keys) saved.put(key, System.getProperty(key));
         var defaultLocale = Locale.getDefault();
@@ -94,7 +94,7 @@ final class OperatingSystemObserver {
             property("line.separator", "<invalid newline>");
             check(system.getNewline().equals(newline), "JVM newline is independent of later property changes");
 
-            var key = "fenix.m233.property";
+            var key = "fenix.system.property";
             property(key, null);
             check(process_.get_().propertyValue("") == null && process_.get_().propertyValue(key) == null, "empty and missing property keys");
             property(key, "present");

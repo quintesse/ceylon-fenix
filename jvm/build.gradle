@@ -234,7 +234,7 @@ tasks.register('runtime', Sync) {
 
 tasks.named('assemble') { dependsOn 'runtime' }
 
-// Optional Task 18 stretch: original SDK tests, with no legacy module launcher.
+// Original SDK tests execute against the registered local module graph.
 tasks.register('sdkCollectionSuite', JavaExec) {
     group = 'verification'
     description = 'Build ceylon.test and run the copied collection tests on both Java paths.'

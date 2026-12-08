@@ -113,6 +113,6 @@ final class CallableObserver {
     }
 
     private static void demand(boolean condition) {
-        if (!condition) throw new AssertionError("Native Callable protocolvalues failed");
+        if (!condition) throw new AssertionError("Native Callable witness failed");
     }
 }

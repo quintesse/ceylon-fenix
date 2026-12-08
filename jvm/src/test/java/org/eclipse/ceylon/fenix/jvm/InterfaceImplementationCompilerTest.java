@@ -8,7 +8,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Production M9 regressions, independent of the historical Java prototypes. */
+/** Source interface implementation and default dispatch regressions. */
 class InterfaceImplementationCompilerTest {
     @TempDir(factory = JavaInteropCompilerTest.WorkspaceTemp.class) Path temp;
     ReferenceObjectCompilerTest objects;

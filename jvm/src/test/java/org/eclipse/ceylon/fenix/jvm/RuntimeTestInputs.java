@@ -84,7 +84,7 @@ final class RuntimeTestInputs {
                 "org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar");
         if (directory == null || names.stream().anyMatch(name -> !Files.isRegularFile(directory.resolve(name)))) {
             throw new IllegalStateException("Build the runtime with :jvm:runtime. "
-                    + "See docs/usage/jvm-execution.md.");
+                    + "See docs/development.md.");
         }
         var result = new ArrayList<>(names.stream().map(name -> directory.resolve(name).toAbsolutePath().normalize()).toList());
         if (System.getProperty("fenix.language.runtime") != null)

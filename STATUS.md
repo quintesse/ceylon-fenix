@@ -4,59 +4,64 @@ Updated: 2026-12-08 · Branch: main
 
 ## Current goal
 
-Complete the product/test/documentation cleanup and sequential acceptance checks.
-Compiler/runtime behavior and original language/SDK/corpus inputs are preserved.
-Rollback tag: pre-cleanup. Future work comes from prompts or ROADMAP.md.
+Cleanup complete. Maintain this compatibility baseline; future work comes from
+prompts or [ROADMAP.md](ROADMAP.md). Rollback tag: pre-cleanup.
 
 ## Current state
 
-Ceylon sources compile through the ported legacy transformers, readable Java and
-stock in-process javac on JDK 25. Language/common/model are source-built.
-The installed ceylon command supports compile/run/describe, doc, fat-jar, new,
-bash-completion and version; zip/tar distributions share one sample source tree.
-Mixed Java/Ceylon source cycles, explicit local dependencies, Maven/JPMS metadata,
-lazy local metamodel discovery and explicit graph embedding are supported.
+Ceylon compiles through the ported legacy transformers, readable Java and stock
+in-process javac on JDK 25. Language/common/model are source-built.
+The ceylon command ships compile/run/describe, doc, fat-jar, new, bash-completion
+and version, with one maintained sample tree. Mixed Java/Ceylon source cycles,
+explicit local dependencies, Maven/JPMS metadata and local metamodel graphs work.
+JAR/model comparison and compiler fixture adapters are test-only, not shipped.
 
-## Verification
+## Numbers
 
-Final cleanup verification is pending. Previous acceptance baseline:
+All final checks ran sequentially, offline, on Windows/Temurin 25.0.4.1;
+POSIX verification used Ubuntu 26.04/OpenJDK 25 on WSL ext4.
 
-| Check | Baseline / expected cleanup result |
-| --- | --- |
-| test | 916 before; 915 expected after removing one obsolete source-launch test |
-| :jvm:corpus | 1,868/2,050 before; 1,864/2,046 expected after moving four synthetic cases |
-| :cli:cliPrograms | 125/125 |
-| :cli:distributionTests | 22/22 |
-| :jvm:languageSuite | 4,593 assertions / 0 failures; eight groups; 19 Java tests |
-| :jvm:sdkModules | 7/7 |
-| :jvm:sdkCollectionSuite | 364/364 independently on each JVM path |
-| :cli:posixDistributionTests | 47 commands on Linux/WSL ext4 |
+| Check | Result | Command wall |
+| --- | --- | --- |
+| `test` | 911; zero failures/errors/skips | 5m54s |
+| `corpus` | 1,864/2,046; all 1,864 locked | 11m48s |
+| `cliPrograms` | 125/125 | 5m36s |
+| `distributionTests` | 22/22 | 2m13s |
+| `languageSuite` | 4,593 assertions / 0 failures; 19 Java tests | 1m29s |
+| `sdkModules` | 7/7 forced source builds | 1m09s |
+| `sdkCollectionSuite` | 364/364 independently on each JVM path | 0m25s |
+| `posixDistributionTests` | 47 Linux/WSL ext4 commands | 1m02s |
 
-Focused JVM fixture and comparison tests pass; five renamed CLI programs pass.
-Original corpus cases, must-pass outcomes and CLI output oracles remain intact.
-The four synthetic cases now execute through JVM fixture tests.
-Final reports will be under build/cleanup and each suite's normal build directory.
+Normal tests: 181 frontend / 548 JVM / 182 CLI. Four duplicate corpus smoke cases
+moved to existing JVM fixture tests; one obsolete source-launch test was removed.
+Corpus: 1,834 compiled / 232 ran / 182 remaining failures, zero lock regressions.
+The first full test run found one observer rename typo; fixed. The successful
+rerun executed CLI tests and reused the green frontend/JVM results.
+Corpus wall exceeded ten minutes (runner 10m38.586s), including SDK rebuilds in
+the command wall. No model reuse or compiler/runtime behavior change was added.
+Comparison task smoke checks: zero JAR/model differences between built and staged
+copies; model inventory 5,905 declarations / 61,302 properties, 81 explicit unknowns.
 
-## Known limitations and retained decisions
+## Known limitations
 
-- 182 corpus cases remain unsupported/failing; expectations are unchanged.
+- 182 corpus cases remain unsupported; original expectations stay unchanged.
 - First-class generic function/type-constructor extension remains deferred.
-- SDK scope: collection, buffer, file, io, math, numeric, interop.java, plus
-  ceylon.test for collection acceptance; other modules/prerequisites are unverified.
-- Original WrappingTest needs unavailable compiler.wrapping support.
+- SDK scope is the seven selected modules plus ceylon.test for collection tests;
+  other modules/prerequisites and compiler.wrapping-dependent WrappingTest are unverified.
 - Runtime discovery supports the boot layer and one version per module.
 - Avoid installation path components ending in ! (JDK JAR URL handling).
-- Approved Float.min Iterable correction, Java-legal import carriers and
-  metadata-first erasure rules remain. The removed auto-export option stays absent.
-- Checked language models/ASTs are fresh per compilation; no semantic model cache.
+- Approved Float.min correction, import carriers and metadata-first erasure remain.
 
 ## Open decisions
 
-Binary namespace, product/language versioning, Fenix coordinates, Gradle module
-mapping and resolved-version mismatch policy remain in ROADMAP.md.
-Retain the header-only JdkModelProjection fallback pending a retirement decision:
-it is still referenced by CeylonModelLoader and has behavior tests.
+Binary namespace, versioning, Fenix coordinates, Gradle module mapping and resolved
+version mismatch policy remain in ROADMAP.md. Retain the header-only
+JdkModelProjection pending a retirement decision: CeylonModelLoader still references
+that fallback and it has behavior tests. Existing diagnostic codes are preserved.
 
 ## Recent
 
-- 2026-12-08: Product/test/doc cleanup implemented; final sequential checks pending.
+Current command logs/timings and cleanup report: build/cleanup. Suite reports remain
+under the normal jvm/build and cli/build report directories.
+
+- 2026-12-08: Cleanup complete; all final checks green, unchanged original corpus outcomes; four synthetic cases moved, retired launchers/audits/history removed.

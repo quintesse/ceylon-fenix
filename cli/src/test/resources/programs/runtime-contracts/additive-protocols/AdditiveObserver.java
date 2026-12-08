@@ -23,7 +23,7 @@ public final class AdditiveObserver {
             throw new AssertionError("Invertible must load from the supplied language JAR");
         if (Summable.class.getProtectionDomain().getCodeSource().getLocation()
                 .equals(Step.class.getProtectionDomain().getCodeSource().getLocation()))
-            throw new AssertionError("Runtime and protocolvalues require separate artifacts");
+            throw new AssertionError("Runtime and witness require separate artifacts");
         System.out.println("independent additive dispatch");
     }
 

@@ -13,7 +13,7 @@ final class FixtureToolWorker implements AutoCloseable {
     private final Path workingDirectory;
     private final Path compilerLib;
     private final int requestsPerWorker;
-    private final long timeout = Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L);
+    private final long timeout = Long.getLong("fenix.test.processTimeoutSeconds", 45L);
     private Process process;
     private DataOutputStream requests;
     private int requestsHandled;
