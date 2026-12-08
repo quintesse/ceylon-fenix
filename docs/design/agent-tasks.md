@@ -504,8 +504,87 @@ Not ported (obsolete given the agreed design): repository tools (`info`,
 `browse`, `copy`, `classpath`, `importjar`), `assemble`, `war`, `p2`, the Ant
 tasks and plugin, `bootstrap`, `moduleloading`.
 
+## Task 21: Mixed Ceylon/Java source projects
+
+Legacy `ceylon compile` accepted `.java` files next to `.ceylon` files and
+compiled them together, with references in both directions. Fenix currently
+compiles Java sources before Ceylon, so Java cannot reference Ceylon sources in
+the same compilation.
+
+1. Give the typechecker models of the Java sources in the compilation, through
+   javac's public `javax.lang.model` API (as already done for JDK classes),
+   so Ceylon code can use Java source declarations without compiling them first.
+2. Compile the generated Java and the handwritten Java in one javac invocation,
+   as the language bootstrap already does, so Java can reference Ceylon
+   declarations and mutual references work.
+3. Use the legacy `compiler-java` tests involving mixed sources (interop tests
+   with Java source files) as a reference; reuse matching corpus cases.
+4. Tests: Ceylon calling Java source, Java calling Ceylon source, a mutual
+   reference cycle, and a mixed project built through the `ceylon` distribution.
+
+## Task 22: POSIX verification of the distribution
+
+Run the unpacked tar distribution on Linux (WSL on the development machine is
+fine): `bin/ceylon` launches, `help`, compile/run/describe on the four sample
+projects and the Task 20 tools. Fix script or path issues found. If practical,
+add this as a repeatable test task that runs when a Linux environment is
+available; record how it was run in the usage docs.
+
 # Later phases (not yet tasks)
 
+- **Decision pending: binary namespace (`com.redhat.ceylon` vs `org.eclipse.ceylon`).**
+  Published Ceylon releases (1.3.3 and earlier, e.g. `org.ceylon-lang` on Maven
+  Central) and third-party Ceylon libraries use `com.redhat.ceylon` package names
+  in their class files, including the metadata annotations
+  (`com.redhat.ceylon.compiler.java.metadata.Ceylon`) and every runtime class
+  compiled code calls. The Eclipse import (first commit 2017-12-07) renamed
+  everything to `org.eclipse.ceylon` with no compatibility code, and no Eclipse
+  Ceylon release is known to have been published. So Fenix currently cannot
+  read or run any published Ceylon binary. The user leans towards going back to
+  the original `com.redhat.ceylon` names for everything that appears in compiled
+  output, so published artifacts just work. Points to settle then:
+  - scope: only binary-visible names (the runtime support packages in
+    `ceylon.language`, metadata annotations, and whatever runtime/model names
+    compiled code or the runtime loader references) or the whole codebase;
+  - Java module names chosen in Task 17 (`org.eclipse.ceylon.model`, `.common`);
+  - Java-level ABI differences between Fenix output and 1.3.3 binaries
+    (signatures, bridges, naming) and whether old binaries run unchanged;
+  - the `ceylon.language` version those binaries import (1.3.3) versus Fenix's,
+    i.e. the version-mismatch question in dependencies.md;
+  - any naming or trademark considerations in using `com.redhat` names.
+
+  Findings from the 2026-12-08 discussion:
+  - Runtime types that appear in `ceylon.language`'s own public signatures fix
+    the binary format. `TypeDescriptor` is a parameter of practically every
+    generic constructor and method (e.g. `Array(TypeDescriptor $reifiedElement, ...)`;
+    356 references in the native Java alone), and JVM method calls bind to the
+    exact parameter types. Delegating copies under the old package names
+    therefore work only for static utility methods, not for such types: old
+    code calling `ceylon.language` would hit `NoSuchMethodError`. There can be
+    only one name for these types.
+  - Realistic options:
+    1. `com.redhat.ceylon` names for the binary-visible runtime: published
+       binaries load and link unchanged (remaining Java-level ABI differences
+       to be tested); permanently tied to Red Hat's namespace.
+    2. Neutral names chosen once, plus relocation of old JARs
+       (`com/redhat/ceylon/...` → new names in their class files, as Maven
+       Shade/jarjar do): automatic in the Gradle plugin via an artifact
+       transform, and a `ceylon` subcommand for one-off conversion. Published
+       originals are not used unchanged.
+  - Neutral naming caveat: avoid `ceylon.*` package names (the namespace of
+    Ceylon modules; `ceylon.runtime` was a legacy module name). A
+    language-owned domain name such as `org.ceylonlang.runtime` /
+    `org.ceylonlang.metadata` (after ceylon-lang.org, historical Maven group
+    `org.ceylon-lang`) avoids clashes.
+  - Reading both annotation namespaces is easy, but cannot be gated by the
+    binary version: Red Hat 1.3.x and Eclipse 1.3.4 both write major 8. With
+    option 2, relocated JARs carry the new names and need no special reading.
+  This must be decided **before Fenix publishes any artifacts**, since every
+  published artifact fixes the namespace in its class files. Until then, keep
+  the binary-visible names as they are and do not add new binary-visible
+  `org.eclipse.ceylon` names beyond what is needed. (A check of reading
+  Eclipse-era 1.3.4-SNAPSHOT binaries was considered and dropped: such
+  binaries exist only as local builds.)
 - **Fenix publishing and build-tool plugins**: publish Fenix's own artifacts,
   then a Gradle plugin and a Maven plugin, per dependencies.md. Waits for the
   user's decisions on Fenix's coordinates and version and on how many Ceylon
