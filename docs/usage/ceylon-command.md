@@ -151,6 +151,34 @@ See `samples/README.md` in the distribution or
 trees are unchanged. `with-module` requires an explicitly supplied source-built
 `ceylon.collection` JAR. The repository-based plugin sample and Ant builds are
 omitted.
+
+## POSIX distribution verification
+
+On Windows with WSL, select a Linux distribution containing a full JDK 25 or
+newer, Python 3, Bash, GNU tar and `findmnt`:
+
+```powershell
+.\gradlew.bat :cli:posixDistributionTests '-Pposix.distro=Ubuntu-26.04' --offline
+```
+
+Omit `-Pposix.distro` to use WSL's default distribution. On Linux, run
+`./gradlew :cli:posixDistributionTests --offline` with the same prerequisites.
+The task builds the tar and the local SDK dependencies. It skips with a reason
+when Linux/WSL or the required tools are unavailable; command failures after
+the prerequisite check fail the task. It does not install prerequisites.
+
+The harness copies the tar and SDK JARs into a fresh directory under
+`~/build/ceylon-fenix-posix` on the Linux filesystem, rejects Windows mounts,
+and unpacks there with tar. It invokes `bin/ceylon` directly without changing
+permissions or line endings. Coverage includes help, all four original samples
+(compile/run/describe and both JVM paths), all four scaffolding templates,
+API docs, a fat JAR launched with `java -jar` and metamodel use, version edits,
+the shipped Bash adapter, symlink launching, spaces and empty/Unicode arguments.
+
+Per-command output, exit codes and timings are saved in
+`cli/build/distribution-posix-tests/results.json`; the log names the retained
+Linux workspace. Delete old run directories there when no longer needed.
+
 ## API documentation
 
 Generate the historical HTML API pages, annotation Markdown, declaration links,
@@ -230,8 +258,8 @@ This plumbing command suggests visible tool names, long options and local
 File/enum option values. Pass `COMP_CWORD` and every `COMP_WORDS` element,
 including empty strings, after `--`. Suggestions are one per line; a unique
 suggestion gets a trailing space. The Bash adapter preserves spaces and empty
-arguments. Windows distribution tests verify the suggestion engine; execution
-of the Bash adapter on POSIX remains unverified.
+arguments. Windows distribution tests verify the suggestion engine;
+`:cli:posixDistributionTests` also executes the shipped Bash adapter on Linux.
 
 ## Project module versions
 

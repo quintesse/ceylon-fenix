@@ -144,6 +144,70 @@ tasks.register('distributionTests', Test) {
     systemProperty 'ceylon.template.interop', rootProject.file('jvm/build/sdk/ceylon.interop.java/ceylon.interop.java.jar').absolutePath
 }
 
+// Test the tar's own modes/shebang on Linux, including when Gradle runs on Windows.
+tasks.register('posixDistributionTests', Exec) {
+    group = 'verification'
+    description = 'Verify the tar distribution on native Linux or WSL; skip if Linux/JDK 25/Python is unavailable.'
+    dependsOn 'distTar', ':jvm:sdkModules'
+    def archive = tasks.named('distTar', Tar).flatMap { it.archiveFile }
+    def harness = file('src/test/posix/distribution.py')
+    def sdk = rootProject.file('jvm/build/sdk')
+    def report = layout.buildDirectory.dir('distribution-posix-tests')
+    inputs.file(harness)
+    inputs.file(archive)
+    // Always exercise the installed bits, as distributionTests does.
+    outputs.upToDateWhen { false }
+    def windows = System.getProperty('os.name').startsWith('Windows')
+    def prefix = []
+    def capture = { List<String> command ->
+        def output = providers.exec {
+            commandLine command
+            ignoreExitValue = true
+        }
+        // WSL's own diagnostics can contain UTF-16 NULs even though Linux output is UTF-8.
+        [output.result.get().exitValue, (output.standardOutput.asText.get() + output.standardError.asText.get()).replace('\u0000', '').trim()]
+    }
+    onlyIf('Linux with a full JDK 25+ and Python 3 is available') {
+        try {
+            if (windows) {
+                prefix = ['wsl.exe']
+                if (providers.gradleProperty('posix.distro').isPresent())
+                    prefix += ['--distribution', providers.gradleProperty('posix.distro').get()]
+                prefix += ['--exec']
+            } else if (System.getProperty('os.name') != 'Linux') {
+                logger.lifecycle('Skipping POSIX distribution tests: requires Linux or WSL.')
+                return false
+            }
+            def probe = capture(prefix + ['python3', '-c', '''import platform, re, shutil, subprocess
+assert platform.system() == 'Linux'
+for tool in ('java', 'javac', 'tar', 'bash', 'findmnt'):
+    assert shutil.which(tool), 'missing ' + tool
+    if tool in ('java', 'javac'):
+        version = subprocess.check_output([tool, '-version'], stderr=subprocess.STDOUT, text=True)
+        assert int(re.search(r'(?:version|javac) +[^0-9]*([0-9]+)', version)[1]) >= 25, version
+'''])
+            if (probe[0] != 0) {
+                logger.lifecycle('Skipping POSIX distribution tests: Linux/JDK 25+/Python probe failed: {}', probe[1])
+                return false
+            }
+            def paths = [harness, archive.get().asFile,
+                         new File(sdk, 'ceylon.collection/ceylon.collection.jar'),
+                         new File(sdk, 'ceylon.interop.java/ceylon.interop.java.jar'), report.get().asFile]
+            def linuxPaths = paths.collect { path ->
+                if (!windows) return path.absolutePath
+                def converted = capture(prefix + ['wslpath', '-a', '-u', path.absolutePath])
+                if (converted[0] != 0) throw new GradleException('wslpath failed: ' + converted[1])
+                converted[1]
+            }
+            commandLine(prefix + ['python3'] + linuxPaths)
+            return true
+        } catch (org.gradle.process.internal.ExecException unavailable) {
+            logger.lifecycle('Skipping POSIX distribution tests: {}', unavailable.message)
+            return false
+        }
+    }
+}
+
 tasks.named('cliPrograms') {
     dependsOn 'installDist'
     systemProperty 'fenix.cliPrograms.distribution', layout.buildDirectory.dir('install/ceylon-fenix').get().asFile.absolutePath
