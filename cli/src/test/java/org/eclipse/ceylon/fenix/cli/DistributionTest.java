@@ -46,6 +46,22 @@ class DistributionTest {
         assertEquals("Hello, World!\n", new String(plain.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"));
         assertEquals(0, plain.waitFor());
     }
+    @Test void mixedSourcesWithTypedCycleEncodingAndJavaOnlyPackage() throws Exception {
+        Path descriptor = source(temp, "mixed/module.ceylon", "");
+        Path program = source(temp, "mixed/run.ceylon", "");
+        Path helper = source(temp, "mixed/api/Helper.java", "");
+        Files.writeString(descriptor, "native(\"jvm\") module mixed \"1\" { import java.base \"25\"; }", java.nio.charset.StandardCharsets.UTF_16);
+        Files.writeString(program, "import mixed.api { Helper } shared class Box(shared Integer number) {} shared void run() { print(Helper.echo(Box(42)).number); print(Helper.message()); }", java.nio.charset.StandardCharsets.UTF_16);
+        Files.writeString(helper, "/* handwritten */ package mixed.api; import mixed.Box; public class Helper { public static Box echo(Box b) { return b; } public static String message() { return \"Café\"; } }", java.nio.charset.StandardCharsets.UTF_16);
+        Path defaultProgram = source(temp, "run.ceylon", "");
+        Path defaultJava = source(temp, "Helper.java", "");
+        Files.writeString(defaultProgram, "shared Integer number() => 41; shared void run() { print(Helper.number()); }", java.nio.charset.StandardCharsets.UTF_16);
+        Files.writeString(defaultJava, "public class Helper { public static long number() { return number_.number()+2; } }", java.nio.charset.StandardCharsets.UTF_16);
+        command(temp, "compile", "--encoding", "UTF-16", "mixed", "default");
+        assertEquals("43\n", command(temp, "run", "default").out());
+        assertEquals("42\nCafé\n", command(temp, "run", "mixed").out());
+        assertEquals("42\nCafé\n", command(temp, "run", "--classpath-mode", "-cp", "modules/mixed.jar", "mixed").out());
+    }
     @Test void explicitJavaLibraryDependency() throws Exception {
         Path javaSource = temp.resolve("java/api/Answer.java"); Files.createDirectories(javaSource.getParent());
         Files.writeString(javaSource, "package api; public class Answer { public static long answer() { return 42; } }");

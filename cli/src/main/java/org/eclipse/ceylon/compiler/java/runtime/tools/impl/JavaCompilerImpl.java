@@ -5,7 +5,6 @@ import java.nio.charset.Charset;
 import java.nio.file.*;
 import java.util.*;
 import java.util.jar.*;
-import javax.tools.ToolProvider;
 import org.eclipse.ceylon.compiler.java.runtime.tools.*;
 import org.eclipse.ceylon.compiler.java.runtime.tools.Compiler;
 import org.eclipse.ceylon.compiler.typechecker.parser.Diagnostic;
@@ -95,11 +94,9 @@ public final class JavaCompilerImpl implements Compiler {
                 var facts = org.eclipse.ceylon.model.loader.LocalArtifactMetadata.read(dependency, null);
                 if (facts.ceylonModules().stream().anyMatch(i -> sourceModules.contains(i.name()))) dependencies.remove(dependency);
             }
-            var helperDirectories = compileJava(chosen, work, dependencies, runtime, encoding, listener);
-            if (helperDirectories == null) return false;
-            dependencies.addAll(helperDirectories.values());
             var result = CeylonJvmCompiler.compileLibrary(sources, new JvmLibraryCompileOptions(work.resolve("batch.jar"),
-                    new JavaDependencyInputs(List.copyOf(dependencies)), runtime.language()));
+                    new JavaDependencyInputs(List.copyOf(dependencies)), runtime.language()),
+                    new JavaSourceInputs(chosen.stream().filter(i -> i.path().toString().endsWith(".java")).map(Input::path).toList(), encoding));
             for (var diagnostic : result.diagnostics()) {
                 var file = new File(diagnostic.sourceName());
                 if (diagnostic.severity() == Diagnostic.Severity.ERROR)
@@ -119,8 +116,6 @@ public final class JavaCompilerImpl implements Compiler {
                 // JPMS keyword quoting is independent of the Ceylon identity.
                 String ceylonName = byName.containsKey(name) ? name : byName.keySet().stream()
                         .filter(n -> org.eclipse.ceylon.common.JVMModuleUtil.quoteJavaKeywords(n).equals(name)).findFirst().orElse(name);
-                if (ceylonName.equals("default") && helperDirectories.containsKey("default"))
-                    includeHelpers(artifact, helperDirectories.get("default"));
                 Files.move(artifact, output.resolve(ceylonName + ".jar"), StandardCopyOption.REPLACE_EXISTING);
                 published.add(ceylonName);
             }
@@ -142,52 +137,4 @@ public final class JavaCompilerImpl implements Compiler {
 
     private static Path resolve(Path cwd, File path) { return cwd.resolve(path.toPath()).normalize(); }
 
-    private static Map<String, Path> compileJava(List<Input> chosen, Path work, Set<Path> dependencies,
-            RuntimeLayout runtime, Charset encoding, CompilationListener listener) throws IOException {
-        var groups = new TreeMap<String, List<Path>>();
-        for (Input input : chosen) if (input.path().toString().endsWith(".java"))
-            groups.computeIfAbsent(input.owner(), k -> new ArrayList<>()).add(input.path());
-        var outputs = new TreeMap<String, Path>();
-        for (var group : groups.entrySet()) {
-            var compiler = ToolProvider.getSystemJavaCompiler();
-            if (compiler == null) throw new IOException("JDK 25 or newer is required");
-            Path classes = Files.createDirectory(work.resolve("java-" + outputs.size()));
-            var diagnostics = new javax.tools.DiagnosticCollector<javax.tools.JavaFileObject>();
-            try (var manager = compiler.getStandardFileManager(diagnostics, Locale.ROOT, encoding)) {
-                var cp = new ArrayList<Path>(dependencies); cp.add(runtime.language()); cp.addAll(outputs.values());
-                var arguments = List.of("-proc:none", "-g", "--release", "25", "-encoding", encoding.name(), "-d", classes.toString(),
-                        "-classpath", String.join(File.pathSeparator, cp.stream().map(Path::toString).toList()));
-                boolean success = compiler.getTask(new StringWriter(), manager, diagnostics, arguments, null,
-                        manager.getJavaFileObjectsFromPaths(group.getValue())).call();
-                for (var diagnostic : diagnostics.getDiagnostics()) {
-                    File file = diagnostic.getSource() == null ? null : Path.of(diagnostic.getSource().toUri()).toFile();
-                    if (diagnostic.getKind() == javax.tools.Diagnostic.Kind.ERROR)
-                        listener.error(file, diagnostic.getLineNumber(), diagnostic.getColumnNumber(), diagnostic.getMessage(Locale.ROOT));
-                    else listener.warning(file, diagnostic.getLineNumber(), diagnostic.getColumnNumber(), diagnostic.getMessage(Locale.ROOT));
-                }
-                if (!success) return null;
-            }
-            outputs.put(group.getKey(), classes);
-        }
-        return outputs;
-    }
-
-    private static void includeHelpers(Path artifact, Path helpers) throws IOException {
-        var entries = new TreeMap<String, byte[]>();
-        try (var jar = new JarFile(artifact.toFile())) {
-            for (var entry : jar.stream().filter(e -> !e.isDirectory()).toList())
-                try (var stream = jar.getInputStream(entry)) { entries.put(entry.getName(), stream.readAllBytes()); }
-        }
-        try (var files = Files.walk(helpers)) {
-            for (Path file : files.filter(Files::isRegularFile).toList()) {
-                String name = helpers.relativize(file).toString().replace(File.separatorChar, '/');
-                if (entries.putIfAbsent(name, Files.readAllBytes(file)) != null) throw new IOException("Duplicate Java helper: " + name);
-            }
-        }
-        try (var jar = new JarOutputStream(Files.newOutputStream(artifact))) {
-            for (var entry : entries.entrySet()) {
-                var item = new JarEntry(entry.getKey()); item.setTime(0); jar.putNextEntry(item); jar.write(entry.getValue()); jar.closeEntry();
-            }
-        }
-    }
 }

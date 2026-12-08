@@ -23,11 +23,21 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
     private final Elements elements;
     private final Types types;
     private final ClassFileMirrors mirrors;
+    private final JavaSourceMirrors sourceMirrors;
+    private Element sourceContext;
     private final Map<String, Optional<Descriptor>> descriptors = new HashMap<>();
     private record Descriptor(TypeElement owner, ExecutableElement method, ExecutableType type, MethodMirror mirror) {}
 
     JavaFunctionalInterfaces(List<Path> classPath, Map<String, byte[]> snapshot, ClassFileMirrors mirrors) throws IOException {
-        this.mirrors = mirrors;
+        this(classPath, snapshot, mirrors, null);
+    }
+
+    JavaFunctionalInterfaces(List<Path> classPath, Map<String, byte[]> snapshot, ClassFileMirrors mirrors,
+            JavaSourceMirrors sourceMirrors) throws IOException {
+        this.mirrors = mirrors; this.sourceMirrors = sourceMirrors;
+        if (sourceMirrors != null) {
+            files = null; elements = sourceMirrors.elements(); types = sourceMirrors.types(); return;
+        }
         var compiler = ToolProvider.getSystemJavaCompiler();
         files = compiler.getStandardFileManager(null, Locale.ROOT, java.nio.charset.StandardCharsets.UTF_8);
         files.setLocationFromPaths(StandardLocation.CLASS_PATH, classPath);
@@ -94,6 +104,8 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
                         || types.isSubtype(type.getReturnType(), target.getReturnType()));
             })) continue;
             String declaring = elements.getBinaryName((TypeElement)method.getEnclosingElement()).toString();
+            if (sourceMirrors != null && sourceMirrors.owns(declaring))
+                return new Descriptor(owner, method, type, sourceMirrors.method(method));
             var binary = mirrors.find(declaring);
             if (binary == null) return null;
             String signature = signature((ExecutableType)types.erasure(method.asType()));
@@ -114,6 +126,7 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
     FunctionalInterfaceType type(TypeMirror input) {
         var descriptor = descriptor(input.getDeclaredClass());
         if (descriptor == null) throw new ModelResolutionException("Failed to find functional interface type in " + input);
+        sourceContext = descriptor.method;
         var mapping = new HashMap<Element, TypeMirror>();
         var parameters = descriptor.owner.getTypeParameters();
         if (!input.isRaw()) for (int i = 0; i < parameters.size(); i++) {
@@ -136,6 +149,8 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
             TypeMirror argument = mapping.get(variable.asElement());
             return argument != null ? argument : detach(types.erasure(type), mapping);
         }
+        if (sourceMirrors != null && type.getKind() == javax.lang.model.type.TypeKind.ERROR)
+            return sourceMirrors.resolvedType(type, sourceContext);
         TypeKind kind = TypeKind.valueOf(type.getKind().name());
         String name = type.toString();
         List<TypeMirror> arguments = List.of();
@@ -144,7 +159,8 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
         boolean raw = false;
         if (type instanceof DeclaredType declared) {
             var element = (TypeElement)declared.asElement();
-            name = elements.getBinaryName(element).toString(); declaration = mirrors.find(name);
+            name = elements.getBinaryName(element).toString(); declaration = sourceMirrors == null ? null : sourceMirrors.find(name);
+            if (declaration == null) declaration = mirrors.find(name);
             arguments = declared.getTypeArguments().stream().map(t -> detach(t, mapping)).toList();
             raw = arguments.isEmpty() && !element.getTypeParameters().isEmpty();
             if (declared.getEnclosingType().getKind() == javax.lang.model.type.TypeKind.DECLARED)
@@ -185,5 +201,5 @@ final class JavaFunctionalInterfaces implements AutoCloseable {
         }
         @Override public InputStream openInputStream() { return new ByteArrayInputStream(bytes); }
     }
-    @Override public void close() throws IOException { files.close(); }
+    @Override public void close() throws IOException { if (files != null) files.close(); }
 }

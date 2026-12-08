@@ -190,8 +190,10 @@ Task 17 implementation:
   frameworks.
 - **Compilation** uses stock in-process javac with `module-info.java`, an explicit
   module path, source path and `--module-version`, in source-module dependency
-  order. Same-module Java helpers use `--patch-module` and their classfiles are
-  included in the module output, preserving their Java debug metadata. Explicit
+  order. Handwritten and generated Java sources compile together in each module;
+  Java source models are available to the Ceylon typechecker before that javac
+  invocation. Explicit same-module binary helpers use `--patch-module`. Both
+  retain their Java debug metadata in the module output. Explicit
   unnamed inputs remain on the classpath with an explicit read edge.
   Unnamed/default source batches keep classpath compilation.
 - **Multi-module batches** additionally publish individual named module JARs
