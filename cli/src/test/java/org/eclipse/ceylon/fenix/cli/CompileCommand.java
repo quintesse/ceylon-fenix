@@ -7,11 +7,11 @@ import org.eclipse.ceylon.fenix.interop.*;
 import org.eclipse.ceylon.compiler.typechecker.semantic.*;
 import org.eclipse.ceylon.fenix.jvm.*;
 
-/** Source-launch command; all semantic/backend work belongs to the libraries. */
+/** Test adapter for explicit compiler API input and diagnostic fixtures. */
 public final class CompileCommand {
-    private static final String USAGE = "Usage: compile.java --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
-            + "\ncompile.java --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
-            + "\ncompile.java --help";
+    private static final String USAGE = "Usage: compiler-fixture --out <new-directory> --entry <function-or-package::function> [--source-root <directory>] [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
+            + "\ncompiler-fixture --library --out <new.jar> --source-root <directory> [--java-dependency <jar-or-class-directory>]... --language-runtime <runtime.jar> <file.ceylon>..."
+            + "\ncompiler-fixture --help";
     private CompileCommand() {}
     public static int run(String[] args, PrintStream out, PrintStream err) {
         return run(args, out, err, CeylonJvmCompiler::compile);

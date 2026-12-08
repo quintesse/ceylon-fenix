@@ -36,11 +36,7 @@ class CompileCommandTest {
     private static FixtureToolWorker stockToolWorker;
     private static FixtureToolWorker compilerWorker;
     private static Path fixtureCompilerLib;
-    private static boolean startupCacheChecked;
-    private static Path startupCache;
-    private static int cachedLaunches;
     private static int fixtureCompiles;
-    private static final List<String> STARTUP_CACHE_FLAGS = List.of("-XX:+UnlockDiagnosticVMOptions", "-XX:-AOTAdapterCaching");
 
     private static void stageUpstreamRuntime(Path language) throws IOException {
         var bootstrap = upstreamBootstrap();
@@ -51,12 +47,11 @@ class CompileCommandTest {
         }
     }
 
-    Path lib, home, script;
+    Path lib, home;
     record Run(int exit, String out, String err) {}
     @BeforeEach void stage() throws Exception {
         lib = fixtureCompilerLib();
         home = Files.createDirectory(dir.resolve("home"));
-        script = Files.copy(Path.of(System.getProperty("compiler.script")), dir.resolve("compile.java"));
     }
     // Archive mutations and relocation checks work on a separate distribution.
     private void stagePrivateCompilerLib() throws IOException {
@@ -104,7 +99,6 @@ class CompileCommandTest {
         try (var stock = stockToolWorker; var compiler = compilerWorker) {
             // Scope exit closes any lazy workers started by the selected cases.
         }
-        if (cachedLaunches > 0) System.out.println("Compiler source launches with a startup cache: " + cachedLaunches);
         if (fixtureCompiles > 0) System.out.println("Compilations in a fixture worker: " + fixtureCompiles);
     }
     void fixture(String text) throws Exception { Files.writeString(dir.resolve("test.ceylon"), text); }
@@ -125,55 +119,11 @@ class CompileCommandTest {
         return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
     }
     Run launch(String... args) throws Exception {
-        var all = new ArrayList<>(List.of("-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
+        var testClasses = Path.of(CompilerTestInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        var all = new ArrayList<>(List.of("-Duser.home=" + home, "--class-path",
+                testClasses + File.pathSeparator + lib + "/*", CompilerTestInvocation.class.getName()));
         all.addAll(List.of(withPinnedRuntimeOptions(args)));
         return process("java", all);
-    }
-    // These cases still get a fresh Java source launcher. Train only on the suite's intact compiler distribution.
-    private Run launchWithCache(String... args) throws Exception {
-        if (!startupCacheChecked) return recordStartupCache(args);
-        if (startupCache == null) return launch(args);
-        var all = new ArrayList<>(STARTUP_CACHE_FLAGS);
-        all.addAll(List.of("-XX:AOTMode=on", "-XX:AOTCache=" + startupCache));
-        cachedLaunches++;
-        return launchWithCompilerClassPath(lib, all, args);
-    }
-    private Run recordStartupCache(String[] args) throws Exception {
-        startupCacheChecked = true;
-        var capability = new ArrayList<>(STARTUP_CACHE_FLAGS);
-        capability.addAll(List.of("-XX:AOTMode=auto", "-version"));
-        var supported = process("java", capability);
-        if (supported.exit() != 0) return launch(args);
-        var compilerLib = fixtureCompilerLib();
-        var configuration = sharedRuntimeDirectory.resolve("compiler.aotconf");
-        var record = new ArrayList<>(STARTUP_CACHE_FLAGS);
-        record.addAll(List.of("-Xlog:aot=off", "-XX:AOTMode=record", "-XX:AOTConfiguration=" + configuration));
-        var compilation = launchWithCompilerClassPath(compilerLib, record, args);
-        if (compilation.exit() == 0 && Files.isRegularFile(configuration)) assembleStartupCache(compilerLib, configuration);
-        var receipt = " AOTConfiguration recorded: " + configuration + "\n";
-        var stdout = compilation.out();
-        // HotSpot adds this exact receipt after the application's output.
-        if (stdout.endsWith(receipt)) stdout = stdout.substring(0, stdout.length() - receipt.length());
-        return new Run(compilation.exit(), stdout, compilation.err());
-    }
-    private void assembleStartupCache(Path compilerLib, Path configuration) throws Exception {
-        var archive = sharedRuntimeDirectory.resolve("compiler.aot");
-        var options = new ArrayList<>(STARTUP_CACHE_FLAGS);
-        options.addAll(List.of("--add-modules=ALL-DEFAULT", "-XX:AOTMode=create", "-XX:AOTConfiguration=" + configuration,
-                "-XX:AOTCache=" + archive, "--class-path", compilerClassPath(compilerLib)));
-        var assembly = process("java", options);
-        if (assembly.exit() == 0 && Files.isRegularFile(archive)) startupCache = archive;
-    }
-    private Run launchWithCompilerClassPath(Path compilerLib, List<String> options, String[] args) throws Exception {
-        options.addAll(List.of("-Duser.home=" + home, "--class-path", compilerClassPath(compilerLib), script.toString()));
-        options.addAll(List.of(withPinnedRuntimeOptions(args)));
-        return process("java", options);
-    }
-    private static String compilerClassPath(Path directory) throws IOException {
-        try (var entries = Files.list(directory)) {
-            return String.join(File.pathSeparator, entries.filter(path -> path.toString().endsWith(".jar"))
-                    .sorted().map(Path::toString).toList());
-        }
     }
     Run command(String... args) throws Exception {
         return commandWithExactInputs(withPinnedRuntimeOptions(args));
@@ -202,7 +152,6 @@ class CompileCommandTest {
         return resolved;
     }
     Run compile() throws Exception { return launch("--out", "app", "--entry", "run", "test.ceylon"); }
-    private Run compileWithCache() throws Exception { return launchWithCache("--out", "app", "--entry", "run", "test.ceylon"); }
 
     private void acceptance(String... ids) throws Exception {
         var programs = CliPrograms.programs();
@@ -606,7 +555,7 @@ class CompileCommandTest {
     private UpstreamApplication packageUpstreamApplication(String name, boolean hasSourceIterableRefinement) throws Exception {
         var fixture = prepareUpstreamApplication(name);
         var emitted = dir.resolve("app/src/" + UPSTREAM_PROGRAM + ".java");
-        var compiled = launchWithCache(fixture.compileArguments());
+        var compiled = launch(fixture.compileArguments());
         assertEquals(0, compiled.exit(), compiled.err());
         var unchecked = "Note: " + emitted + " uses unchecked or unsafe operations.\n"
                 + "Note: Recompile with -Xlint:unchecked for details.\n";
@@ -632,7 +581,7 @@ class CompileCommandTest {
             Files.copy(Objects.requireNonNull(input), sources.resolve("FormatterInputs.ceylon"));
         }
         var artifact = dir.resolve("upstream-formatter-consumer.jar");
-        var compiled = launchWithCache("--library", "--source-root", "formatter-sources", "--out", artifact.toString(),
+        var compiled = launch("--library", "--source-root", "formatter-sources", "--out", artifact.toString(),
                 "--language-runtime", language.toString(), "--java-dependency", common.toString(),
                 "--java-dependency", model.toString(), sources.resolve("FormatterInputs.ceylon").toString());
         assertEquals(0, compiled.exit(), compiled.err());
@@ -1815,7 +1764,7 @@ class CompileCommandTest {
                     print(deferred());
                 }
                 """);
-        var built = compileWithCache();
+        var built = compile();
         assertEquals(0, built.exit, built.err);
         assertEquals("", built.err);
         var classes = dir.resolve("app/classes");
@@ -1925,7 +1874,7 @@ class CompileCommandTest {
 
         var runtime = dir.resolve("relocated/leaves.jar");
         stageUpstreamRuntime(runtime);
-        var linked = launchWithCache(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
+        var linked = launch(withUpstreamRuntime(runtime, "--out", "linked", "--entry", "run", "test.ceylon"));
         assertEquals(0, linked.exit, linked.err);
         assertEquals("", linked.err);
         var classes = dir.resolve("linked/classes");
@@ -2113,7 +2062,7 @@ class CompileCommandTest {
             }
         }
         var arguments = withUpstreamRuntime(runtime, "--out", "combined", "--entry", "combined", mapSource, source);
-        var compiled = launchWithCache(arguments);
+        var compiled = launch(arguments);
         assertEquals(0, compiled.exit, compiled.err);
         var classes = dir.resolve("combined/classes");
         var appClasses = directoryClassDigests(classes);
@@ -2543,7 +2492,7 @@ class CompileCommandTest {
             // Keep ordinary semantic and lexer diagnostics and a fresh launcher for admission failures.
             Run r;
             if (text.contains("absent()") || text.contains("@;")) r = compile();
-            else if (text.contains("[1,2]")) r = compileWithCache();
+            else if (text.contains("[1,2]")) r = compile();
             else r = command("--out", "app", "--entry", "run", "test.ceylon");
             assertEquals(1, r.exit, text + r.err); assertEquals("", r.out);
             assertFalse(Files.exists(dir.resolve("app"))); assertTrue(r.err.contains(": error:"));

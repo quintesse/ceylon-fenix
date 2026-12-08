@@ -11,32 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ParseCommandTest {
     @TempDir Path dir;
-    Path lib, script, home;
+    Path home;
     record Run(int exit, String out, String err) {}
-    @BeforeEach void stageIndependentDistribution() throws Exception {
-        lib = Files.createDirectory(dir.resolve("lib"));
+    @BeforeEach void stage() throws Exception {
         home = Files.createDirectory(dir.resolve("fresh-home"));
-        try (var jars = Files.list(Path.of(System.getProperty("parser.lib")))) {
-            for (Path jar : jars.toList()) Files.copy(jar, lib.resolve(jar.getFileName()));
-        }
-        script = Files.copy(Path.of(System.getProperty("parser.script")), dir.resolve("parse.java"));
-
-    }
-    Run sourceLaunch(String... args) throws Exception {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
-        command.addAll(List.of(args));
-        Path stdout = dir.resolve("stdout"), stderr = dir.resolve("stderr");
-        var builder = new ProcessBuilder(command).directory(dir.toFile())
-                .redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
-        builder.environment().put("HOME", home.toString());
-        builder.environment().put("USERPROFILE", home.toString());
-        builder.environment().remove("CLASSPATH");
-        builder.environment().remove("JAVA_TOOL_OPTIONS");
-        builder.environment().remove("JDK_JAVA_OPTIONS");
-        var process = builder.start();
-        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 30L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source-launch command timed out"); }
-        return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
     }
     Run launch(String... args) throws Exception {
         var resolved = new ArrayList<String>();
@@ -44,16 +22,6 @@ class ParseCommandTest {
         var out = new ByteArrayOutputStream(); var err = new ByteArrayOutputStream();
         int exit = ParseCommand.run(resolved.toArray(String[]::new), new PrintStream(out), new PrintStream(err));
         return new Run(exit, out.toString(), err.toString());
-    }
-    @Test void isolatedSourceLauncherPreservesStatusStreamsAndLocations() throws Exception {
-        var valid = sourceLaunch(fixture("import absent.pkg { Thing } shared void run(){missing();}").toString());
-        assertEquals(0, valid.exit, valid.err); assertEquals("", valid.err);
-        assertTrue(valid.out.contains("syntax only"));
-        var invalid = sourceLaunch(fixture("shared void run( {").toString());
-        assertEquals(1, invalid.exit); assertEquals("", invalid.out);
-        assertTrue(invalid.err.matches("(?s).*input\\.ceylon:1:[1-9][0-9]*: error:.*"), invalid.err);
-        assertEquals(2, sourceLaunch("missing.ceylon").exit);
-        assertFalse(Files.exists(home.resolve(".ceylon")));
     }
     Path fixture(String source) throws Exception {
         return Files.writeString(dir.resolve("input.ceylon"), source, StandardCharsets.UTF_8);

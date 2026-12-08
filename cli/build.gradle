@@ -17,12 +17,9 @@ def stage = tasks.register('prepareParser', Sync) {
 tasks.named('test') {
     dependsOn stage
     systemProperty 'parser.lib', stagedLib.get().asFile.absolutePath
-    systemProperty 'parser.script', file('parse.java').absolutePath
-    systemProperty 'typechecker.script', file('typecheck.java').absolutePath
 }
 
 tasks.register('prepareCompiler') { dependsOn stage }
-tasks.named('test') { systemProperty 'compiler.script', file('compile.java').absolutePath }
 
 // Complete pinned export for the selected JVM leaves witness. Keep these out of the staged compiler.
 tasks.named('processTestResources') {

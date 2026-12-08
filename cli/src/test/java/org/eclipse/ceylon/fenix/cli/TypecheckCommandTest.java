@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TypecheckCommandTest {
     @TempDir Path dir;
-    Path lib, script, home;
+    Path lib, home;
     record Run(int exit, String out, String err) {}
     @BeforeEach void stage() throws Exception {
         lib = Files.createDirectory(dir.resolve("lib"));
@@ -20,18 +20,19 @@ class TypecheckCommandTest {
         try (var jars = Files.list(Path.of(System.getProperty("parser.lib")))) {
             for (var jar : jars.toList()) Files.copy(jar, lib.resolve(jar.getFileName()));
         }
-        script = Files.copy(Path.of(System.getProperty("typechecker.script")), dir.resolve("typecheck.java"));
     }
     Run launch(String... args) throws Exception {
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Duser.home=" + home, "--class-path", lib + "/*", script.toString()));
+                "-Duser.home=" + home, "--class-path",
+                Path.of(TypecheckTestInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                        + File.pathSeparator + lib + "/*", TypecheckTestInvocation.class.getName()));
         command.addAll(List.of(args));
         var stdout = dir.resolve("stdout"); var stderr = dir.resolve("stderr");
         var builder = new ProcessBuilder(command).directory(dir.toFile()).redirectOutput(stdout.toFile()).redirectError(stderr.toFile());
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
         for (var key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")) builder.environment().remove(key);
         var process = builder.start();
-        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Source launcher timed out"); }
+        if (!process.waitFor(Long.getLong("fenix.test.sourceLauncherTimeoutSeconds", 45L), TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Typechecker fixture timed out"); }
         return new Run(process.exitValue(), Files.readString(stdout), Files.readString(stderr));
     }
     // Exercise option/report combinations in-process. Resolve fixture paths explicitly;
@@ -57,7 +58,7 @@ class TypecheckCommandTest {
         Path file = dir.resolve(path); Files.createDirectories(file.getParent());
         return Files.writeString(file, source, StandardCharsets.UTF_8);
     }
-    @Test void copiedDistributionChecksSourcesAndPackagedInventory() throws Exception {
+    @Test void sourceCheckingAndPackagedInventory() throws Exception {
         var result = launch(fixture("hello.ceylon", "shared void run() { print(\"Hello\"); }").toString());
         assertEquals(0, result.exit, result.err); assertEquals("", result.err); assertTrue(result.out.contains("Typechecked 1"));
         var warning = launch(fixture("warning.ceylon", "shared void run() { value [a,b] = [1,2]; }").toString());
