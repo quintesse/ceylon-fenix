@@ -49,9 +49,9 @@ class JvmCompilerTest {
     }
 
     @Test void squaresAndHello() throws Exception {
-        var squares = compile(Files.readString(Path.of("../examples/jvm/squares.ceylon")));
+        var squares = compile(Files.readString(Path.of("src/test/resources/programs/basic/squares.ceylon")));
         assertEquals("sum of squares: 55\ntrue\n-2\n-1\n", run(squares));
-        output(Files.readString(Path.of("../examples/hello.ceylon")), "Hello\n");
+        output(Files.readString(Path.of("src/test/resources/programs/basic/hello.ceylon")), "Hello\n");
     }
     @Test void typedCatchSupportsFallthroughAndRethrowsTheOriginalInstance() throws Exception {
         var witness = new SourceUnit("overflow-oracle.ceylon", "", """
