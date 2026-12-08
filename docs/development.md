@@ -16,6 +16,10 @@ Assemble builds the language/common/model runtime from sources. Consumers stage
 it under jvm/build/runtime/lib. The installed command is under
 cli/build/install/ceylon-fenix/bin; see [the user guide](usage/ceylon-command.md).
 Generated code, reports and scratch files belong under ignored build directories.
+Test and JavaExec JVMs, plus captured Java subprocesses, use explicit UTF-8 output;
+Windows' native code page can otherwise replace Unicode or produce unreadable logs.
+JUnit corpus workers allow 120 seconds for cold compilation; the standalone corpus
+retains its 30-second per-case limit. Fault-injection recovery tests use 60 seconds.
 
 After grammar/tree-generator changes, demonstrate regenerated outputs and invalid
 input rejection. Inputs live in typechecker/src/main/{antlr,tree} and src/treegen.

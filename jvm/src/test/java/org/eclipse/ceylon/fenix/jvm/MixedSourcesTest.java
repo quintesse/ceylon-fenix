@@ -23,7 +23,7 @@ class MixedSourcesTest {
         return jar;
     }
     private void run(Path jar, String main, String expected) throws Exception {
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", RuntimeTestInputs.classPath(jar.toString()), main).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
         assertEquals(0, process.waitFor(), output); assertEquals(expected, output);

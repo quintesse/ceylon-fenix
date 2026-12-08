@@ -70,7 +70,7 @@ class TransformerSwitchRegressionTest {
         assertTrue(result.successful(), result.diagnostics()::toString);
         var inputs = new ArrayList<Path>(); inputs.add(output.resolve("classes")); inputs.addAll(List.of(dependencies));
         var log = temp.resolve("run" + sequence++ + ".log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", String.join(java.io.File.pathSeparator, RuntimeTestInputs.classPath(inputs).stream().map(Path::toString).toList()),
                 result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

@@ -134,7 +134,7 @@ class TransformerBinaryModelsTest {
     private void run(Path application, Path dependency, String entry, String expected) throws Exception {
         var log = temp.resolve("run.log");
         String cp = String.join(File.pathSeparator, RuntimeTestInputs.classPath(List.of(application, dependency)).stream().map(Path::toString).toList());
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-Dfenix.allow.fixture.initialization=true", "-cp", cp, entry)
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

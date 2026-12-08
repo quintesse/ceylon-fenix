@@ -187,7 +187,7 @@ class ReferenceObjectCompilerTest {
         var javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         var testClasses = Path.of(BoundedConcurrency.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         var stdout = temp.resolve("cycle.stdout"); var stderr = temp.resolve("cycle.stderr");
-        var child = new ProcessBuilder(javaExecutable, "-cp", testClasses.toString(), BoundedConcurrency.class.getName())
+        var child = new ProcessBuilder(javaExecutable, "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", testClasses.toString(), BoundedConcurrency.class.getName())
                 .redirectOutput(stdout.toFile()).redirectError(stderr.toFile()).start();
         try {
             assertTrue(child.waitFor(4, java.util.concurrent.TimeUnit.SECONDS), "Cycle runner did not exit before watchdog");

@@ -25,7 +25,7 @@ class JvmCompilerTest {
         var helper = new JavaInteropCompilerTest();
         Path classes = helper.classes(result);
         var log = dir.resolve("run" + sequence++ + ".log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!process.waitFor(15, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Application timed out"); }
         assertEquals(0, process.exitValue(), Files.readString(log));
@@ -804,7 +804,7 @@ class JvmCompilerTest {
         assertTrue(result.successful(), result.diagnostics().toString());
         Path classes = new JavaInteropCompilerTest().classes(result);
         Path log = dir.resolve("zero.log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "--class-path", RuntimeTestInputs.classPath(classes.toString()), result.mainClass()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!process.waitFor(15, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Runtime timeout"); }
         assertNotEquals(0, process.exitValue()); assertTrue(Files.readString(log).contains("ArithmeticException"));

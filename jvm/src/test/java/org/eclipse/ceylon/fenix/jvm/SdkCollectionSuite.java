@@ -45,7 +45,7 @@ public final class SdkCollectionSuite {
         String path = String.join(File.pathSeparator, RuntimeTestInputs.classPath(inputs).stream().map(Path::toString).toList());
         for (boolean modular : List.of(false, true)) {
             Path log = output.resolve(modular ? "module-path.log" : "classpath.log");
-            var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-ea", "-Xmx768m"));
+            var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-ea", "-Xmx768m"));
             command.addAll(modular ? List.of("-p", path, "-m", "test.ceylon.collection/test.ceylon.collection.fenixRun_")
                     : List.of("-cp", path, "test.ceylon.collection.fenixRun_"));
             var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();

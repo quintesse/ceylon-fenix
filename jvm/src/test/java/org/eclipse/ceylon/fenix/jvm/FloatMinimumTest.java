@@ -38,7 +38,7 @@ class FloatMinimumTest {
                 RuntimeTestInputs.options(new EntryPoint("minimum", "run"), temp.resolve("output")));
         assertTrue(result.successful(), result.diagnostics().toString());
         var log = temp.resolve("run.log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp",
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp",
                 RuntimeTestInputs.classPath(temp.resolve("output/classes").toString()), result.mainClass())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

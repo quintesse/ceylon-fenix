@@ -72,7 +72,7 @@ class HistoricalRuntimeLaunchTest {
                 manager -> manager), () -> diagnostics.getDiagnostics() + "\n" + compilerOutput);
 
         // A fresh JVM excludes the frontend/test classpath and any prior runtime initialization.
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", RuntimeTestInputs.classPath(classes.toString()), "runtimeprobe.run_"));
         if (!argument.isEmpty()) command.add(argument);
         var output = temp.resolve("launch.log");

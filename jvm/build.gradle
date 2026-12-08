@@ -156,6 +156,9 @@ tasks.register('provisionCorpusInputs') {
 tasks.named('test') {
     maxParallelForks = 3
     systemProperty 'fenix.corpus.classpath', sourceSets.test.runtimeClasspath.asPath
+    // Cold compiler workers need a host allowance when JUnit suites share a CI runner.
+    // The standalone corpus task retains its separate 30-second per-case limit.
+    systemProperty 'fenix.corpus.timeoutSeconds', '120'
 }
 
 // The checked source graph test uses the same pinned export as the frontend and CLI.

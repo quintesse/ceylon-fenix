@@ -9,6 +9,21 @@ import static org.junit.jupiter.api.Assertions.*;
 @org.junit.jupiter.api.Tag("distribution")
 class DocDistributionTest {
     @TempDir Path temp;
+    @Test void documentsNamedModuleThroughSourceAlias() throws Exception {
+        Path home = DistributionProcess.unpack(Path.of(System.getProperty("ceylon.distribution.zip")), temp.resolve("installed ceylon"));
+        Path root = Files.createDirectories(temp.resolve("real sources"));
+        Path source = Files.createDirectories(root.resolve("example"));
+        Files.writeString(source.resolve("module.ceylon"), "module example \"1.0\" {}");
+        Files.writeString(source.resolve("package.ceylon"), "shared package example;");
+        Files.writeString(source.resolve("run.ceylon"), "\"Aliased API.\" shared void run() {}");
+        try { Files.createSymbolicLink(temp.resolve("source"), root); }
+        catch (java.io.IOException | UnsupportedOperationException unavailable) {
+            Assumptions.assumeTrue(false, "Directory symlinks unavailable: " + unavailable);
+        }
+        var result = DistributionProcess.run(home, temp, true, List.of("doc", "--out", "docs", "--source-code", "--ignore-missing-doc", "example"));
+        assertEquals(0, result.exit(), result.out() + result.err());
+        assertTrue(Files.readString(temp.resolve("docs/example/1.0/module-doc/api/run.ceylon.html")).contains("Aliased API"));
+    }
     @Test void documentsDefaultModuleWithoutADescriptor() throws Exception {
         Path home = DistributionProcess.unpack(Path.of(System.getProperty("ceylon.distribution.zip")), temp.resolve("installed ceylon"));
         Path root = Files.createDirectories(temp.resolve("source"));

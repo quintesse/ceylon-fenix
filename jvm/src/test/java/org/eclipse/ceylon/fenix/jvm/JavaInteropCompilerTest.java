@@ -78,6 +78,7 @@ class JavaInteropCompilerTest {
 
     Run tool(String executable, String... args) throws Exception {
         var cmd = new ArrayList<String>(); cmd.add(Path.of(System.getProperty("java.home"),"bin",executable).toString()); cmd.addAll(List.of(args));
+        if (executable.equals("java")) cmd.addAll(1, List.of("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
         var log = temp.resolve("process" + sequence++ + ".log");
         var process = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         if (!process.waitFor(20, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Timed out: " + cmd); }

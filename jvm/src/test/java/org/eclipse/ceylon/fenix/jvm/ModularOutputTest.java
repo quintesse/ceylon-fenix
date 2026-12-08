@@ -147,7 +147,7 @@ class ModularOutputTest {
     }
 
     private void run(List<String> arguments, String expected) throws Exception {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString())); command.addAll(arguments);
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")); command.addAll(arguments);
         Path log = temp.resolve("run-" + UUID.randomUUID() + ".log");
         var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

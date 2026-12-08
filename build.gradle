@@ -15,6 +15,9 @@ configure(subprojects.findAll { it.name != 'language' }) {
         options.encoding = 'UTF-8'
     }
     tasks.withType(JavaExec).configureEach {
+        defaultCharacterEncoding = 'UTF-8'
+        systemProperty 'stdout.encoding', 'UTF-8'
+        systemProperty 'stderr.encoding', 'UTF-8'
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     }
     dependencies {
@@ -27,6 +30,9 @@ configure(subprojects.findAll { it.name != 'language' }) {
     }
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
+        defaultCharacterEncoding = 'UTF-8'
+        systemProperty 'stdout.encoding', 'UTF-8'
+        systemProperty 'stderr.encoding', 'UTF-8'
         // Optional host I/O allowance; application/algorithmic runtime bounds stay unchanged.
         if (providers.gradleProperty("fenixTestProcessTimeoutSeconds").isPresent())
             systemProperty "fenix.test.processTimeoutSeconds", providers.gradleProperty("fenixTestProcessTimeoutSeconds").get()

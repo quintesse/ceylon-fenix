@@ -27,6 +27,8 @@ interprets `!/` as an archive boundary. Keep the tree together when relocating
 it. Compilation automatically supplies
 the source-built language, common and model JARs. Running supplies only those
 runtime JARs, plus the paths you give it. `JAVA_OPTS` configures the tool JVM.
+`ceylon run` preserves the tool's stdout/stderr encodings for the application,
+including explicit `-Dstdout.encoding` and `-Dstderr.encoding` settings.
 
 ## Compile
 

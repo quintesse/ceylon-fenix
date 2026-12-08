@@ -156,7 +156,7 @@ class SourceLibraryCompilerTest {
                 """)), RuntimeTestInputs.libraryOptions(output));
         assertTrue(result.successful(), result.diagnostics().toString());
         assertNull(result.mainClass());
-        assertEquals(List.of(output), result.artifacts());
+        assertEquals(List.of(output.toRealPath()), result.artifacts());
         try (var loader = RuntimeTestInputs.loader(output)) {
             var detail = loader.loadClass("alternate.Detail");
             assertFalse(java.lang.reflect.Modifier.isPublic(detail.getModifiers()));

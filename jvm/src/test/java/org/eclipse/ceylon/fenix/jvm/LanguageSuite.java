@@ -62,7 +62,7 @@ public final class LanguageSuite {
             }
             Path application=root.resolve("tests.jar");
             var runInputs=new ArrayList<Path>();runInputs.add(Path.of(LanguageSuiteInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
-            var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(),"-ea","-Xmx768m"));
+            var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8","-ea","-Xmx768m"));
             var entries=new ArrayList<String>();
             if(group.equals("junit")) {
                 var tests=Files.createDirectories(root.resolve("test-classes"));List<Path> java;
@@ -145,7 +145,7 @@ public final class LanguageSuite {
                 if(!root.startsWith(OUTPUT.normalize()) || root.getNameCount()!=OUTPUT.getNameCount()+2) throw new IOException("Invalid suite output "+root);
                 if(Files.exists(root))LegacyCorpusRunner.deleteTree(root);
                 Files.createDirectories(root);
-                var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(),"-Xmx2g",
+                var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8","-Xmx2g",
                         "-Dfenix.languageSuite.javaInputs="+System.getProperty("fenix.languageSuite.javaInputs"),"-cp",System.getProperty("java.class.path"),
                         LanguageSuite.class.getName(),"--worker",variant,group,language.toString()));
                 var process=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(root.resolve("compile.log").toFile()).start();

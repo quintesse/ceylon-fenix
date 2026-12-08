@@ -1,51 +1,48 @@
 # Status
 
-Updated: 2026-12-08 · Branch: main
+Updated: 2026-12-09 · Branch: codex/fix-windows-ci-followup
 
 ## Current goal
 
-CI checkout, fixture-case and compilation-timeout fixes are validated.
-Documentation-only changes use focused checks locally and in CI.
-Maintain the compiler compatibility baseline; future work comes from [ROADMAP.md](ROADMAP.md).
+Restore Windows CI portability and maintain the compiler compatibility baseline.
+Keep the fix on a PR; the user controls merging. Future work comes from ROADMAP.md.
 
 ## Current state
 
 Ceylon uses the ported legacy transformers, readable Java and stock javac on JDK 25.
-Language/common/model are source-built.
-The language subproject owns the original Ceylon/native inputs and exported resources.
-All 394 canonical inputs and 209 bootstrap resources retain their bytes. JDK declarations
-use the full model loader. Git checkouts now preserve original LF, CRLF and mixed endings.
+Language/common/model are source-built; 394 canonical inputs and 209 bootstrap
+resources retain their bytes. Git preserves original LF, CRLF and mixed endings.
 The command ships compile/run/describe, doc, fat-jar, new, bash-completion and version.
-Mixed Java/Ceylon cycles, explicit local dependencies, Maven/JPMS metadata and
-local metamodel graphs work. Comparison tools and fixture adapters remain test-only.
-Ten unchanged specification XML inputs use Gradle HTML publishing and focused checks.
+Mixed Java/Ceylon cycles, local dependencies, Maven/JPMS metadata and metamodel graphs work.
+Ten original specification XML inputs use Gradle HTML publishing and focused checks.
+Captured test JVM output uses explicit UTF-8. Run applications inherit the tool's
+stream encodings. Documentation roots and expected artifact paths use canonical identity.
+JUnit compiler workers allow 120 seconds; fault recovery uses 60 seconds. The
+standalone corpus retains its 30-second per-case limit and original expectations.
 
 ## Numbers
 
-Sequential offline checks: Windows/Temurin 25.0.4.1; POSIX on Ubuntu 26.04/
-OpenJDK 25 in WSL ext4. Command walls are rounded.
+Last full local baseline (2026-12-08): sequential Windows/Temurin 25.0.4.1;
+POSIX on Ubuntu 26.04/OpenJDK 25 in WSL ext4. Walls are rounded.
 
 | Check | Result | Command wall |
 | --- | --- | --- |
 | `test` | 908; zero failures/errors/skips | 11m04s |
 | `corpus` | 1,864/2,046; all 1,864 locked | 11m30s |
 | `cliPrograms` | 125/125 | 6m45s |
-| `distributionTests` | 22/22 | 2m33s |
+| `distributionTests` | 22/22 before the two new regressions | 2m33s |
 | `languageSuite` | 4,593 assertions / 0 failures; 19 Java tests | 1m15s |
 | `sdkModules` | 7/7 forced source builds | 1m00s |
 | `sdkCollectionSuite` | 364/364 independently on each JVM path | 0m22s |
 | `posixDistributionTests` | 47 Linux/WSL ext4 commands | 0m56s |
 
-Normal tests: 181 frontend / 545 JVM / 182 CLI. Corpus: 1,834 compiled / 232 ran;
-182 unsupported cases remain, with all 1,864 locked expectations passing.
-Specification checks: nine chapters, 311 anchors, 691 examples and 12 tables;
-malformed XML/broken references rejected, offline rebuild and source hashes checked.
-CI filtering: workflow lint and 30 change-detection scenarios passed locally;
-CI-filter review used no compiler/runtime suites; no hosted workflow triggered.
-
-Fresh autocrlf=true checkout: 6,076 files matched Git bytes; Linux fixture/streams checks passed.
-Initial language suite hit Windows AccessDenied publishing test output; full rerun passed.
-Test and corpus exceeded ten minutes. Logs: build/ci-fix.
+2026-12-09 focused checks: all 8 JVM and 21 CLI cases failing in run 48182073463
+passed locally (1m17s / 1m10s). Four distribution checks passed (21s), including
+new directory-alias and explicit stream-encoding regressions. Both new regressions
+also passed on fresh Linux sources (1m47s including build). Test sources compile.
+The distribution suite now has 24 tests; ordinary test counts stay 181/545/182.
+Corpus baseline: 1,834 compiled / 232 ran / 182 unsupported. Test/corpus exceeded ten minutes.
+Full hosted validation is tracked on the fix PR. Logs: build/ci-followup; old baseline: build/ci-fix.
 
 ## Known limitations
 
@@ -64,6 +61,4 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 
 ## Recent
 
-Current checks: build/ci-fix; specification: build/specification-investigation.
-- 2026-12-08: Reviewed and aligned documentation-only validation and CI filtering; clarified local Markdown checks, conditional specification jobs and full release validation.
-- 2026-12-08: Fixed CI source-byte preservation, fixture filename case and CLI compilation timeouts; full matrix and focused Linux checks passed.
+- 2026-12-09: Fixed Windows CI Unicode I/O, canonical documentation paths and compiler-worker deadlines; added two distribution regressions and verified all previously failing cases locally.
