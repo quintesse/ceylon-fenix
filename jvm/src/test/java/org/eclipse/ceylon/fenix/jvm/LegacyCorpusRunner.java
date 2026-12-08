@@ -202,7 +202,7 @@ public final class LegacyCorpusRunner {
                 var deps = inputs.dependencies(INPUT, files, previousClasses, previousModules);
                 var compileDeps = LegacyCorpusInputs.overlay(deps, stage.resolve("java-inputs"));
                 JvmCompileResult result = null;
-                if (!java.isEmpty()) {
+                if (!java.isEmpty() && sources.isEmpty()) {
                     Path classes = Files.createDirectories(stage.resolve("java-classes"));
                     var ds = new DiagnosticCollector<JavaFileObject>();
                     observation.phase = "javac";
@@ -217,7 +217,7 @@ public final class LegacyCorpusRunner {
                 if (!sources.isEmpty()) {
                     observation.phase = "typechecker";
                     observation.sources = sources;
-                    result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, compileDeps), observation);
+                    result = CeylonJvmCompiler.compile(sources, RuntimeTestInputs.options(null, output, compileDeps), observation, new JavaSourceInputs(java));
                 }
                 String lines = i >= 0 && i < expected.length ? expected[i] : "";
                 if (!lines.isEmpty()) {

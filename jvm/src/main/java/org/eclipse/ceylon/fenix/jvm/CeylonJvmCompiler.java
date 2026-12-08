@@ -32,21 +32,31 @@ public final class CeylonJvmCompiler {
 
     public static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options)
             throws IOException {
+        return compile(sources, options, JavaSourceInputs.empty());
+    }
+
+    public static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
+            JavaSourceInputs javaSources) throws IOException {
         if (options == null || options.entryPoint() == null)
             throw new IllegalArgumentException("Supply entry package/function and new output directory");
-        return compile(sources, options, Observer.NONE);
+        return compile(sources, options, Observer.NONE, javaSources);
     }
 
     /** Compile an entryless source batch and publish its classes as a standalone JAR. */
     public static JvmCompileResult compileLibrary(java.util.List<SourceUnit> sources, JvmLibraryCompileOptions options)
             throws IOException {
+        return compileLibrary(sources, options, JavaSourceInputs.empty());
+    }
+
+    public static JvmCompileResult compileLibrary(List<SourceUnit> sources, JvmLibraryCompileOptions options,
+            JavaSourceInputs javaSources) throws IOException {
         if (options == null || options.outputJar() == null)
             throw new IllegalArgumentException("Supply a new source library JAR path");
         Path output = options.outputJar().toAbsolutePath().normalize();
         if (output.getParent() == null || !output.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".jar"))
             throw new IllegalArgumentException("Library output requires a .jar path");
         return compile(sources, new JvmCompileOptions(null, OutputPublication.resolveOutput(output),
-                options.javaDependencies(), options.languageRuntime()), Observer.NONE, true);
+                options.javaDependencies(), options.languageRuntime()), Observer.NONE, true, null, javaSources);
     }
 
     // Measurement hooks observe the normal pipeline, including Java rejected by javac.
@@ -60,7 +70,12 @@ public final class CeylonJvmCompiler {
     // An entryless measurement compiles exactly the legacy source batch, without adding a launcher declaration.
     static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options, Observer observer)
             throws IOException {
-        return compile(sources, options, observer, false);
+        return compile(sources, options, observer, JavaSourceInputs.empty());
+    }
+
+    static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options, Observer observer,
+            JavaSourceInputs javaSources) throws IOException {
+        return compile(sources, options, observer, false, null, javaSources);
     }
 
     private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
@@ -70,6 +85,11 @@ public final class CeylonJvmCompiler {
 
     private static JvmCompileResult compile(java.util.List<SourceUnit> sources, JvmCompileOptions options,
             Observer observer, boolean library, BootstrapInputs bootstrap) throws IOException {
+        return compile(sources, options, observer, library, bootstrap, JavaSourceInputs.empty());
+    }
+
+    private static JvmCompileResult compile(List<SourceUnit> sources, JvmCompileOptions options,
+            Observer observer, boolean library, BootstrapInputs bootstrap, JavaSourceInputs handwritten) throws IOException {
         if (options == null || options.outputDirectory() == null)
             throw new IllegalArgumentException("Supply a new output directory");
         if (options.entryPoint() != null) CeylonTypechecker.validatePackageName(options.entryPoint().packageName());
@@ -90,7 +110,10 @@ public final class CeylonJvmCompiler {
             runtime = bootstrap == null ? LanguageRuntime.prepare(options.languageRuntime(), dependencies) : null;
             runtimeClasses = runtime == null ? Map.of() : runtime.modelClasses();
         }
-        try (var natives = bootstrap == null ? null : new JavaSourceMirrors(bootstrap.nativeSources(), dependencies.classPath(), bootstrap.nativeOwners());
+        var modelPath = new ArrayList<>(dependencies.classPath());
+        if (options.languageRuntime() != null) modelPath.add(options.languageRuntime());
+        try (var natives = bootstrap != null ? new JavaSourceMirrors(bootstrap.nativeSources(), dependencies.classPath(), bootstrap.nativeOwners())
+                : handwritten.sources().isEmpty() ? null : new JavaSourceMirrors(handwritten.sources(), modelPath, null, handwritten.encoding());
              var binaryModels = new ClassFileModelInputs(dependencies, runtimeClasses,
                 bootstrap == null ? null : bootstrap.nativeOwners(), natives)) {
         TypecheckResult checked;
@@ -200,12 +223,12 @@ public final class CeylonJvmCompiler {
         var debugSources = new HashMap<String, CeylonDebugInfo.Source>();
         var owners = new HashSet<String>(dependencies.binaryNames());
         owners.addAll(runtimeClasses.keySet()); owners.addAll(declarations.keySet());
-        if (bootstrap != null) owners.addAll(bootstrap.nativeOwners());
+        if (natives != null) owners.addAll(natives.names());
         var references = new HashSet<String>();
         var packages = new HashSet<String>();
         try (var javaPhase = CompilerPhase.start("codegen.java");
              var generics = new JavaGenericLowering(dependencies.classPath(), runtimeClasses, declarations,
-                bootstrap == null ? List.of() : bootstrap.nativeSources())) {
+                bootstrap == null ? handwritten.sources() : bootstrap.nativeSources(), handwritten.encoding())) {
             for (var entry : declarations.entrySet()) {
                 var declaration = entry.getValue();
                 try (var phase = CompilerPhase.start("lowering")) {
@@ -245,6 +268,7 @@ public final class CeylonJvmCompiler {
         try {
             var javaSources = new ArrayList<Path>();
             var sourceOwners = new LinkedHashMap<Path, org.eclipse.ceylon.model.typechecker.model.Module>();
+            var sourcePackages = new HashMap<Path, String>();
             try (var phase = CompilerPhase.start("io.staging")) {
             for (var entry : generated.entrySet()) {
                 // Library owners may differ only by case (e.g. parseUri/parseURI).
@@ -255,19 +279,39 @@ public final class CeylonJvmCompiler {
                 Files.writeString(source, entry.getValue());
                 javaSources.add(source);
                 sourceOwners.put(source, declarationModules.get(entry.getKey()));
+                int dot = entry.getKey().lastIndexOf('.');
+                sourcePackages.put(source, dot < 0 ? "" : entry.getKey().substring(0, dot));
             }
             }
             var classes = Files.createDirectory(stage.resolve("classes"));
             var classPath = new ArrayList<>(dependencies.classPath());
             var runtimeSnapshot = runtime == null ? null : runtime.stage(stage);
             if (runtimeSnapshot != null) classPath.add(runtimeSnapshot);
-            if (bootstrap != null) for (Path source : bootstrap.nativeSources())
+            if (bootstrap != null) for (Path source : bootstrap.nativeSources()) {
                 sourceOwners.put(source, modules.getLanguageModule());
+                sourcePackages.put(source, natives.packageName(source));
+            }
+            var originalJava = new HashMap<Path, Path>();
+            if (bootstrap == null && natives != null) for (Path original : handwritten.sources()) {
+                String javaPackage = natives.packageName(original);
+                String logicalPackage = org.eclipse.ceylon.common.JVMModuleUtil.unquoteJavaKeywords(javaPackage);
+                var module = modules.getListOfModules().stream().filter(m -> !m.isDefaultModule()
+                        && (logicalPackage.equals(m.getNameAsString()) || logicalPackage.startsWith(m.getNameAsString() + "."))
+                        && checked.units().stream().anyMatch(u -> u.compilationUnit().getUnit().getPackage().getModule() == m))
+                        .max(Comparator.comparingInt(m -> m.getNameAsString().length()))
+                        .orElseGet(() -> checked.units().stream().map(u -> u.compilationUnit().getUnit().getPackage().getModule())
+                                .filter(org.eclipse.ceylon.model.typechecker.model.Module::isDefaultModule).findFirst()
+                                .orElseThrow(() -> new IllegalArgumentException("Java package is outside the selected source modules: " + javaPackage)));
+                Path staged = stage.resolve("handwritten/" + originalJava.size() + "/" + original.getFileName());
+                Files.createDirectories(staged.getParent());
+                Files.writeString(staged, Files.readString(original, handwritten.encoding()));
+                sourceOwners.put(staged, module); sourcePackages.put(staged, javaPackage); originalJava.put(staged, original);
+            }
             var diagnostics = new DiagnosticCollector<JavaFileObject>();
             var writer = new StringWriter();
             NamedModuleCompilation.Output compiledOutput;
             try {
-                compiledOutput = NamedModuleCompilation.compile(stage, sourceOwners, classPath, dependencies,
+                compiledOutput = NamedModuleCompilation.compile(stage, sourceOwners, sourcePackages, classPath, dependencies,
                         runtimeSnapshot, references, packages, diagnostics, writer);
             } finally {
                 observer.javac(diagnostics.getDiagnostics());
@@ -275,12 +319,26 @@ public final class CeylonJvmCompiler {
             boolean compiled = compiledOutput != null;
             var libraryClasses = compiled ? compiledOutput.flat() : null;
             if (!compiled) {
+                if (!handwritten.sources().isEmpty()) {
+                    for (var diagnostic : diagnostics.getDiagnostics()) {
+                        if (diagnostic.getKind() != javax.tools.Diagnostic.Kind.ERROR) continue;
+                        Path file = diagnostic.getSource() == null ? null : Path.of(diagnostic.getSource().toUri());
+                        sourceDiagnostics.add(new Diagnostic(file == null ? "javac" : originalJava.getOrDefault(file, file).toString(),
+                                Diagnostic.Severity.ERROR, Diagnostic.Origin.CODEGEN, (int)diagnostic.getLineNumber(),
+                                (int)diagnostic.getColumnNumber(), diagnostic.getMessage(Locale.ROOT), 0));
+                    }
+                    return failure(sourceDiagnostics);
+                }
                 retained = true;
                 throw new IllegalStateException("Transformer javac failure; staging retained at " + stage + "\n"
                         + diagnostics.getDiagnostics() + "\n" + writer);
             }
-            var nativeUnits = bootstrap == null ? Set.<String>of() : bootstrap.nativeOwners().stream()
-                    .map(name -> name.replace('.', '/') + ".java").collect(java.util.stream.Collectors.toSet());
+            var nativeUnits = new HashSet<String>();
+            if (bootstrap != null) bootstrap.nativeOwners().stream().map(name -> name.replace('.', '/') + ".java").forEach(nativeUnits::add);
+            else if (natives != null) for (Path original : handwritten.sources()) {
+                String javaPackage = natives.packageName(original);
+                nativeUnits.add((javaPackage.isEmpty() ? "" : javaPackage.replace('.', '/') + "/") + original.getFileName());
+            }
             try (var phase = CompilerPhase.start("classfile.postprocess")) {
                 libraryClasses.replaceAll((name, bytes) -> name.endsWith(".class") && !compiledOutput.suppliedClasses().contains(name)
                         ? CeylonDebugInfo.rewrite(bytes, debugSources, nativeUnits) : bytes);

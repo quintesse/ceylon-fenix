@@ -36,6 +36,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     private Module classpath;
     private AnnotationLoader annotations;
     private List<Package> languageSourcePackages;
+    private List<Package> userSourcePackages = List.of();
     private final Set<String> sourceDeclarations = new HashSet<>();
     private final boolean bootstrap;
     private final Set<String> nativeOwners;
@@ -50,7 +51,8 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         this.bootstrap = nativeOwners != null;
         this.nativeOwners = nativeOwners == null ? Set.of() : Set.copyOf(nativeOwners);
         this.nativeMirrors = nativeMirrors;
-        mirrors = new ClassFileMirrors(dependencies, runtime); names = mirrors.names();
+        mirrors = new ClassFileMirrors(dependencies, runtime); names = new HashSet<>(mirrors.names());
+        if (nativeMirrors != null && !bootstrap) names.addAll(nativeMirrors.names());
     }
 
     /** Binary-only diagnostic session: no checked-source graph or bootstrap declarations. */
@@ -179,6 +181,9 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             @Override public void loadFromSource(Tree.ModuleDescriptor descriptor) { register(prefix() + Naming.MODULE_DESCRIPTOR_CLASS_NAME); }
             @Override public void loadFromSource(Tree.PackageDescriptor descriptor) { register(prefix() + Naming.PACKAGE_DESCRIPTOR_CLASS_NAME); }
         }.setExceptionHandler((failure, node) -> { throw new IllegalStateException("Source registration failed at " + node.getLocation(), failure); }));
+        if (nativeMirrors != null && !bootstrap) nativeMirrors.ceylonSources(this::sourceBinaryName);
+        userSourcePackages = units.stream().map(u -> u.compilationUnit().getUnit().getPackage()).distinct()
+                .sorted(Comparator.comparingInt((Package p) -> p.getNameAsString().length()).reversed()).toList();
         // Source module discovery can rebind a package from default to its named module.
         packagesByName.clear();
         for (var unit : units) {
@@ -191,6 +196,13 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         if (bootstrap) {
             languageSourcePackages = List.copyOf(modules.getLanguageModule().getPackages());
             for (String owner : nativeOwners) packageOwners.put(packageName(owner), modules.getLanguageModule());
+        }
+        if (nativeMirrors != null && !bootstrap) for (String name : nativeMirrors.names()) {
+            String pkg = packageName(name).replace("$", "");
+            Module owner = sourceModules.stream().filter(m -> !m.isDefaultModule()
+                    && (pkg.equals(m.getNameAsString()) || pkg.startsWith(m.getNameAsString() + ".")))
+                    .max(Comparator.comparingInt(m -> m.getNameAsString().length())).orElse(classpath);
+            packageOwners.put(pkg, owner);
         }
         for (String module : jdkProvider.getJDKModuleNames()) registry.getOrCreateModule(List.of(module.split("\\.")), jdkProvider.getJDKVersion());
         for (String name : names) {
@@ -300,9 +312,10 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     private static String packageName(String name) { int dot = name.lastIndexOf('.'); return dot < 0 ? "" : name.substring(0, dot); }
     private Declaration languageSource(String name, DeclarationType kind) {
         String logical = name.replace('$', '.');
-        for (var pkg : languageSourcePackages) {
-            if (!logical.startsWith(pkg.getNameAsString() + ".")) continue;
-            String relative = logical.substring(pkg.getNameAsString().length() + 1);
+        var sourcePackages = new ArrayList<>(languageSourcePackages); sourcePackages.addAll(userSourcePackages);
+        for (var pkg : sourcePackages) {
+            if (!pkg.getNameAsString().isEmpty() && !logical.startsWith(pkg.getNameAsString() + ".")) continue;
+            String relative = pkg.getNameAsString().isEmpty() ? logical : logical.substring(pkg.getNameAsString().length() + 1);
             Declaration result = null; Scope scope = pkg;
             for (String part : relative.split("\\.")) {
                 if (scope == null) return null;
@@ -334,13 +347,20 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
         return super.getDeclaration(module, pkgName, name, scope);
     }
     @Override public Declaration convertToDeclaration(Module module, String name, DeclarationType kind) {
-        Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
-        return source == null ? super.convertToDeclaration(module, name, kind) : source;
+        Declaration source = (name.startsWith(CEYLON_LANGUAGE + ".") || isSourceDeclaration(name)) ? languageSource(name, kind) : null;
+        if (source != null) return source;
+        if (!bootstrap && nativeMirrors != null && nativeMirrors.owns(name)) {
+            var mirror = nativeMirrors.find(name);
+            if (mirror != null) module = findModuleForClassMirror(mirror);
+        }
+        return super.convertToDeclaration(module, name, kind);
     }
     @Override public Declaration convertToDeclaration(Module module, ClassMirror mirror, DeclarationType kind) {
         String name = mirror.getFlatName();
-        Declaration source = name.startsWith(CEYLON_LANGUAGE + ".") ? languageSource(name, kind) : null;
-        return source == null ? super.convertToDeclaration(module, mirror, kind) : source;
+        Declaration source = (name.startsWith(CEYLON_LANGUAGE + ".") || isSourceDeclaration(name)) ? languageSource(name, kind) : null;
+        if (source != null) return source;
+        if (!bootstrap && nativeMirrors != null && nativeMirrors.owns(name)) module = findModuleForClassMirror(mirror);
+        return super.convertToDeclaration(module, mirror, kind);
     }
     @Override protected ClassMirror lookupNewClassMirror(Module module, String name) {
         String binary = JVMModuleUtil.quoteJavaKeywords(name);
@@ -352,10 +372,14 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
             mirror = nativeMirrors == null ? mirrors.find(name + "_") : nativeMirrors.find(name + "_");
         return mirror;
     }
-    private boolean isSourceDeclaration(String binary) {
-        for (String source : sourceDeclarations) if (binary.equals(source) || binary.startsWith(source + "$")) return true;
-        return false;
+    private String sourceBinaryName(String name) {
+        for (String source : sourceDeclarations) {
+            if (name.equals(source) || name.startsWith(source + "$")) return name;
+            if (name.startsWith(source + ".")) return source + name.substring(source.length()).replace('.', '$');
+        }
+        return null;
     }
+    private boolean isSourceDeclaration(String binary) { return sourceBinaryName(binary) != null; }
     @Override protected String assembleJavaClass(String name, String pkg) {
         String relative = pkg.isEmpty() ? name : name.substring(pkg.length() + 1);
         return (pkg.isEmpty() ? "" : pkg + ".") + relative.replace('.', '$');
@@ -417,7 +441,7 @@ final class ClassFileModelInputs extends AbstractModelLoader implements External
     // the existing AbstractModelLoader still builds all callable/coercion models.
     private JavaFunctionalInterfaces functionalInterfaces() {
         if (functionalInterfaces == null) try {
-            functionalInterfaces = new JavaFunctionalInterfaces(dependencies.classPath(), runtime, mirrors);
+            functionalInterfaces = new JavaFunctionalInterfaces(dependencies.classPath(), runtime, mirrors, bootstrap ? null : nativeMirrors);
         } catch (IOException failure) { throw new UncheckedIOException(failure); }
         return functionalInterfaces;
     }

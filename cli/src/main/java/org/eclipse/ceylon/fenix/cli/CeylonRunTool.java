@@ -42,8 +42,9 @@ public final class CeylonRunTool extends LocalInputsTool {
             var facts = LocalArtifactMetadata.read(input, null);
             // Match the compiler's metadata-based path classification. Even an input
             // supplied with -cp may have a named/automatic identity required by JPMS.
-            if (!classpathMode && !name.equals("default") && facts.descriptor() != null) {
-                mp.add(input); cp.remove(input);
+            if (!classpathMode && !name.equals("default")) {
+                if (facts.descriptor() != null) { mp.add(input); cp.remove(input); }
+                else { cp.add(input); mp.remove(input); }
             }
             boolean match = facts.ceylonModules().stream().anyMatch(i -> i.name().equals(name) && (version == null || version.equals(i.version())));
             if (name.equals("default")) match = facts.ceylonModules().isEmpty() && hasDefaultEntry(input, function);

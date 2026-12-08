@@ -4,68 +4,70 @@ Updated: 2026-12-08 · Branch: `main`
 
 ## Current goal
 
-Task 20 review approved. Part 1 distribution-test split complete; Task 21
-(mixed Ceylon/Java sources) is in progress. Task 22 follows.
-Runtime reduction remains approved; model reuse is the next option if corpus
-runs exceed roughly 12 minutes.
+Task 22: POSIX distribution verification. Task 21 is complete: mixed Ceylon/Java
+sources compile together and all seven final sequential checks are green.
+Task 20 review approved. Runtime reduction remains approved; investigate model
+reuse if corpus runs exceed roughly 12 minutes.
 
 ## Numbers
 
-| Check | Task 20 final result | Command wall |
+| Check | Task 21 final result | Command wall |
 | --- | --- | --- |
-| `test` | **925**, zero failures/errors/skips | **11m46.271s** |
-| `:jvm:corpus` | **1,865/2,050**, all **1,865 locked** | **10m44.889s** |
-| `:cli:cliPrograms` | **125/125** | **5m29.184s** |
-| `:jvm:languageSuite` | **4,593 assertions / 0 failures**, eight groups; **19/19 Java tests** | **1m28.670s** |
-| `:jvm:sdkModules --rerun` | **7/7**, forced rebuild | **1m8.720s** |
-| `:jvm:sdkCollectionSuite` | **364/364 independently on each JVM path** | **25.053s** |
+| `test --rerun` | **916**, zero failures/errors/skips | **8m25.342s** |
+| `:jvm:corpus` | **1,868/2,050**, all **1,868 locked** | **8m21.761s** |
+| `:cli:cliPrograms` | **125/125** | **5m40.604s** |
+| `:cli:distributionTests` | **22/22** | **2m11.876s** |
+| `:jvm:languageSuite` | **4,593 assertions / 0 failures**, eight groups; **19/19 Java tests** | **1m17.678s** |
+| `:jvm:sdkModules --rerun` | **7/7**, forced rebuild | **0m58.617s** |
+| `:jvm:sdkCollectionSuite` | **364/364 independently on each JVM path** | **0m21.230s** |
 
-- All six commands ran sequentially, offline, after the Java fat-JAR fix.
-  `test` covers **181 frontend / 541 JVM / 203 CLI** tests, including **12 new
-  Task 20 distribution tests**. The fresh full suite and corpus exceeded ten
-  minutes; no worker, timeout, model-reuse or corpus setting changed.
-- Corpus: **1,835 compiled / 236 ran / 185 remaining failures**, unchanged;
-  zero must-pass regressions. No fresh pinned-language comparison was run.
-- Earlier validation was also green (923 tests, then 924 after default-doc
-  coverage). A separate Java dependency probe exposed loss of its metamodel
-  identity in a merged JAR; that failure was fixed and all six checks repeated.
+- All seven commands ran sequentially, offline, after the final source-model fix.
+  Regular tests: **181 frontend / 552 JVM / 183 CLI**. The full distribution
+  matrix is separate; `test` retains one installed hello compile/run smoke.
+- Part 1: fresh `test --rerun` **11m46.271s → 8m22.344s** (**905 tests**),
+  slightly above the ~8-minute target. The Task 21 run adds eleven API tests.
+  A four-fork experiment was stopped because it queued the CLI worker; the
+  original worker settings remain.
+- Corpus: **1,838 compiled / 236 ran / 182 remaining failures**; **+3 passes**,
+  zero must-pass regressions. The full corpus stayed below ten minutes.
+  No pinned-language comparison or model reuse was introduced.
 
 Approved profiling/equality evidence remains in
-[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07):
-2,050 identical outcome/first-cause vectors and 7,706 Java sources, including
-JPMS descriptors and a shuffled run.
+[transformer-backend.md](docs/design/transformer-backend.md#corpus-runtime-profiling-2026-12-07).
 
-## Task 20: more tools
+## Task 21: mixed Ceylon/Java source projects
 
-- `doc`: all **15 legacy Java files / 14 assets**, explicit source/binary inputs,
-  default-module support, Markdown annotations, types, hierarchy, search and
-  source pages. Native language models use `--bootstrap-ceylon --java-source`.
-  Fixed constructor-parameter links and local file URIs/encoded spaces.
-- Final API output: language **202 HTML pages**, **eight SDK modules / 256
-  pages** (the seven regular modules plus `ceylon.test`). Generation succeeded
-  without failures; **41,683 local references / zero missing file targets**.
-  Output: `build/task20/doc-language` and `build/task20/doc-sdk`, each module
-  under `<name path>/<version>/module-doc/api/index.html`.
-- `fat-jar`: runnable manifest, explicit local dependencies and automatic
-  runtime, merged file/JPMS service providers, stripped signatures/descriptors.
-  An archive-local discovery graph retains Java/Ceylon identities, aliases,
-  requirements and entry ownership, with no launcher. Plain `java -jar`
-  verifies dependency lookup, function/type metamodel, default modules,
-  arguments/alternate entry, and Java imports by coordinates or JPMS name.
-- `new`: all eight scaffolding classes and four original source templates.
-  **12 source files / nine byte-identical**; update Java interop's SDK version
-  placeholder and remove Ant comments from two empty templates. All four
-  generated projects compile/run; hello-world prints `Hello, World!`, Java
-  interop `Java Interop Test`, simple/module have empty successful runs.
-  Collisions preserve user files. Ant/Eclipse generation is omitted.
-- `bash-completion`: framework-driven tool/option/File/enum suggestions and
-  the shipped Bash adapter, including nested paths/spaces and empty arguments.
-- `version`: descriptor-only show/update/dependent reporting; own imports match
-  names or coordinates. Token rewrites preserve comments, line endings and
-  UTF-16; validate every descriptor first and replace each file atomically.
-  Updated projects compile/run. Legacy confirmation modes remain available.
-- Distribution: nine `lib` JARs, four `templates` and the `contrib` Bash
-  adapter; usage/provenance updated. POSIX execution remains unverified.
+- Public javac `Elements`/`Types` source mirrors feed the legacy model loader,
+  including generics, overloads, nested types, annotations and functional interfaces.
+  Signatures naming Ceylon sources resolve to the checked source declarations;
+  the model session emits no classes and performs no annotation processing.
+- Generated and handwritten Java go through one producing javac invocation per
+  module, in dependency order. Java-only packages, default batches, encoding,
+  original Java error locations and Java debug tables are preserved. Mixed
+  named/default batches publish independent JARs; unnamed inputs stay off a named
+  launch's module path. No new runtime/metadata namespace or correctness-dependent
+  ClassFile step was added.
+- Eleven API behavior tests cover both directions, body/typed mutual cycles,
+  generic/overloaded/nested/varargs APIs, lambdas, default-package/class-directory
+  output, named/default module batches and Java diagnostics. The installed mixed-
+  project test covers a typed cycle, Java-only subpackage, UTF-16 and both JVM paths.
+- Original same-stage mixed corpus batches use this path; separate legacy stages
+  remain separate. Recovered cases, all now locked:
+
+| Recovered interop case | Result |
+| --- | --- |
+| `testIopInterdep` | compile pass |
+| `testMixedCompilationInterdependent` | compile pass |
+| `testMixedCompilationJavaNeedsCeylon` | compile pass |
+
+## Task 20: more tools (approved)
+
+`doc`, `fat-jar`, `new`, `bash-completion` and `version` are shipped and tested
+through the distribution. Language API docs: **202 pages**; eight SDK modules:
+**256 pages**; **41,683 local references / zero missing file targets**. All four
+scaffolded projects compile/run. Runnable fat JARs retain module/metamodel and
+Java identities, service providers and arguments. Provenance and usage are kept
+with the implementation. Detailed Task 20 evidence remains in `build/task20`.
 
 ## Task 19: command, embedding and distribution (approved)
 
@@ -178,13 +180,15 @@ Run `:jvm:sdkCollectionSuite --offline`; logs: `jvm/build/sdk-collection-suite`.
 
 ## Open decisions
 
-None. Future plugin/publishing decisions remain in
-[dependencies.md](docs/design/dependencies.md).
+No decision blocks Task 22. The binary namespace decision remains pending under
+[Later phases](docs/design/agent-tasks.md#later-phases); Task 21 adds no new
+binary-visible runtime/metadata names. Future plugin/publishing decisions remain
+in [dependencies.md](docs/design/dependencies.md).
 
 ## Known limitations
 
-- **185** corpus cases remain failing/unsupported; the report retains their
-  original diagnostic/runtime outcomes. First-class generic function/type-
+- **182** corpus cases remain failing/unsupported; their original diagnostic/
+  runtime expectations remain in the manifest. First-class generic function/type-
   constructor extension in the three original checkNotJvm tests remains deferred.
 - SDK build scope is collection, buffer, file, io, math, numeric, interop.java,
   plus ceylon.test for the separate collection test acceptance task. Other SDK
@@ -193,29 +197,21 @@ None. Future plugin/publishing decisions remain in
   module layers and multi-version isolation remain deferred.
 - Installed command execution is verified on Windows/JDK 25; POSIX execution is
   unverified (tar executable permissions checked); Task 22 tracks verification.
-- Mixed Java/Ceylon projects compile Java sources first: Java cannot reference
-  Ceylon source declarations in the
-  same compilation; mutual references fail (legacy supported them). Task 21:
-  expose Java source models through javac public `javax.lang.model` APIs, as for
-  JDK classes, then compile handwritten/generated Java together, as bootstrap does.
 - Avoid installation directory components ending in `!` (JDK JAR URLs).
 
 ## Reports and next checks
 
-Final sequential logs/timings: `build/task20/validation.json` and the six named
-`.log` files. Examples: `examples.json`, `final-examples.json`,
-`fat-java-probe.json`; documentation: `doc-acceptance.json`, `doc-links.json`;
-archive/model proof: `distribution-proof.json`. Earlier checks are retained
-under `pre-java-fix`. Full runner reports remain under
-`jvm/build/{corpus,language-suite,sdk,sdk-collection-suite}` and
-`cli/build/cli-programs`. Builds read neither pinned binaries nor siblings.
+Final sequential logs/timings: `build/task21/final-timings.jsonl` and the seven
+`final-*.log` files. Earlier focused, selected-corpus and stopped experiment logs
+are retained there; the final sequence above supersedes them. Full reports remain
+under `jvm/build/{corpus,language-suite,sdk,sdk-collection-suite}` and
+`cli/build/{cli-programs,test-results/distributionTests}`. Builds read neither
+pinned binaries nor siblings. Next: Task 22 POSIX verification.
 
 ## Recent
 
-- 2026-12-08: Split the full installed distribution/tool matrix into `:cli:distributionTests`; `test` retains one installed hello smoke. Fresh `test --rerun`: 905 tests green, 8m22s versus Task 20's 11m46s (near the ~8-minute target). Required pre-merge commands updated; full distribution rerun accompanies Task 21.
-
+- 2026-12-08: Task 21 complete: public javac source models and joint Java/Ceylon compilation; eleven API tests plus installed UTF-16 typed-cycle coverage; corpus +3/all locked/zero regressions; seven final sequential checks green; next Task 22.
+- 2026-12-08: Split the full installed distribution/tool matrix into `:cli:distributionTests`; `test` retains one installed hello smoke. Fresh `test --rerun`: 905 tests green, 8m22s versus Task 20's 11m46s (near the ~8-minute target). Required pre-merge commands updated; full distribution rerun completed with Task 21.
 - 2026-12-08: Task 20 complete: five tools committed separately, docs/default/file links and Java fat-JAR metamodel/SPI follow-ups fixed; all six final sequential checks green; language + eight SDK API docs generated with zero missing local file targets.
 - 2026-12-07: Runtime reduction approved, no second round; retain model reuse as next option if corpus exceeds roughly 12 minutes. Task 19 corpus took 10m50.740s with unchanged outcomes/settings.
 - 2026-12-07: Task 18 complete: local runtime discovery/embedding, metamodel/JVM language groups, corpus +13/zero regressions, collection 364/364 on both paths.
-- 2026-12-07: Consolidated model/common sources in a separate commit; all 11 reconciliations recorded above, model comparison unchanged, all five checks green.
-- 2026-12-07: Task 17 self-describing modular output approved; Task 15/16 follow-ups complete.

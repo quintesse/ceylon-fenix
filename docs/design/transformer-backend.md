@@ -147,7 +147,11 @@ with stock javac's module path and version support. Ceylon imports become Java
 requires directives using artifact descriptors' real module names; shared and
 optional map to transitive and static. Shared packages are exported and all user
 packages have qualified opens to `ceylon.language` and `org.eclipse.ceylon.model`.
-Same-module Java helper directories are patch inputs. Default source batches
+Handwritten Java sources are exposed through public javac `Elements`/`TypeMirror`
+adapters before Ceylon checking, then compiled alongside the generated Java in
+the module's single javac invocation. Missing javac types that name checked
+Ceylon declarations resolve to the original source models; other errors remain
+errors. Same-module binary Java helper directories remain patch inputs. Default source batches
 remain unnamed; multi-module batches publish individual named JARs alongside
 the classpath aggregate. All three source-built runtime JARs are named modules.
 Compiler loader/common sources now belong to `model`, removing the project split

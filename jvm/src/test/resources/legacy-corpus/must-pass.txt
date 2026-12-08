@@ -1908,3 +1908,8 @@ metamodel/MetamodelTests/testBug6871
 metamodel/MetamodelTests/testBugCL629
 metamodelDefaultModule/MetamodelDefaultModuleTests/testBugCL257
 quoting/QuotingTests/testKeywordInCallable
+
+# Task 21: original mixed Ceylon/Java source batches.
+interop/InteropTests/testIopInterdep
+interop/InteropTests/testMixedCompilationInterdependent
+interop/InteropTests/testMixedCompilationJavaNeedsCeylon

@@ -48,10 +48,15 @@ JARs. Dependencies must already be present, including transitive dependencies.
 Operands select module names, `default`, `*`, or `.ceylon`/`.java` files inside
 the roots. No operands selects all modules. File selection includes the owning
 module/package descriptors; list any other needed source declarations explicitly.
-Named and default modules can be compiled together. Java helper sources compile
-with stock javac before Ceylon and are bundled with their owning module; Java
-sources that depend back on the Ceylon sources in the same invocation are not
-supported by this adapter.
+Named and default modules can be compiled together. Put handwritten `.java`
+files beside the Ceylon sources, with matching package declarations. The
+Ceylon typechecker reads Java source declarations through public javac models;
+generated and handwritten Java then compile together with stock javac, once
+per module in dependency order. Calls in either direction and mutual references
+within a module are supported. Java sources use the same `--encoding` as Ceylon
+and are bundled with their owning module, including Java-only subpackages.
+Java calls use the historical JVM convention (for example, top-level Ceylon
+`answer()` is `answer_.answer()`).
 
 Outputs are flat `com.example.hello.jar` and `default.jar`, with versions in
 metadata. Named JARs contain Maven metadata and a Java module descriptor. A

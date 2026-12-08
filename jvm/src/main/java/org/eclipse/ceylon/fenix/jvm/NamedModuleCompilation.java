@@ -14,10 +14,11 @@ import org.eclipse.ceylon.model.typechecker.model.Module;
 final class NamedModuleCompilation {
     record Output(Map<String, byte[]> flat, Map<String, Map<String, byte[]>> modules, Set<String> suppliedClasses) {}
 
-    static Output compile(Path stage, Map<Path, Module> sources, List<Path> inputs,
+    static Output compile(Path stage, Map<Path, Module> sources, Map<Path, String> sourcePackages, List<Path> inputs,
             PreparedJavaDependencies dependencies, Path runtime, Set<String> references, Set<String> packages,
             DiagnosticCollector<JavaFileObject> diagnostics, Writer writer) throws IOException {
         var pending = new LinkedHashSet<>(sources.values());
+        boolean hasNamedModule = pending.stream().anyMatch(m -> !m.isDefaultModule());
         var completed = new LinkedHashMap<String, Map<String, byte[]>>();
         var staged = new LinkedHashMap<Path, String>();
         var flat = new TreeMap<String, byte[]>();
@@ -34,9 +35,8 @@ final class NamedModuleCompilation {
             var entries = new TreeMap<String, byte[]>();
             var emittedPackages = new TreeSet<String>();
             for (Path source : javaSources) {
-                // Sources are explicit and already parsed/typechecked; this reads only the package header.
-                var matcher = java.util.regex.Pattern.compile("(?m)^package ([^;]+);").matcher(Files.readString(source));
-                if (matcher.find()) emittedPackages.add(matcher.group(1));
+                String pkg = sourcePackages.get(source);
+                if (pkg != null && !pkg.isEmpty()) emittedPackages.add(pkg);
             }
             var cp = new ArrayList<Path>(); var mp = new ArrayList<Path>(); var options = new ArrayList<String>();
             var resolved = new HashMap<String, String>(); resolved.put("ceylon.language", "ceylon.language");
@@ -94,8 +94,11 @@ final class NamedModuleCompilation {
             if (!module.isDefaultModule()) {
                 Path jar = stage.resolve("compiled-" + batch + ".jar");
                 OutputPublication.packageClasses(entries, jar);
-                staged.put(jar, name); completed.put(name, entries);
+                staged.put(jar, name);
             }
+            // A mixed named/default batch must publish a separate default JAR too;
+            // the flat aggregate is only its classpath view, not that artifact.
+            if (!module.isDefaultModule() || hasNamedModule) completed.put(name, entries);
             for (var entry : entries.entrySet()) if (!entry.getKey().equals("module-info.class")) {
                 if (entry.getKey().startsWith("META-INF/services/")) flat.merge(entry.getKey(), entry.getValue(), MetaInfServices::merge);
                 else flat.put(entry.getKey(), entry.getValue());
