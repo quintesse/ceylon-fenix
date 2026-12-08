@@ -63,4 +63,4 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 ## Recent
 
 Logs, timings, source audit and per-case comparison: build/cleanup-followups.
-- 2026-12-08: Restored upstream comments, removed unreachable JDK projection and consolidated language inputs; all sequential checks passed with unchanged compatibility outcomes.
+- 2026-12-08: Refreshed user/developer guides, documented Fenix design differences and planned the JS backend; local links and whitespace checked, existing suite results retained.

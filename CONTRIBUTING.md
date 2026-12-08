@@ -5,6 +5,16 @@ class directories/JARs on modern JVMs. Prioritize a broad subset of real program
 then widen compatibility. [STATUS.md](STATUS.md) records current results;
 [ROADMAP.md](ROADMAP.md) records future direction and pending decisions.
 
+## Guiding principle
+
+Ceylon is maintained by a small group contributing when they can. Prefer
+solutions that keep working without regular upkeep and can be advanced with
+occasional effort: build on standard, widely maintained tools and ecosystems
+(the JDK and `javac`, Maven/Gradle, npm) instead of Ceylon-specific
+infrastructure, and make Ceylon artifacts fit the tooling people already use.
+When weighing options, favor the one that will not need ongoing maintenance.
+[Legacy to Fenix](docs/legacy-to-fenix.md) explains the decisions this has led to.
+
 ## Project decisions
 
 Changes to these decisions require user agreement:

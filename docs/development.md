@@ -1,16 +1,15 @@
 # Development
 
-Use a full JDK 25 with JAVA_HOME/PATH selecting it. Gradle 9.2.1 is pinned,
-including its distribution checksum. No JDK download is configured. Provision
-build dependencies once before offline use. Run from the repository root;
-use ./gradlew on POSIX and .\gradlew.bat in PowerShell.
+Use a full JDK 25 with JAVA_HOME/PATH selecting it. Provision build
+dependencies once before offline use. Run from the repository root (on Windows,
+use `gradlew.bat` in place of `./gradlew`).
 
 ## Build and focused feedback
 
-```powershell
-.\gradlew.bat assemble :cli:distribution :cli:installDist --offline
-.\gradlew.bat :jvm:test --tests '*SomeTest' --offline
-.\gradlew.bat :cli:test --tests '*CompileCommandTest' --offline
+```bash
+./gradlew assemble :cli:distribution :cli:installDist --offline
+./gradlew :jvm:test --tests '*SomeTest' --offline
+./gradlew :cli:test --tests '*CompileCommandTest' --offline
 ```
 
 Assemble builds the language/common/model runtime from sources. Consumers stage
@@ -22,8 +21,8 @@ After grammar/tree-generator changes, demonstrate regenerated outputs and invali
 input rejection. Inputs live in typechecker/src/main/{antlr,tree} and src/treegen.
 For clean regeneration use:
 
-```powershell
-.\gradlew.bat clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
+```bash
+./gradlew clean check :cli:prepareCompiler --offline --no-build-cache --console=plain --max-workers=4
 ```
 
 Staging uses Sync to remove obsolete artifacts. Verify that property after
@@ -34,14 +33,14 @@ installed-command tests exercise relocated archives and fresh homes.
 
 Run these sequentially, recording actual counts/limitations in [STATUS](../STATUS.md):
 
-```powershell
-.\gradlew.bat test --offline
-.\gradlew.bat :jvm:corpus --offline
-.\gradlew.bat :cli:cliPrograms --offline
-.\gradlew.bat :cli:distributionTests --offline
-.\gradlew.bat :jvm:languageSuite --offline
-.\gradlew.bat :jvm:sdkModules --rerun --offline
-.\gradlew.bat :jvm:sdkCollectionSuite --offline
+```bash
+./gradlew test --offline
+./gradlew :jvm:corpus --offline
+./gradlew :cli:cliPrograms --offline
+./gradlew :cli:distributionTests --offline
+./gradlew :jvm:languageSuite --offline
+./gradlew :jvm:sdkModules --rerun --offline
+./gradlew :jvm:sdkCollectionSuite --offline
 ```
 
 Use --rerun to force otherwise up-to-date tests. Normal test includes a small
@@ -63,9 +62,9 @@ offline runs. Runner options and manifest semantics are in the
 The comparison tools live in the JVM test source set and are not shipped.
 Save a before JAR outside the normal output tree, build the after JAR, then:
 
-```powershell
-.\gradlew.bat :jvm:compareAbi '-Pabi.before=build/before.jar' '-Pabi.after=build/after.jar' '-Pabi.output=build/abi' --offline
-.\gradlew.bat :jvm:compareModel '-Pmodel.before=build/before.jar' '-Pmodel.after=build/after.jar' '-Pmodel.output=build/model-abi' --offline
+```bash
+./gradlew :jvm:compareAbi -Pabi.before=build/before.jar -Pabi.after=build/after.jar -Pabi.output=build/abi --offline
+./gradlew :jvm:compareModel -Pmodel.before=build/before.jar -Pmodel.after=build/after.jar -Pmodel.output=build/model-abi --offline
 ```
 
 Both require explicit inputs. Model comparison uses source-built common/model
@@ -85,12 +84,12 @@ selection/output/worker settings are documented in the corpus guide.
 On Windows with WSL, select a Linux distribution containing a full JDK 25 or
 newer, Python 3, Bash, GNU tar and `findmnt`:
 
-```powershell
-.\gradlew.bat :cli:posixDistributionTests '-Pposix.distro=Ubuntu-26.04' --offline
+```bash
+./gradlew :cli:posixDistributionTests -Pposix.distro=Ubuntu-26.04 --offline
 ```
 
 Omit `-Pposix.distro` to use WSL's default distribution. On Linux, run
-`./gradlew :cli:posixDistributionTests --offline` with the same prerequisites.
+the same task without `-Pposix.distro`, with the same prerequisites.
 The task builds the tar and the local SDK dependencies. It skips with a reason
 when Linux/WSL or the required tools are unavailable; command failures after
 the prerequisite check fail the task. It does not install prerequisites.

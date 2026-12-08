@@ -78,10 +78,10 @@ measured compatibility are in [STATUS.md](STATUS.md).
   then a Gradle plugin and a Maven plugin, per [dependency design](docs/design/dependencies.md). Waits for the
   user's decisions on Fenix's coordinates and version and on how many Ceylon
   modules a Gradle project holds.
-- **JavaScript backend (Node)**: port `ceylon-eclipse/compiler-js` and
-  `language/runtime-js`. The JS compiler works from the typechecker AST and
-  never depended on the forked javac. Needs its own design for packaging and
-  loading JS modules without a module repository (npm).
+- **JavaScript backend (Phase 6, next)**: port `ceylon-eclipse/compiler-js` and
+  `language/runtime-js`; Node and browsers from the start, faithful CommonJS/AMD
+  format first, npm packaging. Design, naming rule and plan (J1–J6):
+  [docs/design/js-backend.md](docs/design/js-backend.md).
 - **Installation channels**: e.g. SDKMAN, using `ceylon-eclipse/dist/sdkman.sh`
   as a reference for how Ceylon was published there.
 - **Editor support**: a language server on the typechecker. The formatter

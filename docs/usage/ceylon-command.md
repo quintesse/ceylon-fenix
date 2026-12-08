@@ -3,8 +3,8 @@
 Select a full JDK 25 or newer with `JAVA_HOME` or `PATH`. Build dependencies
 must be provisioned once before an offline distribution build:
 
-```powershell
-.\gradlew.bat :cli:distribution :cli:installDist --offline
+```bash
+./gradlew :cli:distribution :cli:installDist --offline
 ```
 
 Archives are `cli/build/distributions/ceylon-fenix-0.1.0.zip` and `.tar`.
@@ -26,16 +26,14 @@ Avoid installation directory components ending in `!`: the JDK JAR URL loader
 interprets `!/` as an archive boundary. Keep the tree together when relocating
 it. Compilation automatically supplies
 the source-built language, common and model JARs. Running supplies only those
-runtime JARs, plus the paths you give it. The command performs no repository
-lookup or download. `--rep`, `--offline`, distribution bootstrap downloading,
-CMR/JBoss loading and repository `.plugin` files are absent. Build-tool plugins are planned separately. `JAVA_OPTS` configures the tool JVM.
+runtime JARs, plus the paths you give it. `JAVA_OPTS` configures the tool JVM.
 
 ## Compile
 
-```powershell
+```bash
 ceylon compile --source source --out build/modules com.example.hello
 ceylon compile --source source --out build/modules -p lib com.example.app
-ceylon compile --source source --out build/modules -cp 'lib/java-api.jar' com.example.app
+ceylon compile --source source --out build/modules -cp lib/java-api.jar com.example.app
 ```
 
 The default roots/output are `source` and `modules`. Repeat `--source` for
@@ -64,10 +62,10 @@ leave previous outputs intact. Unselected module JARs stay in the output directo
 
 ## Run
 
-```powershell
+```bash
 ceylon run -p build/modules com.example.hello/1.0
-ceylon run -p 'build/modules;lib' --run greet com.example.hello World
-ceylon run --classpath-mode -cp 'build/modules/com.example.hello.jar;lib/api.jar' com.example.hello
+ceylon run -p build/modules:lib --run greet com.example.hello World
+ceylon run --classpath-mode -cp build/modules/com.example.hello.jar:lib/api.jar com.example.hello
 ceylon run -p build/modules default
 ```
 
@@ -86,8 +84,8 @@ is passed to the program. The child JVM inherits input/output/error streams;
 its nonzero exit code is returned by the command. Ordinary Java launches work
 too, without the compiler on the application path:
 
-```powershell
-java -p 'build/modules;ceylon-fenix-0.1.0/lib' -m com.example.hello/com.example.hello.run_
+```bash
+java -p build/modules:ceylon-fenix-0.1.0/lib -m com.example.hello/com.example.hello.run_
 ```
 
 For deployment, select just the three runtime JARs from `lib`, together with
@@ -95,7 +93,7 @@ your application and dependencies. Classpath deployments use the same JARs.
 
 ## Describe and help
 
-```powershell
+```bash
 ceylon describe --source source
 ceylon describe --json source/com/example/hello/module.ceylon
 ceylon help compile
@@ -134,8 +132,7 @@ propagate. Options are invocation-owned; there is no shared semantic model.
 `workingDirectory`, `files`, `sourcePath`, `classPath`, `modulePath`, `encoding`
 and an optional output writer have bean getters/setters. A null runtime directory
 uses the launcher's `ceylon.runtime.lib` or `ceylon.home/lib`. Embedders should
-supply it explicitly. Repository options and repository-based runner APIs were
-removed; only the JVM compiler backend is implemented.
+supply it explicitly. Only the JVM compiler backend is implemented.
 
 `ModuleDescriptors.read(path)` and `scan(paths, charset)` return immutable
 `Description`/`Import` records containing the same data as `describe`. They do
@@ -148,8 +145,7 @@ generated-Java output; see the API notes below.
 See `samples/README.md` in the distribution or
 `examples/samples/README.md` in the source checkout. The four original source
 trees are unchanged. `with-module` requires an explicitly supplied source-built
-`ceylon.collection` JAR. The repository-based plugin sample and Ant builds are
-omitted.
+`ceylon.collection` JAR.
 
 ## API documentation
 
@@ -208,7 +204,6 @@ The four original templates are `hello-world`, `java-interop`, `simple` and
 `--module-name`/`--module-version` (omitted values prompt as before).
 `ceylon new module example.library 1.0` adds a module to the current project.
 Existing source files are preserved; a collision is an error before copying.
-Ant and Eclipse project generation are omitted.
 
 `hello-world` prints `Hello, World!`; `java-interop` prints `Java Interop Test`.
 `simple` and `module` contain empty `run()` functions and run without output.
@@ -230,8 +225,7 @@ This plumbing command suggests visible tool names, long options and local
 File/enum option values. Pass `COMP_CWORD` and every `COMP_WORDS` element,
 including empty strings, after `--`. Suggestions are one per line; a unique
 suggestion gets a trailing space. The Bash adapter preserves spaces and empty
-arguments. Windows distribution tests verify the suggestion engine;
-`:cli:posixDistributionTests` also executes the shipped Bash adapter on Linux.
+arguments.
 
 ## Project module versions
 
@@ -264,7 +258,6 @@ make it a program dependency. Imports match Ceylon names, Maven coordinates or
 actual Java module identities. Named modules see direct imports and dependencies
 re-exported through Ceylon `shared` or Java `requires transitive` edges.
 Supplying a transitive JAR does not itself make its packages visible.
-No parent pom, dependency management or remote metadata is resolved.
 
 Compile a library's module and then its client with the library output on `-p`.
 Supply the same dependencies to `run`. Java clients use the historical surface:
@@ -333,8 +326,6 @@ returns a ParseResult with a recovered AST, diagnostics and successful flag.
 TypecheckResult.analysisCompleted distinguishes incomplete analysis from completed
 analysis with errors; successful additionally requires no errors. Damaged bootstrap
 resources throw BootstrapException. All calls create fresh parser/checker state.
-These APIs perform no repository lookup. Human AST/type reports are debugging
-views, not stable serialization formats.
 
 Source diagnostics carry a file, line and column (one-based UTF-16 positions).
 Compilation errors leave prior installed-command outputs intact. Stack traces
@@ -345,9 +336,8 @@ ensure that every program is supported by JVM generation.
 ## Selected SDK libraries
 
 The source checkout can build collection, buffer, file, io, math, numeric and
-interop.java with `./gradlew :jvm:sdkModules --offline` (`.\gradlew.bat` on Windows).
+interop.java with `./gradlew :jvm:sdkModules --offline`.
 Outputs are `jvm/build/sdk/<module>/<module>.jar`. Supply required JARs and their
 transitive dependencies explicitly to compile/run with `-p` or `-cp`.
-The build reads copied fixtures, not a sibling SDK checkout. Older requested
-versions are not substituted automatically. These are selected module builds;
+Older requested versions are not substituted automatically. These are selected module builds;
 other SDK modules and their prerequisites remain outside the verified scope.
