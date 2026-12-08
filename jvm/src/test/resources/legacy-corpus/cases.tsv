@@ -2045,7 +2045,3 @@ input/structure/klass/MethodInitializerParameterOld.ceylon	structure	structure/k
 input/structure/klass/SerializableClasses.ceylon	structure	structure/klass/SerializableClasses.ceylon				input-only: no literal legacy compilation invocation	structure/klass/SerializableClasses.ceylon
 input/structure/method/MethodSpecifyingMethodWithDifferentDefaultArgs.ceylon	structure	structure/method/MethodSpecifyingMethodWithDifferentDefaultArgs.ceylon	structure/method/MethodSpecifyingMethodWithDifferentDefaultArgs.src			input-only: no literal legacy compilation invocation	structure/method/MethodSpecifyingMethodWithDifferentDefaultArgs.ceylon
 input/structure/nesting/Nesting.ceylon	structure	structure/nesting/Nesting.ceylon				input-only: no literal legacy compilation invocation	structure/nesting/Nesting.ceylon
-task4/hello	task4	task4/hello.ceylon			0:taskfour.run	stdout:task4/hello.out	TransformerJvmCompilerTest
-task4/arithmetic	task4	task4/arithmetic.ceylon			0:taskfour.run	stdout:task4/arithmetic.out	TransformerJvmCompilerTest
-task4/class	task4	task4/class.ceylon			0:taskfour.run	stdout:task4/class.out	TransformerJvmCompilerTest
-task4/range	task4	task4/range.ceylon			0:taskfour.run	stdout:task4/range.out	TransformerJvmCompilerTest

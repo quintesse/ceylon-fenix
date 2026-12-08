@@ -263,7 +263,7 @@ class CeylonJvmCompilerTest {
     }
 
     @Test void helloWorld() throws Exception {
-        run("shared void run() { print(\"Hello, world!\"); }", "Hello, world!\n");
+        runFixture("hello");
     }
 
     @Test void nativeHeaderRunsOnlyTheJvmImplementation() throws Exception {
@@ -285,31 +285,25 @@ class CeylonJvmCompilerTest {
     }
 
     @Test void arithmeticAndTemplate() throws Exception {
-        run("""
-                Integer calculate(Integer a, Integer b) => a * 2 + b;
-                shared void run() {
-                    value result = calculate(6, 3);
-                    print("result = ``result``");
-                }
-                """, "result = 15\n");
+        runFixture("arithmetic");
     }
 
     @Test void classAttributeAndMethod() throws Exception {
-        run("""
-                shared class Greeting(shared String name) {
-                    shared String greeting = "Hello, ``name``!";
-                    shared String message() => greeting;
-                }
-                shared void run() { print(Greeting("Ceylon").message()); }
-                """, "Hello, Ceylon!\n");
+        runFixture("class");
     }
 
     @Test void rangeLoop() throws Exception {
-        run("shared void run() { for (i in 1..3) { print(i); } }", "1\n2\n3\n");
+        runFixture("range");
+    }
+
+    private void runFixture(String name) throws Exception {
+        var root = Path.of("src/test/resources/programs/compiler-basics");
+        run(Files.readString(root.resolve(name + ".ceylon")),
+                Files.readString(root.resolve(name + ".out")).replace("\r\n", "\n"));
     }
 
     private void run(String source, String expected) throws Exception {
-        run(source, expected, "taskfour");
+        run(source, expected, "compilerbasics");
     }
 
     private void run(String source, String expected, String packageName) throws Exception {
@@ -332,15 +326,6 @@ class CeylonJvmCompilerTest {
             assertEquals(expected, text);
         } finally {
             if (process.isAlive()) process.destroyForcibly();
-        }
-        if (!packageName.equals("taskfour")) return;
-        // Retain a reviewable generated source sample under the ignored build directory.
-        var sample = Path.of("build/task4-samples", expected.startsWith("Hello, world") ? "hello" :
-                expected.startsWith("result") ? "arithmetic" : expected.startsWith("Hello") ? "class" : "range");
-        Files.createDirectories(sample);
-        try (var files = Files.walk(output.resolve("src"))) {
-            for (var file : files.filter(Files::isRegularFile).toList())
-                Files.copy(file, sample.resolve(file.getFileName()), StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

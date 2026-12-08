@@ -17,9 +17,9 @@ class ModularOutputTest {
     @TempDir Path temp;
 
     @Test void modulesDescribeThemselvesAndRunWithClasspathAndModulePath() throws Exception {
-        Path apiSource = temp.resolve("Api.java"), probeSource = temp.resolve("Probe.java");
+        Path apiSource = temp.resolve("Api.java"), probeSource = temp.resolve("RegistrationObserver.java");
         Files.writeString(apiSource, "package fixture; public class Api { public static long answer() { return 2; } }");
-        try (var input = getClass().getResourceAsStream("/module-output/Probe.java")) { Files.copy(input, probeSource); }
+        try (var input = getClass().getResourceAsStream("/module-output/RegistrationObserver.java")) { Files.copy(input, probeSource); }
         Path helpers = Files.createDirectory(temp.resolve("helpers"));
         var diagnostics = new DiagnosticCollector<JavaFileObject>();
         assertTrue(IsolatedJavac.compile(List.of(apiSource, probeSource), helpers, RuntimeTestInputs.classPath(List.of()),
@@ -73,8 +73,8 @@ class ModularOutputTest {
         String joined = String.join(File.pathSeparator, paths.stream().map(Path::toString).toList());
         for (boolean modular : List.of(false, true)) {
             run(modular ? List.of("-p", joined, "-m", "sample.app/sample.app.run_") : List.of("-cp", joined, "sample.app.run_"), "42\n");
-            var args = new ArrayList<>(modular ? List.of("-p", joined, "--add-modules", "ALL-MODULE-PATH", "-m", "fixture.api/fixture.Probe")
-                    : List.of("-cp", joined, "fixture.Probe"));
+            var args = new ArrayList<>(modular ? List.of("-p", joined, "--add-modules", "ALL-MODULE-PATH", "-m", "fixture.api/fixture.RegistrationObserver")
+                    : List.of("-cp", joined, "fixture.RegistrationObserver"));
             paths.forEach(p -> args.add(p.toString()));
             run(args, "metamodel ok\n");
         }

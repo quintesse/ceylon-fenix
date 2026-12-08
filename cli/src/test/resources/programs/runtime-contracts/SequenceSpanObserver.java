@@ -77,14 +77,14 @@ final class SequenceSpanObserver {
     }
 
     private static void verifyDefault(Path runtime, Path observer, TypeDescriptor type) throws Exception {
-        var witness = new ArraySequence<>(type, new Array<>(type, items(ONE, null, THREE, FOUR, FIVE)));
-        CategoryObserver.origin(witness.getClass(), runtime);
-        empty(witness.span(Integer.instance(9), Integer.instance(10)));
-        copied(runtime, witness.span(Integer.instance(4), Integer.instance(7)), type, FIVE);
-        var reverse = witness.span(Integer.instance(8), Integer.instance(-3));
+        var protocolvalues = new ArraySequence<>(type, new Array<>(type, items(ONE, null, THREE, FOUR, FIVE)));
+        CategoryObserver.origin(protocolvalues.getClass(), runtime);
+        empty(protocolvalues.span(Integer.instance(9), Integer.instance(10)));
+        copied(runtime, protocolvalues.span(Integer.instance(4), Integer.instance(7)), type, FIVE);
+        var reverse = protocolvalues.span(Integer.instance(8), Integer.instance(-3));
         verifyResult(reverse, type, FIVE, FOUR, THREE, null, ONE);
-        copied(runtime, witness.span(Integer.instance(1), Integer.instance(3)), type, null, THREE, FOUR);
-        copied(runtime, witness.span(Integer.instance(3), Integer.instance(1)), type, FOUR, THREE, null);
+        copied(runtime, protocolvalues.span(Integer.instance(1), Integer.instance(3)), type, null, THREE, FOUR);
+        copied(runtime, protocolvalues.span(Integer.instance(3), Integer.instance(1)), type, FOUR, THREE, null);
     }
 
     private static ArraySequence<Integer> copied(Path runtime, Sequential<?> result, TypeDescriptor type, Integer... expected)

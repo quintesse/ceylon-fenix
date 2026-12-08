@@ -11,7 +11,7 @@ Run the complete measurement independently of the normal suite:
 
 The task compiles through `CeylonJvmCompiler` and stock JDK 25 javac.
 It never reads the reference checkout. The usual `test` task runs `smoke.txt`
-(20 cases across folders and the four Task 4 programs) and the runner's own
+(20 cases across folders) and the runner's own
 checks. `:jvm:corpus` runs everything and fails on any `must-pass.txt` regression.
 Other corpus failures are measurements, not build failures.
 
@@ -21,21 +21,17 @@ Options (quote dotted Gradle properties in PowerShell):
 | --- | --- | --- |
 | `corpus.workers` | 8, bounded by available processors | Concurrent compiler worker JVMs |
 | `corpus.timeoutSeconds` | 30 | Hard limit for a complete case, including startup and all stages/runs |
-| `corpus.folder` | all | Select comma-separated top-level folders, including `task4` |
-| `corpus.limit` | all | First N selected cases, for cost probes |
+| `corpus.folder` | all | Select comma-separated top-level folders |
+| `corpus.limit` | all | First N selected cases, for focused runs |
 | `corpus.selection` | all | Path to a newline-separated list of case IDs for focused checks |
 | `corpus.output` | `build/corpus` | Report/artifact directory, relative to `jvm` |
 | `corpus.profile` | false | Record per-case compiler phase JFR and bootstrap milliseconds |
 | `corpus.reportOnly` | false | Regenerate reports for the last selection from saved results, preserving measured runtime |
 
-Before the full measurement, four Task 4 cases in one worker took 9.120 s;
-case durations summed to 8.820 s, including 5.804 s (66%) in language
-bootstrap. The runner therefore uses parallel JVMs. Each compilation owns a
-fresh checked language graph and ASTs; transformer passes mutate models, so no
-checked graph is shared between cases. In a 48-case expression profile, bootstrap
-took 77.998 of 105.147 aggregate seconds (74%). Boxing preparation mutates
-language declarations, so graph reuse would need a separate isolation solution.
-A worker is recycled after 64 cases; smoke tests also reuse a worker process.
+Each compilation owns a fresh checked language graph and ASTs; preparation
+mutates models, so no checked graph is shared between cases. Full corpus workers
+recycle after 512 cases; the normal smoke uses 64. Worker JVM settings and phase
+profiling are configurable through the Gradle task.
 The parent enforces the deadline by killing the worker and its descendants.
 Workers catch `Throwable` (including stack overflows and javac exceptions);
 process death or timeout produces a result and the next case starts a new worker.
@@ -60,7 +56,7 @@ may remain and are not included in the aggregate counts.
 
 | Column | Meaning |
 | --- | --- |
-| `id` | Stable legacy class/method identity, or an `input/` compile probe |
+| `id` | Stable legacy class/method identity, or an `input/` compile check |
 | `folder` | Summary grouping |
 | `stages` | Ordered compilation batches (`|` separates stages; commas separate files compiled together) |
 | `references` | Legacy `.src` paths for each stage; some ignored legacy cases have no reference file |
@@ -104,13 +100,12 @@ For source comparisons, passing means the emitted Java compiles, without an
 exact textual comparison or an invented entry function. Run cases follow
 `CompilerTests.run`: invoke a top-level function or construct a class in a fresh
 JVM with assertions enabled. Success means all legacy Ceylon assertions return
-normally, or the native helper's expected JVM exception is observed. Task 4
-also checks exact stdout. Error cases pass only when compilation fails and the
+normally, or the native helper's expected JVM exception is observed. Error cases pass only when compilation fails and the
 frontend error lines match the expected multiset; a codegen exception cannot
 satisfy that expectation. Counts of compiled cases exclude expected-error passes.
 `Ran` includes completed runtime processes that exit unsuccessfully.
 
-There are 2,050 measured cases, including 101 supplemental `input/` compile
+There are 2,046 measured cases, including 101 supplemental `input/` compile
 probes for copied sources without a literal legacy compilation invocation.
 Those probes measure compilation only. Disabled legacy comparisons are included
 and marked. Warning-only legacy checks currently measure compilation. Legacy
@@ -127,7 +122,7 @@ are available. SDK versions are exact, with no substitution for older imports.
 
 Imported inputs are byte-identical to legacy revision
 `060c4faecbcf0f334565832354683b4bb1d31e2c`: 2,164 Ceylon inputs, 1,600
-reference sources and 116 Java fixtures. Task 9 also copies four unchanged Java-8
+reference sources and 116 Java fixtures. There are also four unchanged Java-8
 support sources from the same revision for the separate `com.ceylon.java8/1`
 prerequisite. Exclusions are the repository,
 packaging, compatibility and debugger/fork folders `cmr`, `cargeneration`,

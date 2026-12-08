@@ -177,7 +177,7 @@ class LegacyCorpusRunnerTest {
     }
 
     @Test void timeoutAndAbruptWorkerDeathDoNotLoseFollowingCase() throws Exception {
-        var good = LegacyCorpusRunner.cases().stream().filter(c -> c.id().equals("task4/hello")).findFirst().orElseThrow();
+        var good = LegacyCorpusRunner.cases().stream().filter(c -> c.id().equals("misc/MiscTests/testHelloWorld")).findFirst().orElseThrow();
         for (String mode : List.of("hang", "crash")) {
             Path root = temp.resolve(mode);
             try (var worker = new LegacyCorpusRunner.Worker(0, false, root, 15) {

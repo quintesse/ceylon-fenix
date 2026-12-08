@@ -1,6 +1,6 @@
-import witness.Counter;
-import witness.Ledger;
-import witness.Toggle;
+import protocolvalues.Counter;
+import protocolvalues.Ledger;
+import protocolvalues.Toggle;
 import ceylon.language.Invertible;
 import ceylon.language.Invertible$impl;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;

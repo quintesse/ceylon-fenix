@@ -97,7 +97,7 @@ public final class ObserveCallableContracts {
         catch (IllegalStateException actual) { expect(actual == fault && seen.size() == 4, seen); }
         var producer = new Producer();
         expect(origin(Producer.class).equals(Path.of(args[2]).toRealPath()), Producer.class);
-        var input = witness;
+        var input = protocolvalues;
         var sequence = new Singleton<>(textType, input);
         expect(!sequence.getEmpty() && sequence.getFirst() == input, sequence);
         var mapped = sequence.map(nullableText, producer.capture(witness));

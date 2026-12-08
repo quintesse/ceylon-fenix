@@ -627,7 +627,7 @@ class CompileCommandTest {
 
     private void assertUpstreamFormatterLibrary(Path language, Path common, Path model, String classPath) throws Exception {
         var sources = Files.createDirectories(dir.resolve("formatter-sources/consumer"));
-        var resource = "/programs/language-slice/float-singleton/consumer/FormatterInputs.ceylon";
+        var resource = "/programs/runtime-contracts/float-singleton/consumer/FormatterInputs.ceylon";
         try (var input = getClass().getResourceAsStream(resource)) {
             Files.copy(Objects.requireNonNull(input), sources.resolve("FormatterInputs.ceylon"));
         }
@@ -912,7 +912,7 @@ class CompileCommandTest {
     }
 
     private String boxedScalarOracle() throws IOException {
-        try (var input = getClass().getResourceAsStream("/programs/language-slice/boxed.out")) {
+        try (var input = getClass().getResourceAsStream("/programs/runtime-contracts/boxed.out")) {
             return new String(input.readAllBytes(), UTF_8);
         }
     }
@@ -922,7 +922,7 @@ class CompileCommandTest {
     }
 
     @Test void transportsFloatThroughIndependentlyCompiledSingletonConsumers() throws Exception {
-        acceptance("float-replay");
+        acceptance("float-java-interop");
     }
 
     private void verifyStringBuilderRefusal(Path runtime, String root) throws Exception {
@@ -970,11 +970,11 @@ class CompileCommandTest {
     }
 
     @Test void transportsByteThroughIndependentlyCompiledSingletonConsumers() throws Exception {
-        acceptance("byte-replay-scalar", "byte-replay");
+        acceptance("byte-scalar", "byte-java-interop");
     }
 
     private void verifyNumberProtocolRefusals(Path runtime, Path library, String root, String source) throws Exception {
-        var wrong = root + "/witness/Wrong.ceylon";
+        var wrong = root + "/protocolvalues/Wrong.ceylon";
         Files.writeString(dir.resolve(wrong), """
                 shared abstract class WrongSelf() satisfies Number<Step> {}
                 shared class Wrong() {
@@ -1020,8 +1020,8 @@ class CompileCommandTest {
         var signature = java.lang.classfile.Attributes.signature();
         var selfSlot = "(Lceylon/language/Numeric;)Lceylon/language/Exponentiable;";
         var compareSlot = "(Lceylon/language/Comparable;)Lceylon/language/Comparison;";
-        try (var witness = new JarFile(library.toFile())) {
-            var step = jarBytes(witness, "witness/Step.class");
+        try (var protocolvalues = new JarFile(library.toFile())) {
+            var step = jarBytes(protocolvalues, "protocolvalues/Step.class");
             var model = ClassFile.of().parse(step);
             assertEquals("Ljava/lang/Object;Lceylon/language/Number<Lwitness/Step;>;"
                     + "Lceylon/language/Exponentiable<Lwitness/Step;Lwitness/Count;>;",
@@ -1036,13 +1036,13 @@ class CompileCommandTest {
             assertEquals(selfSlot, bridge.methodType().stringValue());
             var instructions = bridge.code().orElseThrow().elementStream().toList();
             assertTrue(instructions.stream().anyMatch(element -> element instanceof TypeCheckInstruction cast
-                    && cast.opcode() == Opcode.CHECKCAST && cast.type().asInternalName().equals("witness/Count")));
+                    && cast.opcode() == Opcode.CHECKCAST && cast.type().asInternalName().equals("protocolvalues/Count")));
             assertTrue(instructions.stream().anyMatch(element -> element instanceof InvokeInstruction call
-                    && memberKey(call).equals("witness/Step.power(Lwitness/Count;)Lwitness/Step;")));
-            assertEquals(Set.of("witness/Step.class", "witness/Count.class"), jarClassDigests(library).keySet());
-            var declarations = jarText(witness, "META-INF/ceylon-fenix/declarations.tsv");
-            assertTrue(declarations.contains("satisfies\twitness.Step\tNumber<witness.Step>"));
-            assertTrue(declarations.contains("satisfies\twitness.Step\tExponentiable<witness.Step,witness.Count>"));
+                    && memberKey(call).equals("protocolvalues/Step.power(Lwitness/Count;)Lwitness/Step;")));
+            assertEquals(Set.of("protocolvalues/Step.class", "protocolvalues/Count.class"), jarClassDigests(library).keySet());
+            var declarations = jarText(protocolvalues, "META-INF/ceylon-fenix/declarations.tsv");
+            assertTrue(declarations.contains("satisfies\tprotocolvalues.Step\tNumber<protocolvalues.Step>"));
+            assertTrue(declarations.contains("satisfies\tprotocolvalues.Step\tExponentiable<protocolvalues.Step,protocolvalues.Count>"));
 
         }
     }
@@ -1057,7 +1057,7 @@ class CompileCommandTest {
         try (var archive = new JarFile(library.toFile())) {
             for (var name : archive.stream().filter(entry -> entry.getName().endsWith(".class")).map(JarEntry::getName).toList()) {
                 var target = destination.resolve(name);
-                assertFalse(Files.exists(target), "replay class collision: " + name);
+                assertFalse(Files.exists(target), "interop class collision: " + name);
                 Files.createDirectories(target.getParent());
                 try (var input = archive.getInputStream(archive.getJarEntry(name))) {
                     Files.copy(input, target);
@@ -1068,13 +1068,13 @@ class CompileCommandTest {
 
     private static void copyReplayClass(Path source, Path destination, String name) throws IOException {
         var target = destination.resolve(name);
-        assertFalse(Files.exists(target), "replay class collision: " + name);
+        assertFalse(Files.exists(target), "interop class collision: " + name);
         Files.createDirectories(target.getParent());
         Files.copy(source.resolve(name), target);
     }
 
     private Run verifiedFloatReplay(Path application, Path runtime) throws Exception {
-        return process("java", List.of("-Dfenix.replay.application=" + application, "-Dfenix.replay.runtime=" + runtime,
+        return process("java", List.of("-Dfenix.numericInterop.application=" + application, "-Dfenix.numericInterop.runtime=" + runtime,
                 "-Xverify:all", "-cp",
                 application + File.pathSeparator + upstreamRuntimeClassPath(runtime), "run_"));
     }
@@ -1107,7 +1107,7 @@ class CompileCommandTest {
                 .map(InvokeInstruction.class::cast).toList();
         assertEquals(2, replayCalls.size());
         assertEquals("org/eclipse/ceylon/fenix/generated/Program", replayCalls.getFirst().owner().asInternalName());
-        assertEquals("replay/FloatWitness.observe()V", memberKey(replayCalls.getLast()));
+        assertEquals("numericinterop/FloatInteropObserver.observe()V", memberKey(replayCalls.getLast()));
         var numeric = replayCalls.getFirst().name().stringValue();
         var entryCalls = methodInstructions(program, numeric).stream().filter(InvokeInstruction.class::isInstance)
                 .map(InvokeInstruction.class::cast).toList();
@@ -1910,11 +1910,11 @@ class CompileCommandTest {
     }
 
     @Test void resourceWitnessRunsInClassesAndJarsWithVerifiedOwners() throws Exception {
-        acceptance("r3-resource-exit");
+        acceptance("resource-exit");
     }
 
     @Test void linkedJvmLeavesCallVerifiedRuntimeOwnersFromCeylonAndJava() throws Exception {
-        String root = "/programs/language-slice/";
+        String root = "/programs/runtime-contracts/";
         try (var source = getClass().getResourceAsStream(root + "jvm-leaves.ceylon")) {
             fixture(new String(source.readAllBytes(), StandardCharsets.UTF_8));
         }
@@ -1965,7 +1965,7 @@ class CompileCommandTest {
         stageUpstreamRuntime(jar);
 
         var source = dir.resolve("ContextualObserver.java");
-        try (var fixture = getClass().getResourceAsStream("/programs/language-slice/ContextualObserver.java")) {
+        try (var fixture = getClass().getResourceAsStream("/programs/runtime-contracts/ContextualObserver.java")) {
             Files.copy(Objects.requireNonNull(fixture), source);
         }
         var empty = Files.createDirectory(dir.resolve("empty"));
@@ -1988,7 +1988,7 @@ class CompileCommandTest {
                 "NativeHelpersObserver.java", "GenericInterfacesObserver.java", "NativeMetadataObserver.java",
                 "AnnotationProtocolsObserver.java");
         for (var source : sources)
-            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/serialization/" + source)) {
+            try (var fixture = getClass().getResourceAsStream("/programs/runtime-contracts/serialization/" + source)) {
                 Files.copy(Objects.requireNonNull(fixture), dir.resolve(source));
             }
         Files.createDirectory(dir.resolve("empty"));
@@ -2108,7 +2108,7 @@ class CompileCommandTest {
         var source = root + "/combined.ceylon";
         var oracle = root + "/combined.out";
         for (var name : List.of(source, oracle)) {
-            try (var fixture = getClass().getResourceAsStream("/programs/language-slice/" + name)) {
+            try (var fixture = getClass().getResourceAsStream("/programs/runtime-contracts/" + name)) {
                 Files.copy(fixture, dir.resolve(name));
             }
         }

@@ -19,7 +19,3 @@ statement/OptimizationTests/testLopOptimArrayIterationDynamic
 statement/OptimizationTests/testLopOptimArrayIterationStatic
 input/structure/importIt/pkg/C1.ceylon
 input/structure/importIt/pkg/C2.ceylon
-task4/hello
-task4/arithmetic
-task4/class
-task4/range

@@ -4,7 +4,7 @@ import java.nio.file.Path;
 import org.eclipse.ceylon.compiler.java.runtime.model.TypeDescriptor;
 import java.util.ArrayList;
 import java.util.List;
-import witness.Bit;
+import protocolvalues.Bit;
 
 public final class BinaryObserver {
     public static void main(String[] args) throws Exception {

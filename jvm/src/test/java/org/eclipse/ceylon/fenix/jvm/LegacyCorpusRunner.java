@@ -310,7 +310,6 @@ public final class LegacyCorpusRunner {
         return new Result(c.id, c.folder, compiled, ran, passed, cause, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start), bootstrap, detail);
     }
     static String packageName(Case c, String name) {
-        if (c.folder.equals("task4")) return "taskfour";
         return PREFIX + name.substring(0, name.lastIndexOf('/')).replace('/', '.');
     }
     static String noteValue(String notes, String key) {

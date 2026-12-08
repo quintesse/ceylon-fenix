@@ -7,20 +7,20 @@ import org.eclipse.ceylon.model.cmr.ArtifactResult;
 import org.eclipse.ceylon.compiler.java.runtime.metamodel.Metamodel;
 import org.eclipse.ceylon.compiler.java.runtime.metamodel.AnnotationBearing;
 
-/** Explicit registration adapter for Task 17 tests; automatic discovery is Task 18. */
-public class Probe {
+/** Explicit registration adapter for module metadata and reflective access tests. */
+public class RegistrationObserver {
     public static void main(String[] args) throws Exception {
         String[] names = {"sample.app", "sample.lib", "fixture:api", "ceylon.language", "org.eclipse.ceylon.common", "org.eclipse.ceylon.model"};
         for (int i = names.length - 1; i >= 0; i--) {
             String name = names[i], version = i >= 3 ? "1.3.4-SNAPSHOT" : "1";
             File file = new File(args[i]);
-            ArtifactResult artifact = (ArtifactResult) Proxy.newProxyInstance(Probe.class.getClassLoader(), new Class<?>[]{ArtifactResult.class}, (proxy, method, values) -> switch(method.getName()) {
+            ArtifactResult artifact = (ArtifactResult) Proxy.newProxyInstance(RegistrationObserver.class.getClassLoader(), new Class<?>[]{ArtifactResult.class}, (proxy, method, values) -> switch(method.getName()) {
                 case "name" -> name; case "version" -> version; case "artifact" -> file;
                 case "dependencies", "getExclusions" -> List.of(); case "optional", "exported" -> false;
                 case "type", "moduleScope", "visibilityType" -> method.getReturnType().getEnumConstants()[0];
                 case "hashCode" -> System.identityHashCode(proxy); case "equals" -> proxy == values[0]; default -> null;
             });
-            Metamodel.loadModule(name, version, artifact, Probe.class.getClassLoader());
+            Metamodel.loadModule(name, version, artifact, RegistrationObserver.class.getClassLoader());
         }
         var module = Metamodel.findLoadedModule("sample.app", "1");
         var pkg = module.findPackage("sample.app");

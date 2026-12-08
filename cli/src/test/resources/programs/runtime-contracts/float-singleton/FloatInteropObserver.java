@@ -1,4 +1,4 @@
-package replay;
+package numericinterop;
 
 import ceylon.language.Exponentiable;
 import ceylon.language.Finished;
@@ -16,8 +16,8 @@ import java.util.List;
 import producer.Producer;
 import producer.Values;
 
-public final class FloatWitness {
-    private FloatWitness() {}
+public final class FloatInteropObserver {
+    private FloatInteropObserver() {}
 
     public static void observe() {
         var source = new Producer();
@@ -44,12 +44,12 @@ public final class FloatWitness {
 
     private static void verifyOwners(List<Class<?>> traversalClasses, List<Class<?>> runtimeObjects) {
         try {
-            var application = FloatWitness.class.getClassLoader();
+            var application = FloatInteropObserver.class.getClassLoader();
             var runtime = Float.class.getClassLoader();
-            var program = Class.forName(System.getProperty("fenix.replay.main"), false, application);
-            var applicationPath = Path.of(System.getProperty("fenix.replay.application")).toRealPath();
-            var runtimePath = Path.of(System.getProperty("fenix.replay.runtime")).toRealPath();
-            for (var type : List.of(program, FloatWitness.class, Producer.class, Values.class, Consumer.class))
+            var program = Class.forName(System.getProperty("fenix.numericInterop.main"), false, application);
+            var applicationPath = Path.of(System.getProperty("fenix.numericInterop.application")).toRealPath();
+            var runtimePath = Path.of(System.getProperty("fenix.numericInterop.runtime")).toRealPath();
+            for (var type : List.of(program, FloatInteropObserver.class, Producer.class, Values.class, Consumer.class))
                 requireOwner(type, application, applicationPath);
             for (var type : traversalClasses) requireOwner(type, application, applicationPath);
             for (var type : List.of(Float.class, Number.class, Exponentiable.class, Iterable.class,

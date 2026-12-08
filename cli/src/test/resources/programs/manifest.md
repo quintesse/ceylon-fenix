@@ -22,8 +22,8 @@ Output checks are exact, sorted lines, or sorted first three lines followed by
 an exact tail (`head3`).
 
 Prerequisites are ordered `lib@root@files` or `java@files` jobs separated by
-semicolons. Java jobs use the pinned runtime and preceding artifacts. Arguments
-can refer to `$runtime`, `$common`, `$model` or `$artifact0`, etc. Replay fixtures
+semicolons. Java jobs use the source-built runtime and preceding artifacts. Arguments
+can refer to `$runtime`, `$common`, `$model` or `$artifact0`, etc. Numeric interop fixtures
 copy their own prerequisites into application output for defining-loader checks;
 other dependencies stay external. Executable manifests use explicit local
 Class-Path URIs and package every generated class.
@@ -34,5 +34,5 @@ input diagnostics, distribution isolation, annotation-processor isolation and
 negative runtime checks remain in the ordinary test suite.
 
 For a focused run, use for example
-`-PcliPrograms.selection=float-replay,library-base-iterators` (quote the whole
+`-PcliPrograms.selection=float-java-interop,library-base-iterators` (quote the whole
 property argument in PowerShell).

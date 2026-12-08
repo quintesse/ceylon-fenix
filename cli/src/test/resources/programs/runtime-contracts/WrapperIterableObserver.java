@@ -220,7 +220,7 @@ final class WrapperIterableObserver {
     private static void expectGuard(Guarded action) throws Exception {
         try {
             action.run();
-            throw new AssertionError("native wrapper witness must throw");
+            throw new AssertionError("native wrapper protocolvalues must throw");
         } catch (java.lang.reflect.InvocationTargetException refused) {
             check(refused.getCause() instanceof RuntimeException
                     && "Internal error: should never be called".equals(refused.getCause().getMessage()), "original wrapper guard");

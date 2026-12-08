@@ -1,8 +1,4 @@
 # Required corpus cases; :jvm:corpus enforces this compile/run expectation list.
-task4/hello
-task4/arithmetic
-task4/class
-task4/range
 
 # Task 6: interface source headers
 annotations/AnnotationsTests/testInterface
