@@ -29,6 +29,20 @@ Staging uses Sync to remove obsolete artifacts. Verify that property after
 changing distribution wiring. Compiler and frontend behavior tests use APIs;
 installed-command tests exercise relocated archives and fresh homes.
 
+## Language specification
+
+```bash
+./gradlew specification checkSpecification
+```
+
+This renders the original language specification to `build/specification/index.html`
+with local styling, license and provenance notices. The first run resolves pinned
+DocBook xslTNG tools from Maven Central; subsequent runs support `--offline`.
+The task does not build the compiler or runtime. Sources, maintenance instructions
+and output checks are described in [Specification](specification/README.md).
+For changes confined to specification sources or publishing, use these focused
+checks; the compiler/runtime suites below are unnecessary.
+
 ## Pre-merge checks
 
 Run these sequentially, recording actual counts/limitations in [STATUS](../STATUS.md):

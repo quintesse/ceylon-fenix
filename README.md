@@ -62,6 +62,7 @@ includes sample projects; see the [user guide](docs/usage/ceylon-command.md).
 | --- | --- |
 | Install, compile, run, Java interop and embedding APIs | [User guide](docs/usage/ceylon-command.md) |
 | Build, tests and checks | [Development](docs/development.md) |
+| Original language specification and HTML build | [Specification](docs/specification/README.md) |
 | Project decisions, source preservation, licensing and test rules | [Contributing](CONTRIBUTING.md) |
 | Current capabilities, measured results and limitations | [Status](STATUS.md) |
 | Future direction and pending decisions | [Roadmap](ROADMAP.md) |

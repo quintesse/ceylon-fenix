@@ -1,0 +1,116 @@
+// Documentation tools are isolated from compiler/runtime and distribution inputs.
+configurations {
+    specificationTools { canBeConsumed = false; canBeResolved = true }
+}
+dependencies { specificationTools 'org.docbook:docbook-xslTNG:2.8.5' }
+
+def specSources = layout.projectDirectory.dir('docs/specification')
+def specOutput = layout.buildDirectory.dir('specification')
+
+tasks.register('specification', JavaExec) {
+    group = 'documentation'
+    description = 'Render the original Ceylon language specification as local HTML5.'
+    classpath = configurations.specificationTools
+    mainClass = 'org.docbook.xsltng.Main'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    inputs.dir(specSources)
+    inputs.file(layout.projectDirectory.file('licenses/typechecker-LICENSE'))
+    outputs.dir(specOutput)
+    // XML/catalog and stylesheet dependencies resolve locally, including offline runs.
+    systemProperty 'javax.xml.accessExternalDTD', 'file,jar'
+    systemProperty 'javax.xml.accessExternalStylesheet', 'file,jar'
+    // The book includes whole chapters as entities; JDK 25 defaults allow only 100 KB.
+    systemProperty 'jdk.xml.totalEntitySizeLimit', '10000000'
+    systemProperty 'jdk.xml.maxGeneralEntitySizeLimit', '2000000'
+    doFirst {
+        def output = specOutput.get().asFile
+        delete output
+        output.mkdirs()
+        args = ["-s:${specSources.file('en/master.xml').asFile.absolutePath}",
+                "-catalog:${specSources.file('catalog.xml').asFile.absolutePath}",
+                "-xsl:${specSources.file('specification.xsl').asFile.absolutePath}",
+                "-o:${new File(output, 'index.html').absolutePath}"]
+    }
+    doLast {
+        copy {
+            from specSources.file('specification.css'), specSources.file('NOTICE')
+            from(layout.projectDirectory.file('licenses/typechecker-LICENSE')) { rename { 'LICENSE' } }
+            into specOutput
+        }
+    }
+}
+
+tasks.register('checkSpecification') {
+    group = 'verification'
+    description = 'Check specification chapters, cross-references, code examples and local resources.'
+    dependsOn 'specification'
+    doLast {
+        def output = specOutput.get().asFile
+        def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        factory.namespaceAware = true
+        factory.setFeature('http://apache.org/xml/features/nonvalidating/load-external-dtd', false)
+        def doc = factory.newDocumentBuilder().parse(new File(output, 'index.html'))
+        // Compare rendered coverage with the actual XML, excluding XML comments.
+        factory.setFeature('http://apache.org/xml/features/nonvalidating/load-external-dtd', true)
+        factory.setAttribute('jdk.xml.totalEntitySizeLimit', '10000000')
+        factory.setAttribute('jdk.xml.maxGeneralEntitySizeLimit', '2000000')
+        factory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, 'file')
+        def sourceParser = factory.newDocumentBuilder()
+        sourceParser.entityResolver = { publicId, systemId ->
+            if (publicId == '-//OASIS//DTD DocBook XML V4.3CR3//EN')
+                return new org.xml.sax.InputSource(specSources.file('entities.dtd').asFile.toURI().toString())
+            return null
+        } as org.xml.sax.EntityResolver
+        def source = sourceParser.parse(specSources.file('en/master.xml').asFile)
+        def examples = ['programlisting', 'synopsis', 'screen'].collectMany { name ->
+            source.getElementsByTagName(name).collect { it.textContent.trim() }
+        }
+        def elements = doc.getElementsByTagName('*')
+        def ids = [] as Set
+        def links = []
+        def resources = []
+        def renderedExamples = []
+        elements.each { element ->
+            if (element.hasAttribute('id') && !ids.add(element.getAttribute('id')))
+                throw new GradleException("Duplicate specification anchor: ${element.getAttribute('id')}")
+            if (element.localName == 'a' && element.hasAttribute('href')) links.add(element.getAttribute('href'))
+            if (element.localName == 'pre') renderedExamples.add(element.textContent.trim())
+            if ((element.localName == 'link' && element.getAttribute('rel') == 'stylesheet')
+                    || element.localName in ['script', 'img']) {
+                def attribute = element.localName == 'link' ? 'href' : 'src'
+                if (element.hasAttribute(attribute)) resources.add(element.getAttribute(attribute))
+            }
+        }
+        ['introduction', 'lexical', 'typesystem', 'declarations', 'statementblocks',
+         'expressions', 'annotations', 'execution', 'modules'].each { chapter ->
+            if (!ids.contains(chapter)) throw new GradleException("Missing specification chapter: ${chapter}")
+        }
+        links.findAll { it.startsWith('#') }.each { link ->
+            if (!ids.contains(link.substring(1))) throw new GradleException("Broken specification reference: ${link}")
+        }
+        resources.each { resource ->
+            def local = new File(output, resource).toPath().normalize()
+            if (resource.contains(':') || resource.startsWith('/') || resource.startsWith('\\')
+                    || !local.startsWith(output.toPath()) || !java.nio.file.Files.isRegularFile(local))
+                throw new GradleException("Specification resource must exist locally: ${resource}")
+        }
+        source.getElementsByTagName('*').each { element ->
+            if (element.hasAttribute('id') && !ids.contains(element.getAttribute('id')))
+                throw new GradleException("Missing source anchor: ${element.getAttribute('id')}")
+            if (element.hasAttribute('linkend') && !ids.contains(element.getAttribute('linkend')))
+                throw new GradleException("Unresolved source cross-reference: ${element.getAttribute('linkend')}")
+        }
+        examples.each { example ->
+            if (!renderedExamples.remove(example)) throw new GradleException("Missing or altered specification example: ${example.take(100)}")
+        }
+        if (!renderedExamples.empty) throw new GradleException('Unexpected specification example blocks')
+        int tables = source.getElementsByTagName('table').length
+        if (doc.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'table').length != tables)
+            throw new GradleException('Missing specification tables')
+        if (!doc.documentElement.textContent.contains('Gavin King')) throw new GradleException('Missing original author')
+        ['LICENSE', 'NOTICE'].each { name ->
+            if (!new File(output, name).isFile()) throw new GradleException("Missing specification notice: ${name}")
+        }
+        logger.lifecycle("Specification: nine chapters, ${ids.size()} anchors, ${examples.size()} examples, ${tables} tables; local resources and references checked.")
+    }
+}

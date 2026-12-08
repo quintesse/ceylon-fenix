@@ -1,0 +1,18 @@
+The Ceylon Language specification (release 1.3)
+Author credited in the original document: Gavin King
+Source: Eclipse Ceylon, typechecker/en/master.xml and typechecker/en/modules/*.xml
+Revision: 060c4faecbcf0f334565832354683b4bb1d31e2c
+License: Apache License, Version 2.0 (the original typechecker/LICENSE).
+
+The ten XML source files are preserved byte-for-byte, including original
+authorship and comments. The Fenix catalog, entity subset, stylesheet, CSS and
+Gradle integration are new Apache-2.0 publishing code. A publication notice is
+added during rendering; the imported source text is unchanged.
+
+HTML is generated with DocBook xslTNG 2.8.5 by Norm Tovey-Walsh and contributors
+(Apache-2.0), resolved as a build dependency from Maven Central. Its bundled
+stylesheets are used without modification; generated pages use Fenix CSS.
+
+The legacy typechecker/en/styles, typechecker/support, publishing JARs and Ant
+publishing targets are not included. Historical specification statements about
+platforms, repositories and tools do not imply that Fenix implements them.

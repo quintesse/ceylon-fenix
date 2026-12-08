@@ -121,6 +121,14 @@ See the [dependency design](design/dependencies.md).
 - Distributions are plain zip/tar archives containing the command, the runtime
   libraries, samples and documentation.
 
+## Language specification publishing
+
+The original DocBook specification sources are preserved unchanged under
+`docs/specification/en`, with their Apache-2.0 license and attribution. A Gradle
+`specification` task uses pinned, Maven-resolved DocBook xslTNG to generate HTML5.
+The old Ant publishing targets, bundled publishing JARs, DocBook DTD/XSL trees
+and presentation assets are omitted. See [Specification](specification/README.md).
+
 ## Legacy components not carried over
 
 | Legacy component | Fenix |

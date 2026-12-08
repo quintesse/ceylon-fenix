@@ -4,8 +4,8 @@ Updated: 2026-12-08 · Branch: main
 
 ## Current goal
 
-Approved cleanup follow-ups complete. Maintain this compatibility baseline;
-future work comes from prompts or [ROADMAP.md](ROADMAP.md). Rollback tag: pre-cleanup.
+Original specification sources restored with modern Gradle HTML publishing.
+Maintain the compiler compatibility baseline; future work comes from [ROADMAP.md](ROADMAP.md).
 
 ## Current state
 
@@ -13,18 +13,17 @@ Ceylon compiles through the ported legacy transformers, readable Java and stock
 in-process javac on JDK 25. Language/common/model are source-built.
 The language Gradle subproject owns the original Ceylon/native inputs; bootstrap
 and test resources are packaged from it. All 394 canonical inputs and 209 shipped
-bootstrap resources retain their previous bytes. Shared CLI Bootstrap/jQuery
-assets also have one input copy; remaining identical fixtures/templates are distinct cases.
-The unused JdkModelProjection and its three tests are removed; JDK declarations
-use the full model loader. Original upstream milestone comments are restored.
+bootstrap resources retain their previous bytes. JDK declarations use the full model loader.
 The command ships compile/run/describe, doc, fat-jar, new, bash-completion and version.
 Mixed Java/Ceylon cycles, explicit local dependencies, Maven/JPMS metadata and
 local metamodel graphs work. Comparison tools and fixture adapters remain test-only.
+Ten unchanged specification XML sources live in docs/specification; Gradle
+specification/checkSpecification publish and check local HTML, examples and notices.
 
 ## Numbers
 
-Final checks ran sequentially, offline, on Windows/Temurin 25.0.4.1;
-POSIX verification used Ubuntu 26.04/OpenJDK 25 on WSL ext4. Command walls are rounded.
+Compiler baseline below predates the specification work: Windows/Temurin 25.0.4.1;
+POSIX used Ubuntu 26.04/OpenJDK 25 on WSL ext4. Command walls are rounded.
 
 | Check | Result | Command wall |
 | --- | --- | --- |
@@ -40,10 +39,11 @@ POSIX verification used Ubuntu 26.04/OpenJDK 25 on WSL ext4. Command walls are r
 Normal tests: 181 frontend / 545 JVM / 182 CLI; the only count change is the three
 retired projection tests. All 2,046 corpus compile/run/pass/first-cause outcomes
 match the saved baseline: 1,834 compiled / 232 ran / 182 remaining failures.
-The first test run found eight supplemental bootstrap resources missing from the
-new export (200 versus 208 sources); packaging was corrected, expectations retained,
-and all three test tasks reran successfully. Test and corpus exceeded ten minutes;
-corpus runner time was 10m40.363s. Staging removed an obsolete JAR as required.
+Specification checks: nine chapters, 311 anchors, 691 examples and 12 tables;
+malformed XML/broken references rejected, offline rebuild and source hashes checked.
+Compiler test tasks were up to date; an unnecessary corpus run was canceled,
+and remaining compiler/runtime suites were not run for this documentation change.
+Visual preview was blocked by the browser local-file policy.
 
 ## Known limitations
 
@@ -62,5 +62,5 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 
 ## Recent
 
-Logs, timings, source audit and per-case comparison: build/cleanup-followups.
-- 2026-12-08: Refreshed user/developer guides, documented Fenix design differences and planned the JS backend; local links and whitespace checked, existing suite results retained.
+Compiler baseline logs: build/cleanup-followups; publishing: build/specification-investigation.
+- 2026-12-08: Imported the unchanged Apache-2.0 specification and added Gradle HTML publishing, focused validation and CI artifacts; compiler baseline retained.

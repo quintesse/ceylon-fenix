@@ -1,3 +1,7 @@
+plugins { id 'jvm-toolchains' }
+
+apply from: 'gradle/specification.gradle'
+
 allprojects {
     group = 'org.eclipse.ceylon.fenix'
     version = '0.1.0'

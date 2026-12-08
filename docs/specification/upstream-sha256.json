@@ -1,0 +1,12 @@
+{
+  "en/master.xml": "3e62bfe1bd4c9d1977dd3d99025fbc3dbd030cc762bf9bd5abcbac8db8ac83ec",
+  "en/modules/annotations.xml": "d17a647c989eba7580f247852e3ef2602f6017862cebc3517157a03d14aba228",
+  "en/modules/declarations.xml": "747cbfbeac9fbc5996ec26252fa8bf77ef5a22b892a942a591c9b150aeb2d106",
+  "en/modules/execution.xml": "bcfd5e6a280f55dd52777cba21ecf9c07c793e223152147fac3bfcd4212a1676",
+  "en/modules/expressions.xml": "601a425329c274fcf63df16e8255263fbbac336bdd64a667dd0e852d8a8bd27a",
+  "en/modules/introduction.xml": "37a8a9a3c2017a2fab52c863d1fc731f129b60f19d72a317b75e7f7ac740dd5e",
+  "en/modules/lexical.xml": "807c2000b7fbf7aa5b97d67238cf6f42b33c6a00d743f38a2b4f70b0fe3ce2db",
+  "en/modules/modules.xml": "27105d865dd8ed7252ebe1a256fe80774cea6d2dd08c76b44a07cee09df32e33",
+  "en/modules/statementblocks.xml": "8fe24b1aa98d1907d49ade8b9a8ffb91acc07806a6db418176b8b94b2c53fa6d",
+  "en/modules/typesystem.xml": "5ab244ca7f1aab35741a47b0360c2a39b5d8417fa543daf0f0c3db3d71d02970"
+}

@@ -1,0 +1,4 @@
+<!-- Fenix: the only non-XML character entity used by the original specification.
+     This is an entity subset for nonvalidating publication, not a DocBook schema.
+     Chapter entities and operator entities remain in the unchanged master.xml. -->
+<!ENTITY mdash "&#x2014;">
