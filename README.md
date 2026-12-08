@@ -1,5 +1,7 @@
 # Ceylon Fenix
 
+[![CI](https://github.com/quintesse/ceylon-fenix/actions/workflows/ci.yml/badge.svg)](https://github.com/quintesse/ceylon-fenix/actions/workflows/ci.yml)
+
 Ceylon Fenix is a revival and modernization of the Ceylon programming language.
 It preserves Ceylon's language semantics and reuses its proven compiler code on
 a modern toolchain: Ceylon source is translated to readable Java and compiled
@@ -48,7 +50,9 @@ ceylon help compile
 Dependencies are passed with `--classpath`/`-cp` or `--module-path`/`-p`; the
 language runtime is included automatically.
 
-The zip and tar archives are in `cli/build/distributions`. Unpack either, keep
+Prebuilt archives are attached to the
+[GitHub releases](https://github.com/quintesse/ceylon-fenix/releases). Locally
+built zip and tar archives are in `cli/build/distributions`. Unpack either, keep
 `bin` and `lib` together, and add `bin` to your `PATH`. The distribution
 includes sample projects; see the [user guide](docs/usage/ceylon-command.md).
 

@@ -106,3 +106,31 @@ Per-command output, exit codes and timings are saved in
 `cli/build/distribution-posix-tests/results.json`; the log names the retained
 Linux workspace. Delete old run directories there when no longer needed.
 
+## Continuous integration and releases
+
+GitHub Actions run on every push and pull request
+(`.github/workflows/ci.yml`), as parallel jobs on GitHub-hosted runners with
+Temurin JDK 25:
+
+- `test` on Linux and Windows;
+- `corpus` (`:jvm:corpus`; the summary is kept as a workflow artifact);
+- `cli`: `:cli:cliPrograms` on Linux and `:cli:distributionTests` on Linux and
+  Windows;
+- `language-and-sdk`: `:jvm:languageSuite`, `:jvm:sdkModules`,
+  `:jvm:sdkCollectionSuite`;
+- `posix-distribution`: `:cli:posixDistributionTests` natively on Linux. The job
+  fails if the task skipped itself because of missing prerequisites.
+
+Reports of failing jobs are attached to the workflow run as artifacts.
+
+To release (`.github/workflows/release.yml`):
+
+1. Set `version` in the root `build.gradle` (for example `0.1.0`, or
+   `0.1.0-rc1` for a trial release) and commit it.
+2. Tag the commit `v<version>` (for example `v0.1.0`) and push the tag.
+
+The workflow checks that the tag equals `v<version>`, runs the full CI, builds
+`ceylon-fenix-<version>.zip` and `.tar` with SHA-256 checksums, and creates a
+GitHub release with them. Versions starting with `0.` or containing `-` are
+marked as pre-releases. It can also be started manually from the Actions tab
+by selecting the tag in "Use workflow from".

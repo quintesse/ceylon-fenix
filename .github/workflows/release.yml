@@ -1,0 +1,104 @@
+name: Release
+
+# Push a tag vX.Y.Z (equal to the version in build.gradle) to release.
+# The workflow can also be started manually from the Actions tab: choose the
+# tag in "Use workflow from".
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        name: Check that the tag matches the project version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then
+            echo "::error::Run the release workflow on a tag (vX.Y.Z), not on ${GITHUB_REF}"
+            exit 1
+          fi
+          version=$(sed -nE "s/^[[:space:]]*version[[:space:]]*=[[:space:]]*'([^']+)'.*/\1/p" build.gradle | head -n1)
+          if [ -z "$version" ]; then
+            echo "::error::Could not read the project version from build.gradle"
+            exit 1
+          fi
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match project version ${version} (expected v${version})"
+            exit 1
+          fi
+          case "$version" in
+            0.*|*-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
+
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :cli:distribution --console=plain
+      - name: Checksums
+        working-directory: cli/build/distributions
+        run: |
+          for f in ceylon-fenix-*.zip ceylon-fenix-*.tar; do
+            sha256sum "$f" > "$f.sha256"
+          done
+          ls -l
+      - name: Release notes
+        env:
+          ROADMAP_URL: ${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/ROADMAP.md
+        run: |
+          cat > release-notes.md <<NOTES
+          This is an early, experimental release of Ceylon Fenix.
+
+          The binary format and package namespace of compiled code are not final
+          (see [ROADMAP.md](${ROADMAP_URL})). Modules compiled with this release may need
+          to be recompiled with later releases.
+
+          Unpack the archive, add its \`bin\` directory to your \`PATH\`, and see
+          \`doc/ceylon-command.md\` in the archive for usage. Requires JDK 25 or newer.
+          NOTES
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Ceylon Fenix ${VERSION}" \
+            --notes-file release-notes.md \
+            --generate-notes \
+            "${flags[@]}" \
+            cli/build/distributions/ceylon-fenix-${VERSION}.zip \
+            cli/build/distributions/ceylon-fenix-${VERSION}.zip.sha256 \
+            cli/build/distributions/ceylon-fenix-${VERSION}.tar \
+            cli/build/distributions/ceylon-fenix-${VERSION}.tar.sha256
