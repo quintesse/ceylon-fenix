@@ -6,11 +6,18 @@ provenance and individual native edits are in [IMPORTS.md](../../IMPORTS.md).
 
 ## Inputs and build
 
-:jvm:languageJar checks all 230 original Ceylon files under jvm/src/language/src.
+:jvm:languageJar checks all 230 original Ceylon files under language/src.
 The original 25 native swaps select 205 Ceylon files for emission. The 163 native
-Java inputs under jvm/src/language/runtime include eight tracked primitive-array
+Java inputs under language/runtime include eight tracked primitive-array
 wrappers; no external template generation is needed. The swap manifest lives
 with the language sources.
+
+The language Gradle subproject owns these inputs. It exports the 200-file
+bootstrap selection from bootstrap-sources.txt plus eight supplemental sources
+to typechecker resources, keeping all 209 historical resource paths and bytes.
+Its test export supplies the same canonical Ceylon/native inputs to frontend,
+JVM and CLI tests; native hashes include the approved Float.min adaptation. No checked-in bootstrap or
+test copies remain. The compiler stays in :jvm to avoid a dependency cycle.
 
 Bootstrap binds the full checked language module, including impl/serialization,
 and all selected native Java packages. Native models come from public javac

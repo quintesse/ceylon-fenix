@@ -10,7 +10,9 @@ then widen compatibility. [STATUS.md](STATUS.md) records current results;
 Changes to these decisions require user agreement:
 
 - JDK 25 minimum; standalone Gradle with pinned wrapper 9.2.1; subprojects model,
-  typechecker, jvm and cli. Add a subproject only for a clear responsibility.
+  typechecker, language, jvm and cli. The language project owns original language
+  source/native inputs and exports bootstrap/test resources; the JVM project
+  compiles the runtime. Add a subproject only for a clear responsibility.
 - No forked javac, CMR, JBoss Modules, .car output or remote module lookup.
   Dependencies are explicit local classpath/module-path inputs.
 - Emit Java source and compile it in-process with stock javac.

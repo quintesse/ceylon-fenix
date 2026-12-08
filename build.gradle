@@ -3,7 +3,7 @@ allprojects {
     version = '0.1.0'
     repositories { mavenCentral() }
 }
-subprojects {
+configure(subprojects.findAll { it.name != 'language' }) {
     apply plugin: 'java-library'
     java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
     tasks.withType(JavaCompile).configureEach {

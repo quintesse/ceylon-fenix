@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LanguageBootstrapSourcesTest {
     @Test void checksTheCompleteOriginalLanguageWithoutBinaryLanguageOwners() throws Exception {
-        Path root = Path.of("src/language");
+        Path root = Path.of("../language");
         var sources = new ArrayList<SourceUnit>();
         try (var walk = Files.walk(root.resolve("src"))) {
             for (var file : walk.filter(p -> p.toString().endsWith(".ceylon")).sorted().toList()) {

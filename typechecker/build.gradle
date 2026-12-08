@@ -54,3 +54,22 @@ def ast = tasks.register('generateAst', JavaExec) {
 }
 sourceSets.main.java.srcDirs(parser, ast)
 
+
+configurations {
+    languageBootstrapSources { canBeConsumed = false; canBeResolved = true }
+    languageTestSources { canBeConsumed = false; canBeResolved = true }
+}
+dependencies {
+    languageBootstrapSources project(path: ':language', configuration: 'bootstrapSources')
+    languageTestSources project(path: ':language', configuration: 'testSources')
+}
+tasks.named('processResources') {
+    from(configurations.languageBootstrapSources) {
+        into 'org/eclipse/ceylon/fenix/bootstrap'
+    }
+}
+tasks.named('processTestResources') {
+    from(configurations.languageTestSources) {
+        into 'org/eclipse/ceylon/fenix/pinned-language'
+    }
+}

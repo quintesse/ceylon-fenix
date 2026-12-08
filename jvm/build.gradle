@@ -1,3 +1,6 @@
+configurations { languageTestSources { canBeConsumed = false; canBeResolved = true } }
+dependencies { languageTestSources project(path: ':language', configuration: 'testSources') }
+
 dependencies { api project(':typechecker') }
 
 configurations { languageSuiteInputs { canBeConsumed = false } }
@@ -32,7 +35,9 @@ tasks.register('languageJar', JavaExec) {
     group = 'build'
     description = 'Build ceylon.language from the copied original Ceylon and native Java sources.'
     dependsOn classes, ':model:runtimeSupport'
-    inputs.dir('src/language')
+    inputs.dir(project(':language').layout.projectDirectory.dir('src'))
+    inputs.dir(project(':language').layout.projectDirectory.dir('runtime'))
+    inputs.file(project(':language').layout.projectDirectory.file('native-swaps.txt'))
     inputs.files(sourceSets.main.runtimeClasspath)
     inputs.files(project(':model').layout.buildDirectory.dir('runtime/lib'))
     outputs.dir(layout.buildDirectory.dir('language'))
@@ -41,7 +46,7 @@ tasks.register('languageJar', JavaExec) {
     maxHeapSize = '2g'
     doFirst {
         def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile.absolutePath
-        args = [file('src/language').absolutePath, layout.buildDirectory.dir('language').get().asFile.absolutePath, support]
+        args = [project(':language').projectDir.absolutePath, layout.buildDirectory.dir('language').get().asFile.absolutePath, support]
     }
 }
 
@@ -155,7 +160,7 @@ tasks.named('test') {
 
 // The checked source graph test uses the same pinned export as the frontend and CLI.
 tasks.named('processTestResources') {
-    from(rootProject.file('typechecker/src/test/resources/org/eclipse/ceylon/fenix/pinned-language')) {
+    from(configurations.languageTestSources) {
         into 'org/eclipse/ceylon/fenix/pinned-language'
     }
 }

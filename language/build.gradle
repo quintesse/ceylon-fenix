@@ -1,0 +1,31 @@
+plugins { id 'base' }
+
+// Original language inputs are data for the checker and JVM bootstrap, not a
+// separately javac-compilable source set. Keep both consumers on the same bytes.
+configurations {
+    bootstrapSources { canBeConsumed = true; canBeResolved = false }
+    testSources { canBeConsumed = true; canBeResolved = false }
+}
+
+def bootstrap = tasks.register('bootstrapResources', Sync) {
+    def selection = providers.fileContents(layout.projectDirectory.file('bootstrap-sources.txt')).asText
+    inputs.file('bootstrap-sources.txt')
+    into layout.buildDirectory.dir('bootstrap')
+    from('src') {
+        include selection.get().readLines()
+        // These historical resources supplement the 200 checked bootstrap units.
+        include '**/package.ceylon', 'ceylon/language/module.ceylon', 'ceylon/language/impl/bases.ceylon'
+    }
+    from('bootstrap-sources.txt') { rename { 'sources.txt' } }
+}
+
+def fixtures = tasks.register('testResources', Sync) {
+    into layout.buildDirectory.dir('test-resources')
+    from('src') { into 'language/src' }
+    from('runtime') { into 'language/runtime' }
+}
+
+artifacts {
+    bootstrapSources(layout.buildDirectory.dir('bootstrap')) { builtBy bootstrap }
+    testSources(layout.buildDirectory.dir('test-resources')) { builtBy fixtures }
+}

@@ -1,3 +1,4 @@
 rootProject.name = 'ceylon-fenix'
 include 'model', 'typechecker', 'cli'
 include 'jvm'
+include 'language'

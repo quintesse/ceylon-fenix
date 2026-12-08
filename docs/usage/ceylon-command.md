@@ -171,8 +171,8 @@ without network probing. Use `--ignore-missing-doc`, `--ignore-missing-throws`
 and `--ignore-broken-link` to suppress the corresponding documentation warnings.
 Local `--link` directories and file URIs support paths containing spaces.
 `--encoding` defaults to UTF-8. For the language module's original source tree,
-add `--bootstrap-ceylon --java-source jvm/src/language/runtime` and use
-`--source jvm/src/language/src`. This supplies the same native implementation
+add `--bootstrap-ceylon --java-source language/runtime` and use
+`--source language/src`. This supplies the same native implementation
 models used by the language build; it does not compile or alter those sources.
 
 ## Executable fat JARs
