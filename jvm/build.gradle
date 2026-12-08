@@ -17,16 +17,12 @@ tasks.register('provisionLanguageSuiteInputs') {
 }
 tasks.register('languageSuite', JavaExec) {
     group = 'verification'
-    description = 'Run copied language tests on the Fenix-built runtime; optional pinned comparison.'
+    description = 'Run copied language tests on the source-built runtime.'
     dependsOn testClasses, 'provisionLanguageSuiteInputs'
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.LanguageSuite'
     maxHeapSize = '256m'
     systemProperty 'fenix.languageSuite.javaInputs', layout.buildDirectory.file('language-suite/java-inputs.txt').get().asFile.absolutePath
-    if (providers.gradleProperty('languageSuite.baselineSupport').isPresent())
-        systemProperty 'fenix.languageSuite.baselineSupport', rootProject.file(providers.gradleProperty('languageSuite.baselineSupport').get()).absolutePath
-    if (providers.gradleProperty('languageSuite.baseline').isPresent())
-        systemProperty 'fenix.languageSuite.baseline', rootProject.file(providers.gradleProperty('languageSuite.baseline').get()).absolutePath
     if (providers.gradleProperty('languageSuite.groups').isPresent())
         systemProperty 'fenix.languageSuite.groups', providers.gradleProperty('languageSuite.groups').get()
 }
@@ -52,8 +48,8 @@ tasks.register('languageJar', JavaExec) {
 tasks.register('compareAbi', JavaExec) {
     group = 'verification'
     description = 'Compare explicit JAR ABI inventories with the JDK 25 ClassFile API.'
-    dependsOn classes, ':model:runtimeSupport'
-    classpath = sourceSets.main.runtimeClasspath
+    dependsOn testClasses, ':model:runtimeSupport'
+    classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbi'
     doFirst {
         if (!providers.gradleProperty('abi.before').isPresent() || !providers.gradleProperty('abi.after').isPresent())
@@ -67,8 +63,8 @@ tasks.register('compareAbi', JavaExec) {
 tasks.register('compareModel', JavaExec) {
     group = 'verification'
     description = 'Compare Ceylon declarations loaded from two explicit language JARs.'
-    dependsOn classes, ':model:runtimeSupport'
-    classpath = sourceSets.main.runtimeClasspath
+    dependsOn testClasses, ':model:runtimeSupport'
+    classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
     maxHeapSize = '2g'
     doFirst {
@@ -85,9 +81,9 @@ tasks.register('compareModel', JavaExec) {
 
 tasks.register('modelMemberMetadata', JavaExec) {
     group = 'verification'
-    description = 'Export a native member TypeInfo payload from an explicit pinned Ceylon model.'
-    dependsOn classes, ':model:runtimeSupport'
-    classpath = sourceSets.main.runtimeClasspath
+    description = 'Export a native member TypeInfo payload from an explicit Ceylon language JAR.'
+    dependsOn testClasses, ':model:runtimeSupport'
+    classpath = sourceSets.test.runtimeClasspath
     mainClass = 'org.eclipse.ceylon.fenix.jvm.ModelAbi'
     maxHeapSize = '2g'
     doFirst {
@@ -97,22 +93,6 @@ tasks.register('modelMemberMetadata', JavaExec) {
                 new File(support, 'org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar').absolutePath,
                 providers.gradleProperty('model.owner').get(), providers.gradleProperty('model.member').get(),
                 rootProject.file(providers.gradleProperty('model.output').get()).absolutePath]
-    }
-}
-
-tasks.register('auditLanguageAbi', JavaExec) {
-    group = 'verification'
-    description = 'Classify language ABI differences with bytecode evidence and regenerate the erasure inventory.'
-    dependsOn classes, ':model:runtimeSupport'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'org.eclipse.ceylon.fenix.jvm.JarAbiAudit'
-    doFirst {
-        def support = project(':model').layout.buildDirectory.dir('runtime/lib').get().asFile
-        if (!providers.gradleProperty('abi.before').isPresent()) throw new GradleException('Supply -Pabi.before=<comparison baseline jar>.')
-        args = [rootProject.file(providers.gradleProperty('abi.before').get()).absolutePath,
-                layout.buildDirectory.file('language/ceylon.language-1.3.4-SNAPSHOT.jar').get().asFile.absolutePath,
-                file('src/language/java-erasure-sites.tsv').absolutePath,
-                rootProject.file(providers.gradleProperty('abi.output').getOrElse('build/task13/abi-audit')).absolutePath]
     }
 }
 
@@ -224,7 +204,7 @@ tasks.register('compareCorpus', JavaExec) {
 }
 
 // These SDK sources are copied fixtures, not reads from a sibling checkout.
-def sdkOutputName = providers.gradleProperty('languageComparison.jar').isPresent() ? 'sdk-comparison' : 'sdk'
+def sdkOutputName = 'sdk'
 tasks.register('sdkModules', JavaExec) {
     group = 'verification'
     description = 'Compile the selected SDK 1.3.4 modules into explicit local library JARs.'
@@ -242,23 +222,6 @@ tasks.register('sdkModules', JavaExec) {
             layout.buildDirectory.file("${sdkOutputName}/${name}/${name}.jar").get().asFile
         }
     })
-}
-
-// Invocation-only optional runtime comparison.
-tasks.withType(JavaExec).configureEach {
-    if (name in ['sdkModules', 'corpus'] && providers.gradleProperty('languageComparison.jar').isPresent()) {
-        def candidate = rootProject.file(providers.gradleProperty('languageComparison.jar').get())
-        inputs.file(candidate)
-        doFirst {
-            systemProperty 'fenix.language.runtime', candidate.absolutePath
-            systemProperty 'fenix.language.comparison.sha256', java.security.MessageDigest.getInstance('SHA-256').digest(candidate.bytes).encodeHex().toString()
-            if (name == 'sdkModules') systemProperty 'fenix.sdk.output', layout.buildDirectory.dir('sdk-comparison').get().asFile.absolutePath
-            if (name == 'corpus') {
-                systemProperty 'fenix.corpus.output', layout.buildDirectory.dir('corpus-comparison').get().asFile.absolutePath
-                systemProperty 'fenix.corpus.sdkInputs', layout.buildDirectory.file('sdk-comparison/inputs.tsv').get().asFile.absolutePath
-            }
-        }
-    }
 }
 
 // Stage one explicit runtime directory for consumers and their isolated workers.

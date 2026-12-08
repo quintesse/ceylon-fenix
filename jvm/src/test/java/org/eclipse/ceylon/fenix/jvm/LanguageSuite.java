@@ -11,16 +11,13 @@ import org.eclipse.ceylon.compiler.typechecker.semantic.SourceUnit;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs;
 import org.eclipse.ceylon.fenix.interop.JavaDependencyInputs.ModuleIdentity;
 
-/** Original language tests, separately compiled and run against each explicit runtime. */
+/** Original language tests compiled and run against the source-built runtime. */
 public final class LanguageSuite {
     static final Path INPUT=Path.of("src/test/resources/language-suite").toAbsolutePath();
     static final Path OUTPUT=Path.of("build/language-suite").toAbsolutePath();
     static final List<String> GROUPS=List.of("default","javaa","metamodel","annotations","jvm","resmod","serialization","junit");
     static List<Path> support() {
-        String baseline = System.getProperty("fenix.languageSuite.baselineSupport");
-        if (baseline == null) return RuntimeTestInputs.classPath(List.of()).subList(1,3);
-        return List.of(Path.of(baseline, "org.eclipse.ceylon.common-1.3.4-SNAPSHOT.jar"),
-                Path.of(baseline, "org.eclipse.ceylon.model-1.3.4-SNAPSHOT.jar"));
+        return RuntimeTestInputs.classPath(List.of()).subList(1,3);
     }
     static List<Path> javaInputs() throws Exception {
         return Files.readAllLines(Path.of(System.getProperty("fenix.languageSuite.javaInputs"))).stream().map(Path::of).toList();
@@ -111,8 +108,6 @@ public final class LanguageSuite {
                 Files.move(packaged,application,StandardCopyOption.REPLACE_EXISTING);
                 runInputs.add(application);runInputs.add(helpers);
                 if(group.equals("javaa"))runInputs.addAll(javaInputs());
-                if (variant.equals("pinned")) command.addAll(List.of("-Dfenix.suite.pinned=true",
-                        "-Dfenix.suite.language="+language,"-Dfenix.suite.application="+application,"-Dfenix.suite.group="+group));
                 entries.add(group.equals("default")?"runAndAssert":group.equals("javaa")?"javaa.run":group+".runAndAssert");
             }
             runInputs.addAll(runtime(language));command.addAll(List.of("-cp",cp(runInputs),LanguageSuiteInvocation.class.getName()));command.addAll(entries);
@@ -142,10 +137,8 @@ public final class LanguageSuite {
                 throw new IOException("Modified original language test: "+fields[0]);
         }
         Files.createDirectories(OUTPUT);var rows=new ArrayList<String>();rows.add("runtime\tgroup\tstatus\tassertions\tfailures\tJUnit-tests\tmilliseconds");
-        var differences=new ArrayList<String>();var baseline=new HashMap<String,String>();
-        var outcomeDifferences=new ArrayList<String>();var baselineOutcomes=new HashMap<String,String>();
-        for(String variant:System.getProperty("fenix.languageSuite.baseline") == null ? List.of("fenix") : List.of("pinned","fenix")) {
-            Path language=variant.equals("pinned")?Path.of(System.getProperty("fenix.languageSuite.baseline")):RuntimeTestInputs.language();
+        for(String variant:List.of("fenix")) {
+            Path language=RuntimeTestInputs.language();
             Files.writeString(OUTPUT.resolve(variant+"-input.txt"),language+"\nsha256="+LanguageRuntime.digest(Files.readAllBytes(language))+"\n");
             for(String group:groups) {
                 var root=OUTPUT.resolve(variant).resolve(group).normalize();
@@ -155,30 +148,16 @@ public final class LanguageSuite {
                 var command=new ArrayList<>(List.of(Path.of(System.getProperty("java.home"),"bin/java").toString(),"-Xmx2g",
                         "-Dfenix.languageSuite.javaInputs="+System.getProperty("fenix.languageSuite.javaInputs"),"-cp",System.getProperty("java.class.path"),
                         LanguageSuite.class.getName(),"--worker",variant,group,language.toString()));
-                if (variant.equals("pinned") && System.getProperty("fenix.languageSuite.baselineSupport") != null)
-                    command.add(1, "-Dfenix.languageSuite.baselineSupport=" + System.getProperty("fenix.languageSuite.baselineSupport"));
                 var process=new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(root.resolve("compile.log").toFile()).start();
                 if(!process.waitFor(300,TimeUnit.SECONDS)) process.destroyForcibly().waitFor();
                 var result=new Properties();Path file=root.resolve("result.properties");if(Files.exists(file))try(var in=Files.newInputStream(file)){result.load(in);}
                 String outcome=String.join("\t",group,result.getProperty("status","worker-error"),result.getProperty("assertions","not-run"),
                         result.getProperty("failures","not-run"),result.getProperty("tests","-"));
                 rows.add(variant+"\t"+outcome+"\t"+result.getProperty("milliseconds","-"));System.out.println(variant+" "+outcome);
-                if(variant.equals("pinned"))baselineOutcomes.put(group,outcome);
-                else if(baselineOutcomes.containsKey(group)&&!Objects.equals(baselineOutcomes.get(group),outcome))outcomeDifferences.add(baselineOutcomes.get(group)+"\t"+outcome);
-                String detail=outcome+"\n";
-                for(String log:List.of("diagnostics.txt","failure.txt","javac.txt","run.log"))if(Files.exists(root.resolve(log)))
-                    detail+=log+"\n"+Files.readString(root.resolve(log)).replace(OUTPUT.resolve(variant).toString(),"<runtime-output>")
-                            .replaceAll("\\.fenix-transformer-[0-9]+",".fenix-transformer-ID")+"\n";
-                if(variant.equals("pinned"))baseline.put(group,detail);else if(baseline.containsKey(group)&&!Objects.equals(baseline.get(group),detail)) {
-                    differences.add(group+"\tpinned/"+group+"\tfenix/"+group);Files.writeString(OUTPUT.resolve(group+"-difference.txt"),"PINNED\n"+baseline.get(group)+"\nFENIX\n"+detail);
-                } else Files.deleteIfExists(OUTPUT.resolve(group+"-difference.txt"));
                 Files.write(OUTPUT.resolve("results.tsv"),rows);
             }
         }
-        Files.write(OUTPUT.resolve("differences.tsv"),differences);
-        Files.write(OUTPUT.resolve("outcome-differences.tsv"),outcomeDifferences);
-        Files.writeString(OUTPUT.resolve("summary.txt"),"Language suite groups: "+groups.size()+" per runtime; differing outcomes: "+outcomeDifferences.size()+"; differing diagnostics/traces: "+differences.size()+"\n");
-        System.out.println("Differing groups: "+differences.size());
+        Files.writeString(OUTPUT.resolve("summary.txt"), "Language suite groups: " + groups.size() + " on source-built runtime\n");
         var failed = new ArrayList<String>();
         for (String line : rows.subList(1, rows.size())) {
             String[] fields = line.split("\t", -1);
