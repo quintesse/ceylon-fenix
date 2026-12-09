@@ -95,6 +95,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Configure native UTF-8 Java arguments
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/Enable-WindowsUtf8.ps1
       - uses: gradle/actions/setup-gradle@v4
       - name: Language specification
         run: ./gradlew checkSpecification --console=plain
@@ -122,6 +126,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Configure native UTF-8 Java arguments
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/Enable-WindowsUtf8.ps1
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew test --console=plain
       - if: failure()
@@ -170,6 +178,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Configure native UTF-8 Java arguments
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/scripts/Enable-WindowsUtf8.ps1
       - uses: gradle/actions/setup-gradle@v4
       - name: CLI acceptance programs
         if: runner.os == 'Linux'

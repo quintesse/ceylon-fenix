@@ -18,6 +18,10 @@ cli/build/install/ceylon-fenix/bin; see [the user guide](usage/ceylon-command.md
 Generated code, reports and scratch files belong under ignored build directories.
 Test and JavaExec JVMs, plus captured Java subprocesses, use explicit UTF-8 output;
 Windows' native code page can otherwise replace Unicode or produce unreadable logs.
+Windows CI opts its disposable JDK launcher manifests into the standard UTF-8
+process code page with the installed Windows SDK, then verifies Unicode and empty
+arguments before Gradle starts. This also covers the native argument conversion
+which precedes Java's `main` and cannot be changed by `file.encoding`.
 JUnit corpus workers allow 120 seconds for cold compilation; the standalone corpus
 retains its 30-second per-case limit. Fault-injection recovery tests use 60 seconds.
 

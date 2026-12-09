@@ -29,6 +29,9 @@ the source-built language, common and model JARs. Running supplies only those
 runtime JARs, plus the paths you give it. `JAVA_OPTS` configures the tool JVM.
 `ceylon run` preserves the tool's stdout/stderr encodings for the application,
 including explicit `-Dstdout.encoding` and `-Dstderr.encoding` settings.
+On Windows, full Unicode command-line arguments require the JDK launcher's native
+code page to be UTF-8. JDK 25 converts arguments through that code page before
+Java receives them; stdout settings only control the subsequent output encoding.
 
 ## Compile
 

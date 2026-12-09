@@ -36,13 +36,16 @@ POSIX on Ubuntu 26.04/OpenJDK 25 in WSL ext4. Walls are rounded.
 | `sdkCollectionSuite` | 364/364 independently on each JVM path | 0m22s |
 | `posixDistributionTests` | 47 Linux/WSL ext4 commands | 0m56s |
 
-2026-12-09 focused checks: all 8 JVM and 21 CLI cases failing in run 48182073463
-passed locally (1m17s / 1m10s). Four distribution checks passed (21s), including
-new directory-alias and explicit stream-encoding regressions. Both new regressions
-also passed on fresh Linux sources (1m47s including build). Test sources compile.
-The distribution suite now has 24 tests; ordinary test counts stay 181/545/182.
-Corpus baseline: 1,834 compiled / 232 ran / 182 unsupported. Test/corpus exceeded ten minutes.
-Full hosted validation is tracked on the fix PR. Logs: build/ci-followup; old baseline: build/ci-fix.
+2026-12-09 focused checks: all 8 JVM / 21 CLI prior failures passed locally
+(1m17s / 1m10s). Four distribution checks passed (21s); both new regressions
+passed on fresh Linux sources (1m47s including build). Test sources compile.
+Distribution inventory: 24 tests; ordinary inventory: 181 frontend / 545 JVM / 182 CLI.
+Attempt 1 left 10 Windows CLI argument failures and 1 distribution argument failure;
+all other PR jobs passed. An isolated Cp1252 JDK reproduced native argument loss.
+The UTF-8 CI launcher manifests pass a Unicode/empty-argument probe and all 24
+Windows distribution tests (2m33s; zero failures/errors/skips). Workflow lint passed.
+Corpus baseline: 1,834 compiled / 232 ran / 182 unsupported; test/corpus exceeded ten minutes.
+Full hosted validation is tracked on PR #1. Logs: build/ci-followup; baseline: build/ci-fix.
 
 ## Known limitations
 
@@ -52,6 +55,7 @@ Full hosted validation is tracked on the fix PR. Logs: build/ci-followup; old ba
   other modules/prerequisites and compiler.wrapping-dependent WrappingTest are unverified.
 - Runtime discovery supports the boot layer and one version per module.
 - Avoid installation path components ending in ! (JDK JAR URL handling).
+- Full Unicode Windows command-line arguments require a UTF-8 native JDK code page.
 - Approved Float.min correction, import carriers and metadata-first erasure remain.
 
 ## Open decisions
@@ -61,4 +65,4 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 
 ## Recent
 
-- 2026-12-09: Fixed Windows CI Unicode I/O, canonical documentation paths and compiler-worker deadlines; added two distribution regressions and verified all previously failing cases locally.
+- 2026-12-09: Fixed Unicode I/O, canonical source paths and worker deadlines; reproduced Windows native argument loss and configured CI's JDK launchers for UTF-8 without changing test expectations.
