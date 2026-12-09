@@ -315,7 +315,9 @@ public class CeylonDocTool extends LocalInputsTool {
 
     private void initializeModels() throws Exception {
         var charset = Charset.forName(encoding);
-        var roots = sourceFolders.stream().map(f -> applyCwd(f).toPath().toAbsolutePath().normalize()).toList();
+        // Fenix: descriptor scanning resolves aliases (including Windows short names).
+        var roots = new ArrayList<Path>();
+        for (File folder : sourceFolders) roots.add(applyCwd(folder).toPath().toRealPath());
         var descriptions = ModuleDescriptors.scan(roots, charset);
         var selected = new java.util.LinkedHashSet<String>();
         if (moduleSpecs.isEmpty() || moduleSpecs.contains("*")) {

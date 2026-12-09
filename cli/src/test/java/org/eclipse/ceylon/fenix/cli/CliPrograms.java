@@ -330,7 +330,7 @@ public final class CliPrograms {
     }
 
     private static ArrayList<String> javaCommand() {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-ea", "-Xmx768m"));
         for (String key : List.of("fenix.language.runtime", "fenix.language.comparison.sha256", "fenix.cliPrograms.output", "fenix.cliPrograms.distribution"))
             if (System.getProperty(key) != null) command.add("-D"+key+"="+System.getProperty(key));
         return command;

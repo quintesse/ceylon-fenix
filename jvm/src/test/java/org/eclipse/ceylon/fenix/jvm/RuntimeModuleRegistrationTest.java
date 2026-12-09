@@ -105,7 +105,7 @@ class RuntimeModuleRegistrationTest {
             out.write("<project><unclosed>".getBytes(java.nio.charset.StandardCharsets.UTF_8)); out.closeEntry();
         }
         Path log = temp.resolve("embedding.log");
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp",
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp",
                 classes + File.pathSeparator + cp + File.pathSeparator + ignored, "Host"));
         inputs.forEach(path -> command.add(path.toString()));
         var process = new ProcessBuilder(command).directory(temp.toFile()).redirectErrorStream(true).redirectOutput(log.toFile()).start();
@@ -156,7 +156,7 @@ class RuntimeModuleRegistrationTest {
         return jar;
     }
     private void run(List<Path> inputs, boolean modular, String entry, String expected) throws Exception {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString()));
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
         String path = String.join(File.pathSeparator, RuntimeTestInputs.classPath(inputs).stream().map(Path::toString).toList());
         command.addAll(modular ? List.of("-p", path, "-m", entry)
                 : List.of("-cp", path, entry.substring(entry.indexOf('/') + 1)));

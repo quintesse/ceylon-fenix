@@ -59,6 +59,9 @@ public final class CeylonRunTool extends LocalInputsTool {
         String main = JVMModuleUtil.javaClassNameFromCeylon(name, runnable);
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin", File.separatorChar == '\\' ? "java.exe" : "java").toString());
+        // The application inherits these streams; use their actual character encodings too.
+        command.add("-Dstdout.encoding=" + System.out.charset().name());
+        command.add("-Dstderr.encoding=" + System.err.charset().name());
         if (classpathMode || name.equals("default")) {
             all.addAll(runtime.jars()); command.addAll(List.of("-cp", joined(all), main));
         } else {

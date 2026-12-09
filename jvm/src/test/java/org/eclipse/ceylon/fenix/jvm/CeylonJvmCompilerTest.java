@@ -146,7 +146,7 @@ class CeylonJvmCompilerTest {
                 RuntimeTestInputs.libraryOptions(jar));
         assertTrue(result.successful(), result.diagnostics()::toString);
         assertNull(result.mainClass());
-        assertEquals(List.of(jar), result.artifacts());
+        assertEquals(List.of(jar.toRealPath()), result.artifacts());
         Path javaSource = temp.resolve("Consumer.java");
         Files.writeString(javaSource, "public class Consumer { public static void main(String[] args) { System.out.println(new api.Answer(21L).twice()); } }");
         Path classes = Files.createDirectory(temp.resolve("consumer"));
@@ -154,7 +154,7 @@ class CeylonJvmCompilerTest {
                 "-proc:none", "-classpath", RuntimeTestInputs.classPath(jar.toString()),
                 "-d", classes.toString(), javaSource.toString()));
         Path log = temp.resolve("java.log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", RuntimeTestInputs.classPath(classes+java.io.File.pathSeparator+jar), "Consumer")
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
@@ -316,7 +316,7 @@ class CeylonJvmCompilerTest {
                 RuntimeTestInputs.options(new EntryPoint(packageName, "run"), output));
         assertTrue(result.successful(), () -> result.diagnostics().toString());
         var log = temp.resolve("run.log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", RuntimeTestInputs.classPath(output.resolve("classes").toString()), result.mainClass())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

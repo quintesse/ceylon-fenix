@@ -22,7 +22,7 @@ class LocalGetterSetterTest {
         var inputs = new ArrayList<Path>();
         inputs.add(Path.of(LanguageSuiteInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI()));
         inputs.add(library);
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-ea",
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-ea",
                 "-Dfenix.suite.language=" + RuntimeTestInputs.language(), "-Dfenix.suite.application=" + library,
                 "-Dfenix.suite.group=default", "-cp", RuntimeTestInputs.classPath(
                         String.join(java.io.File.pathSeparator, inputs.stream().map(Path::toString).toList())),

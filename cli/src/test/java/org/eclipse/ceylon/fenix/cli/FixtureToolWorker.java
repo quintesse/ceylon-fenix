@@ -61,6 +61,7 @@ final class FixtureToolWorker implements AutoCloseable {
         var classPath = compilerLib == null ? helperClasses.toString() : helperClasses + File.pathSeparator + compilerLib + "/*";
         var javaExecutable = Path.of(System.getProperty("java.home"), "bin", "java");
         var command = new java.util.ArrayList<String>(); command.add(javaExecutable.toString());
+        command.addAll(List.of("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
         for (String key : new String[]{"fenix.language.runtime", "fenix.language.comparison.sha256"})
             if (System.getProperty(key) != null) command.add("-D"+key+"="+System.getProperty(key));
         command.addAll(List.of("-Duser.home="+workingDirectory,"-cp",classPath,FixtureToolWorker.class.getName()));

@@ -72,7 +72,7 @@ public final class SdkModules {
             String module = fields[0], imports = fields[1];
             Path directory = OUTPUT.resolve(module); Files.createDirectories(directory);
             Files.deleteIfExists(directory.resolve(module + ".jar"));
-            var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(),
+            var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                     "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8", "-cp", System.getProperty("java.class.path"),
                     SdkModules.class.getName(), module, imports));
             command.addAll(1, RuntimeTestInputs.comparisonJavaOptions());

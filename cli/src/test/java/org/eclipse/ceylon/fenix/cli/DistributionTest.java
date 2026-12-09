@@ -30,6 +30,26 @@ class DistributionTest {
         assertEquals(0, result.exit(), () -> Arrays.toString(args) + "\n" + result.out() + result.err());
         assertTrue(result.err().isEmpty(), result.err()); return result;
     }
+    @Test void applicationInheritsConfiguredStreamEncodings() throws Exception {
+        source(temp, "hello/module.ceylon", "module hello \"1.0\" {}");
+        source(temp, "hello/run.ceylon", "shared void run() { print(\"Fénix🙂\"); process.writeErrorLine(\"Ω\"); }");
+        command(temp, "compile", "hello");
+        Path out = temp.resolve("utf16.out"), err = temp.resolve("utf16.err");
+        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Dstdout.encoding=UTF-16LE", "-Dstderr.encoding=UTF-16LE",
+                "-Dceylon.home=" + home, "-Dceylon.runtime.lib=" + home.resolve("lib"),
+                "-cp", home.resolve("lib") + File.separator + "*", "org.eclipse.ceylon.common.tools.CeylonTool", "run", "hello")
+                .directory(temp.toFile()).redirectOutput(out.toFile()).redirectError(err.toFile());
+        for (String key : List.of("CLASSPATH", "FENIX_RUNTIME_LIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"))
+            builder.environment().remove(key);
+        var process = builder.start();
+        try {
+            assertTrue(process.waitFor(45, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0, process.exitValue());
+            assertEquals("Fénix🙂\n", Files.readString(out, java.nio.charset.StandardCharsets.UTF_16LE).replace("\r\n", "\n"));
+            assertEquals("Ω\n", Files.readString(err, java.nio.charset.StandardCharsets.UTF_16LE).replace("\r\n", "\n"));
+        } finally { if (process.isAlive()) process.destroyForcibly(); }
+    }
     @Test void helloBothPathsAlternateEntryArgumentsAndPlainJava() throws Exception {
         source(temp, "hello/module.ceylon", "module hello \"1.0\" {}");
         source(temp, "hello/run.ceylon", """
@@ -40,7 +60,7 @@ class DistributionTest {
         assertEquals("Hello, World!\n", command(temp, "run", "hello/1.0").out());
         assertEquals("Hello, World!\n", command(temp, "run", "--classpath-mode", "-cp", "modules/hello.jar", "hello").out());
         assertEquals("[Fénix🙂]\n[]\n[-cp]\n[--help]\n[hello world!]\n", command(temp, "run", "--run", "greet", "hello", "Fénix🙂", "", "-cp", "--help", "hello world!").out());
-        var plain = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var plain = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-p", temp.resolve("modules") + File.pathSeparator + home.resolve("lib"), "-m", "hello/hello.run_")
                 .redirectErrorStream(true).start();
         assertEquals("Hello, World!\n", new String(plain.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n"));

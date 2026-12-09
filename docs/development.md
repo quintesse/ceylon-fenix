@@ -16,6 +16,18 @@ Assemble builds the language/common/model runtime from sources. Consumers stage
 it under jvm/build/runtime/lib. The installed command is under
 cli/build/install/ceylon-fenix/bin; see [the user guide](usage/ceylon-command.md).
 Generated code, reports and scratch files belong under ignored build directories.
+Test and JavaExec JVMs, plus captured Java subprocesses, use explicit UTF-8 output;
+Windows' native code page can otherwise replace Unicode or produce unreadable logs.
+Windows CI opts its disposable JDK launcher manifests into the standard UTF-8
+process code page with the installed Windows SDK, then verifies Unicode and empty
+arguments before Gradle starts. This also covers the native argument conversion
+which precedes Java's `main` and cannot be changed by `file.encoding`.
+JUnit corpus workers allow 120 seconds for cold compilation; the standalone corpus
+retains its 30-second per-case limit. Fault-injection recovery tests use 60 seconds.
+CI also sets `-PfenixTestProcessTimeoutSeconds=120` for external tool/application
+JVM startup, including `-Xverify:all` checks. The Java interop helper keeps its
+20-second local default; the CLI helper keeps its 45-second default. Both wait
+for forced termination before releasing logs and include captured timeout output.
 
 After grammar/tree-generator changes, demonstrate regenerated outputs and invalid
 input rejection. Inputs live in typechecker/src/main/{antlr,tree} and src/treegen.

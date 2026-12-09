@@ -327,7 +327,7 @@ public final class LegacyCorpusRunner {
     static <T> List<T> concat(List<T> a, List<T> b) { var all = new ArrayList<>(a); all.addAll(b); return all; }
     static String classPath() { return System.getProperty("fenix.corpus.classpath", System.getProperty("java.class.path")); }
     static ArrayList<String> javaCommand() {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-ea", "-Xmx768m", "-Dfile.encoding=UTF-8"));
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-ea", "-Xmx768m"));
         command.addAll(RuntimeTestInputs.comparisonJavaOptions());
         return command;
     }

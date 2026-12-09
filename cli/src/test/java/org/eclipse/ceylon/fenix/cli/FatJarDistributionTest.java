@@ -23,7 +23,7 @@ class FatJarDistributionTest {
         assertEquals(0, result.exit(), result.out() + result.err()); return result;
     }
     String javaJar(String jar, String... args) throws Exception {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-jar", jar));
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-jar", jar));
         command.addAll(List.of(args));
         Path output = temp.resolve("java-output.txt");
         var builder = new ProcessBuilder(command).directory(temp.toFile()).redirectErrorStream(true).redirectOutput(output.toFile());

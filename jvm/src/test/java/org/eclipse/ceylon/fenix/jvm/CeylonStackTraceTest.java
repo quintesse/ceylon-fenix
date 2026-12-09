@@ -78,7 +78,7 @@ class CeylonStackTraceTest {
 
     private String trace(Path application, String main) throws Exception {
         Path log = temp.resolve(main + ".log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-cp", RuntimeTestInputs.classPath(application.toString()), main)
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

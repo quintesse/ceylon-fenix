@@ -22,7 +22,7 @@ class TypecheckCommandTest {
         }
     }
     Run launch(String... args) throws Exception {
-        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
                 "-Duser.home=" + home, "--class-path",
                 Path.of(TypecheckTestInvocation.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                         + File.pathSeparator + lib + "/*", TypecheckTestInvocation.class.getName()));

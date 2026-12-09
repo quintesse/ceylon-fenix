@@ -125,7 +125,7 @@ class ArtifactDependenciesTest {
         assertTrue(result.successful(), result.diagnostics().toString());
         var paths = new ArrayList<>(inputs.classPath()); paths.add(output.resolve("classes"));
         Path log = temp.resolve("run" + sequence + ".log");
-        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-cp",
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin/java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp",
                 String.join(File.pathSeparator, RuntimeTestInputs.classPath(paths).stream().map(Path::toString).toList()), result.mainClass())
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {

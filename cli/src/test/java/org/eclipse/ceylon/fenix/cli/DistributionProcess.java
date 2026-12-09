@@ -37,6 +37,7 @@ final class DistributionProcess {
             else command.addAll(List.of("sh", home.resolve("bin/ceylon").toString()));
         } else {
             command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+            command.addAll(List.of("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
             command.addAll(List.of("-Dceylon.home=" + home, "-Dceylon.runtime.lib=" + home.resolve("lib"),
                     "-cp", home.resolve("lib") + File.separator + "*", "org.eclipse.ceylon.common.tools.CeylonTool"));
         }
@@ -46,6 +47,7 @@ final class DistributionProcess {
         for (String key : List.of("CLASSPATH", "FENIX_RUNTIME_LIB", "JAVA_OPTS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"))
             builder.environment().remove(key);
         builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
+        if (script) builder.environment().put("JAVA_OPTS", "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8");
         var process = builder.start();
         try {
             if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) throw new IOException("Distribution command timed out: " + arguments);

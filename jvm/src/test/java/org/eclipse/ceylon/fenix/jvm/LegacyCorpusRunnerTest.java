@@ -180,7 +180,7 @@ class LegacyCorpusRunnerTest {
         var good = LegacyCorpusRunner.cases().stream().filter(c -> c.id().equals("misc/MiscTests/testHelloWorld")).findFirst().orElseThrow();
         for (String mode : List.of("hang", "crash")) {
             Path root = temp.resolve(mode);
-            try (var worker = new LegacyCorpusRunner.Worker(0, false, root, 15) {
+            try (var worker = new LegacyCorpusRunner.Worker(0, false, root, 60) {
                 boolean first = true;
                 @Override ArrayList<String> command() {
                     if (!first) return super.command();
@@ -207,7 +207,7 @@ class LegacyCorpusRunnerTest {
             // Wait for dispatch so the parent reliably exercises the case rather than a broken stdin pipe.
             System.in.read();
             if (args[0].equals("crash")) Runtime.getRuntime().halt(17);
-            Thread.sleep(60_000);
+            Thread.sleep(180_000);
         }
     }
 }

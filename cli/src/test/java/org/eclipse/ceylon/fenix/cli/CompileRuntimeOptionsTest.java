@@ -42,7 +42,7 @@ class CompileRuntimeOptionsTest {
         String[] runtime=CompileCommandTest.withPinnedRuntimeOptions();
         for(int n=1;n<runtime.length;n+=2)cp.add(runtime[n]);
         Path log=temp.resolve("run.log");String main=out.toString().split("main class: ")[1].strip();
-        var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-cp",String.join(File.pathSeparator,cp),main)
+        var process=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(), "-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8","-cp",String.join(File.pathSeparator,cp),main)
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
             assertTrue(process.waitFor(20,java.util.concurrent.TimeUnit.SECONDS));
