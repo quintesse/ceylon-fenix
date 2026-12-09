@@ -32,29 +32,70 @@ language test suite and a set of example programs; see [STATUS.md](STATUS.md).
 
 ## Quick start
 
-With a JDK 25 selected through `JAVA_HOME` or `PATH`, build and install the
-command:
+You need a JDK 25 or newer, selected through `JAVA_HOME` or `PATH`.
+
+Download a release from the
+[releases page](https://github.com/quintesse/ceylon-fenix/releases), unpack it
+and put its `bin` directory on your `PATH`:
 
 ```bash
-./gradlew :cli:distribution :cli:installDist
-export PATH="$PWD/cli/build/install/ceylon-fenix/bin:$PATH"
-
-ceylon compile --source examples/samples/helloworld/source --out build/hello com.example.helloworld
-ceylon run -p build/hello com.example.helloworld
-ceylon describe examples/samples/helloworld/source
-ceylon help compile
+VERSION=0.1.0
+curl -LO https://github.com/quintesse/ceylon-fenix/releases/download/v$VERSION/ceylon-fenix-$VERSION.tar
+tar xf ceylon-fenix-$VERSION.tar
+export PATH="$PWD/ceylon-fenix-$VERSION/bin:$PATH"
+ceylon --version
 ```
 
-`run` prints `Hello, World!`. `describe` prints
-`module com.example.helloworld/1.0 (com.example:helloworld:1.0)`.
-Dependencies are passed with `--classpath`/`-cp` or `--module-path`/`-p`; the
-language runtime is included automatically.
+On Windows, download the `.zip` instead and add its `bin` directory to `PATH`;
+the command is `ceylon.bat`.
 
-Prebuilt archives are attached to the
-[GitHub releases](https://github.com/quintesse/ceylon-fenix/releases). Locally
-built zip and tar archives are in `cli/build/distributions`. Unpack either, keep
-`bin` and `lib` together, and add `bin` to your `PATH`. The distribution
-includes sample projects; see the [user guide](docs/usage/ceylon-command.md).
+The distribution contains sample projects. Compile and run the hello-world
+sample:
+
+```bash
+cd ceylon-fenix-$VERSION/samples/helloworld
+ceylon compile --source source --out modules com.example.helloworld
+ceylon run -p modules com.example.helloworld
+```
+
+`run` prints `Hello, World!`; with arguments
+(`ceylon run -p modules com.example.helloworld Ceylon`) it greets each of them
+(`Hello, Ceylon!`). Compiled modules are ordinary JARs, so the same
+program also runs with plain `java`:
+
+```bash
+java -p "modules:../../lib" -m com.example.helloworld/com.example.helloworld.run_
+```
+
+Other useful commands:
+
+```bash
+ceylon describe source          # show module names, versions and imports
+ceylon new hello-world --module-name com.example.myapp --module-version 1.0 myapp
+                                # start a new project from a template
+ceylon help                     # list all commands
+ceylon help compile             # options of one command
+```
+
+Dependencies are passed with `--classpath`/`-cp` or `--module-path`/`-p`; the
+language runtime is included automatically. The [user guide](docs/usage/ceylon-command.md)
+covers Java interop, libraries, API documentation, fat JARs and the embedding API.
+
+## Building from source
+
+With a JDK 25 selected, clone the repository and build the distribution:
+
+```bash
+git clone https://github.com/quintesse/ceylon-fenix.git
+cd ceylon-fenix
+./gradlew :cli:installDist
+export PATH="$PWD/cli/build/install/ceylon-fenix/bin:$PATH"
+```
+
+`./gradlew :cli:distribution` produces the zip and tar archives in
+`cli/build/distributions`. The [development guide](docs/development.md) describes
+the test suites, the checks to run before merging, continuous integration and
+how to make a release.
 
 ## Documentation
 

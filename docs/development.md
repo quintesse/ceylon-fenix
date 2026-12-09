@@ -166,7 +166,8 @@ Reports of failing jobs are attached to the workflow run as artifacts.
 To release (`.github/workflows/release.yml`):
 
 1. Set `version` in the root `build.gradle` (for example `0.1.0`, or
-   `0.1.0-rc1` for a trial release) and commit it.
+   `0.1.0-rc1` for a trial release), update `VERSION=` in the README quick
+   start, and commit.
 2. Tag the commit `v<version>` (for example `v0.1.0`) and push the tag.
 
 The release workflow explicitly sets CI's `force-full` input, so documentation
