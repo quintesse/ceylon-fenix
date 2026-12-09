@@ -19,6 +19,8 @@ Captured test JVM output uses explicit UTF-8. Run applications inherit the tool'
 stream encodings. Documentation roots and expected artifact paths use canonical identity.
 JUnit compiler workers allow 120 seconds; fault recovery uses 60 seconds. The
 standalone corpus retains its 30-second per-case limit and original expectations.
+CI external-process helpers allow 120 seconds and await forced termination;
+local Java interop / CLI defaults remain 20 / 45 seconds.
 
 ## Numbers
 
@@ -39,11 +41,13 @@ POSIX on Ubuntu 26.04/OpenJDK 25 in WSL ext4. Walls are rounded.
 2026-12-09 focused checks: all 8 JVM / 21 CLI prior failures passed locally
 (1m17s / 1m10s). Four distribution checks passed (21s); both new regressions
 passed on fresh Linux sources (1m47s including build). Test sources compile.
-Distribution inventory: 24 tests; ordinary inventory: 181 frontend / 545 JVM / 182 CLI.
-Attempt 1 left 10 Windows CLI argument failures and 1 distribution argument failure;
-all other PR jobs passed. An isolated Cp1252 JDK reproduced native argument loss.
+Distribution inventory: 24 tests; ordinary inventory: 909 (181 frontend / 546 JVM / 182 CLI).
+An isolated Cp1252 JDK reproduced native argument loss.
 The UTF-8 CI launcher manifests pass a Unicode/empty-argument probe and all 24
 Windows distribution tests (2m33s; zero failures/errors/skips). Workflow lint passed.
+Both hosted Windows distribution jobs now pass. Slow hosted startup exposed
+20/45-second subprocess deadlines; 39 focused JVM checks (including timeout cleanup)
+and the affected CLI check pass with the CI allowance (1m43s / 12s).
 Corpus baseline: 1,834 compiled / 232 ran / 182 unsupported; test/corpus exceeded ten minutes.
 Full hosted validation is tracked on PR #1. Logs: build/ci-followup; baseline: build/ci-fix.
 
@@ -65,4 +69,4 @@ version mismatch policy remain in ROADMAP.md. Existing diagnostic codes are pres
 
 ## Recent
 
-- 2026-12-09: Fixed Unicode I/O, canonical source paths and worker deadlines; reproduced Windows native argument loss and configured CI's JDK launchers for UTF-8 without changing test expectations.
+- 2026-12-09: Fixed Windows Unicode I/O/arguments, canonical source paths and hosted subprocess deadlines/cleanup without changing compatibility expectations.

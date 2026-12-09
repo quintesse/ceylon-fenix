@@ -24,6 +24,10 @@ arguments before Gradle starts. This also covers the native argument conversion
 which precedes Java's `main` and cannot be changed by `file.encoding`.
 JUnit corpus workers allow 120 seconds for cold compilation; the standalone corpus
 retains its 30-second per-case limit. Fault-injection recovery tests use 60 seconds.
+CI also sets `-PfenixTestProcessTimeoutSeconds=120` for external tool/application
+JVM startup, including `-Xverify:all` checks. The Java interop helper keeps its
+20-second local default; the CLI helper keeps its 45-second default. Both wait
+for forced termination before releasing logs and include captured timeout output.
 
 After grammar/tree-generator changes, demonstrate regenerated outputs and invalid
 input rejection. Inputs live in typechecker/src/main/{antlr,tree} and src/treegen.

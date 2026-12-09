@@ -81,8 +81,36 @@ class JavaInteropCompilerTest {
         if (executable.equals("java")) cmd.addAll(1, List.of("-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"));
         var log = temp.resolve("process" + sequence++ + ".log");
         var process = new ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(log.toFile()).start();
-        if (!process.waitFor(20, TimeUnit.SECONDS)) { process.destroyForcibly(); fail("Timed out: " + cmd); }
+        long timeout = Long.getLong("fenix.test.processTimeoutSeconds", 20L);
+        boolean finished;
+        try {
+            finished = process.waitFor(timeout, TimeUnit.SECONDS);
+        } finally {
+            if (process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+                if (!process.waitFor(10, TimeUnit.SECONDS)) throw new IOException("Subprocess did not terminate: " + cmd);
+            }
+        }
+        if (!finished) fail("Timed out after " + timeout + "s: " + cmd + "\n" + Files.readString(log));
         return new Run(process.exitValue(), Files.readString(log).replace("\r\n","\n"));
+    }
+    @Test void subprocessTimeoutReleasesItsOutputBeforeReturning() throws Exception {
+        String key = "fenix.test.processTimeoutSeconds", previous = System.getProperty(key);
+        int logIndex = sequence;
+        try {
+            System.setProperty(key, "1");
+            var classes = Path.of(JavaInteropCompilerTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            var timeout = assertThrows(org.opentest4j.AssertionFailedError.class,
+                    () -> tool("java", "-cp", classes.toString(), TimeoutProcess.class.getName()));
+            assertTrue(timeout.getMessage().startsWith("Timed out after 1s:"), timeout.getMessage());
+            Files.delete(temp.resolve("process" + logIndex + ".log"));
+        } finally {
+            if (previous == null) System.clearProperty(key); else System.setProperty(key, previous);
+        }
+    }
+    public static class TimeoutProcess {
+        public static void main(String[] args) throws Exception { Thread.sleep(60_000); }
     }
     Path classes(JvmCompileResult result) {
         assertTrue(result.successful(), result.diagnostics().toString());

@@ -103,7 +103,18 @@ class CompileCommandTest {
         for (String key : List.of("CLASSPATH", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS")) builder.environment().remove(key);
         builder.environment().put("HOME", home.toString()); builder.environment().put("USERPROFILE", home.toString());
         var p = builder.start();
-        if (!p.waitFor(Long.getLong("fenix.test.processTimeoutSeconds", 45L), TimeUnit.SECONDS)) { p.destroyForcibly(); fail("Subprocess timed out"); }
+        long timeout = Long.getLong("fenix.test.processTimeoutSeconds", 45L);
+        boolean finished;
+        try {
+            finished = p.waitFor(timeout, TimeUnit.SECONDS);
+        } finally {
+            if (p.isAlive()) {
+                p.descendants().forEach(ProcessHandle::destroyForcibly);
+                p.destroyForcibly();
+                if (!p.waitFor(10, TimeUnit.SECONDS)) throw new IOException("Subprocess did not terminate: " + command);
+            }
+        }
+        if (!finished) fail("Subprocess timed out after " + timeout + "s: " + command + "\n" + Files.readString(stdout) + Files.readString(stderr));
         return new Run(p.exitValue(), Files.readString(stdout).replace("\r\n", "\n"), Files.readString(stderr));
     }
     Run launch(String... args) throws Exception {
